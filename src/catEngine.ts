@@ -1966,77 +1966,9 @@ export class KuroCatEngine {
         sideColor = '#c7c9c3';
       }
 
-      // Sculpt only the keycaps, within their original projected slots.
-      // The cap travels down when pressed while its visible front wall recedes.
-      const travel = Math.min(1.75, h * 0.18) * press;
-      const fullDepth = Math.min(2.8, h * 0.26);
-      const sideDepth = Math.max(0.25, fullDepth - travel);
-      const capX = x + 0.4;
-      const capW = w - 0.8;
-      const faceY = y + travel;
-      const baseY = y + h - 0.25;
-      const faceBottom = baseY - sideDepth;
-      const faceH = faceBottom - faceY;
-      const lip = Math.min(0.4, sideDepth * 0.3);
-      const corner = Math.min(0.7, sideDepth * 0.65);
-
-      // Keycap's own contact shadow and tapered front wall (not the keyboard base).
-      ctx.fillStyle = 'rgba(32, 35, 39, 0.24)';
-      this.roundRect(ctx, capX, y + 0.85, capW, h - 0.85, 1.8);
-      ctx.fill();
-
-      ctx.fillStyle = sideColor;
-      ctx.beginPath();
-      ctx.moveTo(capX + 0.8, faceBottom - lip);
-      ctx.lineTo(capX + capW - 0.8, faceBottom - lip);
-      ctx.lineTo(capX + capW - 0.85, baseY - corner);
-      ctx.quadraticCurveTo(capX + capW - 0.95, baseY, capX + capW - 1.55, baseY);
-      ctx.lineTo(capX + 1.55, baseY);
-      ctx.quadraticCurveTo(capX + 0.8, baseY, capX + 0.8, baseY - corner);
-      ctx.closePath();
-      ctx.fill();
-
-      if (sideDepth > 0.9) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-        ctx.lineWidth = 0.55;
-        ctx.beginPath();
-        ctx.moveTo(capX + 1, faceBottom + 0.2);
-        ctx.lineTo(capX + 1, baseY - 0.5);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(22, 26, 30, 0.2)';
-        ctx.beginPath();
-        ctx.moveTo(capX + capW - 1.05, faceBottom + 0.2);
-        ctx.lineTo(capX + capW - 1.05, baseY - 0.5);
-        ctx.stroke();
-      }
-
-      // Gently beveled top surface: highlight at the far edge, darker near edge.
-      ctx.fillStyle = topColor;
-      this.roundRect(ctx, capX + 0.35, faceY, capW - 0.7, faceH + lip, 1.8);
-      ctx.fill();
-
-      const faceLight = ctx.createLinearGradient(0, faceY, 0, faceBottom);
-      faceLight.addColorStop(0, 'rgba(255, 255, 255, 0.43)');
-      faceLight.addColorStop(0.25, 'rgba(255, 255, 255, 0.13)');
-      faceLight.addColorStop(0.72, 'rgba(255, 255, 255, 0.01)');
-      faceLight.addColorStop(1, 'rgba(23, 26, 30, 0.15)');
-      ctx.fillStyle = faceLight;
-      this.roundRect(ctx, capX + 0.35, faceY, capW - 0.7, faceH + lip, 1.8);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
-      ctx.lineWidth = 0.65;
-      ctx.beginPath();
-      ctx.moveTo(capX + 2.1, faceY + 0.65);
-      ctx.lineTo(capX + capW - 2.1, faceY + 0.65);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(35, 38, 41, 0.13)';
-      ctx.lineWidth = 0.55;
-      ctx.beginPath();
-      ctx.moveTo(capX + 2, faceBottom - 0.65);
-      ctx.lineTo(capX + capW - 2, faceBottom - 0.65);
-      ctx.stroke();
+      // Raised 2.5D keycap: independently shaded top, left, right and front faces.
+      // Only the keycap is sculpted; key geometry, keybed and paw projection are unchanged.
+      const legendY = this.drawRaisedKeycap(ctx, x, y, w, h, topColor, sideColor, press);
 
       // Keycap legends: rotated 180° in cat-facing mode, upright 0° in viewer-facing mode!
       const legend = key.id === 'space' ? '' : key.id === 'esc' ? 'Esc' : key.label;
@@ -2054,7 +1986,7 @@ export class KuroCatEngine {
               ? 6.4
               : 7.8;
         ctx.save();
-        ctx.translate(x + w * 0.5, faceY + faceH * 0.52);
+        ctx.translate(x + w * 0.5, legendY);
         if (isCatFacing) {
           ctx.rotate(Math.PI);
         }
@@ -3368,6 +3300,120 @@ export class KuroCatEngine {
     ctx.moveTo(innerTopX, topSp.y + 10);
     ctx.lineTo(innerBotX, botSp.y - 1);
     ctx.stroke();
+  }
+
+  /**
+   * Draw a keycap with a raised, tapered top and three separately visible sides.
+   * The cap sits entirely inside the existing key footprint; pressing moves only
+   * the top surface down and compresses the front wall, not the keyboard deck.
+   * Returns the centre of the elevated top for placing the key legend.
+   */
+  private drawRaisedKeycap(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    topColor: string,
+    sideColor: string,
+    press: number,
+  ): number {
+    const p = Math.max(0, Math.min(press, 1));
+    const capX = x + 0.24;
+    const capW = w - 0.48;
+    const bottomY = y + h - 0.27;
+    const fullDepth = Math.min(3.95, h * 0.37);
+    const travel = Math.min(2.05, h * 0.20) * p;
+    const backY = y + 0.66 + travel;
+    const frontY = bottomY - fullDepth + travel;
+    const backInset = Math.min(1.92, capW * 0.14);
+    const frontInset = Math.min(1.34, capW * 0.095);
+
+    // Soft contact shadow belongs to this cap only.
+    ctx.fillStyle = 'rgba(30, 32, 37, 0.26)';
+    this.roundRect(ctx, capX, y + 1.08, capW, h - 1.10, 1.4);
+    ctx.fill();
+
+    // The whole keycap's darker, continuous lower shell.
+    ctx.fillStyle = sideColor;
+    this.roundRect(ctx, capX, y + 0.55, capW, h - 0.98, 1.55);
+    ctx.fill();
+
+    // Left side panel: its sloping edges remain visible beside the top plane.
+    ctx.beginPath();
+    ctx.moveTo(capX + 0.29, backY + 0.64);
+    ctx.lineTo(capX + backInset, backY);
+    ctx.lineTo(capX + frontInset, frontY);
+    ctx.lineTo(capX + 0.26, bottomY - 0.62);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+    ctx.fill();
+
+    // Right panel catches less light than the left panel.
+    ctx.beginPath();
+    ctx.moveTo(capX + capW - backInset, backY);
+    ctx.lineTo(capX + capW - 0.29, backY + 0.64);
+    ctx.lineTo(capX + capW - 0.26, bottomY - 0.62);
+    ctx.lineTo(capX + capW - frontInset, frontY);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(23, 26, 30, 0.25)';
+    ctx.fill();
+
+    // The front face flares outward towards the bottom, as on a physical key.
+    ctx.beginPath();
+    ctx.moveTo(capX + frontInset, frontY);
+    ctx.lineTo(capX + capW - frontInset, frontY);
+    ctx.lineTo(capX + capW - 0.27, bottomY - 0.75);
+    ctx.quadraticCurveTo(capX + capW - 0.35, bottomY - 0.25, capX + capW - 0.98, bottomY - 0.25);
+    ctx.lineTo(capX + 0.98, bottomY - 0.25);
+    ctx.quadraticCurveTo(capX + 0.35, bottomY - 0.25, capX + 0.27, bottomY - 0.75);
+    ctx.closePath();
+    const wallShade = ctx.createLinearGradient(0, frontY, 0, bottomY);
+    wallShade.addColorStop(0, 'rgba(255, 255, 255, 0.23)');
+    wallShade.addColorStop(0.34, 'rgba(255, 255, 255, 0.03)');
+    wallShade.addColorStop(1, 'rgba(23, 27, 32, 0.31)');
+    ctx.fillStyle = wallShade;
+    ctx.fill();
+
+    // Inset trapezoidal top: separate perspective corners, not a flat rectangle.
+    ctx.beginPath();
+    ctx.moveTo(capX + backInset + 0.55, backY);
+    ctx.lineTo(capX + capW - backInset - 0.55, backY);
+    ctx.quadraticCurveTo(capX + capW - backInset + 0.18, backY, capX + capW - backInset + 0.14, backY + 0.60);
+    ctx.lineTo(capX + capW - frontInset, frontY - 0.42);
+    ctx.quadraticCurveTo(capX + capW - frontInset, frontY, capX + capW - frontInset - 0.56, frontY);
+    ctx.lineTo(capX + frontInset + 0.56, frontY);
+    ctx.quadraticCurveTo(capX + frontInset, frontY, capX + frontInset, frontY - 0.42);
+    ctx.lineTo(capX + backInset - 0.14, backY + 0.60);
+    ctx.quadraticCurveTo(capX + backInset - 0.18, backY, capX + backInset + 0.55, backY);
+    ctx.closePath();
+    ctx.fillStyle = topColor;
+    ctx.fill();
+
+    // Directional lighting on the elevated plane makes the beveled silhouette
+    // apparent even at the compact 65% keyboard's original small scale.
+    const topLight = ctx.createLinearGradient(capX, backY, capX + capW * 0.55, frontY);
+    topLight.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    topLight.addColorStop(0.38, 'rgba(255, 255, 255, 0.16)');
+    topLight.addColorStop(1, 'rgba(29, 34, 38, 0.13)');
+    ctx.fillStyle = topLight;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.84)';
+    ctx.lineWidth = 0.68;
+    ctx.beginPath();
+    ctx.moveTo(capX + backInset + 0.73, backY + 0.39);
+    ctx.lineTo(capX + capW - backInset - 0.73, backY + 0.39);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(24, 27, 31, 0.27)';
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(capX + frontInset + 0.47, frontY + 0.22);
+    ctx.lineTo(capX + capW - frontInset - 0.47, frontY + 0.22);
+    ctx.stroke();
+
+    return (backY + frontY) * 0.50;
   }
 
   private roundRect(
