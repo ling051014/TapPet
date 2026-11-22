@@ -1763,25 +1763,52 @@ export class KuroCatEngine {
     ctx.translate(mx, my);
     ctx.rotate(-0.06);
 
-    // 柔和的 3D 底部邊緣與投影
+    // 下層外殼與柔和接觸陰影，讓滑鼠底部有實際的厚度。
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-    ctx.shadowBlur = 7;
-    ctx.shadowOffsetY = 3.5;
-    ctx.fillStyle = '#c8cac4';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.29)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = '#9a9f9b';
     ctx.beginPath();
-    ctx.ellipse(0, 1.8, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, rx, ry - 0.15, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    const baseGrad = ctx.createLinearGradient(-rx, -ry, rx, ry + 4);
+    baseGrad.addColorStop(0, '#e2e4de');
+    baseGrad.addColorStop(0.65, '#c4c9c4');
+    baseGrad.addColorStop(1, '#969e9b');
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 2.25, rx, ry - 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 58, 63, 0.36)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
 
-    // 滑鼠掌部主外殼（靠近貓咪的掌根在上方；左右鍵朝向外側下方）
-    const palmGrad = ctx.createLinearGradient(0, -ry, 0, 2);
-    palmGrad.addColorStop(0.0, '#ecece7');
-    palmGrad.addColorStop(1.0, '#f4f4f0');
+    // 連續的奶白色弧面頂殼，左右兩鍵不再預先分色。
+    const palmGrad = ctx.createLinearGradient(-rx * 0.85, -ry, rx * 0.8, ry);
+    palmGrad.addColorStop(0, '#fffefa');
+    palmGrad.addColorStop(0.35, '#fafbf7');
+    palmGrad.addColorStop(0.75, '#ecefec');
+    palmGrad.addColorStop(1, '#d7dcd8');
     ctx.fillStyle = palmGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1.2, rx - 1.25, ry - 1.75, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // 左上方微亮的反光加強頂殼弧度，與鍵盤的柔和光源一致。
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, -1.2, rx - 1.25, ry - 1.75, 0, 0, Math.PI * 2);
+    ctx.clip();
+    const sheen = ctx.createLinearGradient(-rx, -ry, rx * 0.3, ry);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.beginPath();
+    ctx.ellipse(-7, -9, 8, 14, -0.23, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // 裁切在滑鼠輪廓內，繪製左右鍵分開的前端按鍵區
     const isCatFacing = this.keyboardOrientation === 'cat';
