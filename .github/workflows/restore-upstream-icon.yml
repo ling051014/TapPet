@@ -1,0 +1,36 @@
+name: Restore byte-identical upstream macOS icon
+on:
+  push:
+    paths:
+      - '.github/workflows/restore-upstream-icon.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore-icon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify original KuroCat icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --output src-tauri/icons/icon.icns "https://raw.githubusercontent.com/qianyiai/kurocat/f66f3ee623f836d12fc8f805bf2703b1e0cac8c7/src-tauri/icons/icon.icns"
+          actual="$(git hash-object src-tauri/icons/icon.icns)"
+          expected="42b6217a10046833ef383762b027d36549ca3b56"
+          echo "Original blob: $expected"
+          echo "Downloaded blob: $actual"
+          test "$actual" = "$expected"
+      - name: Commit restored original icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src-tauri/icons/icon.icns
+          if git diff --cached --quiet; then
+            echo "Icon already matches upstream."
+          else
+            git commit -m "Restore byte-identical upstream macOS icon"
+            git push
+          fi
