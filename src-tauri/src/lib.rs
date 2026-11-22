@@ -775,7 +775,7 @@ pub fn configure_macos_fullscreen_overlay(win: &tauri::WebviewWindow, always_on_
                 std::mem::transmute(objc_msgSend as *const ());
 
             let cur = get_fn(raw_ns_win, sel_get_behavior);
-            // CanJoinAllSpaces（1 << 0）｜Stationary（1 << 4）｜FullScreenAuxiliary（1 << 8）
+            // macOS 視窗集合選項：CanJoinAllSpaces（1 << 0）｜Stationary（1 << 4）｜FullScreenAuxiliary（1 << 8）
             let next = cur | (1 << 0) | (1 << 4) | (1 << 8);
             set_usize_fn(raw_ns_win, sel_set_behavior, next);
             // NSStatusWindowLevel 為 25（高於原生全螢幕應用與遊戲）；Normal 為 0
