@@ -204,14 +204,14 @@ def classify_platform(filename: str) -> str:
         return "Windows 65%安裝版"
     if "windows-x64.exe" in low:
         return "Windows 綠色單檔案"
-    return "其他安裝包"
+    return "其他安裝檔"
 
 
 def parse_device(ua: str) -> str:
     u = ua or ""
     low = u.lower()
     if not u:
-        return "未知客戶端"
+        return "未知用戶端"
 
     os_label = "其他系統"
     if "iphone" in low or "ipad" in low:
@@ -698,7 +698,7 @@ def render_dashboard_html(data: dict[str, Any], token: str, show_raw: bool) -> s
 
     <div class="grid-2">
       <div class="card">
-        <h2>各安裝包下載分佈</h2>
+        <h2>各安裝檔下載分佈</h2>
         {file_rows_html}
       </div>
       <div class="card">
@@ -721,11 +721,11 @@ def render_dashboard_html(data: dict[str, Any], token: str, show_raw: bool) -> s
           <thead>
             <tr>
               <th>北京時間</th>
-              <th>安裝包</th>
+              <th>安裝檔</th>
               <th>渠道</th>
               <th>地區</th>
               <th>真實 IP</th>
-              <th>裝置 / 客戶端</th>
+              <th>裝置 / 用戶端</th>
               <th>來源 Referer</th>
             </tr>
           </thead>
@@ -756,7 +756,7 @@ def render_dashboard_html(data: dict[str, Any], token: str, show_raw: bool) -> s
 def render_csv(rows: list[dict[str, Any]]) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["ID", "北京時間", "渠道", "版本", "安裝包", "平臺分類", "計入次數", "狀態原因", "地區", "真實IP", "裝置客戶端", "來源Referer", "UserAgent"])
+    writer.writerow(["ID", "北京時間", "渠道", "版本", "安裝檔", "平臺分類", "計入次數", "狀態原因", "地區", "真實IP", "裝置用戶端", "來源Referer", "UserAgent"])
     for r in rows:
         writer.writerow([
             r["id"], r["ts_cst"], r["source"], r["version"], r["filename"], r["platform"],

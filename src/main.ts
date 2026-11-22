@@ -469,7 +469,7 @@ async function bootstrap(): Promise<void> {
     syncMenuUI();
     if (prevLock !== null && prevLock !== settings.clickThroughLocked) {
       if (settings.clickThroughLocked) {
-        showUpdateToast('🔒 已鎖定穿透（按住 Alt 點選或 ^ 托盤解鎖）', { autoHideMs: 4200 });
+        showUpdateToast('🔒 已鎖定穿透（按住 Alt 點選或 ^ 系統匣解鎖）', { autoHideMs: 4200 });
       } else {
         showUpdateToast('🔓 已解除穿透，可直接拖動或右鍵', { autoHideMs: 2200 });
       }

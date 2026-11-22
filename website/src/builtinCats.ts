@@ -138,7 +138,7 @@ export const BUILTIN_WEB_CATS: CatSkinConfig[] = [
   },
   {
     id: 'tuxedo',
-    name: '奶牛貓',
+    name: '乳牛貓',
     emoji: '🐄',
     builtin: true,
     furColor: '#1d1f24',

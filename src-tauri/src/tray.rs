@@ -89,7 +89,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let mcp_toggle = CheckMenuItem::with_id(
         app,
         "mcp_toggle",
-        "開啟 MCP 擴充套件服務",
+        "開啟 MCP 擴充功能服務",
         true,
         initial.mcp_enabled,
         None::<&str>,
@@ -99,7 +99,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let breed_ragdoll = MenuItem::with_id(app, "breed_ragdoll", "暖奶茶布偶貓", true, None::<&str>)?;
     let breed_orange = MenuItem::with_id(app, "breed_orange", "大橘貓（虎斑）", true, None::<&str>)?;
     let breed_calico = MenuItem::with_id(app, "breed_calico", "三花貓", true, None::<&str>)?;
-    let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", "奶牛貓", true, None::<&str>)?;
+    let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", "乳牛貓", true, None::<&str>)?;
     let breed_siamese = MenuItem::with_id(app, "breed_siamese", "暹羅貓", true, None::<&str>)?;
     let breed_dafeiyu = MenuItem::with_id(app, "breed_dafeiyu", "🐳 大肥魚（鯨魚娘）", true, None::<&str>)?;
     let breed_menu = Submenu::with_items(
@@ -158,7 +158,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         let mac_diag = MenuItem::with_id(
             app,
             "mac_diagnose_input",
-            "檢視鍵盤監聽與許可權診斷",
+            "檢視鍵盤監聽與權限診斷",
             true,
             None::<&str>,
         )?;
@@ -179,7 +179,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         )?;
         Submenu::with_items(
             app,
-            "鍵盤監聽與許可權",
+            "鍵盤監聽與權限",
             true,
             &[
                 &mac_reconnect,

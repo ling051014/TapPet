@@ -340,7 +340,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if err.is_empty() {
-            "下載安裝包失敗".to_string()
+            "下載安裝檔失敗".to_string()
         } else {
             err.lines().next().unwrap_or(&err).to_string()
         });
@@ -505,7 +505,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         emit_progress(
             app,
             "verifying",
-            "正在校驗安裝包完整性...",
+            "正在校驗安裝檔完整性...",
             Some(info.clone()),
         );
         let shasum = Command::new("/usr/bin/shasum")
@@ -515,7 +515,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         let out_str = String::from_utf8_lossy(&shasum.stdout);
         let actual = out_str.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
         if actual != expected_sha.to_ascii_lowercase() {
-            return Err("安裝包 SHA-256 校驗未通過".to_string());
+            return Err("安裝檔 SHA-256 校驗未通過".to_string());
         }
     }
 

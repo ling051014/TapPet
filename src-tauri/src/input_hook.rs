@@ -797,25 +797,25 @@ pub mod macos_hook {
         let tap_txt = if st.tap_active && st.tap_has_keyboard {
             "執行中（鍵鼠）"
         } else if st.tap_active {
-            "僅滑鼠（缺少鍵盤許可權）"
+            "僅滑鼠（缺少鍵盤權限）"
         } else {
             "未執行"
         };
         let hid_txt = if st.hid_active {
             "執行中（相容 Karabiner）"
         } else {
-            "未執行（需輸入監控許可權）"
+            "未執行（需輸入監控權限）"
         };
         let tip = if !st.accessibility || !st.input_monitoring {
             "若系統設定裡開關亮著但這裡顯示「未生效」，說明更新版本後系統快取過期：請在「輔助功能」和「輸入監控」中選中 KuroCat 點左下角「-」號刪除，再點「+」號重新新增並重啟。"
         } else if st.key_events_received == 0 {
-            "許可權均已生效！請先隨便敲幾下鍵盤測試；若使用 Karabiner-Elements 仍無響應，可點選托盤「重新連線鍵盤監聽」。"
+            "權限均已生效！請先隨便敲幾下鍵盤測試；若使用 Karabiner-Elements 仍無響應，可點選系統匣「重新連線鍵盤監聽」。"
         } else {
             "鍵盤監聽工作正常！"
         };
 
         let msg = format!(
-            "輔助功能許可權：{}\n輸入監控許可權：{}\nCGEventTap 通道：{}\nIOHIDManager 通道：{}\n已收到全域性按鍵：{} 次\n\n{}",
+            "輔助功能權限：{}\n輸入監控權限：{}\nCGEventTap 通道：{}\nIOHIDManager 通道：{}\n已收到全域按鍵：{} 次\n\n{}",
             ax_txt, listen_txt, tap_txt, hid_txt, st.key_events_received, tip
         );
         let escaped = msg

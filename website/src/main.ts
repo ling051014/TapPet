@@ -619,7 +619,7 @@ function initMcpCodeTabs(): void {
       navigator.clipboard.writeText(snippets[active].raw).then(() => {
         copyBtn.textContent = '已複製 ✓';
         window.setTimeout(() => {
-          copyBtn.textContent = '複製配置';
+          copyBtn.textContent = '複製設定';
         }, 1600);
       });
     });

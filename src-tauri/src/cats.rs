@@ -329,7 +329,7 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             id: "tuxedo".to_string(),
-            name: "奶牛貓".to_string(),
+            name: "乳牛貓".to_string(),
             emoji: Some("🐄".to_string()),
             builtin: true,
             fur_color: "#1d1f24".to_string(),
@@ -594,7 +594,7 @@ pub fn cat_schema_guide() -> serde_json::Value {
             },
             "tuxedo": {
                 "id": "tuxedo",
-                "name": "奶牛貓",
+                "name": "乳牛貓",
                 "emoji": "🐄",
                 "pattern": "tuxedo",
                 "furColor": "#1d1f24",
