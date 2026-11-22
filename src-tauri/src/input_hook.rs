@@ -39,8 +39,8 @@ pub enum InputEvent {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum KeySource {
-    Primary = 0, // Windows WH_KEYBOARD_LL or macOS CGEventTap
-    Hid = 1,     // macOS IOHIDManager (Karabiner VirtualHIDKeyboard / Secure Input resilient)
+    Primary = 0, // Windows 使用 WH_KEYBOARD_LL；macOS 使用 CGEventTap
+    Hid = 1,     // macOS 使用 IOHIDManager，可處理 Karabiner 虛擬 HID 鍵盤及安全輸入
 }
 
 enum RawHookMsg {
@@ -75,7 +75,7 @@ pub fn set_password_privacy_active(active: bool) {
 #[cfg(windows)]
 static WIN_HOOK_TID: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
-const WM_KURO_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP + 7
+const WM_KURO_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP 訊息偏移量 +7
 
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -114,8 +114,8 @@ pub fn set_hooks_paused(paused: bool) {
     }
 }
 
-/// Deduplicates held key repeats AND cross-source duplicates when macOS CGEventTap
-/// and IOHIDManager both report the same physical or Karabiner-synthesized keystroke.
+/// 在 macOS 的 CGEventTap 與 IOHIDManager 同時回報相同實體按鍵或
+/// Karabiner 模擬按鍵時，排除持續按住的重複事件及跨來源的重複事件
 struct KeyDeduplicator {
     logical_pressed: [bool; 512],
     last_down: [Option<(Instant, KeySource)>; 512],
@@ -129,8 +129,8 @@ impl KeyDeduplicator {
         }
     }
 
-    /// Returns `Some(repeat)` if a `KeyDown` should be emitted, or `None` if suppressed
-    /// as a cross-source duplicate.
+    /// 應發送 KeyDown 時回傳 Some(repeat)；
+    /// 若為跨來源重複事件則回傳 None
     fn on_key_down(&mut self, vk: u32, source: KeySource, now: Instant) -> Option<bool> {
         let idx = vk as usize;
         if idx >= 512 {
@@ -139,14 +139,14 @@ impl KeyDeduplicator {
         if self.logical_pressed[idx] {
             if let Some((_, prev_src)) = self.last_down[idx] {
                 if prev_src != source {
-                    // Shadow event from the parallel capture channel while key is already held.
+                    // 按鍵已按住時，另一個同步擷取管道送來的重複事件
                     return None;
                 }
             }
             return Some(true);
         }
-        // Guard against micro-tap race: channel A delivered Down+Up, then channel B delivers
-        // the same keystroke's Down a few ms later.
+        // 防止極短按壓的競態條件：管道 A 已送出按下與放開，
+        // 數毫秒後管道 B 才補送相同按鍵的按下事件
         if let Some((prev_at, prev_src)) = self.last_down[idx] {
             if prev_src != source && now.duration_since(prev_at) < Duration::from_millis(40) {
                 return None;
@@ -157,7 +157,7 @@ impl KeyDeduplicator {
         Some(false)
     }
 
-    /// Returns `true` if a `KeyUp` should be emitted.
+    /// 若應發送 KeyUp 則回傳 true
     fn on_key_up(&mut self, vk: u32, _source: KeySource) -> bool {
         let idx = vk as usize;
         if idx >= 512 {
@@ -171,23 +171,23 @@ impl KeyDeduplicator {
     }
 }
 
-/// Maps USB HID Usage ID (Usage Page 0x07: Keyboard/Keypad) to Windows VK codes
-/// used by the KuroCat frontend keyboard layout.
+/// 將 USB HID 使用代碼（用途頁 0x07，鍵盤／數字鍵盤）轉成
+/// KuroCat 前端鍵盤配置使用的 Windows 虛擬按鍵代碼
 #[allow(dead_code)]
 pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
     let vk = match usage {
-        // Letters A..Z (0x04..=0x1D)
+        // 字母 A～Z（0x04～0x1D）
         0x04..=0x1D => 0x41 + (usage - 0x04),
-        // Digits 1..9 (0x1E..=0x26), 0 (0x27)
+        // 數字 1～9（0x1E～0x26），以及 0（0x27）
         0x1E..=0x26 => 0x31 + (usage - 0x1E),
         0x27 => 0x30,
-        // Control & editing
+        // 控制與編輯按鍵
         0x28 => 0x0D, // Return / Enter
         0x29 => 0x1B, // Escape
         0x2A => 0x08, // Backspace (Delete)
         0x2B => 0x09, // Tab
         0x2C => 0x20, // Space
-        // Punctuation
+        // 標點符號鍵
         0x2D => 0xBD, // -
         0x2E => 0xBB, // =
         0x2F => 0xDB, // [
@@ -200,9 +200,9 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x37 => 0xBE, // .
         0x38 => 0xBF, // /
         0x39 => 0x14, // CapsLock
-        // Function keys F1..F12 (0x3A..=0x45)
+        // 功能鍵 F1～F12（0x3A～0x45）
         0x3A..=0x45 => 0x70 + (usage - 0x3A),
-        // Navigation
+        // 導覽按鍵
         0x49 => 0x2D, // Insert
         0x4A => 0x24, // Home
         0x4B => 0x21, // PageUp
@@ -213,7 +213,7 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x50 => 0x25, // Left
         0x51 => 0x28, // Down
         0x52 => 0x26, // Up
-        // Numpad
+        // 數字鍵盤
         0x53 => 0x90,  // NumLock / Clear
         0x54 => 0x6F,  // Numpad /
         0x55 => 0x6A,  // Numpad *
@@ -223,7 +223,7 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x59..=0x61 => 0x61 + (usage - 0x59), // Numpad 1..9
         0x62 => 0x60,  // Numpad 0
         0x63 => 0x6E,  // Numpad .
-        // Modifiers
+        // 修飾鍵
         0xE0 => 0xA2, // Left Control
         0xE1 => 0xA0, // Left Shift
         0xE2 => 0xA4, // Left Option / Alt
@@ -241,8 +241,8 @@ pub fn start_global_hooks(app: AppHandle) {
     let (tx, rx) = mpsc::channel::<RawHookMsg>();
     let _ = HOOK_TX.set(tx);
 
-    // Dispatcher thread: deduplicates held key repeats & dual-channel macOS events,
-    // and throttles mouse moves to ~60Hz
+    // 事件派送執行緒：排除持續按鍵重複事件與 macOS 雙管道事件，
+    // 並將滑鼠移動事件限制在約 60Hz
     std::thread::spawn(move || {
         let mut dedup = KeyDeduplicator::new();
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
@@ -257,7 +257,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         ALT_HELD.store(true, Ordering::Relaxed);
                     }
                     if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
-                        // Zero password keystrokes leave Rust — only emit a content-less privacy pulse!
+                        // 密碼輸入的按鍵內容絕不離開 Rust，只發送不含內容的隱私狀態訊號
                         if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
                             if !repeat {
                                 let _ = app.emit("kuro-input", InputEvent::PrivacyTyping);
@@ -365,7 +365,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
     if code >= 0 {
         let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
         let msg = wparam as u32;
-        // Distinguish Numpad Enter (VK_RETURN with LLKHF_EXTENDED=0x01) from main Enter for 108-key layouts
+        // 區分數字鍵盤 Enter（具有 LLKHF_EXTENDED=0x01 的 VK_RETURN）與主鍵盤 Enter，供 108 鍵配置使用
         let mapped_vk = if kb.vkCode == 0x0d && (kb.flags & 0x01) != 0 {
             0x10d
         } else {
@@ -451,7 +451,7 @@ fn run_windows_hook_loop() {
     };
 
     unsafe {
-        // Ensure the thread message queue exists before publishing WIN_HOOK_TID
+        // 在發布 WIN_HOOK_TID 前，確保執行緒訊息佇列已建立
         let mut init_msg: MSG = std::mem::zeroed();
         PeekMessageW(&mut init_msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         WIN_HOOK_TID.store(GetCurrentThreadId(), Ordering::SeqCst);
@@ -585,7 +585,7 @@ pub mod macos_hook {
     const K_HID_USAGE_GD_KEYPAD: i32 = 0x07;
     const K_HID_PAGE_KEYBOARD_OR_KEYPAD: u32 = 0x07;
 
-    // CGEventFlags modifier masks
+    // CGEventFlags 的修飾鍵遮罩
     const FLAG_CAPS_LOCK: u64 = 0x00010000;
     const FLAG_SHIFT: u64 = 0x00020000;
     const FLAG_CONTROL: u64 = 0x00040000;
@@ -876,7 +876,7 @@ pub mod macos_hook {
 
     fn macos_keycode_to_vk(kc: u16) -> Option<u32> {
         let vk = match kc {
-            // Letters
+            // 字母鍵
             0x00 => 0x41, // A
             0x0B => 0x42, // B
             0x08 => 0x43, // C
@@ -903,7 +903,7 @@ pub mod macos_hook {
             0x07 => 0x58, // X
             0x10 => 0x59, // Y
             0x06 => 0x5A, // Z
-            // Digits
+            // 數字鍵
             0x1D => 0x30, // 0
             0x12 => 0x31, // 1
             0x13 => 0x32, // 2
@@ -914,7 +914,7 @@ pub mod macos_hook {
             0x1A => 0x37, // 7
             0x1C => 0x38, // 8
             0x19 => 0x39, // 9
-            // Punctuation
+            // 標點符號鍵
             0x1B => 0xBD, // -
             0x18 => 0xBB, // =
             0x21 => 0xDB, // [
@@ -926,7 +926,7 @@ pub mod macos_hook {
             0x2F => 0xBE, // .
             0x2C => 0xBF, // /
             0x32 => 0xC0, // `
-            // Control & editing
+            // 控制與編輯按鍵
             0x35 => 0x1B,  // Esc
             0x30 => 0x09,  // Tab
             0x31 => 0x20,  // Space
@@ -935,7 +935,7 @@ pub mod macos_hook {
             0x33 => 0x08,  // Backspace (Delete)
             0x75 => 0x2E,  // Forward Delete
             0x39 => 0x14,  // CapsLock
-            // Numpad
+            // 數字鍵盤
             0x47 => 0x90, // Clear / NumLock
             0x4B => 0x6F, // Numpad /
             0x43 => 0x6A, // Numpad *
@@ -952,7 +952,7 @@ pub mod macos_hook {
             0x59 => 0x67, // Numpad 7
             0x5B => 0x68, // Numpad 8
             0x5C => 0x69, // Numpad 9
-            // Modifiers
+            // 修飾鍵
             0x38 => 0xA0, // LShift
             0x3C => 0xA1, // RShift
             0x3B => 0xA2, // LCtrl
@@ -961,7 +961,7 @@ pub mod macos_hook {
             0x3D => 0xA5, // ROption (Alt)
             0x37 => 0x5B, // LCommand (Win)
             0x36 => 0x5C, // RCommand (Win)
-            // Arrows & navigation
+            // 方向鍵與導覽鍵
             0x7B => 0x25, // Left
             0x7C => 0x27, // Right
             0x7D => 0x28, // Down
@@ -970,7 +970,7 @@ pub mod macos_hook {
             0x77 => 0x23, // End
             0x74 => 0x21, // PgUp
             0x79 => 0x22, // PgDn
-            // Function keys
+            // 功能鍵
             0x7A => 0x70, // F1
             0x78 => 0x71, // F2
             0x63 => 0x72, // F3
@@ -1189,8 +1189,8 @@ pub mod macos_hook {
         dict
     }
 
-    /// Creates a non-exclusive read-only IOHIDManager subscribed to all Keyboard & Keypad
-    /// devices (including Karabiner-Elements DriverKit VirtualHIDKeyboard).
+    /// 建立非獨占、唯讀的 IOHIDManager，訂閱所有鍵盤與數字鍵盤裝置，
+    /// 包含 Karabiner-Elements DriverKit 虛擬 HID 鍵盤
     unsafe fn start_hid_keyboard_listener(rl: CFRunLoopRef) -> IOHIDManagerRef {
         let mgr = IOHIDManagerCreate(std::ptr::null(), K_IO_HID_OPTIONS_TYPE_NONE);
         if mgr.is_null() {
@@ -1231,12 +1231,12 @@ pub mod macos_hook {
         mgr
     }
 
-    /// Periodic self-healing watchdog running on the exact same CFRunLoop thread.
-    /// Automatically tears down & rebuilds listeners when:
-    /// 1. The user grants Input Monitoring or Accessibility after launch (no restart needed!)
-    /// 2. The Mac wakes from sleep (wall-clock jump > 12s, where Karabiner/WindowServer taps often stale)
-    /// 3. The CGEventTap gets disabled and cannot be re-enabled in place
-    /// 4. The user clicks "重新連線鍵盤監聽" in the menu bar
+    /// 在相同 CFRunLoop 執行緒上週期性執行的自動修復監控程式
+    /// 遇到以下情況會自動移除並重建監聽器：
+    /// 1. 程式啟動後，使用者才授予輸入監控或輔助使用權限（無須重新啟動）
+    /// 2. Mac 從睡眠狀態恢復（系統時間跳動超過 12 秒，可能導致事件監聽失效）
+    /// 3. CGEventTap 停用且無法直接重新啟用
+    /// 4. 使用者在選單列點選「重新連線鍵盤監聽」
     extern "C" fn health_timer_callback(_timer: CFRunLoopTimerRef, _info: *mut c_void) {
         unsafe {
             let now_ms = wall_clock_ms();
@@ -1282,7 +1282,7 @@ pub mod macos_hook {
     }
 
     pub fn run_macos_hook_loop() {
-        // Trigger both Accessibility and Input Monitoring prompts once on first launch
+        // 首次啟動時，請求輔助使用與輸入監控權限
         request_permissions_once();
 
         let mouse_mask: CGEventMask = (1u64 << K_CG_EVENT_LEFT_MOUSE_DOWN)
@@ -1319,9 +1319,9 @@ pub mod macos_hook {
 
                 let rl = CFRunLoopGetCurrent();
 
-                // Channel 1: CGEventTap (mouse + keyboard; prefers passive LISTEN_ONLY, falls back
-                // to pass-through DEFAULT tap if ListenEvent TCC is lagging behind Accessibility,
-                // or mouse-only tap if keyboard is exclusively served via IOHIDManager)
+                // 管道 1：CGEventTap 同時擷取滑鼠與鍵盤，優先使用被動的 LISTEN_ONLY；
+                // 若 ListenEvent 的 TCC 權限尚未同步到輔助使用權限，改用可透傳的 DEFAULT；
+                // 若鍵盤僅由 IOHIDManager 提供，則退回只擷取滑鼠的監聽方式
                 let mut tap_has_kb = true;
                 let mut tap = CGEventTapCreate(
                     K_CG_SESSION_EVENT_TAP,
@@ -1373,10 +1373,10 @@ pub mod macos_hook {
                     TAP_HAS_KEYBOARD.store(false, Ordering::Release);
                 }
 
-                // Channel 2: Non-exclusive read-only IOHIDManager for Keyboard & Keypad.
-                // Receives events directly from physical keyboards AND Karabiner-Elements
-                // DriverKit VirtualHIDKeyboard, even when CGEventTap is blocked by Secure Input
-                // or disrupted by third-party event taps.
+                // 管道 2：非獨占唯讀的 IOHIDManager，監聽鍵盤及數字鍵盤
+                // 直接接收實體鍵盤及 Karabiner-Elements
+                // DriverKit 虛擬 HID 鍵盤事件，即使 CGEventTap 受到安全輸入阻擋，
+                // 或受到其他程式事件監聽器干擾，也能正常接收
                 let hid_mgr = if listen_ok {
                     start_hid_keyboard_listener(rl)
                 } else {
@@ -1392,7 +1392,7 @@ pub mod macos_hook {
                     continue;
                 }
 
-                // 2-second watchdog timer on the same RunLoop for zero-restart permission upgrades & sleep recovery
+                // 在相同 RunLoop 上以兩秒週期監控，支援權限更新與睡眠恢復而無須重啟
                 let timer = CFRunLoopTimerCreate(
                     std::ptr::null(),
                     CFAbsoluteTimeGetCurrent() + 2.0,
@@ -1408,7 +1408,7 @@ pub mod macos_hook {
 
                 CFRunLoopRun();
 
-                // Clean teardown before re-initializing
+                // 重新初始化前清除舊有資源
                 if !timer.is_null() {
                     CFRunLoopTimerInvalidate(timer);
                     CFRelease(timer as *const c_void);
@@ -1462,24 +1462,24 @@ mod tests {
         let mut dedup = KeyDeduplicator::new();
         let t0 = Instant::now();
 
-        // Key pressed: HID arrives first, CGEventTap arrives 2ms later -> only 1 non-repeat KeyDown
+        // 按下按鍵：HID 先送達，CGEventTap 於 2ms 後送達，只保留一次非重複 KeyDown
         assert_eq!(dedup.on_key_down(0x41, KeySource::Hid, t0), Some(false));
         assert_eq!(
             dedup.on_key_down(0x41, KeySource::Primary, t0 + Duration::from_millis(2)),
             None
         );
 
-        // Held key repeat from the active source still reports repeat=true
+        // 持續按住按鍵時，原來源的重複事件仍須回報 repeat=true
         assert_eq!(
             dedup.on_key_down(0x41, KeySource::Hid, t0 + Duration::from_millis(350)),
             Some(true)
         );
 
-        // Key released: HID Up emits once, trailing CGEventTap Up is suppressed
+        // 放開按鍵：HID 的 KeyUp 只發送一次，後續 CGEventTap 的 KeyUp 會被忽略
         assert!(dedup.on_key_up(0x41, KeySource::Hid));
         assert!(!dedup.on_key_up(0x41, KeySource::Primary));
 
-        // Micro-tap race: HID Down+Up in 5ms, delayed CGEventTap Down arrives at +10ms -> suppressed
+        // 極短按壓競態：HID 在 5ms 內完成按放，延遲至 +10ms 的 CGEventTap 按下事件須忽略
         let t1 = t0 + Duration::from_millis(500);
         assert_eq!(dedup.on_key_down(0x42, KeySource::Hid, t1), Some(false));
         assert!(dedup.on_key_up(0x42, KeySource::Hid));
@@ -1488,7 +1488,7 @@ mod tests {
             None
         );
 
-        // Same-source rapid double-tap (even 20ms apart) is NEVER blocked
+        // 同一來源連續快速敲兩次（相隔 20ms）絕不能被阻擋
         let t2 = t1 + Duration::from_millis(200);
         assert_eq!(dedup.on_key_down(0x43, KeySource::Hid, t2), Some(false));
         assert!(dedup.on_key_up(0x43, KeySource::Hid));
