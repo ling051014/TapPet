@@ -2003,8 +2003,9 @@ export class KuroCatEngine {
         ctx.font = `700 ${fontSize}px ${fontFamily}`;
         const metrics = ctx.measureText(legend);
         const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+        // 字體上限略縮小，避免新的透視頂面讓原本字母顯得過大。
         const fittedSize = fontSize * Math.min(
-          1,
+          0.86,
           legendFace.width / Math.max(metrics.width, 1),
           legendFace.height / Math.max(inkHeight || fontSize, 1),
         );
