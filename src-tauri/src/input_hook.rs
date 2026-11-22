@@ -183,53 +183,53 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x27 => 0x30,
         // 控制與編輯按鍵
         0x28 => 0x0D, // Return / Enter
-        0x29 => 0x1B, // Escape
-        0x2A => 0x08, // Backspace (Delete)
-        0x2B => 0x09, // Tab
-        0x2C => 0x20, // Space
+        0x29 => 0x1B, // Escape（退出鍵）
+        0x2A => 0x08, // Backspace（退格鍵）
+        0x2B => 0x09, // Tab（定位鍵）
+        0x2C => 0x20, // Space（空白鍵）
         // 標點符號鍵
-        0x2D => 0xBD, // -
-        0x2E => 0xBB, // =
-        0x2F => 0xDB, // [
-        0x30 => 0xDD, // ]
-        0x31 | 0x32 => 0xDC, // \ and Non-US #
-        0x33 => 0xBA, // ;
-        0x34 => 0xDE, // '
-        0x35 => 0xC0, // `
-        0x36 => 0xBC, // ,
-        0x37 => 0xBE, // .
+        0x2D => 0xBD, // 符號鍵 -
+        0x2E => 0xBB, // 符號鍵 =
+        0x2F => 0xDB, // 符號鍵 [
+        0x30 => 0xDD, // 符號鍵 ]
+        0x31 | 0x32 => 0xDC, // 反斜線及非美規 # 鍵
+        0x33 => 0xBA, // 符號鍵 ;
+        0x34 => 0xDE, // 符號鍵 '
+        0x35 => 0xC0, // 符號鍵 `
+        0x36 => 0xBC, // 符號鍵 ,
+        0x37 => 0xBE, // 符號鍵 .
         0x38 => 0xBF, // /
-        0x39 => 0x14, // CapsLock
+        0x39 => 0x14, // CapsLock（大寫鎖定鍵）
         // 功能鍵 F1～F12（0x3A～0x45）
         0x3A..=0x45 => 0x70 + (usage - 0x3A),
         // 導覽按鍵
-        0x49 => 0x2D, // Insert
-        0x4A => 0x24, // Home
-        0x4B => 0x21, // PageUp
-        0x4C => 0x2E, // Forward Delete
-        0x4D => 0x23, // End
-        0x4E => 0x22, // PageDown
-        0x4F => 0x27, // Right
-        0x50 => 0x25, // Left
-        0x51 => 0x28, // Down
-        0x52 => 0x26, // Up
+        0x49 => 0x2D, // Insert（插入鍵）
+        0x4A => 0x24, // Home（行首鍵）
+        0x4B => 0x21, // PageUp（上一頁）
+        0x4C => 0x2E, // Delete（向前刪除）
+        0x4D => 0x23, // End（行尾鍵）
+        0x4E => 0x22, // PageDown（下一頁）
+        0x4F => 0x27, // 右方向鍵
+        0x50 => 0x25, // 左方向鍵
+        0x51 => 0x28, // 下方向鍵
+        0x52 => 0x26, // 上方向鍵
         // 數字鍵盤
         0x53 => 0x90,  // NumLock / Clear
         0x54 => 0x6F,  // Numpad /
-        0x55 => 0x6A,  // Numpad *
-        0x56 => 0x6D,  // Numpad -
-        0x57 => 0x6B,  // Numpad +
-        0x58 => 0x10D, // Numpad Enter
-        0x59..=0x61 => 0x61 + (usage - 0x59), // Numpad 1..9
-        0x62 => 0x60,  // Numpad 0
-        0x63 => 0x6E,  // Numpad .
+        0x55 => 0x6A,  // 數字鍵盤乘號
+        0x56 => 0x6D,  // 數字鍵盤減號
+        0x57 => 0x6B,  // 數字鍵盤加號
+        0x58 => 0x10D, // 數字鍵盤 Enter
+        0x59..=0x61 => 0x61 + (usage - 0x59), // 數字鍵盤 1～9
+        0x62 => 0x60,  // 數字鍵盤 0
+        0x63 => 0x6E,  // 數字鍵盤小數點
         // 修飾鍵
-        0xE0 => 0xA2, // Left Control
-        0xE1 => 0xA0, // Left Shift
+        0xE0 => 0xA2, // 左側 Ctrl
+        0xE1 => 0xA0, // 左側 Shift
         0xE2 => 0xA4, // Left Option / Alt
         0xE3 => 0x5B, // Left Command / GUI
-        0xE4 => 0xA3, // Right Control
-        0xE5 => 0xA1, // Right Shift
+        0xE4 => 0xA3, // 右側 Ctrl
+        0xE5 => 0xA1, // 右側 Shift
         0xE6 => 0xA5, // Right Option / Alt
         0xE7 => 0x5C, // Right Command / GUI
         _ => return None,
@@ -877,72 +877,72 @@ pub mod macos_hook {
     fn macos_keycode_to_vk(kc: u16) -> Option<u32> {
         let vk = match kc {
             // 字母鍵
-            0x00 => 0x41, // A
-            0x0B => 0x42, // B
-            0x08 => 0x43, // C
-            0x02 => 0x44, // D
-            0x0E => 0x45, // E
-            0x03 => 0x46, // F
-            0x05 => 0x47, // G
-            0x04 => 0x48, // H
-            0x22 => 0x49, // I
-            0x26 => 0x4A, // J
-            0x28 => 0x4B, // K
-            0x25 => 0x4C, // L
-            0x2E => 0x4D, // M
-            0x2D => 0x4E, // N
-            0x1F => 0x4F, // O
-            0x23 => 0x50, // P
-            0x0C => 0x51, // Q
-            0x0F => 0x52, // R
-            0x01 => 0x53, // S
-            0x11 => 0x54, // T
-            0x20 => 0x55, // U
-            0x09 => 0x56, // V
-            0x0D => 0x57, // W
-            0x07 => 0x58, // X
-            0x10 => 0x59, // Y
-            0x06 => 0x5A, // Z
+            0x00 => 0x41, // 字母 A
+            0x0B => 0x42, // 字母 B
+            0x08 => 0x43, // 字母 C
+            0x02 => 0x44, // 字母 D
+            0x0E => 0x45, // 字母 E
+            0x03 => 0x46, // 字母 F
+            0x05 => 0x47, // 字母 G
+            0x04 => 0x48, // 字母 H
+            0x22 => 0x49, // 字母 I
+            0x26 => 0x4A, // 字母 J
+            0x28 => 0x4B, // 字母 K
+            0x25 => 0x4C, // 字母 L
+            0x2E => 0x4D, // 字母 M
+            0x2D => 0x4E, // 字母 N
+            0x1F => 0x4F, // 字母 O
+            0x23 => 0x50, // 字母 P
+            0x0C => 0x51, // 字母 Q
+            0x0F => 0x52, // 字母 R
+            0x01 => 0x53, // 字母 S
+            0x11 => 0x54, // 字母 T
+            0x20 => 0x55, // 字母 U
+            0x09 => 0x56, // 字母 V
+            0x0D => 0x57, // 字母 W
+            0x07 => 0x58, // 字母 X
+            0x10 => 0x59, // 字母 Y
+            0x06 => 0x5A, // 字母 Z
             // 數字鍵
-            0x1D => 0x30, // 0
-            0x12 => 0x31, // 1
-            0x13 => 0x32, // 2
-            0x14 => 0x33, // 3
-            0x15 => 0x34, // 4
-            0x17 => 0x35, // 5
-            0x16 => 0x36, // 6
-            0x1A => 0x37, // 7
-            0x1C => 0x38, // 8
-            0x19 => 0x39, // 9
+            0x1D => 0x30, // 數字 0
+            0x12 => 0x31, // 數字 1
+            0x13 => 0x32, // 數字 2
+            0x14 => 0x33, // 數字 3
+            0x15 => 0x34, // 數字 4
+            0x17 => 0x35, // 數字 5
+            0x16 => 0x36, // 數字 6
+            0x1A => 0x37, // 數字 7
+            0x1C => 0x38, // 數字 8
+            0x19 => 0x39, // 數字 9
             // 標點符號鍵
-            0x1B => 0xBD, // -
-            0x18 => 0xBB, // =
-            0x21 => 0xDB, // [
-            0x1E => 0xDD, // ]
-            0x2A => 0xDC, // \
-            0x29 => 0xBA, // ;
-            0x27 => 0xDE, // '
-            0x2B => 0xBC, // ,
-            0x2F => 0xBE, // .
+            0x1B => 0xBD, // 符號鍵 -
+            0x18 => 0xBB, // 符號鍵 =
+            0x21 => 0xDB, // 符號鍵 [
+            0x1E => 0xDD, // 符號鍵 ]
+            0x2A => 0xDC, // 符號鍵 \
+            0x29 => 0xBA, // 符號鍵 ;
+            0x27 => 0xDE, // 符號鍵 '
+            0x2B => 0xBC, // 符號鍵 ,
+            0x2F => 0xBE, // 符號鍵 .
             0x2C => 0xBF, // /
-            0x32 => 0xC0, // `
+            0x32 => 0xC0, // 符號鍵 `
             // 控制與編輯按鍵
-            0x35 => 0x1B,  // Esc
-            0x30 => 0x09,  // Tab
-            0x31 => 0x20,  // Space
-            0x24 => 0x0D,  // Return
-            0x4C => 0x10D, // Numpad Enter
-            0x33 => 0x08,  // Backspace (Delete)
-            0x75 => 0x2E,  // Forward Delete
-            0x39 => 0x14,  // CapsLock
+            0x35 => 0x1B,  // Esc（退出鍵）
+            0x30 => 0x09,  // Tab（定位鍵）
+            0x31 => 0x20,  // Space（空白鍵）
+            0x24 => 0x0D,  // Return（確認鍵）
+            0x4C => 0x10D, // 數字鍵盤 Enter
+            0x33 => 0x08,  // Backspace（退格鍵）
+            0x75 => 0x2E,  // Delete（向前刪除）
+            0x39 => 0x14,  // CapsLock（大寫鎖定鍵）
             // 數字鍵盤
             0x47 => 0x90, // Clear / NumLock
             0x4B => 0x6F, // Numpad /
-            0x43 => 0x6A, // Numpad *
-            0x4E => 0x6D, // Numpad -
-            0x45 => 0x6B, // Numpad +
-            0x41 => 0x6E, // Numpad .
-            0x52 => 0x60, // Numpad 0
+            0x43 => 0x6A, // 數字鍵盤乘號
+            0x4E => 0x6D, // 數字鍵盤減號
+            0x45 => 0x6B, // 數字鍵盤加號
+            0x41 => 0x6E, // 數字鍵盤小數點
+            0x52 => 0x60, // 數字鍵盤 0
             0x53 => 0x61, // Numpad 1
             0x54 => 0x62, // Numpad 2
             0x55 => 0x63, // Numpad 3
@@ -953,36 +953,36 @@ pub mod macos_hook {
             0x5B => 0x68, // Numpad 8
             0x5C => 0x69, // Numpad 9
             // 修飾鍵
-            0x38 => 0xA0, // LShift
-            0x3C => 0xA1, // RShift
-            0x3B => 0xA2, // LCtrl
-            0x3E => 0xA3, // RCtrl
-            0x3A => 0xA4, // LOption (Alt)
-            0x3D => 0xA5, // ROption (Alt)
-            0x37 => 0x5B, // LCommand (Win)
-            0x36 => 0x5C, // RCommand (Win)
+            0x38 => 0xA0, // 左側 Shift
+            0x3C => 0xA1, // 右側 Shift
+            0x3B => 0xA2, // 左側 Ctrl
+            0x3E => 0xA3, // 右側 Ctrl
+            0x3A => 0xA4, // 左側 Option／Alt
+            0x3D => 0xA5, // 右側 Option／Alt
+            0x37 => 0x5B, // 左側 Command／Win
+            0x36 => 0x5C, // 右側 Command／Win
             // 方向鍵與導覽鍵
-            0x7B => 0x25, // Left
-            0x7C => 0x27, // Right
-            0x7D => 0x28, // Down
-            0x7E => 0x26, // Up
-            0x73 => 0x24, // Home
-            0x77 => 0x23, // End
-            0x74 => 0x21, // PgUp
-            0x79 => 0x22, // PgDn
+            0x7B => 0x25, // 左方向鍵
+            0x7C => 0x27, // 右方向鍵
+            0x7D => 0x28, // 下方向鍵
+            0x7E => 0x26, // 上方向鍵
+            0x73 => 0x24, // Home（行首鍵）
+            0x77 => 0x23, // End（行尾鍵）
+            0x74 => 0x21, // PageUp（上一頁）
+            0x79 => 0x22, // PageDown（下一頁）
             // 功能鍵
-            0x7A => 0x70, // F1
-            0x78 => 0x71, // F2
-            0x63 => 0x72, // F3
-            0x76 => 0x73, // F4
-            0x60 => 0x74, // F5
-            0x61 => 0x75, // F6
-            0x62 => 0x76, // F7
-            0x64 => 0x77, // F8
-            0x65 => 0x78, // F9
-            0x6D => 0x79, // F10
-            0x67 => 0x7A, // F11
-            0x6F => 0x7B, // F12
+            0x7A => 0x70, // 功能鍵 F1
+            0x78 => 0x71, // 功能鍵 F2
+            0x63 => 0x72, // 功能鍵 F3
+            0x76 => 0x73, // 功能鍵 F4
+            0x60 => 0x74, // 功能鍵 F5
+            0x61 => 0x75, // 功能鍵 F6
+            0x62 => 0x76, // 功能鍵 F7
+            0x64 => 0x77, // 功能鍵 F8
+            0x65 => 0x78, // 功能鍵 F9
+            0x6D => 0x79, // 功能鍵 F10
+            0x67 => 0x7A, // 功能鍵 F11
+            0x6F => 0x7B, // 功能鍵 F12
             _ => return None,
         };
         Some(vk)
@@ -1442,17 +1442,17 @@ mod tests {
 
     #[test]
     fn hid_usage_maps_letters_digits_modifiers_and_numpad() {
-        assert_eq!(hid_usage_to_vk(0x04), Some(0x41)); // A
-        assert_eq!(hid_usage_to_vk(0x1D), Some(0x5A)); // Z
-        assert_eq!(hid_usage_to_vk(0x1E), Some(0x31)); // 1
-        assert_eq!(hid_usage_to_vk(0x27), Some(0x30)); // 0
-        assert_eq!(hid_usage_to_vk(0x28), Some(0x0D)); // Enter
-        assert_eq!(hid_usage_to_vk(0x29), Some(0x1B)); // Esc
-        assert_eq!(hid_usage_to_vk(0x2C), Some(0x20)); // Space
-        assert_eq!(hid_usage_to_vk(0x58), Some(0x10D)); // Numpad Enter
-        assert_eq!(hid_usage_to_vk(0xE0), Some(0xA2)); // LCtrl
-        assert_eq!(hid_usage_to_vk(0xE3), Some(0x5B)); // LCommand
-        assert_eq!(hid_usage_to_vk(0xE7), Some(0x5C)); // RCommand
+        assert_eq!(hid_usage_to_vk(0x04), Some(0x41)); // 字母 A
+        assert_eq!(hid_usage_to_vk(0x1D), Some(0x5A)); // 字母 Z
+        assert_eq!(hid_usage_to_vk(0x1E), Some(0x31)); // 數字 1
+        assert_eq!(hid_usage_to_vk(0x27), Some(0x30)); // 數字 0
+        assert_eq!(hid_usage_to_vk(0x28), Some(0x0D)); // Enter（確認鍵）
+        assert_eq!(hid_usage_to_vk(0x29), Some(0x1B)); // Esc（退出鍵）
+        assert_eq!(hid_usage_to_vk(0x2C), Some(0x20)); // Space（空白鍵）
+        assert_eq!(hid_usage_to_vk(0x58), Some(0x10D)); // 數字鍵盤 Enter
+        assert_eq!(hid_usage_to_vk(0xE0), Some(0xA2)); // 左側 Ctrl
+        assert_eq!(hid_usage_to_vk(0xE3), Some(0x5B)); // 左側 Command
+        assert_eq!(hid_usage_to_vk(0xE7), Some(0x5C)); // 右側 Command
         assert_eq!(hid_usage_to_vk(0x00), None);
         assert_eq!(hid_usage_to_vk(0x01), None);
     }
