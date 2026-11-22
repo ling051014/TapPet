@@ -708,15 +708,13 @@ export class KuroCatEngine {
     // 使用單一投影函式：頂部較遠、底部較近；遠排高度較短。
     // 外框與鍵帽共用左右邊界，不能再只縮放鍵帽寬度。
     const depth = t / (1 + 0.22 * (1 - t));
-    // 四周預留完整的邊框空間，避免四角鍵帽緊貼鍵盤外殼。
-    // 鍵帽與貓爪共用這組邊界，保持目前已校正的整體透視。
-    const sidePadding = this.keyboardLayout === '108' ? 12 : 11;
-    const frontBackPadding = this.keyboardLayout === '108' ? 10 : 9.5;
-    const farHalf = (this.kbWidth * 0.955) / 2 - sidePadding;
-    const nearHalf = (this.kbWidth * 1.035) / 2 - sidePadding;
+    // 完全保留已驗收的鍵位透視。外框留白由外殼尺寸負責，
+    // 不再透過縮小整個鍵盤去補角落留白。
+    const farHalf = (this.kbWidth * 0.955) / 2 - 5;
+    const nearHalf = (this.kbWidth * 1.035) / 2 - 5;
     const halfWidth = farHalf + (nearHalf - farHalf) * depth;
-    const farY = -this.kbHeight / 2 + frontBackPadding;
-    const nearY = this.kbHeight / 2 - frontBackPadding;
+    const farY = -this.kbHeight / 2 + 4;
+    const nearY = this.kbHeight / 2 - 4;
 
     return {
       x: (u * 2 - 1) * halfWidth,
@@ -1902,9 +1900,11 @@ export class KuroCatEngine {
 
     // 真實 3D 梯形鍵盤透視：遠端上緣較窄，近端下緣較寬；
     // 貓咪視角（空白鍵在上方窄邊）與觀眾視角（Esc／功能鍵列在上方窄邊）皆正確投影
-    const topHalfW = (this.kbWidth * 0.955) / 2;
-    const botHalfW = (this.kbWidth * 1.035) / 2;
-    const halfH = this.kbHeight / 2;
+    // 在已驗收的鍵位投影外側加寬外殼，保留四角的圓角留白，
+    // 不更動原本的透視斜率、鍵位分佈或貓爪落點。
+    const topHalfW = (this.kbWidth * 0.955) / 2 + 4;
+    const botHalfW = (this.kbWidth * 1.035) / 2 + 4;
+    const halfH = this.kbHeight / 2 + 3;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
@@ -3326,9 +3326,8 @@ export class KuroCatEngine {
   }
 
   /**
-   * 使用與鍵盤外框相同的四角投影繪製鍵帽。
-   * 頂面、左右側壁、前側壁與文字位置都從同一個四邊形計算，
-   * 按壓時則讓頂面往前下沉，使側壁厚度自然變短。
+   * 沿用原本已驗收的立體鍵帽比例與倒角，再投影至目前正確的鍵盤四邊形。
+   * 頂面、四周側壁與按壓行程皆由相同四角計算，不再出現白灰對半切割。
    */
   private drawRaisedKeycap(
     ctx: CanvasRenderingContext2D,
@@ -3338,122 +3337,149 @@ export class KuroCatEngine {
     press: number,
   ): { x: number; y: number; width: number; height: number } {
     const p = Math.max(0, Math.min(1, press));
-    const interpolate = (a: Vec2, b: Vec2, t: number): Vec2 => ({
+    const mix = (a: Vec2, b: Vec2, t: number): Vec2 => ({
       x: a.x + (b.x - a.x) * t,
       y: a.y + (b.y - a.y) * t,
     });
-    const pointOnBase = (u: number, v: number): Vec2 =>
-      interpolate(interpolate(base.tl, base.tr, u), interpolate(base.bl, base.br, u), v);
+    // 雙線性插值保留上下邊不同寬度，尤其是空白鍵等寬鍵不能變成平行四邊形。
+    const sample = (u: number, v: number): Vec2 =>
+      mix(mix(base.tl, base.tr, u), mix(base.bl, base.br, u), v);
+    const edgeLength = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-    // 以固定像素的內縮量建立斜邊，讓空白鍵與一般鍵帽的側壁厚度一致。
-    const capWidth = Math.hypot(base.tr.x - base.tl.x, base.tr.y - base.tl.y);
-    const backInset = Math.min(0.13, 1.2 / Math.max(capWidth, 1));
-    const frontInset = Math.min(0.11, 0.95 / Math.max(capWidth, 1));
-    // 恢復清楚可見的前側壁；按下時頂面下降，側壁由約 30% 收至 15%。
-    const pressDepth = 0.145 * p;
-    const face: KeyboardQuad = {
-      tl: pointOnBase(backInset, 0.09 + pressDepth),
-      tr: pointOnBase(1 - backInset, 0.09 + pressDepth),
-      br: pointOnBase(1 - frontInset, 0.70 + pressDepth),
-      bl: pointOnBase(frontInset, 0.70 + pressDepth),
+    const width = (edgeLength(base.tl, base.tr) + edgeLength(base.bl, base.br)) * 0.5;
+    const height = (edgeLength(base.tl, base.bl) + edgeLength(base.tr, base.br)) * 0.5;
+    // 舊版立體鍵帽：側壁約 3～4px，頂面仍佔大部分，且按下會縮短側壁。
+    const depthPx = Math.min(3.95, height * 0.37);
+    const travelPx = Math.min(2.05, height * 0.20) * p;
+    const back = Math.min(0.34, (0.66 + travelPx) / Math.max(height, 1));
+    const front = Math.max(back + 0.20, Math.min(0.95, 1 - (depthPx + 0.27 - travelPx) / Math.max(height, 1)));
+    const backInset = Math.min(0.16, 1.6 / Math.max(width, 1));
+    const frontInset = Math.min(0.14, 1.15 / Math.max(width, 1));
+
+    const shell: KeyboardQuad = {
+      tl: sample(0.018, 0.01),
+      tr: sample(0.982, 0.01),
+      br: sample(0.982, 0.98),
+      bl: sample(0.018, 0.98),
+    };
+    const top: KeyboardQuad = {
+      tl: sample(backInset, back),
+      tr: sample(1 - backInset, back),
+      br: sample(1 - frontInset, front),
+      bl: sample(frontInset, front),
     };
 
-    // 鍵帽底部接觸陰影只在自身範圍附近延伸，不改變鍵盤底板。
+    // 鍵帽本身的低矮接觸陰影，與鍵床外殼分開。
     ctx.save();
-    ctx.translate(0, 0.6);
-    ctx.fillStyle = 'rgba(31, 35, 39, 0.30)';
-    this.traceKeyboardQuad(ctx, base);
+    ctx.translate(0, 0.55);
+    ctx.fillStyle = 'rgba(32, 35, 39, 0.27)';
+    this.traceRoundedKeyboardQuad(ctx, shell, 1.0);
     ctx.fill();
     ctx.restore();
 
-    // 整顆鍵帽的側壁基底，保留原本白色鍵帽的中性灰階質感。
-    this.traceKeyboardQuad(ctx, base);
+    // 還原連續、略帶圓角的鍵帽下層外殼。
+    this.traceRoundedKeyboardQuad(ctx, shell, 1.15);
     ctx.fillStyle = sideColor;
     ctx.fill();
 
-    // 左側壁接受較多光線，右側壁相對較暗。
+    // 左、右側壁都保留實際厚度，陰影只用於表現光照，不覆蓋整個側面。
     ctx.beginPath();
-    ctx.moveTo(face.tl.x, face.tl.y);
-    ctx.lineTo(face.bl.x, face.bl.y);
-    ctx.lineTo(base.bl.x, base.bl.y);
-    ctx.lineTo(base.tl.x, base.tl.y);
+    ctx.moveTo(top.tl.x, top.tl.y);
+    ctx.lineTo(top.bl.x, top.bl.y);
+    ctx.lineTo(shell.bl.x, shell.bl.y);
+    ctx.lineTo(shell.tl.x, shell.tl.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.29)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
     ctx.fill();
 
     ctx.beginPath();
-    ctx.moveTo(face.tr.x, face.tr.y);
-    ctx.lineTo(base.tr.x, base.tr.y);
-    ctx.lineTo(base.br.x, base.br.y);
-    ctx.lineTo(face.br.x, face.br.y);
+    ctx.moveTo(top.tr.x, top.tr.y);
+    ctx.lineTo(shell.tr.x, shell.tr.y);
+    ctx.lineTo(shell.br.x, shell.br.y);
+    ctx.lineTo(top.br.x, top.br.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(28, 31, 36, 0.23)';
+    ctx.fillStyle = 'rgba(24, 29, 35, 0.19)';
     ctx.fill();
 
-    // 前側壁使用漸層而非單純對半灰色；它會隨鍵帽按壓逐漸變矮。
+    // 前側壁使用漸層與底部暗邊，重現修改透視前的實體鍵帽側面。
     ctx.beginPath();
-    ctx.moveTo(face.bl.x, face.bl.y);
-    ctx.lineTo(face.br.x, face.br.y);
-    ctx.lineTo(base.br.x, base.br.y);
-    ctx.lineTo(base.bl.x, base.bl.y);
+    ctx.moveTo(top.bl.x, top.bl.y);
+    ctx.lineTo(top.br.x, top.br.y);
+    ctx.lineTo(shell.br.x, shell.br.y);
+    ctx.lineTo(shell.bl.x, shell.bl.y);
     ctx.closePath();
-    const wallShade = ctx.createLinearGradient(0, face.bl.y, 0, base.bl.y);
-    wallShade.addColorStop(0, 'rgba(255, 255, 255, 0.19)');
-    wallShade.addColorStop(0.25, 'rgba(255, 255, 255, 0.02)');
-    wallShade.addColorStop(1, 'rgba(24, 29, 35, 0.33)');
+    const wallShade = ctx.createLinearGradient(0, (top.bl.y + top.br.y) * 0.5, 0, (shell.bl.y + shell.br.y) * 0.5);
+    wallShade.addColorStop(0, 'rgba(255, 255, 255, 0.23)');
+    wallShade.addColorStop(0.33, 'rgba(255, 255, 255, 0.02)');
+    wallShade.addColorStop(1, 'rgba(23, 27, 32, 0.34)');
     ctx.fillStyle = wallShade;
     ctx.fill();
 
-    // 恢復內縮、抬高的獨立頂面；四角沿用統一透視投影。
-    this.traceKeyboardQuad(ctx, face);
+    // 真正抬高、內縮且帶圓角的頂面，與側壁不共用同一個平面。
+    this.traceRoundedKeyboardQuad(ctx, top, 0.88);
     ctx.fillStyle = topColor;
     ctx.fill();
 
-    const topLight = ctx.createLinearGradient(0, face.tl.y, 0, face.bl.y);
-    topLight.addColorStop(0, 'rgba(255, 255, 255, 0.50)');
-    topLight.addColorStop(0.36, 'rgba(255, 255, 255, 0.13)');
-    topLight.addColorStop(1, 'rgba(30, 33, 38, 0.11)');
+    const topLight = ctx.createLinearGradient(top.tl.x, top.tl.y, top.bl.x, top.bl.y);
+    topLight.addColorStop(0, 'rgba(255, 255, 255, 0.51)');
+    topLight.addColorStop(0.33, 'rgba(255, 255, 255, 0.13)');
+    topLight.addColorStop(0.82, 'rgba(255, 255, 255, 0.01)');
+    topLight.addColorStop(1, 'rgba(28, 33, 38, 0.12)');
     ctx.fillStyle = topLight;
     ctx.fill();
 
+    // 頂面前後緣的微細高光與陰影，避免看起來像大片白灰色塊。
+    ctx.lineWidth = 0.62;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.76)';
-    ctx.lineWidth = 0.6;
     ctx.beginPath();
-    ctx.moveTo(face.tl.x + 0.6, face.tl.y + 0.32);
-    ctx.lineTo(face.tr.x - 0.6, face.tr.y + 0.32);
+    ctx.moveTo(mix(top.tl, top.tr, 0.07).x, mix(top.tl, top.tr, 0.07).y + 0.36);
+    ctx.lineTo(mix(top.tl, top.tr, 0.93).x, mix(top.tl, top.tr, 0.93).y + 0.36);
+    ctx.stroke();
+    ctx.lineWidth = 0.48;
+    ctx.strokeStyle = 'rgba(32, 37, 42, 0.18)';
+    ctx.beginPath();
+    ctx.moveTo(mix(top.bl, top.br, 0.08).x, mix(top.bl, top.br, 0.08).y - 0.2);
+    ctx.lineTo(mix(top.bl, top.br, 0.92).x, mix(top.bl, top.br, 0.92).y - 0.2);
     ctx.stroke();
 
-    // 頂面前緣的細微輪廓光，用來辨識頂面與前側壁的交界。
-    ctx.strokeStyle = 'rgba(38, 42, 45, 0.17)';
-    ctx.lineWidth = 0.45;
-    ctx.beginPath();
-    ctx.moveTo(face.bl.x + 0.55, face.bl.y - 0.12);
-    ctx.lineTo(face.br.x - 0.55, face.br.y - 0.12);
-    ctx.stroke();
-
-    const center = interpolate(
-      interpolate(face.tl, face.tr, 0.5),
-      interpolate(face.bl, face.br, 0.5),
-      0.5,
-    );
-    const topWidth = Math.hypot(face.tr.x - face.tl.x, face.tr.y - face.tl.y);
-    const bottomWidth = Math.hypot(face.br.x - face.bl.x, face.br.y - face.bl.y);
-    const leftHeight = Math.hypot(face.bl.x - face.tl.x, face.bl.y - face.tl.y);
-    const rightHeight = Math.hypot(face.br.x - face.tr.x, face.br.y - face.tr.y);
+    const center = mix(mix(top.tl, top.tr, 0.5), mix(top.bl, top.br, 0.5), 0.5);
+    const topWidth = Math.min(edgeLength(top.tl, top.tr), edgeLength(top.bl, top.br));
+    const topHeight = Math.min(edgeLength(top.tl, top.bl), edgeLength(top.tr, top.br));
     return {
       x: center.x,
       y: center.y,
-      width: Math.max(1, Math.min(topWidth, bottomWidth) - 2.3),
-      height: Math.max(1, Math.min(leftHeight, rightHeight) - 1.35),
+      width: Math.max(1, topWidth - 2.4),
+      height: Math.max(1, topHeight - 1.2),
     };
   }
 
-  private traceKeyboardQuad(ctx: CanvasRenderingContext2D, q: KeyboardQuad): void {
+  // 對投影後的四邊形做小半徑倒角，避免立體鍵帽回退成直角平面。
+  private traceRoundedKeyboardQuad(ctx: CanvasRenderingContext2D, q: KeyboardQuad, radius: number): void {
+    const edge = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
+    const lerp = (a: Vec2, b: Vec2, t: number): Vec2 => ({
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+    });
+    const hx = Math.min(0.22, radius / Math.max(1, edge(q.tl, q.tr)));
+    const hy = Math.min(0.22, radius / Math.max(1, edge(q.tl, q.bl)));
+    const a = lerp(q.tl, q.tr, hx);
+    const b = lerp(q.tr, q.tl, hx);
+    const c = lerp(q.tr, q.br, hy);
+    const d = lerp(q.br, q.tr, hx);
+    const e = lerp(q.br, q.bl, hx);
+    const f = lerp(q.bl, q.tl, hy);
+    const g = lerp(q.bl, q.br, hx);
+    const h = lerp(q.tl, q.bl, hy);
     ctx.beginPath();
-    ctx.moveTo(q.tl.x, q.tl.y);
-    ctx.lineTo(q.tr.x, q.tr.y);
-    ctx.lineTo(q.br.x, q.br.y);
-    ctx.lineTo(q.bl.x, q.bl.y);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.quadraticCurveTo(q.tr.x, q.tr.y, c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.quadraticCurveTo(q.br.x, q.br.y, e.x, e.y);
+    ctx.lineTo(g.x, g.y);
+    ctx.quadraticCurveTo(q.bl.x, q.bl.y, f.x, f.y);
+    ctx.lineTo(h.x, h.y);
+    ctx.quadraticCurveTo(q.tl.x, q.tl.y, a.x, a.y);
     ctx.closePath();
   }
 
