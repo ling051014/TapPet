@@ -1,0 +1,69 @@
+name: Verify 3D Keycap Preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - src/catEngine.ts
+      - .github/workflows/keycap-visual-check.yml
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript and website build
+        run: |
+          npm run build
+          npm run build:web
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Capture actual preview at 65% and 108 keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/kurocat-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5173/kurocat/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          import { mkdirSync } from 'node:fs';
+          mkdirSync('keycap-preview', {recursive:true});
+          const browser = await chromium.launch({headless:true});
+          const page = await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
+          const errors=[];
+          page.on('pageerror', error => errors.push(error.message));
+          await page.goto('http://127.0.0.1:5173/kurocat/', {waitUntil:'networkidle'});
+          await page.waitForSelector('#kurocat-canvas');
+          await page.evaluate(()=>document.fonts.ready);
+          await page.waitForTimeout(2000);
+          await page.locator('#canvas-viewport').screenshot({path:'keycap-preview/65-keycaps.png'});
+          await page.locator('[data-layout="108"]').click();
+          await page.waitForTimeout(1000);
+          await page.locator('#canvas-viewport').screenshot({path:'keycap-preview/108-keycaps.png'});
+          await page.locator('[data-orient="viewer"]').click();
+          await page.waitForTimeout(700);
+          await page.locator('#canvas-viewport').screenshot({path:'keycap-preview/108-viewer.png'});
+          if(errors.length) throw Error('JavaScript errors: '+errors.join(' | '));
+          await browser.close();
+          NODE
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keycap-visual-preview
+          path: keycap-preview/*.png
+          if-no-files-found: warn
