@@ -708,11 +708,15 @@ export class KuroCatEngine {
     // 使用單一投影函式：頂部較遠、底部較近；遠排高度較短。
     // 外框與鍵帽共用左右邊界，不能再只縮放鍵帽寬度。
     const depth = t / (1 + 0.22 * (1 - t));
-    const farHalf = (this.kbWidth * 0.955) / 2 - 5;
-    const nearHalf = (this.kbWidth * 1.035) / 2 - 5;
+    // 四周預留完整的邊框空間，避免四角鍵帽緊貼鍵盤外殼。
+    // 鍵帽與貓爪共用這組邊界，保持目前已校正的整體透視。
+    const sidePadding = this.keyboardLayout === '108' ? 12 : 11;
+    const frontBackPadding = this.keyboardLayout === '108' ? 10 : 9.5;
+    const farHalf = (this.kbWidth * 0.955) / 2 - sidePadding;
+    const nearHalf = (this.kbWidth * 1.035) / 2 - sidePadding;
     const halfWidth = farHalf + (nearHalf - farHalf) * depth;
-    const farY = -this.kbHeight / 2 + 4;
-    const nearY = this.kbHeight / 2 - 4;
+    const farY = -this.kbHeight / 2 + frontBackPadding;
+    const nearY = this.kbHeight / 2 - frontBackPadding;
 
     return {
       x: (u * 2 - 1) * halfWidth,
@@ -3341,42 +3345,40 @@ export class KuroCatEngine {
     const pointOnBase = (u: number, v: number): Vec2 =>
       interpolate(interpolate(base.tl, base.tr, u), interpolate(base.bl, base.br, u), v);
 
-    const centerHeight = Math.abs((base.bl.y + base.br.y - base.tl.y - base.tr.y) / 2);
-    const pressTravel = Math.min(1.35, centerHeight * 0.11) * p;
-
-    // 寬鍵的左右倒角使用固定像素上限，避免空白鍵和 Shift 出現巨大的斜面。
+    // 以固定像素的內縮量建立斜邊，讓空白鍵與一般鍵帽的側壁厚度一致。
     const capWidth = Math.hypot(base.tr.x - base.tl.x, base.tr.y - base.tl.y);
-    const backInset = Math.min(0.12, 1.1 / Math.max(1, capWidth));
-    const frontInset = Math.min(0.10, 0.85 / Math.max(1, capWidth));
-    // 頂面佔約八成深度，剩餘部分保留一條細窄、可隨按壓縮合的前側壁。
+    const backInset = Math.min(0.13, 1.2 / Math.max(capWidth, 1));
+    const frontInset = Math.min(0.11, 0.95 / Math.max(capWidth, 1));
+    // 恢復清楚可見的前側壁；按下時頂面下降，側壁由約 30% 收至 15%。
+    const pressDepth = 0.145 * p;
     const face: KeyboardQuad = {
-      tl: pointOnBase(backInset, 0.06),
-      tr: pointOnBase(1 - backInset, 0.06),
-      br: pointOnBase(1 - frontInset, 0.84),
-      bl: pointOnBase(frontInset, 0.84),
+      tl: pointOnBase(backInset, 0.09 + pressDepth),
+      tr: pointOnBase(1 - backInset, 0.09 + pressDepth),
+      br: pointOnBase(1 - frontInset, 0.70 + pressDepth),
+      bl: pointOnBase(frontInset, 0.70 + pressDepth),
     };
-    for (const corner of [face.tl, face.tr, face.br, face.bl]) {
-      corner.y += pressTravel;
-    }
 
-    // 鍵帽底部與桌面接觸的柔和陰影。
-    ctx.fillStyle = 'rgba(27, 30, 35, 0.25)';
+    // 鍵帽底部接觸陰影只在自身範圍附近延伸，不改變鍵盤底板。
+    ctx.save();
+    ctx.translate(0, 0.6);
+    ctx.fillStyle = 'rgba(31, 35, 39, 0.30)';
     this.traceKeyboardQuad(ctx, base);
     ctx.fill();
+    ctx.restore();
 
-    // 鍵帽側壁的底色；四邊均遵守原有鍵位的斜線方向。
+    // 整顆鍵帽的側壁基底，保留原本白色鍵帽的中性灰階質感。
+    this.traceKeyboardQuad(ctx, base);
     ctx.fillStyle = sideColor;
-    this.traceKeyboardQuad(ctx, base);
     ctx.fill();
 
-    // 左右側壁：用頂面與底面對應的兩組端點組成梯形。
+    // 左側壁接受較多光線，右側壁相對較暗。
     ctx.beginPath();
     ctx.moveTo(face.tl.x, face.tl.y);
     ctx.lineTo(face.bl.x, face.bl.y);
     ctx.lineTo(base.bl.x, base.bl.y);
     ctx.lineTo(base.tl.x, base.tl.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.29)';
     ctx.fill();
 
     ctx.beginPath();
@@ -3385,39 +3387,48 @@ export class KuroCatEngine {
     ctx.lineTo(base.br.x, base.br.y);
     ctx.lineTo(face.br.x, face.br.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(26, 30, 35, 0.13)';
+    ctx.fillStyle = 'rgba(28, 31, 36, 0.23)';
     ctx.fill();
 
-    // 朝向觀眾的前側壁：鍵帽按下時，這塊可見面的高度會縮短。
+    // 前側壁使用漸層而非單純對半灰色；它會隨鍵帽按壓逐漸變矮。
     ctx.beginPath();
     ctx.moveTo(face.bl.x, face.bl.y);
     ctx.lineTo(face.br.x, face.br.y);
     ctx.lineTo(base.br.x, base.br.y);
     ctx.lineTo(base.bl.x, base.bl.y);
     ctx.closePath();
-    const frontShade = ctx.createLinearGradient(0, face.bl.y, 0, base.bl.y);
-    frontShade.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
-    frontShade.addColorStop(1, 'rgba(15, 19, 24, 0.30)');
-    ctx.fillStyle = frontShade;
+    const wallShade = ctx.createLinearGradient(0, face.bl.y, 0, base.bl.y);
+    wallShade.addColorStop(0, 'rgba(255, 255, 255, 0.19)');
+    wallShade.addColorStop(0.25, 'rgba(255, 255, 255, 0.02)');
+    wallShade.addColorStop(1, 'rgba(24, 29, 35, 0.33)');
+    ctx.fillStyle = wallShade;
     ctx.fill();
 
-    // 獨立的四角頂面保留明暗層次，避免單純的白灰對半分色。
+    // 恢復內縮、抬高的獨立頂面；四角沿用統一透視投影。
     this.traceKeyboardQuad(ctx, face);
     ctx.fillStyle = topColor;
     ctx.fill();
 
-    const topShade = ctx.createLinearGradient(0, face.tl.y, 0, face.bl.y);
-    topShade.addColorStop(0, 'rgba(255, 255, 255, 0.46)');
-    topShade.addColorStop(0.40, 'rgba(255, 255, 255, 0.10)');
-    topShade.addColorStop(1, 'rgba(27, 30, 35, 0.12)');
-    ctx.fillStyle = topShade;
+    const topLight = ctx.createLinearGradient(0, face.tl.y, 0, face.bl.y);
+    topLight.addColorStop(0, 'rgba(255, 255, 255, 0.50)');
+    topLight.addColorStop(0.36, 'rgba(255, 255, 255, 0.13)');
+    topLight.addColorStop(1, 'rgba(30, 33, 38, 0.11)');
+    ctx.fillStyle = topLight;
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.66)';
-    ctx.lineWidth = 0.55;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.76)';
+    ctx.lineWidth = 0.6;
     ctx.beginPath();
-    ctx.moveTo(face.tl.x + 0.65, face.tl.y + 0.35);
-    ctx.lineTo(face.tr.x - 0.65, face.tr.y + 0.35);
+    ctx.moveTo(face.tl.x + 0.6, face.tl.y + 0.32);
+    ctx.lineTo(face.tr.x - 0.6, face.tr.y + 0.32);
+    ctx.stroke();
+
+    // 頂面前緣的細微輪廓光，用來辨識頂面與前側壁的交界。
+    ctx.strokeStyle = 'rgba(38, 42, 45, 0.17)';
+    ctx.lineWidth = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(face.bl.x + 0.55, face.bl.y - 0.12);
+    ctx.lineTo(face.br.x - 0.55, face.br.y - 0.12);
     ctx.stroke();
 
     const center = interpolate(
@@ -3432,8 +3443,8 @@ export class KuroCatEngine {
     return {
       x: center.x,
       y: center.y,
-      width: Math.max(1, Math.min(topWidth, bottomWidth) - 2),
-      height: Math.max(1, Math.min(leftHeight, rightHeight) - 1.3),
+      width: Math.max(1, Math.min(topWidth, bottomWidth) - 2.3),
+      height: Math.max(1, Math.min(leftHeight, rightHeight) - 1.35),
     };
   }
 
