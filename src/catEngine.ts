@@ -1938,7 +1938,7 @@ export class KuroCatEngine {
       const rawW = key.uWidth * unitW - gap;
       const x = rawX * depthScale;
       const w = rawW * depthScale;
-      const y = -innerH / 2 + screenRowTop * rowH + gap * 0.5 + press * 2.0;
+      const y = -innerH / 2 + screenRowTop * rowH + gap * 0.5;
       const h = rSpan * rowH - gap - 0.8;
 
       let topColor = '#f8f8f5';
@@ -1966,13 +1966,77 @@ export class KuroCatEngine {
         sideColor = '#c7c9c3';
       }
 
-      ctx.fillStyle = sideColor;
-      this.roundRect(ctx, x, y + 1.4, w, h, 1.8);
+      // Sculpt only the keycaps, within their original projected slots.
+      // The cap travels down when pressed while its visible front wall recedes.
+      const travel = Math.min(1.75, h * 0.18) * press;
+      const fullDepth = Math.min(2.8, h * 0.26);
+      const sideDepth = Math.max(0.25, fullDepth - travel);
+      const capX = x + 0.4;
+      const capW = w - 0.8;
+      const faceY = y + travel;
+      const baseY = y + h - 0.25;
+      const faceBottom = baseY - sideDepth;
+      const faceH = faceBottom - faceY;
+      const lip = Math.min(0.4, sideDepth * 0.3);
+      const corner = Math.min(0.7, sideDepth * 0.65);
+
+      // Keycap's own contact shadow and tapered front wall (not the keyboard base).
+      ctx.fillStyle = 'rgba(32, 35, 39, 0.24)';
+      this.roundRect(ctx, capX, y + 0.85, capW, h - 0.85, 1.8);
       ctx.fill();
 
-      ctx.fillStyle = topColor;
-      this.roundRect(ctx, x, y, w, h - 0.9, 1.8);
+      ctx.fillStyle = sideColor;
+      ctx.beginPath();
+      ctx.moveTo(capX + 0.8, faceBottom - lip);
+      ctx.lineTo(capX + capW - 0.8, faceBottom - lip);
+      ctx.lineTo(capX + capW - 0.85, baseY - corner);
+      ctx.quadraticCurveTo(capX + capW - 0.95, baseY, capX + capW - 1.55, baseY);
+      ctx.lineTo(capX + 1.55, baseY);
+      ctx.quadraticCurveTo(capX + 0.8, baseY, capX + 0.8, baseY - corner);
+      ctx.closePath();
       ctx.fill();
+
+      if (sideDepth > 0.9) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(capX + 1, faceBottom + 0.2);
+        ctx.lineTo(capX + 1, baseY - 0.5);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(22, 26, 30, 0.2)';
+        ctx.beginPath();
+        ctx.moveTo(capX + capW - 1.05, faceBottom + 0.2);
+        ctx.lineTo(capX + capW - 1.05, baseY - 0.5);
+        ctx.stroke();
+      }
+
+      // Gently beveled top surface: highlight at the far edge, darker near edge.
+      ctx.fillStyle = topColor;
+      this.roundRect(ctx, capX + 0.35, faceY, capW - 0.7, faceH + lip, 1.8);
+      ctx.fill();
+
+      const faceLight = ctx.createLinearGradient(0, faceY, 0, faceBottom);
+      faceLight.addColorStop(0, 'rgba(255, 255, 255, 0.43)');
+      faceLight.addColorStop(0.25, 'rgba(255, 255, 255, 0.13)');
+      faceLight.addColorStop(0.72, 'rgba(255, 255, 255, 0.01)');
+      faceLight.addColorStop(1, 'rgba(23, 26, 30, 0.15)');
+      ctx.fillStyle = faceLight;
+      this.roundRect(ctx, capX + 0.35, faceY, capW - 0.7, faceH + lip, 1.8);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(capX + 2.1, faceY + 0.65);
+      ctx.lineTo(capX + capW - 2.1, faceY + 0.65);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(35, 38, 41, 0.13)';
+      ctx.lineWidth = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(capX + 2, faceBottom - 0.65);
+      ctx.lineTo(capX + capW - 2, faceBottom - 0.65);
+      ctx.stroke();
 
       // Keycap legends: rotated 180° in cat-facing mode, upright 0° in viewer-facing mode!
       const legend = key.id === 'space' ? '' : key.id === 'esc' ? 'Esc' : key.label;
@@ -1990,7 +2054,7 @@ export class KuroCatEngine {
               ? 6.4
               : 7.8;
         ctx.save();
-        ctx.translate(x + w * 0.5, y + (h - 0.9) * 0.50);
+        ctx.translate(x + w * 0.5, faceY + faceH * 0.52);
         if (isCatFacing) {
           ctx.rotate(Math.PI);
         }
