@@ -1968,7 +1968,7 @@ export class KuroCatEngine {
 
       // Raised 2.5D keycap: independently shaded top, left, right and front faces.
       // Only the keycap is sculpted; key geometry, keybed and paw projection are unchanged.
-      const legendY = this.drawRaisedKeycap(ctx, x, y, w, h, topColor, sideColor, press);
+      const legendFace = this.drawRaisedKeycap(ctx, x, y, w, h, topColor, sideColor, press);
 
       // Keycap legends: rotated 180° in cat-facing mode, upright 0° in viewer-facing mode!
       const legend = key.id === 'space' ? '' : key.id === 'esc' ? 'Esc' : key.label;
@@ -1986,11 +1986,22 @@ export class KuroCatEngine {
               ? 6.4
               : 7.8;
         ctx.save();
-        ctx.translate(x + w * 0.5, legendY);
+        ctx.translate(x + w * 0.5, legendFace.y);
         if (isCatFacing) {
           ctx.rotate(Math.PI);
         }
-        ctx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+        // The raised cap has a smaller top plane than the original flat key.
+        // Fit every legend to that plane so glyphs never spill onto its side walls.
+        const fontFamily = '"Segoe UI", system-ui, sans-serif';
+        ctx.font = `700 ${fontSize}px ${fontFamily}`;
+        const metrics = ctx.measureText(legend);
+        const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+        const fittedSize = fontSize * Math.min(
+          1,
+          legendFace.width / Math.max(metrics.width, 1),
+          legendFace.height / Math.max(inkHeight || fontSize, 1),
+        );
+        ctx.font = `700 ${fittedSize}px ${fontFamily}`;
         ctx.fillStyle = press > 0.14
           ? '#111214'
           : key.accent === 'orange'
@@ -3317,7 +3328,7 @@ export class KuroCatEngine {
     topColor: string,
     sideColor: string,
     press: number,
-  ): number {
+  ): { y: number; width: number; height: number } {
     const p = Math.max(0, Math.min(press, 1));
     const capX = x + 0.24;
     const capW = w - 0.48;
@@ -3413,7 +3424,11 @@ export class KuroCatEngine {
     ctx.lineTo(capX + capW - frontInset - 0.47, frontY + 0.22);
     ctx.stroke();
 
-    return (backY + frontY) * 0.50;
+    return {
+      y: (backY + frontY) * 0.50,
+      width: Math.max(1, capW - 2 * Math.max(backInset, frontInset) - 2.8),
+      height: Math.max(1, frontY - backY - 1.4),
+    };
   }
 
   private roundRect(
