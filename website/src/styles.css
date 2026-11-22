@@ -64,7 +64,7 @@ code {
   z-index: 0;
 }
 
-/* Frosted Glass Global Nav */
+/* 毛玻璃風格的全站導覽列 */
 .global-nav {
   position: sticky;
   top: 0;
@@ -157,7 +157,7 @@ code {
   color: var(--text-primary);
 }
 
-/* Main Container */
+/* 主要內容容器 */
 main {
   position: relative;
   z-index: 1;
@@ -166,7 +166,7 @@ main {
   padding: 0 24px 110px;
 }
 
-/* Hero + Live Interactive Stage */
+/* 主視覺區塊與即時互動展示區 */
 .hero-stage {
   padding: 52px 0 36px;
   display: grid;
@@ -269,7 +269,7 @@ main {
   flex-wrap: wrap;
 }
 
-/* Buttons */
+/* 按鈕 */
 .btn-lime {
   display: inline-flex;
   align-items: center;
@@ -384,7 +384,7 @@ main {
   color: var(--text-tertiary);
 }
 
-/* Interactive Playground Card */
+/* 互動試玩卡片 */
 .playground-card {
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -542,7 +542,7 @@ main {
   border-color: rgba(0, 0, 0, 0.09);
 }
 
-/* Studio Control Dock */
+/* 工作室控制列 */
 .playground-dock {
   padding: 14px 16px 16px;
   border-top: 1px solid var(--border);
@@ -753,7 +753,7 @@ main {
   background: rgba(255, 255, 255, 0.13);
 }
 
-/* Sections */
+/* 內容區塊 */
 .section-block {
   margin-top: 92px;
 }
@@ -784,7 +784,7 @@ main {
   color: var(--text-primary);
 }
 
-/* Download Hub */
+/* 下載專區 */
 .download-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -929,7 +929,7 @@ main {
   color: var(--accent);
 }
 
-/* macOS Tip Callout */
+/* macOS 使用提示區塊 */
 .macos-tip-card {
   margin-top: 20px;
   background: var(--surface);
@@ -989,7 +989,7 @@ main {
   white-space: nowrap;
 }
 
-/* Showcase Stage Cards (matching qianyi.one) */
+/* 展示卡片舞台（對應 qianyi.one 樣式） */
 .showcase-stack {
   display: flex;
   flex-direction: column;
@@ -1083,7 +1083,7 @@ main {
   display: block;
 }
 
-/* Whale Girl 9:16 Vertical Demo Video Card */
+/* 鯨魚娘 9:16 直式示範影片卡片 */
 #whale-demo,
 #features,
 #download,
@@ -1144,7 +1144,7 @@ main {
   color: var(--text-tertiary);
 }
 
-/* 4-Tile Bento */
+/* 四格 Bento 排版 */
 .bento-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1183,7 +1183,7 @@ main {
   color: var(--text-secondary);
 }
 
-/* MCP Prompt Chips + Code Window */
+/* MCP 提示詞標籤與程式碼視窗 */
 .prompt-chips {
   margin-top: 24px;
   display: flex;
@@ -1308,7 +1308,7 @@ main {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Live Download Stats Bar */
+/* 即時下載統計列 */
 .live-stats-section {
   padding-top: 12px;
   padding-bottom: 12px;
@@ -1427,7 +1427,7 @@ main {
   font-weight: 600;
 }
 
-/* Scroll Reveal */
+/* 捲動顯示效果 */
 .reveal {
   opacity: 0;
   transform: translateY(22px);
@@ -1439,7 +1439,7 @@ main {
   transform: translateY(0);
 }
 
-/* Footer */
+/* 頁尾 */
 footer {
   max-width: 1180px;
   margin: 0 auto;
@@ -1479,7 +1479,7 @@ footer {
   color: var(--text-primary);
 }
 
-/* Responsive */
+/* 響應式版面 */
 @media (max-width: 1020px) {
   .hero-stage {
     grid-template-columns: 1fr;

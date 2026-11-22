@@ -146,12 +146,12 @@ function initDownloadTracking(): void {
           });
         }
       } catch {
-        // Never block outbound navigation
+        // 不要阻擋導向外部網址
       }
     });
   });
 
-  // Refresh live counter shortly after clicking any direct download link
+  // 點選任何直接下載連結後，稍後重新整理即時計數
   document.querySelectorAll<HTMLAnchorElement>('[data-dl-primary], #hero-primary-dl').forEach((link) => {
     link.addEventListener('click', () => {
       window.setTimeout(refreshLiveDownloadStats, 2500);
@@ -208,7 +208,7 @@ async function syncGithubMetadata(): Promise<void> {
       }
     }
   } catch {
-    // Gracefully stay on fast local mirror defaults if GitHub API is unreachable
+    // 若無法連接 GitHub API，保持使用原有高速鏡像的預設設定
   } finally {
     window.clearTimeout(timer);
   }
@@ -242,7 +242,7 @@ function initPlayground(): void {
   const ro = new ResizeObserver(() => engine.resize());
   ro.observe(viewport);
 
-  // Build 6 skin buttons
+  // 建立六款貓咪外觀的切換按鈕
   const skinHost = document.getElementById('skin-pills');
   if (skinHost) {
     BUILTIN_WEB_CATS.forEach((skin) => {
@@ -262,7 +262,7 @@ function initPlayground(): void {
     });
   }
 
-  // Layout & Orientation buttons
+  // 鍵盤配置與方向切換按鈕
   const setLayout = (layout: KeyboardLayoutId) => {
     currentLayout = layout;
     engine.setKeyboardConfig(currentLayout, currentOrient);
@@ -295,7 +295,7 @@ function initPlayground(): void {
     });
   });
 
-  // Feature card button to jump & test 108-key
+  // 特色卡片可直接跳轉並測試 108 鍵
   const try108Btn = document.getElementById('try-108-btn');
   if (try108Btn) {
     try108Btn.addEventListener('click', () => {
@@ -306,7 +306,7 @@ function initPlayground(): void {
     });
   }
 
-  // Feature card button to switch live playground directly to BigFish (鯨魚娘)
+  // 特色卡片可直接將即時試玩切換為大肥魚（鯨魚娘）
   const tryDafeiyuBtn = document.getElementById('try-dafeiyu-btn');
   if (tryDafeiyuBtn) {
     tryDafeiyuBtn.addEventListener('click', () => {
@@ -325,7 +325,7 @@ function initPlayground(): void {
     });
   }
 
-  // Whale demo vertical video sound toggle
+  // 鯨魚娘直式影片的聲音切換
   const whaleVideo = document.getElementById('whale-demo-video') as HTMLVideoElement | null;
   const whaleSoundBtn = document.getElementById('whale-sound-toggle');
   if (whaleVideo && whaleSoundBtn) {
@@ -345,7 +345,7 @@ function initPlayground(): void {
     syncSoundBtn();
   }
 
-  // Backdrop switcher (Dark / Light desktop wallpaper preview)
+  // 桌布預覽背景切換（深色／淺色）
   document.querySelectorAll('[data-backdrop]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = (btn as HTMLElement).dataset.backdrop === 'light' ? 'light' : 'dark';
@@ -357,7 +357,7 @@ function initPlayground(): void {
     });
   });
 
-  // Bubbles & Purr toggles
+  // 按鍵氣泡與呼嚕聲切換
   const btnBubbles = document.getElementById('btn-bubbles');
   if (btnBubbles) {
     btnBubbles.addEventListener('click', () => {
@@ -376,7 +376,7 @@ function initPlayground(): void {
     });
   }
 
-  // Password privacy interactive demo (manual toggle OR focusing the real <input type="password">)
+  // 密碼隱私互動示範（手動切換，或聚焦真正的 <input type="password">）
   const btnPrivacy = document.getElementById('btn-privacy-demo');
   const pwdInput = document.getElementById('web-pwd-test') as HTMLInputElement | null;
   let manualPrivacyPinned = false;
@@ -411,7 +411,7 @@ function initPlayground(): void {
     });
   }
 
-  // Scale slider (20% - 150%)
+  // 縮放滑桿（20%～150%）
   const scaleSlider = document.getElementById('web-scale-slider') as HTMLInputElement | null;
   const scaleValBtn = document.getElementById('web-scale-val');
   const applyScalePct = (pct: number) => {
@@ -427,7 +427,7 @@ function initPlayground(): void {
     scaleValBtn.addEventListener('click', () => applyScalePct(100));
   }
 
-  // Auto-demo choreography (stops immediately when user starts typing/clicking)
+  // 自動示範動作編排（使用者打字或點擊時立即停止）
   const btnAutoDemo = document.getElementById('btn-auto-demo');
   const DEMO_SCRIPT: Array<{ type: 'key'; vk: number; hold: number; gap: number } | { type: 'mouse'; btn: 'left' | 'right'; hold: number; gap: number }> = [
     { type: 'key', vk: 0x4b, hold: 90, gap: 165 }, // K
@@ -489,7 +489,7 @@ function initPlayground(): void {
     });
   }
 
-  // Dedicated L/R Mouse Demo button (great for mobile visitors!)
+  // 獨立滑鼠左右鍵示範按鈕（方便手機使用者）
   const btnMouseDemo = document.getElementById('btn-mouse-demo');
   if (btnMouseDemo) {
     btnMouseDemo.addEventListener('click', () => {
@@ -505,7 +505,7 @@ function initPlayground(): void {
     });
   }
 
-  // Real physical keyboard interaction
+  // 實體鍵盤即時互動
   window.addEventListener('keydown', (e) => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -528,14 +528,14 @@ function initPlayground(): void {
     }
   });
 
-  // Real mouse move / petting / eye-tracking / L/R/M clicks on stage
+  // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
   viewport.addEventListener('pointermove', (e) => {
     const rect = viewport.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
     engine.onGlobalMouseMove(nx, ny);
 
-    // Map stage coordinates into cat logical coordinates for accurate head petting
+    // 將舞台座標映射至貓咪邏輯座標，以便準確判定撫摸頭部
     const { w: lw, h: lh } = engine.getLogicalSize();
     const fit = Math.min((rect.width * 0.86) / lw, (rect.height * 0.86) / lh);
     const drawW = lw * fit;
@@ -545,7 +545,7 @@ function initPlayground(): void {
     const relX = (e.clientX - rect.left - ox) / Math.max(1, drawW);
     const relY = (e.clientY - rect.top - oy) / Math.max(1, drawH);
 
-    // Cat head/body zone in normalized logical space
+    // 貓咪頭部及身體在正規化邏輯空間中的範圍
     const overHead = relX >= 0.30 && relX <= 0.72 && relY >= 0.14 && relY <= 0.52;
     viewport.classList.toggle('petting', overHead);
     engine.onWindowCursor(relX, relY, overHead);
@@ -575,7 +575,7 @@ function initPlayground(): void {
     engine.onMouseWheel();
   }, { passive: true });
 
-  // Kick off gentle live demo on load!
+  // 載入時開始輕柔的即時示範
   startAutoDemo();
 }
 
