@@ -33,7 +33,7 @@ type PawMode = 'idle' | 'curled' | 'poke' | 'mouse';
 
 interface PawState {
   side: 'left' | 'right';
-  shoulderNormY: number; // vertical fraction along spine (0=ear tips, 1=base)
+  shoulderNormY: number; // 沿脊椎的垂直比例（0 為耳尖，1 為身體底部）
   shoulderHalfX: number;
   pos: Vec2;
   vel: Vec2;
@@ -66,20 +66,20 @@ interface KeyAnim {
   lastHitAt: number;
 }
 
-// Exact measured pixel silhouette half-width profile from original video 0.3s (compact chubby sitting cat!)
-// t = 0.0 (ear tips) -> t = 1.0 (bottom base flush on keyboard)
+// 根據原始影片 0.3 秒畫面測得的貓咪輪廓半寬設定（緊湊、圓潤的坐姿）
+// t = 0.0 為耳尖，t = 1.0 為與鍵盤貼齊的身體底部
 const BODY_SLICES: Array<{ t: number; hw: number }> = [
-  { t: 0.12, hw: 49 }, // forehead / ear base
-  { t: 0.21, hw: 56 }, // eye line
-  { t: 0.30, hw: 60 }, // chubby cheeks widest
-  { t: 0.38, hw: 52 }, // gentle neck indent
-  { t: 0.47, hw: 54 }, // upper chest
-  { t: 0.57, hw: 62 }, // mid chest
-  { t: 0.68, hw: 70 }, // plump belly
-  { t: 0.79, hw: 73 }, // widest soft thighs!
-  { t: 0.90, hw: 69 }, // lower thigh curve
-  { t: 0.97, hw: 58 }, // tapers softly inward at base!
-  { t: 1.00, hw: 46 }, // cozy bottom rest
+  { t: 0.12, hw: 49 }, // 前額與耳根
+  { t: 0.21, hw: 56 }, // 眼睛高度
+  { t: 0.30, hw: 60 }, // 最寬的圓潤臉頰
+  { t: 0.38, hw: 52 }, // 頸部柔和內縮處
+  { t: 0.47, hw: 54 }, // 上胸部
+  { t: 0.57, hw: 62 }, // 胸部中段
+  { t: 0.68, hw: 70 }, // 圓潤腹部
+  { t: 0.79, hw: 73 }, // 最寬的柔軟大腿
+  { t: 0.90, hw: 69 }, // 大腿下緣曲線
+  { t: 0.97, hw: 58 }, // 向內漸縮的身體底部
+  { t: 1.00, hw: 46 }, // 舒適的坐姿底端
 ];
 
 export class KuroCatEngine {
@@ -224,7 +224,7 @@ export class KuroCatEngine {
     };
   }
 
-  // Dynamic logical proportions (65% compact = 420x440; 108-key full-size = 540x456)
+  // 動態邏輯尺寸（65% 緊湊版為 420×440；108 鍵全尺寸版為 540×456）
   private logicalW = 420;
   private logicalH = 440;
   private catCenterX = 196;
@@ -232,14 +232,14 @@ export class KuroCatEngine {
   private catBaseY = 308;
   private readonly catHeight = 226;
 
-  // Mechanical keyboard deck below the sitting cat
+  // 坐在貓咪下方的機械鍵盤底座
   private kbCenterX = 214;
   private kbCenterY = 353;
   private kbWidth = 266;
   private kbHeight = 74;
   private kbTiltRad = (3.4 * Math.PI) / 180;
 
-  // True-scale white oval mouse to the left of keyboard
+  // 鍵盤左側、依實際比例繪製的白色橢圓滑鼠
   private mouseBaseX = 46;
   private mouseBaseY = 338;
   private mouseOffsetX = 0;
@@ -264,7 +264,7 @@ export class KuroCatEngine {
     lifetime: number;
   }> = [];
 
-  // Cursor & 100% live eye tracking + 2.5D head turn
+  // 游標追蹤、即時眼球追視與 2.5D 頭部轉向
   private cursorRelX = 0.5;
   private cursorRelY = 0.5;
   private cursorOverCat = false;
@@ -272,11 +272,11 @@ export class KuroCatEngine {
   private eyeLookY = 0;
   private faceTurnX = 0;
 
-  // Spine-shear deformation state (exact measured flexible cat spine + playful typing body/head sway!)
-  private spineLean = 0;    // -1 (mouse lean: head shifts -46px left while hips stay anchored!) .. +1
+  // 脊椎剪切變形狀態（依量測所得的柔軟脊椎，模擬打字時身體及頭部搖擺）
+  private spineLean = 0;    // -1 為伸向滑鼠（頭部向左偏移 46px，臀部保持固定），最大值為 +1
   private headTilt = 0;
-  private typingHunch = 0;  // 0..1 lowers head & rounds posture slightly when typing
-  private typingSway = 0;   // -1..+1 lively left-right torso & head sway while typing!
+  private typingHunch = 0;  // 0～1，打字時頭部稍微下壓、背部略為拱起
+  private typingSway = 0;   // -1～+1，打字時軀幹與頭部活潑的左右搖擺
   private typingSwayVel = 0;
   private typingGroovePhase = 0;
   private lastKeyBias = 0;
@@ -285,7 +285,7 @@ export class KuroCatEngine {
   private bodyBob = 0;
   private kbBounce = 0;
 
-  // Blinking, petting, ear micro-twitch, typing rhythm
+  // 眨眼、撫摸、耳朵微動與打字節奏
   private nextBlinkAt = 2.8;
   private blinkProgress = 0;
   private isBlinking = false;
@@ -300,12 +300,12 @@ export class KuroCatEngine {
   private typingEnergy = 0;
   private lastAnyKeyAt = -10000;
 
-  // Paws
+  // 貓爪
   private leftPaw: PawState;
   private rightPaw: PawState;
   private lastSpacePaw: 'left' | 'right' = 'left';
 
-  // Keys & bubbles
+  // 按鍵與浮動氣泡
   private keyAnims = new Map<string, KeyAnim>();
   private bubbles: KeyBubble[] = [];
   private nextBubbleId = 1;
@@ -386,18 +386,18 @@ export class KuroCatEngine {
     cancelAnimationFrame(this.rafId);
   }
 
-  // ---- Flexible spine coordinate system (exact match to measured 0.3s -> 2.2s shear!) ----
+  // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----
 
   private spinePoint(t: number, breath: number): Vec2 {
-    // t in [0..1]: 0 = ear tips, 1 = seated base on desk
-    const u = Math.max(0, Math.min(1, 1 - t)); // 0 at hips, 1 at head
-    const shearCurve = u * u * (3 - 2 * u); // smoothstep from hips up to head!
-    // Measured mouse-lean shift (-46px at head) + lively typing left-right body/head sway (+-25px)!
+    // t 範圍為 [0..1]：0 代表耳尖，1 代表桌面上的坐姿底部
+    const u = Math.max(0, Math.min(1, 1 - t)); // 臀部為 0，頭部為 1
+    const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
+    // 量測所得伸向滑鼠的頭部偏移（-46px），加上打字時軀幹與頭部的左右搖擺（約 ±25px）
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
     const leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath) * shearCurve + swayDipY;
-    // Slight forward drop when leaning deeply to the mouse
+    // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     return {
       x: this.catCenterX + leanX,
@@ -414,7 +414,7 @@ export class KuroCatEngine {
   }
 
   private getLiveCurledPawPos(paw: PawState, breath: number): Vec2 {
-    // Bent forearm elbow -> cute curled paw sitting near lower belly (matches 8.3s / 10.6s!)
+    // 彎曲前臂的手肘連接至下腹部附近蜷曲的貓爪（對照影片 8.3／10.6 秒）
     const sp = this.spinePoint(0.84, breath);
     const bob = Math.sin(this.elapsed * 12 + (paw.side === 'left' ? 0 : Math.PI)) * (1.5 + this.typingEnergy * 2.0);
     const xOff = paw.side === 'left' ? -24 : 24;
@@ -424,7 +424,7 @@ export class KuroCatEngine {
     };
   }
 
-  // ---- Input event handlers ----
+  // ---- 輸入事件處理 ----
 
   public onKeyDown(vk: number, repeat: boolean): void {
     if (this.privacyMode) {
@@ -515,7 +515,7 @@ export class KuroCatEngine {
     const sideSign = chosen.side === 'left' ? -1 : 1;
     this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25);
     if (!activelyMousing) {
-      // Lively groove impulse: rocks head & upper body back and forth as the cat types!
+      // 打字時的活潑擺動脈衝，讓頭部與上半身來回搖晃
       this.typingSwayVel += (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) * (0.9 + this.typingEnergy * 0.45);
     }
 
@@ -592,7 +592,7 @@ export class KuroCatEngine {
           ? '#4690d8'
           : '#92ba12';
 
-    // Pick a high-contrast complementary color for RMB so Left vs Right click are unmistakable on every skin
+    // 替滑鼠右鍵挑選對比鮮明的互補色，確保所有外觀都能區分左右鍵
     const isWarmAccent = /^#(f[a-f0-9][89a-c]|ff[789a-c]|e[89a-f][789a])/i.test(primary);
     const rightColor = isWarmAccent ? '#58c7ff' : '#ff7b3b';
     return { left: primary, right: rightColor, middle: scroll };
@@ -691,7 +691,7 @@ export class KuroCatEngine {
     }
   }
 
-  // ---- Keyboard projection ----
+  // ---- 鍵盤投影 ----
 
   private projectKeyboardPoint(uCol: number, rowPos: number): Vec2 {
     const layout = getKeyboardLayout(this.keyboardLayout);
@@ -734,7 +734,7 @@ export class KuroCatEngine {
   }
 
   private clampToKeyboardSurface(pt: Vec2): Vec2 {
-    // Transform into keyboard-local space and clamp so the plump paw pad NEVER extends past the keyboard bezel!
+    // 轉換至鍵盤局部座標並限制位置，確保圓潤的貓爪不會超出鍵盤邊框
     const dx = pt.x - this.kbCenterX;
     const dy = pt.y - this.kbCenterY;
     const cos = Math.cos(-this.kbTiltRad);
@@ -798,7 +798,7 @@ export class KuroCatEngine {
     }
   }
 
-  // ---- Simulation update ----
+  // ---- 模擬狀態更新 ----
 
   private update(dt: number, now: number): void {
     this.elapsed += dt;
@@ -835,7 +835,7 @@ export class KuroCatEngine {
     this.bodyBob = Math.max(0, this.bodyBob - dt * 11.5);
     this.kbBounce = Math.max(0, this.kbBounce - dt * 15);
 
-    // Playful left-right body & head groove sway during pure typing (matches original video first half!)
+    // 純打字時身體與頭部左右擺動（對照原始影片前半段）
     const pureTypingActive = isTypingRecently && this.leftPaw.mode !== 'mouse';
     if (pureTypingActive) {
       this.typingGroovePhase += dt * (4.8 + this.typingEnergy * 5.2);
@@ -850,7 +850,7 @@ export class KuroCatEngine {
     this.typingSwayVel += swayAcc * dt;
     this.typingSway = Math.max(-1.2, Math.min(1.2, this.typingSway + this.typingSwayVel * dt));
 
-    // Measured spine-shear lean: shifts head & chest cleanly forward-left toward mouse while hips stay anchored!
+    // 量測所得的脊椎剪切傾斜：頭部及胸口往左前方滑鼠移動，臀部保持固定
     let targetLean = 0;
     if (this.leftPaw.mode === 'mouse') {
       const mouseSweepBias = (this.mouseOffsetX / 18) * 0.22;
@@ -893,7 +893,7 @@ export class KuroCatEngine {
       }
     }
 
-    // 100% live eye tracking toward cursor, OR cozy bottom-edge glance at keys during pure typing!
+    // 眼睛即時追蹤游標；純打字時則自然向下看鍵盤
     const eyePos = this.spinePoint(0.24, 0);
     const eyeCenterRelX = eyePos.x / this.logicalW;
     const eyeCenterRelY = eyePos.y / this.logicalH;
@@ -949,13 +949,13 @@ export class KuroCatEngine {
       const lrBias = this.mouseLeftPress - this.mouseRightPress;
       const anyClickPress = Math.max(this.mouseLeftPress, this.mouseRightPress, this.mouseMiddlePress);
       if (isCatFacing) {
-        // 180° cat-facing: palm heel at TOP, LMB = inner/+X, RMB = outer/-X
+        // 朝向貓咪的 180° 視角：掌根在上方，滑鼠左鍵位於內側／+X、右鍵位於外側／-X
         paw.target = {
           x: liveMouseX + 1.2 + lrBias * 6.4,
           y: liveMouseY - 11.5 + anyClickPress * 3.6,
         };
       } else {
-        // 0° viewer-facing: palm heel at BOTTOM, LMB = left/-X, RMB = right/+X
+        // 朝向觀眾的 0° 視角：掌根在下方，滑鼠左鍵在左側／-X、右鍵在右側／+X
         paw.target = {
           x: liveMouseX + 0.5 - lrBias * 6.4,
           y: liveMouseY + 10.0 - anyClickPress * 3.4,
@@ -999,7 +999,7 @@ export class KuroCatEngine {
     paw.idleWeight += (wantIdle - paw.idleWeight) * blendRate;
     paw.curlWeight += (wantCurl - paw.curlWeight) * blendRate;
 
-    // Unconditionally stable, framerate-independent tracking (ZERO Euler spring overshoot at any FPS!)
+    // 不受影格率影響的穩定追蹤方式，避免任何 FPS 下的歐拉彈簧過衝
     const followRate = paw.mode === 'poke' ? 42 : paw.mode === 'mouse' ? 32 : 22;
     const follow = 1 - Math.exp(-followRate * dt);
     paw.pos.x += (paw.target.x - paw.pos.x) * follow;
@@ -1007,7 +1007,7 @@ export class KuroCatEngine {
     paw.vel.x = 0;
     paw.vel.y = 0;
 
-    // Hard guarantee: while poking a key, paw tip stays strictly on top of the keyboard surface
+    // 確保貓爪敲擊鍵盤時，爪尖始終保持在鍵盤表面之內
     if (paw.mode === 'poke') {
       const clamped = this.clampToKeyboardSurface(paw.pos);
       if (clamped.y < paw.pos.y || Math.abs(clamped.x - paw.pos.x) > 0.01) {
@@ -1024,7 +1024,7 @@ export class KuroCatEngine {
     paw.smears = paw.smears.filter((s) => s.alpha > 0.02);
   }
 
-  // ---- High-fidelity true-scale rendering ----
+  // ---- 高擬真比例繪製 ----
 
   private render(): void {
     const ctx = this.ctx;
@@ -1074,21 +1074,21 @@ export class KuroCatEngine {
       return;
     }
 
-    // Layer 1: Thick plush calm low-right S-hook black tail (measured 17px thick, barely drifts!)
+    // 第 1 圖層：厚實柔軟、向右下延伸的 S 形黑色尾巴（約 17px 厚、僅輕微擺動）
     this.drawTail(ctx);
 
-    // Layer 2: Mini mouse & 65% mechanical keyboard
+    // 第 2 圖層：迷你滑鼠與 65% 機械鍵盤
     this.drawMiniMouse(ctx);
     this.drawKeyboard(ctx);
 
-    // Layer 3: Exact measured spine-deformable cat silhouette (ears, cheeks, neck, pear belly, grounded hind feet, eyes & tiny whiskers)
+    // 第 3 圖層：可隨脊椎彎曲的貓咪輪廓（耳朵、臉頰、頸部、梨形腹部、臀部、眼睛和鬍鬚）
     this.drawCatBody(ctx, breath, purrShift);
 
-    // Layer 4: True-scale velvety cat paws (tapered idle legs / planted diagonal mouse support leg / bent curled chest paw / plump round poking paw!)
+    // 第 4 圖層：依比例繪製的柔軟貓爪（前臂收起、支撐滑鼠、胸前蜷爪與敲擊鍵盤）
     this.drawPaw(ctx, this.leftPaw, breath);
     this.drawPaw(ctx, this.rightPaw, breath);
 
-    // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges
+    // 第 5 圖層：彈跳的 3D 鍵帽氣泡與滑鼠按鍵標示
     if (this.showKeyBubbles && !this.privacyMode) {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
@@ -1098,7 +1098,7 @@ export class KuroCatEngine {
   }
 
   private drawTail(ctx: CanvasRenderingContext2D): void {
-    // Exact ORIG 0.3s tail: leaves hip slightly higher, flat horizontal start curving cleanly up into a soft horizontal S-hook!
+    // 依照原始影片 0.3 秒畫面：尾巴從臀部稍高處水平伸出，再自然上彎成柔和的 S 形
     const gentleDrift = Math.sin(this.elapsed * 0.9) * 1.4;
     const hipRight = this.spinePoint(0.84, 0);
 
@@ -1152,7 +1152,7 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
-      // Cute tabby tail rings when tailStripes is enabled!
+      // 啟用 tailStripes 時，繪製可愛的虎斑尾巴環紋
       if (s.tailStripes && (s.stripeColor || s.tailTipColor)) {
         const ringColor = s.stripeColor || s.tailTipColor;
         ctx.strokeStyle = ringColor;
@@ -1193,7 +1193,7 @@ export class KuroCatEngine {
     }
 
     if (this.catBreed === 'ragdoll') {
-      // Plush bushy warm cocoa-taupe Ragdoll plume tail matching the real cat photo!
+      // 蓬鬆的暖可可灰褐色布偶貓尾巴，參考實際貓咪照片
       ctx.shadowColor = 'rgba(48, 38, 30, 0.22)';
       ctx.shadowBlur = 4;
       ctx.shadowOffsetY = 1.5;
@@ -1217,13 +1217,13 @@ export class KuroCatEngine {
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
-      // Bushy warm cocoa-taupe plume tip puff
+      // 蓬鬆的暖可可灰褐色尾巴末端
       ctx.fillStyle = '#584b40';
       ctx.beginPath();
       ctx.ellipse(endX + 1, endY, 12.2, 10.6, -0.15, 0, Math.PI * 2);
       ctx.fill();
 
-      // Soft warm creamy sheen along upper fluff curve
+      // 沿著尾巴上緣增加柔和的暖奶油色光澤
       ctx.strokeStyle = 'rgba(246, 240, 232, 0.26)';
       ctx.lineWidth = 5.0;
       ctx.beginPath();
@@ -1253,7 +1253,7 @@ export class KuroCatEngine {
     const catBlack = '#141314';
     const inkOutline = '#5d5148';
 
-    // Evaluate measured left & right silhouette points deformed by flexible cat spine + unified head tilt!
+    // 計算可彎曲脊椎與頭部傾斜後的左右輪廓量測點
     const leftPts: Vec2[] = [];
     const rightPts: Vec2[] = [];
     const bellySwell = 1 + this.typingHunch * 0.04;
@@ -1305,7 +1305,7 @@ export class KuroCatEngine {
       ctx.shadowBlur = 1.6;
     }
 
-    // 1) Cute rounded grounded hind paws peeking out when front paws lift (matches 8.3s, 10.6s, 13.2s, 31.0s!)
+    // 1）前爪抬起時露出的圓潤後腳掌（對照影片 8.3、10.6、13.2、31.0 秒）
     const anyFrontLifted = this.leftPaw.idleWeight < 0.7 || this.rightPaw.idleWeight < 0.7;
     if (anyFrontLifted) {
       ctx.fillStyle = isRagdoll ? '#f7f5f0' : catBlack;
@@ -1328,7 +1328,7 @@ export class KuroCatEngine {
       }
     }
 
-    // 2) Build exact smooth spline through measured silhouette slices (left top -> right top -> right down -> bottom -> left up)!
+    // 2）利用量測後的輪廓切片建立平滑曲線（左上→右上→右下→底部→左上）
     const traceBodyPath = () => {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
@@ -1363,7 +1363,7 @@ export class KuroCatEngine {
 
     traceBodyPath();
     if (isRagdoll) {
-      // Warm creamy ivory base coat matching the real fluffy Ragdoll photo!
+      // 柔和的暖象牙奶油色底毛，參照實際布偶貓照片
       const furGrad = ctx.createRadialGradient(hcx, hcy + 68, 18, basePt.x, basePt.y - 60, 148);
       furGrad.addColorStop(0.0, '#fbf9f3');
       furGrad.addColorStop(0.68, '#f4f0e6');
@@ -1371,13 +1371,13 @@ export class KuroCatEngine {
       ctx.fillStyle = furGrad;
       ctx.fill();
 
-      // Paint custom warm milk-tea taupe Ragdoll markings clipped cleanly inside the body silhouette!
+      // 在身體輪廓內裁切並繪製自訂的暖奶茶灰褐色布偶貓斑紋
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
       ctx.clip();
 
-      // 2a) Plush warm taupe-brown lower flanks / hips wrapping around both outer thighs (matches photo!)
+      // 2a）柔軟的暖灰褐色後腰與臀部色塊，包覆兩側大腿
       const midTorso = this.spinePoint(0.72, breath);
       for (const sgn of [-1, 1]) {
         const flankGrad = ctx.createRadialGradient(
@@ -1398,7 +1398,7 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
-      // 2b) Subtle fluffy creamy-white chest lion-mane fur tufts under chin
+      // 2b）下巴下方柔軟、奶油白色的胸前鬃毛
       const neckSp = this.spinePoint(0.47, breath);
       ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)';
       ctx.lineWidth = 1.8;
@@ -1411,13 +1411,13 @@ export class KuroCatEngine {
       ctx.arc(neckSp.x + purrShift + 16, neckSp.y + 18, 14, 0.28 * Math.PI, 0.82 * Math.PI);
       ctx.stroke();
 
-      // 2c) Custom warm milk-tea taupe crown cap & wide fluffy creamy-white blaze (1:1 match to user's real Ragdoll photos!)
+      // 2c）自訂奶茶灰褐色頭頂與寬闊奶油白額紋（依實際布偶貓照片還原）
       ctx.save();
       ctx.translate(hcx, hcy);
       ctx.rotate(this.headTilt);
 
       const maskShift = this.faceTurnX * 0.72;
-      // Rich warm latte-taupe head mask covering crown, ears base, temples & outer cheeks
+      // 暖拿鐵灰褐色頭部色塊，涵蓋頭頂、耳根、太陽穴及臉頰外緣
       const capGrad = ctx.createLinearGradient(0, -40, 0, 22);
       capGrad.addColorStop(0.0, '#8d7d6e');
       capGrad.addColorStop(0.42, '#9e8e7f');
@@ -1428,14 +1428,14 @@ export class KuroCatEngine {
       ctx.shadowColor = 'rgba(138, 122, 108, 0.45)';
       ctx.shadowBlur = 4.8;
 
-      // Full warm milk-tea head mask curving around outer eyes & cheeks, opening into a wide soft fluffy white blaze!
+      // 完整奶茶色頭部斑紋，環繞眼睛外緣與臉頰，中央保留寬大的白色額紋
       ctx.beginPath();
       ctx.moveTo(-74, -44);
       ctx.lineTo(74, -44);
       ctx.lineTo(70, 20);
       ctx.quadraticCurveTo(maskShift + 42, 18, maskShift + 26, 9);
       ctx.quadraticCurveTo(maskShift + 17, 0, maskShift + 13.5, -13);
-      // Soft wide fluffy dome peak of the creamy-white blaze between the brows (warm latte bridge stays connected across forehead!)
+      // 雙眉之間隆起的奶油白色柔軟額紋（暖拿鐵色鼻樑仍連接前額）
       ctx.quadraticCurveTo(maskShift + 7, -21.5, maskShift, -22.5);
       ctx.quadraticCurveTo(maskShift - 7, -21.5, maskShift - 13.5, -13);
       ctx.quadraticCurveTo(maskShift - 17, 0, maskShift - 26, 9);
@@ -1443,24 +1443,24 @@ export class KuroCatEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Lighter warm champagne-beige soft forehead bridge highlight right between the ears (exact match to close-up photo!)
+      // 耳朵之間較淺的香檳米色前額光澤（對照近拍照片）
       ctx.shadowBlur = 5.5;
       ctx.fillStyle = 'rgba(208, 194, 176, 0.58)';
       ctx.beginPath();
       ctx.ellipse(maskShift, -32, 18, 9, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Deeper warm taupe-brown shading along outer temples below both ears
+      // 兩側太陽穴下方較深的灰褐色陰影
       ctx.fillStyle = 'rgba(116, 100, 86, 0.40)';
       ctx.beginPath();
       ctx.ellipse(-44 + maskShift * 0.4, -10, 21, 22, -0.18, 0, Math.PI * 2);
       ctx.ellipse(44 + maskShift * 0.4, -10, 21, 22, 0.18, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.restore(); // end mask head-space
-      ctx.restore(); // end body clip
+      ctx.restore(); // 結束頭部局部座標遮罩
+      ctx.restore(); // 結束身體裁切區域
 
-      // Clean refined soft warm-brown body outline so creamy fur pops crisply on BOTH light & dark wallpapers!
+      // 精緻的暖棕色身體輪廓，讓奶油色毛髮在明暗桌布上都保持清楚
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
@@ -1475,7 +1475,7 @@ export class KuroCatEngine {
       ctx.fill();
     }
 
-    // 3) Compact plush rounded cat ears matching ORIG 0.3s exact height (shorter & cuter, no tall rabbit ears!)
+    // 3）圓潤的貓耳（依原始影片 0.3 秒比例，比兔耳更短更可愛）
     ctx.save();
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
@@ -1497,7 +1497,7 @@ export class KuroCatEngine {
       };
 
       if (isRagdoll) {
-        // Rich dark espresso-taupe ear rims fading to soft warm latte base (1:1 match to user's real cat!)
+        // 由深咖啡灰褐色耳緣漸層至暖拿鐵色底部（參照實際貓咪）
         const earGrad = ctx.createLinearGradient(0, -23, 0, 18);
         earGrad.addColorStop(0.0, '#463b33');
         earGrad.addColorStop(0.42, '#625449');
@@ -1507,7 +1507,7 @@ export class KuroCatEngine {
         earPath();
         ctx.fill();
 
-        // Stroke outer ear rim cleanly (open at bottom skull merge so there is zero seam line!)
+        // 清楚描繪外耳邊緣，底部與頭部銜接處不畫接縫
         ctx.save();
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
@@ -1520,7 +1520,7 @@ export class KuroCatEngine {
         ctx.bezierCurveTo(sideSign * -8, -18, sideSign * -16, -6, sideSign * -19, 5);
         ctx.stroke();
 
-        // Soft warm dusty-blush cream inner ear
+        // 柔和的霧玫瑰奶油色內耳
         ctx.fillStyle = '#dec4be';
         ctx.beginPath();
         ctx.moveTo(sideSign * 11, 10);
@@ -1529,7 +1529,7 @@ export class KuroCatEngine {
         ctx.closePath();
         ctx.fill();
 
-        // Fluffy creamy-white Ragdoll ear furnishings
+        // 布偶貓耳朵內的蓬鬆奶油白色飾毛
         ctx.strokeStyle = 'rgba(252, 249, 242, 0.90)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -1555,7 +1555,7 @@ export class KuroCatEngine {
 
     const wShift = this.faceTurnX * 0.72;
 
-    // 4) Ragdoll rosy petting blush + adorable tiny pink nose & gentle kitten smile!
+    // 4）布偶貓被撫摸時的粉紅臉頰、迷你粉色鼻子與微笑表情
     if (isRagdoll) {
       if (this.squintAmount > 0.12) {
         ctx.fillStyle = `rgba(244, 146, 166, ${(0.42 * this.squintAmount).toFixed(3)})`;
@@ -1565,7 +1565,7 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
-      // Cute rosy-pink Ragdoll nose centered neatly inside the snow-white inverted-V blaze
+      // 將粉紅色布偶貓鼻子置中於倒 V 形白色額紋內
       ctx.fillStyle = '#ee8e9e';
       ctx.beginPath();
       ctx.moveTo(wShift - 4.1, 9.6);
@@ -1575,7 +1575,7 @@ export class KuroCatEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Delicate cute kitten "w" mouth
+      // 細緻可愛的 w 形小貓嘴巴
       ctx.strokeStyle = 'rgba(72, 77, 92, 0.80)';
       ctx.lineWidth = 1.35;
       ctx.lineCap = 'round';
@@ -1586,7 +1586,7 @@ export class KuroCatEngine {
       ctx.stroke();
     }
 
-    // 5) Delicate wispy cheek whiskers adapting to 2.5D head turn
+    // 5）隨 2.5D 頭部轉動而變化的細鬍鬚
     ctx.strokeStyle = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
     ctx.lineWidth = isRagdoll ? 1.15 : 1.05;
     ctx.lineCap = 'round';
@@ -1606,10 +1606,10 @@ export class KuroCatEngine {
       ctx.stroke();
     }
 
-    // 6) Expressive eyes (lemon-chartreuse for Black Cat / luminous sapphire-blue for Ragdoll!)
+    // 6）富有表情的眼睛（黑貓為檸檬黃綠色；布偶貓為明亮藍寶石色）
     this.drawEyes(ctx, wShift, -1);
 
-    ctx.restore(); // end head
+    ctx.restore(); // 結束頭部繪製
 
     ctx.restore();
   }
@@ -1619,7 +1619,7 @@ export class KuroCatEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(blinkVal, this.squintAmount * 0.85, this.privacyClose);
 
-    // Exact measured eye spacing & size from original 0.3s & 10.6s!
+    // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0;
     const ry = 13.4 - this.typingHunch * 0.5;
@@ -1643,7 +1643,7 @@ export class KuroCatEngine {
 
       if (this.squintAmount > 0.38 && blinkVal < 0.3) {
         if (isRagdoll) {
-          // Sleek lazy drooping slits with a subtle crystal-blue underside shimmer!
+          // 流線、慵懶的下垂眼縫，下緣帶一點水晶藍光澤
           ctx.strokeStyle = 'rgba(174, 224, 255, 0.72)';
           ctx.lineWidth = 4.4;
           ctx.lineCap = 'round';
@@ -1659,7 +1659,7 @@ export class KuroCatEngine {
           ctx.quadraticCurveTo(0, 1.4, 13.5, 1.2);
           ctx.stroke();
         } else {
-          // Exact sleek thin horizontal lazy-slanted lemon-chartreuse slits from user's reference photo (NO grey lid blob!)
+          // 依照片繪製細長、略向下傾斜的檸檬黃綠色眼縫，避免灰色眼皮塊
           ctx.strokeStyle = '#d4f044';
           ctx.lineWidth = 2.9;
           ctx.lineCap = 'round';
@@ -1677,7 +1677,7 @@ export class KuroCatEngine {
       ctx.rotate(curiousTilt);
 
       if (isRagdoll) {
-        // Gentle soulful sky-cerulean Ragdoll eyes (warm & lifelike, matching user's Ragdoll!)
+        // 溫柔的天空藍布偶貓眼睛，參照實際布偶貓照片
         const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
         irisGrad.addColorStop(0.0, '#2c5594');
         irisGrad.addColorStop(0.50, '#5a94d6');
@@ -1695,7 +1695,7 @@ export class KuroCatEngine {
       ctx.clip();
 
       if (openRy > 3.2) {
-        // Expressive pupil hugging lower rim when looking down at keyboard!
+        // 眼睛向下看鍵盤時，瞳孔貼近虹膜下緣
         const px = this.eyeLookX;
         const py = this.eyeLookY;
         const pupilRx = 6.2;
@@ -1707,7 +1707,7 @@ export class KuroCatEngine {
         ctx.fill();
 
         if (isRagdoll) {
-          // Crisp glossy twin starlight catchlights for dreamy Ragdoll doll eyes!
+          // 眼睛中兩個清晰的星光高光點
           ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
           ctx.beginPath();
           ctx.arc(px - 3.6, py - 4.0, 2.5, 0, Math.PI * 2);
@@ -1723,7 +1723,7 @@ export class KuroCatEngine {
       ctx.restore();
 
       if (isRagdoll && openRy > 2.2) {
-        // Delicate velvety eye rim so sapphire iris frames cleanly inside the blue-grey mask
+        // 細緻的眼部絨毛邊線，讓藍寶石色虹膜在藍灰斑紋中清楚呈現
         ctx.strokeStyle = 'rgba(34, 39, 54, 0.85)';
         ctx.lineWidth = 1.25;
         ctx.beginPath();
@@ -1749,7 +1749,7 @@ export class KuroCatEngine {
     ctx.translate(mx, my);
     ctx.rotate(-0.06);
 
-    // Soft 3D base rim / drop shadow
+    // 柔和的 3D 底部邊緣與投影
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
     ctx.shadowBlur = 7;
@@ -1760,7 +1760,7 @@ export class KuroCatEngine {
     ctx.fill();
     ctx.restore();
 
-    // Main mouse palm shell (rear/palm at TOP closest to cat; split L/R buttons at BOTTOM pointing away from cat)
+    // 滑鼠掌部主外殼（靠近貓咪的掌根在上方；左右鍵朝向外側下方）
     const palmGrad = ctx.createLinearGradient(0, -ry, 0, 2);
     palmGrad.addColorStop(0.0, '#ecece7');
     palmGrad.addColorStop(1.0, '#f4f4f0');
@@ -1769,16 +1769,16 @@ export class KuroCatEngine {
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clip inside mouse silhouette to render strictly separated Left / Right front button plates!
+    // 裁切在滑鼠輪廓內，繪製左右鍵分開的前端按鍵區
     const isCatFacing = this.keyboardOrientation === 'cat';
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(0, 0, rx - 0.5, ry - 0.5, 0, 0, Math.PI * 2);
     ctx.clip();
 
-    // Orientation-aware button/wheel geometry:
-    // - 'cat' (180°): palm at TOP, buttons at BOTTOM, L = +X (inner), R = -X (outer)
-    // - 'viewer' (0°): buttons at TOP, palm at BOTTOM, L = -X (left), R = +X (right)
+    // 隨鍵盤視角切換的滑鼠按鍵與滾輪幾何：
+    // - 'cat'（180°）：掌根在上方、按鍵在下方，L 位於 +X（內側），R 位於 -X（外側）
+    // - 'viewer'（0°）：按鍵在上方、掌根在下方，L 位於 -X（左側），R 位於 +X（右側）
     ctx.save();
     if (!isCatFacing) {
       ctx.scale(-1, -1);
@@ -1789,7 +1789,7 @@ export class KuroCatEngine {
       ctx.quadraticCurveTo(0, 1.8, rx + 2, -0.8);
     };
 
-    // 1) Left Mouse Button plate (+X half in local coords -> inner-bottom in cat mode, top-left in viewer mode)
+    // 1）滑鼠左鍵區（局部座標 +X；貓咪視角為內側下方，觀眾視角為左上方）
     ctx.beginPath();
     ctx.moveTo(0, 0.5);
     ctx.quadraticCurveTo(rx * 0.52, 0.4, rx + 2, -0.8);
@@ -1804,7 +1804,7 @@ export class KuroCatEngine {
       ctx.fillRect(0, -1, 2.2, ry + 2);
     }
 
-    // 2) Right Mouse Button plate (-X half in local coords -> outer-bottom in cat mode, top-right in viewer mode)
+    // 2）滑鼠右鍵區（局部座標 -X；貓咪視角為外側下方，觀眾視角為右上方）
     ctx.beginPath();
     ctx.moveTo(-rx - 2, -0.8);
     ctx.quadraticCurveTo(-rx * 0.52, 0.4, 0, 0.5);
@@ -1819,7 +1819,7 @@ export class KuroCatEngine {
       ctx.fillRect(-2.2, -1, 2.2, ry + 2);
     }
 
-    // Crisp horizontal palm-to-button seam & vertical center L/R split line
+    // 掌根與按鍵之間的水平接縫，以及左右鍵之間的垂直分隔線
     ctx.strokeStyle = 'rgba(42, 45, 52, 0.56)';
     ctx.lineWidth = 1.25;
     ctx.beginPath();
@@ -1833,7 +1833,7 @@ export class KuroCatEngine {
     ctx.lineTo(0, ry + 1);
     ctx.stroke();
 
-    // Recessed scroll wheel housing + interactive wheel (middle click & scroll glow)
+    // 內凹的滾輪槽與互動滾輪（中鍵與捲動時會發亮）
     ctx.fillStyle = '#2d2f36';
     this.roundRect(ctx, -2.5, 4.2, 5.0, 9.4, 2.5);
     ctx.fill();
@@ -1849,9 +1849,9 @@ export class KuroCatEngine {
     ctx.lineTo(1.0, 8.8 + this.mouseMiddlePress * 0.8);
     ctx.stroke();
 
-    ctx.restore(); // end local orientation transform
+    ctx.restore(); // 結束滑鼠局部方向轉換
 
-    // Always draw upright crisp L / R button legends in unobstructed front tips!
+    // 在前端清晰顯示正向的 L／R 左右鍵標示
     ctx.font = '800 7.6px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1864,9 +1864,9 @@ export class KuroCatEngine {
     ctx.fillStyle = rPress > 0.12 ? '#ffffff' : 'rgba(72, 76, 86, 0.56)';
     ctx.fillText('R', rxLbl, lyBase + rPress * pressDir);
 
-    ctx.restore(); // end mouse clip
+    ctx.restore(); // 結束滑鼠裁切區域
 
-    // Crisp outer silhouette stroke
+    // 清楚描繪滑鼠外部輪廓
     ctx.strokeStyle = '#2b2d34';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1889,8 +1889,8 @@ export class KuroCatEngine {
     ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1);
     ctx.rotate(this.kbTiltRad);
 
-    // True 3D desk trapezoid perspective: far edge (top) is narrower, near edge (bottom) is wider,
-    // cleanly re-projected for BOTH cat-facing (Spacebar at narrow top) and viewer-facing (Esc/F-row at narrow top)!
+    // 真實 3D 梯形鍵盤透視：遠端上緣較窄，近端下緣較寬；
+    // 貓咪視角（空白鍵在上方窄邊）與觀眾視角（Esc／功能鍵列在上方窄邊）皆正確投影
     const topHalfW = (this.kbWidth * 0.955) / 2;
     const botHalfW = (this.kbWidth * 1.035) / 2;
     const halfH = this.kbHeight / 2;
@@ -1911,7 +1911,7 @@ export class KuroCatEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Bright clean light-grey inner keybed matching ORIG 0.3s bright airy white keyboard!
+    // 明亮淺灰色鍵盤內部底板，對照原始影片 0.3 秒的白色鍵盤
     ctx.fillStyle = '#d4d6d1';
     this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
     ctx.fill();
@@ -1966,11 +1966,11 @@ export class KuroCatEngine {
         sideColor = '#c7c9c3';
       }
 
-      // Raised 2.5D keycap: independently shaded top, left, right and front faces.
-      // Only the keycap is sculpted; key geometry, keybed and paw projection are unchanged.
+      // 抬高的 2.5D 鍵帽：頂面、左側、右側、前側分別著色
+      // 只建立鍵帽立體效果；按鍵幾何、底板與貓爪投影保持不變
       const legendFace = this.drawRaisedKeycap(ctx, x, y, w, h, topColor, sideColor, press);
 
-      // Keycap legends: rotated 180° in cat-facing mode, upright 0° in viewer-facing mode!
+      // 鍵帽文字：面向貓咪時旋轉 180°，面向觀眾時維持正向
       const legend = key.id === 'space' ? '' : key.id === 'esc' ? 'Esc' : key.label;
       if (legend) {
         const isWideWord = legend.length >= 3;
@@ -1990,8 +1990,8 @@ export class KuroCatEngine {
         if (isCatFacing) {
           ctx.rotate(Math.PI);
         }
-        // The raised cap has a smaller top plane than the original flat key.
-        // Fit every legend to that plane so glyphs never spill onto its side walls.
+        // 立體鍵帽的上表面比原本的平面按鍵更小
+        // 依頂面範圍縮放文字，避免符號越界至側壁
         const fontFamily = '"Segoe UI", system-ui, sans-serif';
         ctx.font = `700 ${fontSize}px ${fontFamily}`;
         const metrics = ctx.measureText(legend);
