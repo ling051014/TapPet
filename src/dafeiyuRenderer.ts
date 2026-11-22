@@ -49,11 +49,11 @@ interface FloatingParticle {
 }
 
 /**
- * BigFish (大肥魚 / 鯨魚娘) companion renderer for KuroCat.
- * Uses MIT-licensed `PC2005-cloud/dsh-pet` (via `QCYTSN/dsh-dafeiyu`) armless/tailless sprites
- * with procedural pure-round chibi hands, plump flared maid sleeves, animated ocean-blue whale tail
- * slapping right-edge keys, calm hysteresis-locked typing-speed cheek blush, 3-limb simultaneous
- * mouse+keyboard+tail support, and adorable hands-covering-eyes password privacy mode.
+ * KuroCat 的大肥魚（鯨魚娘）桌面寵物繪製器。
+ * 使用取得 MIT 授權的 `PC2005-cloud/dsh-pet` 素材（經由 `QCYTSN/dsh-dafeiyu`），包含無手臂與無尾巴的圖片
+ * 並以程式繪製圓潤的 Q 版雙手、蓬鬆的女僕袖口和會擺動的海藍色鯨魚尾巴；
+ * 尾巴會拍打右側按鍵；依打字速度穩定控制臉頰紅暈，並支援三個肢體同步互動、
+ * 滑鼠與鍵盤並用，以及在密碼隱私模式下雙手遮眼。
  */
 export class DaFeiYuRenderer {
   private sprites: Record<'idle' | 'blink' | 'shy' | 'happy', HTMLImageElement>;
@@ -162,7 +162,7 @@ export class DaFeiYuRenderer {
     const rightEdgeThreshold = layout.kbCenterX + layout.kbWidth * (layout.is108 ? 0.16 : 0.215);
 
     if (pt.x >= rightEdgeThreshold) {
-      // Right-edge action / arrow / numpad keys -> animated ocean-blue whale tail slap!
+      // 右側功能鍵／方向鍵／數字鍵盤：觸發海藍色鯨魚尾巴的拍打動畫
       this.tail.slapAt = now;
       this.tail.releaseAt = -10000;
       this.tail.heldVks.add(vk);
@@ -177,7 +177,7 @@ export class DaFeiYuRenderer {
       this.ripples.push({ x: pt.x, y: pt.y, r: 2, life: 0.85 });
       this.spawnParticles(pt.x, pt.y - 8, 3, true);
     } else if (mouseBusy) {
-      // Simultaneous mouse + keyboard: left hand stays glued on mouse, right hand taps main keyboard!
+      // 滑鼠與鍵盤同時操作：左手維持握住滑鼠，右手敲擊主要鍵盤
       const shiftBase = layout.is108 ? -88 : -38;
       const curCharX = charX + shiftBase;
       const comfortX = Math.max(curCharX - 10, Math.min(curCharX + 92, pt.x));
@@ -188,7 +188,7 @@ export class DaFeiYuRenderer {
       this.rightHand.squash = 1;
       this.rightHand.heldVks.add(vk);
     } else {
-      // Cozy two-handed typing with gentle micro-sway (±5.5°)
+      // 雙手自然打字，伴隨輕微擺動（±5.5°）
       this.bodyTiltTarget = normX * 0.095;
       this.bodyShiftTarget = normX * (layout.is108 ? 22 : 13);
       const comfortX =
@@ -252,7 +252,7 @@ export class DaFeiYuRenderer {
       !isHappy &&
       (layout.mouseLeft || layout.mouseRight || now - layout.mouseActiveAt < 900);
 
-    // 1) Calm 2.8s typing-speed window + hysteresis-locked blush mood (min 2.2s dwell, zero flicker!)
+    // 1）以 2.8 秒打字速度視窗及遲滯鎖定紅暈狀態（至少維持 2.2 秒，避免閃爍）
     while (this.keyTimes.length && now - this.keyTimes[0] > 2800) {
       this.keyTimes.shift();
     }
@@ -295,7 +295,7 @@ export class DaFeiYuRenderer {
     );
     this.blushLevel += (targetBlush - this.blushLevel) * (1 - Math.exp(-3.2 * dt));
 
-    // Natural calm blinking every 4.5 - 7.2s
+    // 每 4.5～7.2 秒自然眨眼一次
     if (now >= this.nextBlinkAt) {
       this.blinkUntil = now + 135;
       this.nextBlinkAt = now + 4500 + Math.random() * 2700;
@@ -308,7 +308,7 @@ export class DaFeiYuRenderer {
       this.spawnParticles(charX + this.bodyShiftX, 124, 1, false);
     }
 
-    // 2) Body spring physics
+    // 2）身體的彈簧物理效果
     if (layout.privacyMode) {
       this.bodyShiftTarget = 0;
       const shySway =
@@ -337,7 +337,7 @@ export class DaFeiYuRenderer {
     this.bodyTiltVel += tiltAcc * dt;
     this.bodyTilt += this.bodyTiltVel * dt;
 
-    // 3) Ripples & particles
+    // 3）水波紋與粒子
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const rp = this.ripples[i];
       rp.r += 58 * dt;
@@ -386,7 +386,7 @@ export class DaFeiYuRenderer {
     };
   }
 
-  /** Layer 1 (drawn BEFORE keyboard & mouse): BigFish sprite + soft lower-cheek watercolor blush. */
+  /** 第 1 圖層（鍵盤與滑鼠之前繪製）：大肥魚圖片及臉頰下方柔和的水彩紅暈。 */
   public renderBody(ctx: CanvasRenderingContext2D, now: number, layout: DaFeiYuLayout): void {
     const g = this.computeGeom(now, layout);
     const isHappy = !layout.privacyMode && layout.petEnergy > 0.25;
@@ -409,7 +409,7 @@ export class DaFeiYuRenderer {
       ctx.scale(1 + this.bodyBob * 0.022, 1 - this.bodyBob * 0.018);
       ctx.drawImage(img, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
 
-      // Soft natural watercolor cheek blush strictly BELOW her eyes
+      // 只在眼睛下方繪製柔和自然的水彩臉頰紅暈
       if (this.blushLevel > 0.08) {
         const cheeks = [
           { x: (0.372 - 0.5) * g.drawW, y: 0.562 * g.drawH - g.drawH + g.pivotOff },
@@ -445,7 +445,7 @@ export class DaFeiYuRenderer {
     }
   }
 
-  /** Layer 2 (drawn AFTER keyboard & mouse): water ripples, animated whale tail, plump round hands, particles. */
+  /** 第 2 圖層（鍵盤與滑鼠之後繪製）：水波紋、鯨魚尾巴動畫、圓潤雙手與粒子。 */
   public renderForeground(
     ctx: CanvasRenderingContext2D,
     dt: number,
@@ -469,7 +469,7 @@ export class DaFeiYuRenderer {
       !isHappy &&
       (layout.mouseLeft || layout.mouseRight || now - layout.mouseActiveAt < 900);
 
-    // 1) Water slap ripples on keyboard
+    // 1）鍵盤上的拍水波紋
     for (const rp of this.ripples) {
       ctx.save();
       ctx.globalAlpha = rp.life * 0.82;
@@ -481,7 +481,7 @@ export class DaFeiYuRenderer {
       ctx.restore();
     }
 
-    // 2) Animated ocean-blue whale tail
+    // 2）會動的海藍色鯨魚尾巴
     const wagSpeed = isHappy
       ? 0.015
       : this.typingHeat > 0.45
@@ -516,7 +516,7 @@ export class DaFeiYuRenderer {
     const activeWag = idleWag * (1 - this.tail.phase) + -0.08 * this.tail.phase;
     this.drawWhaleTail(ctx, tailRoot.x, tailRoot.y, this.tail.x, this.tail.y, this.tail.phase, activeWag, layout.logicalW);
 
-    // 3) Pure round chibi hands (covering closed eyes in privacyMode!)
+    // 3）Q 版圓形雙手（隱私模式時遮住閉上的眼睛）
     const leftTyping =
       !layout.privacyMode &&
       !mouseMode &&
@@ -594,7 +594,7 @@ export class DaFeiYuRenderer {
       mouseMode ? 86 : 72,
     );
 
-    // 4) Water droplets & hearts
+    // 4）水滴與愛心
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
@@ -845,7 +845,7 @@ export class DaFeiYuRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Pure round chibi hand (zero thumb!)
+    // Q 版圓形手掌（沒有拇指）
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(ang);

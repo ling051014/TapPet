@@ -5,10 +5,10 @@ export interface KeySpec {
   label: string;
   bubble: string;
   row: number;
-  rowY?: number; // exact vertical row position in key units (defaults to row)
-  rowSpan?: number; // vertical span in key units (defaults to 1; 2 for Numpad + and Numpad Enter)
-  uStart: number; // horizontal unit column start
-  uWidth: number; // width in standard 1U key units
+  rowY?: number; // 以鍵位單位表示的精確垂直列位置（預設使用 row）
+  rowSpan?: number; // 以鍵位單位表示的垂直跨列數（預設 1；數字鍵盤的 + 和 Enter 為 2）
+  uStart: number; // 水平鍵位單位的起始欄位置
+  uWidth: number; // 以標準 1U 鍵位為單位的寬度
   accent?: 'orange' | 'mod' | 'normal';
   vkCodes: number[];
 }
@@ -26,7 +26,7 @@ export const TOTAL_UNITS = 15;
 export const TOTAL_ROWS = 5;
 
 export const KEYBOARD_KEYS_65: KeySpec[] = [
-  // Row 0: Orange Esc (rotates 180° to bottom-right corner facing cat!) + 1..0 + - + = + Backspace (15U total)
+  // 第 0 列：橘色 Esc（朝向貓咪時旋轉 180° 至右下角）+ 1～0、-、=、退格鍵（共 15U）
   { id: 'esc', label: 'ESC', bubble: 'Esc', row: 0, uStart: 0, uWidth: 1, accent: 'orange', vkCodes: [0x1b, 0xc0] },
   { id: '1', label: '1', bubble: '1', row: 0, uStart: 1, uWidth: 1, vkCodes: [0x31, 0x61, 0x70] },
   { id: '2', label: '2', bubble: '2', row: 0, uStart: 2, uWidth: 1, vkCodes: [0x32, 0x62, 0x71] },
@@ -42,7 +42,7 @@ export const KEYBOARD_KEYS_65: KeySpec[] = [
   { id: 'equal', label: '=', bubble: '=', row: 0, uStart: 12, uWidth: 1, vkCodes: [0xbb, 0x6b, 0x7b] },
   { id: 'bs', label: '⌫', bubble: '⌫', row: 0, uStart: 13, uWidth: 2, accent: 'mod', vkCodes: [0x08, 0x2e] },
 
-  // Row 1: Tab + Q..P + [ ] \ (15U total)
+  // 第 1 列：Tab、Q～P、[、]、\（共 15U）
   { id: 'tab', label: '↹', bubble: 'Tab', row: 1, uStart: 0, uWidth: 1.5, accent: 'mod', vkCodes: [0x09] },
   { id: 'q', label: 'Q', bubble: 'Q', row: 1, uStart: 1.5, uWidth: 1, vkCodes: [0x51] },
   { id: 'w', label: 'W', bubble: 'W', row: 1, uStart: 2.5, uWidth: 1, vkCodes: [0x57] },
@@ -58,7 +58,7 @@ export const KEYBOARD_KEYS_65: KeySpec[] = [
   { id: 'rb', label: ']', bubble: ']', row: 1, uStart: 12.5, uWidth: 1, vkCodes: [0xdd] },
   { id: 'bslash', label: '\\', bubble: '\\', row: 1, uStart: 13.5, uWidth: 1.5, accent: 'mod', vkCodes: [0xdc, 0x2d, 0x24] },
 
-  // Row 2: Caps + A..L + ; ' + Enter (15U total)
+  // 第 2 列：Caps、A～L、;、'、Enter（共 15U）
   { id: 'caps', label: '⇪', bubble: 'Caps', row: 2, uStart: 0, uWidth: 1.75, accent: 'mod', vkCodes: [0x14] },
   { id: 'a', label: 'A', bubble: 'A', row: 2, uStart: 1.75, uWidth: 1, vkCodes: [0x41] },
   { id: 's', label: 'S', bubble: 'S', row: 2, uStart: 2.75, uWidth: 1, vkCodes: [0x53] },
@@ -73,7 +73,7 @@ export const KEYBOARD_KEYS_65: KeySpec[] = [
   { id: 'quote', label: "'", bubble: "'", row: 2, uStart: 11.75, uWidth: 1, vkCodes: [0xde] },
   { id: 'enter', label: '↵', bubble: '↵', row: 2, uStart: 12.75, uWidth: 2.25, accent: 'mod', vkCodes: [0x0d, VK_NUMPAD_ENTER] },
 
-  // Row 3: LShift + Z..M + , . / + Orange RShift (rotates 180° to iconic upper-left orange bar facing cat!) (15U total)
+  // 第 3 列：左 Shift、Z～M、逗號、句點、斜線、橘色右 Shift（朝向貓咪時旋轉 180° 至左上角；共 15U）
   { id: 'lshift', label: '⇧', bubble: '⇧', row: 3, uStart: 0, uWidth: 2.25, accent: 'mod', vkCodes: [0xa0, 0x10] },
   { id: 'z', label: 'Z', bubble: 'Z', row: 3, uStart: 2.25, uWidth: 1, vkCodes: [0x5a] },
   { id: 'x', label: 'X', bubble: 'X', row: 3, uStart: 3.25, uWidth: 1, vkCodes: [0x58] },
@@ -87,7 +87,7 @@ export const KEYBOARD_KEYS_65: KeySpec[] = [
   { id: 'slash', label: '/', bubble: '/', row: 3, uStart: 11.25, uWidth: 1, vkCodes: [0xbf, 0x6f] },
   { id: 'rshift', label: '⇧', bubble: '⇧', row: 3, uStart: 12.25, uWidth: 2.75, accent: 'orange', vkCodes: [0xa1] },
 
-  // Row 4: Ctrl Win Alt Space Alt Left Down Up Right (rotates 180° to top row closest to cat!) (15U total)
+  // 第 4 列：Ctrl、Win、Alt、空白鍵、Alt、左、下、上、右方向鍵（朝向貓咪時旋轉 180° 至最靠近貓咪的頂列；共 15U）
   { id: 'lctrl', label: 'Ctrl', bubble: 'Ctrl', row: 4, uStart: 0, uWidth: 1.25, accent: 'mod', vkCodes: [0xa2, 0x11] },
   { id: 'lwin', label: 'Win', bubble: 'Win', row: 4, uStart: 1.25, uWidth: 1.25, accent: 'mod', vkCodes: [0x5b, 0x5c] },
   { id: 'lalt', label: 'Alt', bubble: 'Alt', row: 4, uStart: 2.5, uWidth: 1.25, accent: 'mod', vkCodes: [0xa4, 0x12] },
@@ -99,12 +99,12 @@ export const KEYBOARD_KEYS_65: KeySpec[] = [
   { id: 'right', label: '→', bubble: '→', row: 4, uStart: 14, uWidth: 1, accent: 'mod', vkCodes: [0x27] },
 ];
 
-// Authentic full-size 108-key ANSI mechanical keyboard (22.7U x 6.25 rows; 20 + 21 + 21 + 16 + 17 + 13 = 108 keys!)
+// 標準 ANSI 全尺寸 108 鍵機械鍵盤（22.7U × 6.25 列；20 + 21 + 21 + 16 + 17 + 13 = 108 鍵）
 const NAV_X = 15.35;
 const NUM_X = 18.7;
 
 export const KEYBOARD_KEYS_108: KeySpec[] = [
-  // Row 0 (rowY=0): Esc + F1..F12 + Prt/Scr/Pau + 4 signature 108-key media/utility keys above Numpad (20 keys)
+  // 第 0 列（rowY=0）：Esc、F1～F12、列印畫面／捲動鎖定／暫停，以及數字鍵盤上方 4 顆多媒體／功能鍵（20 鍵）
   { id: 'esc', label: 'Esc', bubble: 'Esc', row: 0, rowY: 0, uStart: 0, uWidth: 1, accent: 'orange', vkCodes: [0x1b] },
   { id: 'f1', label: 'F1', bubble: 'F1', row: 0, rowY: 0, uStart: 2, uWidth: 1, vkCodes: [0x70] },
   { id: 'f2', label: 'F2', bubble: 'F2', row: 0, rowY: 0, uStart: 3, uWidth: 1, vkCodes: [0x71] },
@@ -126,7 +126,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'm_vup', label: 'M3', bubble: 'Vol+', row: 0, rowY: 0, uStart: NUM_X + 2, uWidth: 1, accent: 'mod', vkCodes: [0xaf] },
   { id: 'm_calc', label: 'M4', bubble: 'Calc', row: 0, rowY: 0, uStart: NUM_X + 3, uWidth: 1, accent: 'mod', vkCodes: [0xb7, 0xb3] },
 
-  // Row 1 (rowY=1.25): ` 1..0 - = Backspace | Ins Hom PgU | Num / * - (21 keys)
+  // 第 1 列（rowY=1.25）：`、1～0、-、=、退格鍵｜Insert、Home、PageUp｜Num、/、*、-（21 鍵）
   { id: 'grave', label: '`', bubble: '`', row: 1, rowY: 1.25, uStart: 0, uWidth: 1, vkCodes: [0xc0] },
   { id: '1', label: '1', bubble: '1', row: 1, rowY: 1.25, uStart: 1, uWidth: 1, vkCodes: [0x31] },
   { id: '2', label: '2', bubble: '2', row: 1, rowY: 1.25, uStart: 2, uWidth: 1, vkCodes: [0x32] },
@@ -149,7 +149,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'np_mul', label: '*', bubble: 'Num*', row: 1, rowY: 1.25, uStart: NUM_X + 2, uWidth: 1, accent: 'mod', vkCodes: [0x6a] },
   { id: 'np_sub', label: '-', bubble: 'Num-', row: 1, rowY: 1.25, uStart: NUM_X + 3, uWidth: 1, accent: 'mod', vkCodes: [0x6d] },
 
-  // Row 2 (rowY=2.25): Tab Q..P [ ] \ | Del End PgD | 7 8 9 +(2U tall) (21 keys)
+  // 第 2 列（rowY=2.25）：Tab、Q～P、[、]、\｜Delete、End、PageDown｜7、8、9、跨 2U 的 +（21 鍵）
   { id: 'tab', label: '↹', bubble: 'Tab', row: 2, rowY: 2.25, uStart: 0, uWidth: 1.5, accent: 'mod', vkCodes: [0x09] },
   { id: 'q', label: 'Q', bubble: 'Q', row: 2, rowY: 2.25, uStart: 1.5, uWidth: 1, vkCodes: [0x51] },
   { id: 'w', label: 'W', bubble: 'W', row: 2, rowY: 2.25, uStart: 2.5, uWidth: 1, vkCodes: [0x57] },
@@ -172,7 +172,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'np_9', label: '9', bubble: 'Num9', row: 2, rowY: 2.25, uStart: NUM_X + 2, uWidth: 1, vkCodes: [0x69] },
   { id: 'np_add', label: '+', bubble: 'Num+', row: 2, rowY: 2.25, rowSpan: 2, uStart: NUM_X + 3, uWidth: 1, accent: 'mod', vkCodes: [0x6b] },
 
-  // Row 3 (rowY=3.25): Caps A..L ; ' Enter | (nav gap) | 4 5 6 (16 keys)
+  // 第 3 列（rowY=3.25）：Caps、A～L、;、'、Enter｜導覽區間隔｜4、5、6（16 鍵）
   { id: 'caps', label: '⇪', bubble: 'Caps', row: 3, rowY: 3.25, uStart: 0, uWidth: 1.75, accent: 'mod', vkCodes: [0x14] },
   { id: 'a', label: 'A', bubble: 'A', row: 3, rowY: 3.25, uStart: 1.75, uWidth: 1, vkCodes: [0x41] },
   { id: 's', label: 'S', bubble: 'S', row: 3, rowY: 3.25, uStart: 2.75, uWidth: 1, vkCodes: [0x53] },
@@ -190,7 +190,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'np_5', label: '5', bubble: 'Num5', row: 3, rowY: 3.25, uStart: NUM_X + 1, uWidth: 1, vkCodes: [0x65] },
   { id: 'np_6', label: '6', bubble: 'Num6', row: 3, rowY: 3.25, uStart: NUM_X + 2, uWidth: 1, vkCodes: [0x66] },
 
-  // Row 4 (rowY=4.25): LShift Z..M , . / RShift(orange) | Up | 1 2 3 NumEnter(2U tall, orange!) (17 keys)
+  // 第 4 列（rowY=4.25）：左 Shift、Z～M、逗號、句點、斜線、橘色右 Shift｜上方向鍵｜1、2、3、跨 2U 的橘色數字 Enter（17 鍵）
   { id: 'lshift', label: '⇧', bubble: '⇧', row: 4, rowY: 4.25, uStart: 0, uWidth: 2.25, accent: 'mod', vkCodes: [0xa0, 0x10] },
   { id: 'z', label: 'Z', bubble: 'Z', row: 4, rowY: 4.25, uStart: 2.25, uWidth: 1, vkCodes: [0x5a] },
   { id: 'x', label: 'X', bubble: 'X', row: 4, rowY: 4.25, uStart: 3.25, uWidth: 1, vkCodes: [0x58] },
@@ -209,7 +209,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'np_3', label: '3', bubble: 'Num3', row: 4, rowY: 4.25, uStart: NUM_X + 2, uWidth: 1, vkCodes: [0x63] },
   { id: 'np_ent', label: '↵', bubble: 'Num↵', row: 4, rowY: 4.25, rowSpan: 2, uStart: NUM_X + 3, uWidth: 1, accent: 'orange', vkCodes: [VK_NUMPAD_ENTER] },
 
-  // Row 5 (rowY=5.25): Ctrl Win Alt Space Alt Win Menu Ctrl | Left Down Right | 0(2U) . (13 keys)
+  // 第 5 列（rowY=5.25）：Ctrl、Win、Alt、空白鍵、Alt、Win、Menu、Ctrl｜左、下、右方向鍵｜跨 2U 的 0、句點（13 鍵）
   { id: 'lctrl', label: 'Ctrl', bubble: 'Ctrl', row: 5, rowY: 5.25, uStart: 0, uWidth: 1.25, accent: 'mod', vkCodes: [0xa2, 0x11] },
   { id: 'lwin', label: 'Win', bubble: 'Win', row: 5, rowY: 5.25, uStart: 1.25, uWidth: 1.25, accent: 'mod', vkCodes: [0x5b] },
   { id: 'lalt', label: 'Alt', bubble: 'Alt', row: 5, rowY: 5.25, uStart: 2.5, uWidth: 1.25, accent: 'mod', vkCodes: [0xa4, 0x12] },

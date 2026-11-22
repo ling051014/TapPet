@@ -31,7 +31,7 @@ class CatAudio {
     const bufLen = Math.floor(sampleRate * 3.0);
     const noiseBuf = ctx.createBuffer(1, bufLen, sampleRate);
     const data = noiseBuf.getChannelData(0);
-    // Smooth warm noise buffer for organic feline throat & breath texture
+    // 使用平滑的暖色調雜訊緩衝區，模擬自然的貓咪喉音與呼吸質感
     for (let i = 0; i < bufLen; i++) {
       data[i] = Math.random() * 2 - 1;
     }
@@ -40,7 +40,7 @@ class CatAudio {
     noiseSrc.buffer = noiseBuf;
     noiseSrc.loop = true;
 
-    // Layer 1: Warm chest rumble (~190 Hz)
+    // 第 1 層：溫暖的胸腔低鳴（約 190 Hz）
     const warmFilter = ctx.createBiquadFilter();
     warmFilter.type = 'bandpass';
     warmFilter.frequency.value = 190;
@@ -48,7 +48,7 @@ class CatAudio {
     const warmGain = ctx.createGain();
     warmGain.gain.value = 1.45;
 
-    // Layer 2: Soft breathy throat resonance (~520 Hz)
+    // 第 2 層：輕柔帶氣音的喉部共鳴（約 520 Hz）
     const breathFilter = ctx.createBiquadFilter();
     breathFilter.type = 'bandpass';
     breathFilter.frequency.value = 520;
@@ -56,7 +56,7 @@ class CatAudio {
     const breathGain = ctx.createGain();
     breathGain.gain.value = 0.34;
 
-    // 24.5 Hz feline purr flutter amplitude modulation (0.30 .. 1.00)
+    // 以 24.5 Hz 振幅調變貓咪呼嚕聲的脈動（0.30～1.00）
     const flutterGain = ctx.createGain();
     flutterGain.gain.value = 0.65;
     const flutterLfo = ctx.createOscillator();
@@ -67,7 +67,7 @@ class CatAudio {
     flutterLfo.connect(flutterDepth);
     flutterDepth.connect(flutterGain.gain);
 
-    // Slow cozy breathing cadence (~0.68 Hz: inhale/exhale swell)
+    // 緩慢、舒適的呼吸節奏（約 0.68 Hz，模擬吸氣與吐氣的音量起伏）
     const breathCycleGain = ctx.createGain();
     breathCycleGain.gain.value = 0.76;
     const breathLfo = ctx.createOscillator();
@@ -78,12 +78,12 @@ class CatAudio {
     breathLfo.connect(breathDepth);
     breathDepth.connect(breathCycleGain.gain);
 
-    // Soft lowpass polish so it sounds cozy on both speakers & headphones
+    // 柔和的低通濾波處理，使喇叭與耳機播放都自然舒適
     const polishFilter = ctx.createBiquadFilter();
     polishFilter.type = 'lowpass';
     polishFilter.frequency.value = 1400;
 
-    // Master output gain (starts silent, ramps smoothly during petting)
+    // 主輸出音量（初始靜音，撫摸時平滑提高）
     const master = ctx.createGain();
     master.gain.value = 0;
 
@@ -110,7 +110,7 @@ class CatAudio {
   }
 
   /**
-   * Smoothly drives real-time organic cat purring (0 = silent, 1 = full cozy purr).
+   * 平滑控制即時生成的自然貓咪呼嚕聲（0 為靜音，1 為完整呼嚕音量）。
    */
   public setPurrIntensity(intensity: number): void {
     const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;

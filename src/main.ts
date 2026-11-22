@@ -353,7 +353,7 @@ async function triggerInstallUpdate(): Promise<void> {
 
 async function triggerManualUpdateCheck(): Promise<void> {
   if (updateBusy) return;
-  // If we already know an update is ready, clicking the menu item immediately starts installing it!
+  // 若已偵測到可用更新，點選選單項目就立即開始安裝
   if (latestUpdateInfo?.hasUpdate && latestUpdateInfo.downloadUrl) {
     await triggerInstallUpdate();
     return;
@@ -383,7 +383,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
 async function bootstrap(): Promise<void> {
   engine.start();
 
-  // Hide Windows-only desktop shortcut button on macOS
+  // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
   if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
     const shortcutBtn = document.getElementById('btn-desktop-shortcut');
     if (shortcutBtn) shortcutBtn.style.display = 'none';
@@ -522,7 +522,7 @@ async function bootstrap(): Promise<void> {
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });
 
-  // Left-click drag to reposition transparent window
+  // 按住滑鼠左鍵拖曳，移動透明視窗位置
   canvas.addEventListener('mousedown', async (e) => {
     if (e.button === 0) {
       closeContextMenu();
@@ -539,7 +539,7 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Right-click opens sleek dark glass settings menu
+  // 按下滑鼠右鍵，開啟深色玻璃質感設定選單
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
