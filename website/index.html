@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>KuroCat · 桌面打字小黑貓伴侶 — 謙一 (Qianyi)</title>
+  <meta name="description" content="KuroCat 是一款輕量級 Windows & macOS 透明置頂桌面打字貓咪伴侶：6 款手繪貓咪 + 🐳 大肥魚（鯨魚娘）皮膚、輸密碼自動閉眼/捂眼防偷窺、65% / 108 鍵全尺寸可選、滑鼠左右鍵獨立識別、20%–150% 絲滑縮放、原生內建 MCP 協議支持 AI 一句話捏自己的貓。" />
+  <meta property="og:title" content="KuroCat · 桌面打字小黑貓伴侶" />
+  <meta property="og:description" content="免費開源的 Windows & macOS 桌面鍵鼠貓咪伴侶，支持網頁端線上互動試玩、6 款貓咪 + 鯨魚娘大肥魚皮膚、輸密碼自動閉眼防偷窺、108 鍵小鍵盤與 AI MCP 定製。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://qianyi.one/kurocat/" />
+  <meta property="og:image" content="https://qianyi.one/kurocat/assets/kurocat-icon.png" />
+  <link rel="icon" href="/kurocat/assets/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" href="/kurocat/assets/kurocat-icon.png" />
+  <link rel="apple-touch-icon" href="/kurocat/assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="ambient-light"></div>
+
+  <!-- Frosted Glass Global Nav -->
+  <header class="global-nav">
+    <div class="nav-inner">
+      <div class="nav-brand-group">
+        <a class="brand-back" href="/" aria-label="返回謙一主頁">← 謙一</a>
+        <span class="brand-sep">/</span>
+        <a class="brand-current" href="#top">
+          <img class="nav-icon" src="/kurocat/assets/kurocat-icon.png" alt="KuroCat" width="20" height="20" />
+          <span>KuroCat</span>
+          <span class="ver-pill" id="nav-ver-pill">v4.7.0</span>
+        </a>
+      </div>
+      <nav class="nav-links" aria-label="主導航">
+        <a href="#playground">線上試玩</a>
+        <a href="#whale-demo">鯨魚娘影片</a>
+        <a href="#download">立即下載</a>
+        <a href="#features">核心特性</a>
+        <a href="#mcp">AI 捏貓</a>
+        <a href="https://github.com/qianyiai/kurocat" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero + Live Interactive Playground -->
+    <section class="hero-stage reveal visible" id="playground">
+      <div class="hero-copy">
+        <div class="hero-badge-row">
+          <img class="hero-app-icon" src="/kurocat/assets/kurocat-icon.png" alt="KuroCat 圖示" width="56" height="56" />
+          <div>
+            <div class="eyebrow" style="margin-bottom:4px;">Windows &amp; macOS · Open Source</div>
+            <div class="hero-meta-line">
+              <span class="live-dot"></span>
+              <span id="hero-release-label">最新版本 v4.7.0</span>
+              <span class="meta-divider" id="github-stats-sep" style="display:none;">·</span>
+              <span id="github-stats-text" style="display:none;"></span>
+              <span class="meta-divider" id="site-dl-sep" style="display:none;">·</span>
+              <span id="site-dl-text" style="display:none;"></span>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="hero-title">
+          一隻敲鍵盤的小黑貓<br />
+          <span>住進你的桌面</span>
+        </h1>
+
+        <p class="hero-sub">
+          基於 <strong>Tauri v2 + Rust 原生鉤子 + Canvas 2D</strong> 打造的透明置頂桌面鍵鼠伴侶。
+          零外部依賴、約 24 MB 輕量常駐；內建 <strong>6 款手繪貓咪 + 🐳 大肥魚（鯨魚娘）</strong>、<strong>輸密碼自動閉眼/捂眼防偷窺</strong>、<strong>65% / 108 鍵全尺寸鍵盤</strong> 與 <strong>原生 MCP 協議</strong>，發張照片就能讓 AI 一句話捏出你家的貓。
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn-lime" id="hero-primary-dl" href="/kurocat/releases/v4.7.0/KuroCat-4.7.0-x64-setup.exe" download>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2v7.6m0 0L4.8 6.6M8 9.8l3.2-3.2M2.5 12.8h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="hero-primary-dl-label">免費下載 Windows 版（1.62 MB）</span>
+          </a>
+          <a class="btn-outline" href="#download">全部平臺與版本</a>
+          <a class="btn-ghost" href="https://github.com/qianyiai/kurocat" target="_blank" rel="noopener">
+            GitHub 原始碼 ›
+          </a>
+        </div>
+
+        <div class="hero-specs">
+          <div class="hero-spec-item">
+            <div class="spec-val">1.62 MB</div>
+            <div class="spec-lbl">原生 Rust 安裝包體積</div>
+          </div>
+          <div class="hero-spec-item">
+            <div class="spec-val">7 款 + MCP</div>
+            <div class="spec-lbl">貓咪 &amp; 鯨魚娘 · AI 定製</div>
+          </div>
+          <div class="hero-spec-item">
+            <div class="spec-val">Win &amp; Mac</div>
+            <div class="spec-lbl">支持 Apple Silicon &amp; Intel</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real Live Interactive KuroCat Canvas Card -->
+      <div class="playground-card">
+        <div class="playground-bar">
+          <div class="playground-bar-left">
+            <div class="dots"><i></i><i></i><i></i></div>
+            <span class="playground-title">即時網頁引擎 · 直接敲鍵盤或摸貓頭</span>
+          </div>
+          <div class="backdrop-pills" role="group" aria-label="預覽桌布背景">
+            <button class="mini-pill active" data-backdrop="dark" type="button">深色桌布</button>
+            <button class="mini-pill" data-backdrop="light" type="button">淺色桌布</button>
+          </div>
+        </div>
+
+        <div class="canvas-viewport backdrop-dark" id="canvas-viewport">
+          <canvas id="kurocat-canvas" aria-label="KuroCat 即時互動試玩畫布"></canvas>
+          <div class="stage-hint" id="stage-hint">
+            <span>⌨️ 敲鍵盤</span>
+            <span>🖱️ 點左/右鍵</span>
+            <span>🤚 來回摸貓頭</span>
+          </div>
+          <div class="stage-status-pill" id="stage-status-pill">65% 緊湊 · 面向貓咪</div>
+        </div>
+
+        <div class="playground-dock">
+          <!-- Row 1: 7 Built-in Skins (6 Cats + BigFish) -->
+          <div class="dock-row">
+            <span class="dock-label">切換皮膚</span>
+            <div class="skin-pills" id="skin-pills" role="group" aria-label="選擇桌寵皮膚"></div>
+          </div>
+
+          <!-- Row 2: Layout, Orientation & Actions -->
+          <div class="dock-row dock-row-split">
+            <div class="seg-group">
+              <div class="seg-control" role="group" aria-label="鍵盤配列">
+                <button class="seg-btn active" data-layout="65" type="button">65% 緊湊</button>
+                <button class="seg-btn" data-layout="108" type="button">108 全尺寸</button>
+              </div>
+              <div class="seg-control" role="group" aria-label="鍵盤視角">
+                <button class="seg-btn active" data-orient="cat" type="button">面向貓咪</button>
+                <button class="seg-btn" data-orient="viewer" type="button">面向觀眾</button>
+              </div>
+            </div>
+
+            <div class="action-group">
+              <button class="chip-btn active" id="btn-auto-demo" type="button" title="自動演示打字與滑鼠點選">▶ 自動演示</button>
+              <button class="chip-btn" id="btn-mouse-demo" type="button" title="演示獨立左/右鍵點選">🖱️ 左右鍵</button>
+              <button class="chip-btn active" id="btn-bubbles" type="button" title="開關懸浮按鍵氣泡">💬 氣泡</button>
+              <button class="chip-btn active" id="btn-purr" type="button" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
+            </div>
+          </div>
+
+          <!-- Row 3: Password Privacy Live Test -->
+          <div class="dock-row privacy-row">
+            <span class="dock-label">密碼測試</span>
+            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="點此輸入密碼：貓咪自動閉眼 / 大肥魚捂眼且隱藏按鍵…" aria-label="密碼防偷窺演示輸入框" />
+            <button class="chip-btn" id="btn-privacy-demo" type="button" title="手動切換密碼防偷窺演示">🔒 密碼防偷窺</button>
+          </div>
+
+          <!-- Row 4: 20%-150% Smooth Scale Slider -->
+          <div class="dock-row scale-row">
+            <span class="dock-label">無級縮放</span>
+            <input id="web-scale-slider" class="scale-slider" type="range" min="20" max="150" step="1" value="100" aria-label="縮放比例 20% 到 150%" />
+            <button class="scale-val-btn" id="web-scale-val" type="button" title="點選重置為 100%">100%</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section -->
+    <section class="section-block reveal" id="download">
+      <div class="section-header">
+        <div class="eyebrow">Direct Downloads · Cloudflare Edge CDN</div>
+        <h2 class="section-title">免費下載，3 秒住進你的桌面</h2>
+        <p class="section-sub">
+          所有安裝包均內建 <strong>20%–150% 無級縮放</strong>、<strong>65% / 108 鍵隨時切換</strong> 與 <strong>App 內自動更新</strong>。<br />
+          預設提供 <code>qianyi.one</code> 國內高速直鏈，同時保留 GitHub Releases 官方原鏈與 SHA-256 校驗。
+        </p>
+      </div>
+
+      <div class="download-grid">
+        <!-- Card 1: Windows 65% Setup -->
+        <article class="dl-card featured">
+          <div class="dl-card-top">
+            <div class="dl-platform">
+              <span class="platform-icon">🪟</span>
+              <div>
+                <div class="dl-name">Windows 65% 經典安裝版</div>
+                <div class="dl-sub">Windows 10 / 11 (x64)</div>
+              </div>
+            </div>
+            <span class="dl-tag tag-lime">推薦</span>
+          </div>
+          <p class="dl-desc">
+            開箱即 65% 緊湊機械鍵盤，自動建立桌面 <code>KuroCat</code> 圖示、開始選單與系統解除安裝入口；右鍵隨時可一鍵切換 <strong>108 鍵全尺寸小鍵盤</strong>與內建自更新。
+          </p>
+          <div class="dl-meta">
+            <span class="dl-filename" data-asset-name="win65">KuroCat-4.7.0-x64-setup.exe</span>
+            <span class="dl-size" data-asset-size="win65">1.62 MB</span>
+          </div>
+          <div class="dl-actions">
+            <a class="btn-lime btn-full" data-dl-primary="win65" href="/kurocat/releases/v4.7.0/KuroCat-4.7.0-x64-setup.exe" download>
+              高速直鏈下載
+            </a>
+            <a class="dl-alt-link" data-dl-gh="win65" href="https://github.com/qianyiai/kurocat/releases/download/v4.7.0/KuroCat-4.7.0-x64-setup.exe" target="_blank" rel="noopener">
+              GitHub 官方源 ›
+            </a>
+          </div>
+        </article>
+
+        <!-- Card 2: macOS Universal -->
+        <article class="dl-card">
+          <div class="dl-card-top">
+            <div class="dl-platform">
+              <span class="platform-icon">🍎</span>
+              <div>
+                <div class="dl-name">macOS 通用版（M 晶片 &amp; Intel）</div>
+                <div class="dl-sub">macOS 11+ Universal DMG</div>
+              </div>
+            </div>
+            <span class="dl-tag tag-subtle">Apple Silicon</span>
+          </div>
+          <p class="dl-desc">
+            原生編譯 ARM64 + x86_64 通用映象，完美相容 M1/M2/M3/M4 與 Intel Mac，同樣內建 65% / 108 鍵切換與 6 款皮膚。開啟 <code>.dmg</code> 拖入「應用程式」即可執行。
+          </p>
+          <div class="dl-meta">
+            <span class="dl-filename" data-asset-name="macos">KuroCat-v4.5.0-macos-universal.dmg</span>
+            <span class="dl-size" data-asset-size="macos">4.72 MB</span>
+          </div>
+          <div class="dl-actions">
+            <a class="btn-solid btn-full" data-dl-primary="macos" href="/kurocat/releases/v4.5.0/KuroCat-v4.5.0-macos-universal.dmg" download>
+              高速直鏈下載
+            </a>
+            <a class="dl-alt-link" data-dl-gh="macos" href="https://github.com/qianyiai/kurocat/releases/download/v4.5.0/KuroCat-v4.5.0-macos-universal.dmg" target="_blank" rel="noopener">
+              GitHub 官方源 ›
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <!-- macOS First-Run Tip -->
+      <div class="macos-tip-card">
+        <div class="macos-tip-left">
+          <div class="tip-title">🍎 macOS 首次開啟說明（僅需一次）</div>
+          <p class="tip-body">
+            由於本專案為免費開源未公證應用，首次拖入「應用程式」後若提示「無法驗證開發者」或「已損壞」，在終端執行右側命令一次即可正常開啟（後續 App 內一鍵更新會自動清除隔離屬性）。全域性鍵鼠響應請在<strong>「系統設定 → 隱私與安全性」</strong>中同時勾選<strong>「輔助功能」與「輸入監控」</strong>裡的 <code>KuroCat</code>，即開即生效（相容 Karabiner-Elements）。
+          </p>
+        </div>
+        <div class="cli-pill">
+          <code id="macos-xattr-cmd">xattr -cr /Applications/KuroCat.app</code>
+          <button class="copy-trigger" id="copy-xattr-btn" type="button">複製命令</button>
+        </div>
+      </div>
+
+      <!-- Windows WebView2 Self-Help Tip -->
+      <div class="macos-tip-card">
+        <div class="macos-tip-left">
+          <div class="tip-title">🪟 Windows 提示「Could not find the WebView2 Runtime」怎麼辦？</div>
+          <p class="tip-body">
+            常見於較老 Win10 / LTSC 精簡版、卸過 Edge 瀏覽器或直接執行綠色單檔案版的電腦（Win7 暫不支持）。優先推薦安裝上方<strong>正式安裝版（setup.exe）</strong>，或點選右側下載微軟官方 WebView2 載入程式（1.8 MB），<strong>右鍵 → 以管理員身份執行</strong>裝完即可全機生效。
+          </p>
+        </div>
+        <a class="btn-outline" href="https://go.microsoft.com/fwlink/p/?LinkId=2124703" target="_blank" rel="noopener" style="white-space:nowrap;">
+          下載微軟 WebView2 執行環境 ›
+        </a>
+      </div>
+
+      <!-- Game Fullscreen & Anti-Cheat Guide -->
+      <div class="macos-tip-card">
+        <div class="macos-tip-left">
+          <div class="tip-title">🎮 遊戲全屏 / 直播怎麼顯示小黑貓？（含反作弊安全提示）</div>
+          <p class="tip-body">
+            <strong>① 單機與常規遊戲</strong>：在 Win10/11 全屏最佳化（FSO）或「無邊框視窗化」下內建持續 Z 序置頂守衛且絕不搶焦點；建議開啟「鎖定滑鼠穿透」（按住 <code>Alt</code> 鍵隨時臨時拖動或右鍵解鎖）。若遊戲以管理員許可權執行導致無法捕獲鍵鼠，右鍵系統托盤點<strong>「以管理員身份重啟（捕獲遊戲鍵鼠）」</strong>即可。
+            <strong>② 直播 / 錄屏</strong>：遊戲可隨意開獨佔全屏，在 OBS 中新增「視窗捕獲 → KuroCat」分層疊加即可。
+            <strong>③ 強核心反作弊網遊</strong>（無畏契約、三角洲行動等）：建議遊玩前右鍵系統托盤點一下<strong>「暫停監聽並隱藏（遊戲反作弊護航）」</strong>，徹底解除安裝鉤子保護賬號安全。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Showcase -->
+    <section class="section-block reveal visible" id="features">
+      <div class="section-header">
+        <div class="eyebrow">Crafted Every Pixel · v4.7.0</div>
+        <h2 class="section-title">把桌寵，做到強迫症級別的絲滑</h2>
+      </div>
+
+      <div class="showcase-stack">
+        <!-- Feature 0: Whale Girl (BigFish) 14s Vertical Demo Video -->
+        <article class="stage-card whale-demo-card reveal visible" id="whale-demo">
+          <div class="split-grid whale-split-grid">
+            <div>
+              <div class="eyebrow">New Skin · 🐳 BigFish (鯨魚娘) · 14s Video</div>
+              <h3 class="card-headline">新皮膚「大肥魚」登場<br />鯨尾拍鍵 · 臉紅大笑 · 密碼捂眼</h3>
+              <p class="card-body">
+                內建全新 <strong>🐳 大肥魚（鯨魚娘）</strong> 桌寵皮膚：支持<strong>左手點滑鼠 + 右手敲鍵盤 + 大鯨尾甩拍回車/退格</strong>三線同時開工；
+                打字手速越快越害羞臉紅，飆到高能連打直接笑開花；檢測到系統密碼輸入框時自動<strong>乖巧閉眼、雙手捂眼</strong>並隱藏所有鍵帽與氣泡。
+              </p>
+              <div class="specs-row">
+                <div>
+                  <div class="spec-val">三線同動</div>
+                  <div class="spec-lbl">滑鼠 + 手打字 + 鯨尾甩拍</div>
+                </div>
+                <div>
+                  <div class="spec-val">手速感應</div>
+                  <div class="spec-lbl">加速觸發害羞臉紅 → 大笑</div>
+                </div>
+                <div>
+                  <div class="spec-val">自動捂眼</div>
+                  <div class="spec-lbl">輸密碼自動閉眼防偷窺</div>
+                </div>
+              </div>
+              <div class="card-cta-row">
+                <button class="btn-lime" id="try-dafeiyu-btn" type="button">在上方畫布切到大肥魚試玩 ↑</button>
+                <a class="btn-outline" href="/kurocat/media/whale-douyin-14s.mp4" download="KuroCat-鯨魚娘-14s豎屏演示.mp4">
+                  下載 1080P 豎屏演示（14s）
+                </a>
+              </div>
+            </div>
+
+            <div class="whale-video-stage">
+              <div class="phone-video-shell">
+                <video
+                  id="whale-demo-video"
+                  src="/kurocat/media/whale-douyin-14s.mp4"
+                  poster="/kurocat/assets/whale-douyin-poster.webp"
+                  autoplay
+                  muted
+                  loop
+                  playsinline
+                  controls
+                  preload="metadata"
+                ></video>
+              </div>
+              <div class="whale-video-bar">
+                <span class="whale-video-meta">1080×1920 · 60fps · 14s 含同步鍵鼠音效</span>
+                <button class="chip-btn" id="whale-sound-toggle" type="button">🔇 點此開啟音效</button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Feature 1: 108-key + Orientation -->
+        <article class="stage-card reveal">
+          <div class="split-grid">
+            <div>
+              <div class="eyebrow">65% / 108-Key · Dual Perspective</div>
+              <h3 class="card-headline">65% 緊湊或 108 鍵全尺寸<br />正反雙視角，隨手切換</h3>
+              <p class="card-body">
+                無論你習慣極簡 65% 小鍵盤，還是財務/工程必備的 108 鍵完整小鍵盤，右鍵一秒切換並自動錨定右下角平滑調整視窗寬度。
+                支持<strong>「面向貓咪（180° 真實視角）」</strong>與<strong>「面向觀眾（正向字母易讀視角）」</strong>雙透視重投影，滑鼠左右鍵也同步自動翻轉。
+              </p>
+              <div class="specs-row">
+                <div>
+                  <div class="spec-val">108 鍵</div>
+                  <div class="spec-lbl">完整 F 區與數字小鍵盤</div>
+                </div>
+                <div>
+                  <div class="spec-val">雙視角</div>
+                  <div class="spec-lbl">面向貓咪 / 面向觀眾</div>
+                </div>
+                <div>
+                  <div class="spec-val">真鍵值</div>
+                  <div class="spec-lbl">獨立區分主回車與 Num↵</div>
+                </div>
+              </div>
+              <div class="card-cta-row">
+                <button class="btn-outline" id="try-108-btn" type="button">在上方畫布試玩 108 鍵 ↑</button>
+              </div>
+            </div>
+            <div class="media-frame">
+              <img src="/kurocat/assets/showcase-108key.webp" alt="KuroCat 65% 與 108 鍵全尺寸及雙視角對比展示" loading="lazy" />
+            </div>
+          </div>
+        </article>
+
+        <!-- Feature 2: Independent L/R/M Mouse & Built-in Auto Updater -->
+        <article class="stage-card reveal">
+          <div class="split-grid reverse">
+            <div class="media-frame">
+              <img src="/kurocat/assets/showcase-mouse.webp" alt="KuroCat 獨立滑鼠左右鍵識別與內建新版本提醒展示" loading="lazy" />
+            </div>
+            <div>
+              <div class="eyebrow">Independent L / R / M · Auto Updater</div>
+              <h3 class="card-headline">左右鍵獨立分色按壓<br />還有無感自升級</h3>
+              <p class="card-body">
+                滑鼠左鍵（<code>L</code>）、右鍵（<code>R</code>）與中鍵滾輪徹底獨立分割槽：左鍵亮起貓咪主強調色，右鍵呈現高對比珊瑚橙或天藍色，帶 3D 按下內陰影與 <code>LMB</code>/<code>RMB</code> 迷你氣泡，支持雙鍵同時按住！
+                啟動後自動靜默檢查 GitHub Releases，發現新版時在貓頭上方浮現輕量提醒條，點一下即可完成 SHA-256 校驗與一鍵自升級。
+              </p>
+              <div class="specs-row">
+                <div>
+                  <div class="spec-val">L / R / M</div>
+                  <div class="spec-lbl">左右中鍵完全獨立高亮</div>
+                </div>
+                <div>
+                  <div class="spec-val">SHA-256</div>
+                  <div class="spec-lbl">自動更新摘要校驗</div>
+                </div>
+                <div>
+                  <div class="spec-val">一鍵升級</div>
+                  <div class="spec-lbl">Win / Mac 靜默重啟</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 4-tile Bento Highlights -->
+        <div class="bento-4 reveal">
+          <div class="bento-tile">
+            <div class="bento-icon">🎚️</div>
+            <h4>20%–150% 無級滑動縮放</h4>
+            <p>自定義絲滑滑動條 60fps 即時預覽、右下角錨定防漂移；就算縮到最小 20%，右鍵選單與更新提醒依然完整不裁切。</p>
+          </div>
+          <div class="bento-tile">
+            <div class="bento-icon">🐾</div>
+            <h4>摸頭眯眼 &amp; 合成呼嚕聲</h4>
+            <p>滑鼠移到貓頭自動變身小手游標，來回撫摸觸發慵懶眯眼與 Web Audio 24.5Hz 即時合成的溫柔貓咪呼嚕聲。</p>
+          </div>
+          <div class="bento-tile">
+            <div class="bento-icon">🙈</div>
+            <h4>輸密碼自動閉眼防偷窺</h4>
+            <p>系統級自動識別 Windows / macOS 密碼輸入框：底層鉤子攔截不外傳按鍵，貓咪溫柔閉眼、大肥魚雙手捂眼並遮蔽鍵帽與氣泡。</p>
+          </div>
+          <div class="bento-tile">
+            <div class="bento-icon">⚡</div>
+            <h4>Rust 原生極低開銷</h4>
+            <p>無 Electron 臃腫核心，單檔案約 24 MB 記憶體常駐，原生全域性鍵鼠監聽幾乎零 CPU 佔用。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI x MCP Section -->
+    <section class="section-block reveal" id="mcp">
+      <article class="stage-card">
+        <div class="split-grid">
+          <div>
+            <div class="eyebrow">Built-in MCP Server · AI Customizer</div>
+            <h2 class="card-headline">發張自家貓的照片<br />讓 AI 0.4 秒捏進你的桌面</h2>
+            <p class="card-body">
+              KuroCat 原生內建 <strong>Stdio</strong> 與 <strong>本機 Streamable HTTP（<code>127.0.0.1:27420</code>）</strong> 雙模式 MCP 服務端，無需安裝 Node.js 或 Python。
+              右鍵貓咪點「複製 MCP 配置」貼上進 <strong>Claude Desktop / Cursor / Antigravity / Windsurf</strong>，即可用自然語言捏出任何毛色、虎斑、三花、胎記斑塊與主題高亮，即時熱更新無需重啟。
+            </p>
+
+            <div class="prompt-chips">
+              <button class="prompt-chip" type="button" data-prompt="幫我用 KuroCat MCP 新增一隻英短藍貓，琥珀色大眼睛、淺灰藍鍵盤高亮，並立刻切過去">
+                <span>💬 “幫我用 KuroCat MCP 捏一隻英短藍貓並切過去”</span>
+                <em>複製</em>
+              </button>
+              <button class="prompt-chip" type="button" data-prompt="看這張我家貓的照片，用 KuroCat MCP 按它的花色、耳尖和斑塊位置給我定製一隻專屬桌寵！">
+                <span>📸 “按這張我家貓的照片，給我定製一隻專屬桌寵！”</span>
+                <em>複製</em>
+              </button>
+              <button class="prompt-chip" type="button" data-prompt="把 KuroCat 縮放到 85%，切換為 108 鍵全尺寸鍵盤和麵向觀眾視角">
+                <span>⚙️ “把桌寵縮放到 85%，切到 108 鍵面向觀眾”</span>
+                <em>複製</em>
+              </button>
+            </div>
+          </div>
+
+          <div class="code-window">
+            <div class="window-bar">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <div class="tabs" role="tablist">
+                <button class="tab-btn active" data-mcp-tab="win" type="button">Windows Stdio</button>
+                <button class="tab-btn" data-mcp-tab="mac" type="button">macOS Stdio</button>
+                <button class="tab-btn" data-mcp-tab="http" type="button">本機 HTTP</button>
+              </div>
+            </div>
+            <pre class="code-content" id="mcp-code"></pre>
+            <div class="window-footer">
+              <span>支持 7 個內建工具 · 0.4s 熱過載</span>
+              <button class="copy-trigger" id="copy-mcp-btn" type="button">複製配置</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- LIVE DOWNLOAD STATS -->
+    <section class="section live-stats-section" id="live-stats" aria-label="即時下載統計">
+      <div class="live-stats-card">
+        <div class="live-stats-head">
+          <div class="live-stats-badge">
+            <span class="live-pulse-dot" aria-hidden="true"></span>
+            <span>即時下載統計</span>
+          </div>
+          <div class="live-stats-meta" id="live-stats-updated">正在同步即時資料…</div>
+        </div>
+
+        <div class="live-stats-grid">
+          <div class="live-stat-item is-primary">
+            <div class="live-stat-label">全網累計下載</div>
+            <div class="live-stat-num" id="live-dl-total">--</div>
+            <div class="live-stat-sub">GitHub + qianyi.one 獨立統計合計</div>
+          </div>
+
+          <a class="live-stat-item live-stat-link" href="https://github.com/qianyiai/kurocat/releases" target="_blank" rel="noopener">
+            <div class="live-stat-label">GitHub Releases</div>
+            <div class="live-stat-num" id="live-dl-github">--</div>
+            <div class="live-stat-sub">全歷史版本累計下載 ↗</div>
+          </a>
+
+          <div class="live-stat-item">
+            <div class="live-stat-label">qianyi.one 高速直鏈</div>
+            <div class="live-stat-num" id="live-dl-qianyi">--</div>
+            <div class="live-stat-sub">今日新增 <strong id="live-dl-today">--</strong> 次 · 去重有效下載</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>KuroCat · MIT Open Source · Built by <a class="footer-home" href="/">謙一 (Qianyi)</a></div>
+    <div class="footer-links">
+      <a href="/">謙一主頁</a>
+      <a href="/pelican/">鵜鶘測試專區</a>
+      <a href="/game/drift/">Q1 Drift</a>
+      <a href="https://github.com/qianyiai/kurocat/releases" target="_blank" rel="noopener">所有版本 (Releases)</a>
+      <a href="https://github.com/qianyiai/kurocat" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </footer>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
