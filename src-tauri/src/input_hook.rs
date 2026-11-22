@@ -182,7 +182,7 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x1E..=0x26 => 0x31 + (usage - 0x1E),
         0x27 => 0x30,
         // 控制與編輯按鍵
-        0x28 => 0x0D, // Return / Enter
+        0x28 => 0x0D, // Return／Enter（確認鍵）
         0x29 => 0x1B, // Escape（退出鍵）
         0x2A => 0x08, // Backspace（退格鍵）
         0x2B => 0x09, // Tab（定位鍵）
@@ -214,8 +214,8 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x51 => 0x28, // 下方向鍵
         0x52 => 0x26, // 上方向鍵
         // 數字鍵盤
-        0x53 => 0x90,  // NumLock / Clear
-        0x54 => 0x6F,  // Numpad /
+        0x53 => 0x90,  // NumLock／Clear（數字鎖定／清除鍵）
+        0x54 => 0x6F,  // 數字鍵盤除號
         0x55 => 0x6A,  // 數字鍵盤乘號
         0x56 => 0x6D,  // 數字鍵盤減號
         0x57 => 0x6B,  // 數字鍵盤加號
@@ -226,12 +226,12 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         // 修飾鍵
         0xE0 => 0xA2, // 左側 Ctrl
         0xE1 => 0xA0, // 左側 Shift
-        0xE2 => 0xA4, // Left Option / Alt
-        0xE3 => 0x5B, // Left Command / GUI
+        0xE2 => 0xA4, // 左側 Option／Alt
+        0xE3 => 0x5B, // 左側 Command／GUI
         0xE4 => 0xA3, // 右側 Ctrl
         0xE5 => 0xA1, // 右側 Shift
-        0xE6 => 0xA5, // Right Option / Alt
-        0xE7 => 0x5C, // Right Command / GUI
+        0xE6 => 0xA5, // 右側 Option／Alt
+        0xE7 => 0x5C, // 右側 Command／GUI
         _ => return None,
     };
     Some(vk)
@@ -936,22 +936,22 @@ pub mod macos_hook {
             0x75 => 0x2E,  // Delete（向前刪除）
             0x39 => 0x14,  // CapsLock（大寫鎖定鍵）
             // 數字鍵盤
-            0x47 => 0x90, // Clear / NumLock
-            0x4B => 0x6F, // Numpad /
+            0x47 => 0x90, // Clear／NumLock（清除／數字鎖定鍵）
+            0x4B => 0x6F, // 數字鍵盤除號
             0x43 => 0x6A, // 數字鍵盤乘號
             0x4E => 0x6D, // 數字鍵盤減號
             0x45 => 0x6B, // 數字鍵盤加號
             0x41 => 0x6E, // 數字鍵盤小數點
             0x52 => 0x60, // 數字鍵盤 0
-            0x53 => 0x61, // Numpad 1
-            0x54 => 0x62, // Numpad 2
-            0x55 => 0x63, // Numpad 3
-            0x56 => 0x64, // Numpad 4
-            0x57 => 0x65, // Numpad 5
-            0x58 => 0x66, // Numpad 6
-            0x59 => 0x67, // Numpad 7
-            0x5B => 0x68, // Numpad 8
-            0x5C => 0x69, // Numpad 9
+            0x53 => 0x61, // 數字鍵盤 1
+            0x54 => 0x62, // 數字鍵盤 2
+            0x55 => 0x63, // 數字鍵盤 3
+            0x56 => 0x64, // 數字鍵盤 4
+            0x57 => 0x65, // 數字鍵盤 5
+            0x58 => 0x66, // 數字鍵盤 6
+            0x59 => 0x67, // 數字鍵盤 7
+            0x5B => 0x68, // 數字鍵盤 8
+            0x5C => 0x69, // 數字鍵盤 9
             // 修飾鍵
             0x38 => 0xA0, // 左側 Shift
             0x3C => 0xA1, // 右側 Shift

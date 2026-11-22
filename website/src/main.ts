@@ -430,19 +430,19 @@ function initPlayground(): void {
   // 自動示範動作編排（使用者打字或點擊時立即停止）
   const btnAutoDemo = document.getElementById('btn-auto-demo');
   const DEMO_SCRIPT: Array<{ type: 'key'; vk: number; hold: number; gap: number } | { type: 'mouse'; btn: 'left' | 'right'; hold: number; gap: number }> = [
-    { type: 'key', vk: 0x4b, hold: 90, gap: 165 }, // K
-    { type: 'key', vk: 0x55, hold: 85, gap: 155 }, // U
-    { type: 'key', vk: 0x52, hold: 90, gap: 160 }, // R
-    { type: 'key', vk: 0x4f, hold: 85, gap: 170 }, // O
-    { type: 'key', vk: 0x43, hold: 90, gap: 160 }, // C
-    { type: 'key', vk: 0x41, hold: 85, gap: 155 }, // A
-    { type: 'key', vk: 0x54, hold: 95, gap: 220 }, // T
-    { type: 'key', vk: 0x20, hold: 90, gap: 260 }, // Space
+    { type: 'key', vk: 0x4b, hold: 90, gap: 165 }, // 字母 K
+    { type: 'key', vk: 0x55, hold: 85, gap: 155 }, // 字母 U
+    { type: 'key', vk: 0x52, hold: 90, gap: 160 }, // 字母 R
+    { type: 'key', vk: 0x4f, hold: 85, gap: 170 }, // 字母 O
+    { type: 'key', vk: 0x43, hold: 90, gap: 160 }, // 字母 C
+    { type: 'key', vk: 0x41, hold: 85, gap: 155 }, // 字母 A
+    { type: 'key', vk: 0x54, hold: 95, gap: 220 }, // 字母 T
+    { type: 'key', vk: 0x20, hold: 90, gap: 260 }, // 空白鍵
     { type: 'mouse', btn: 'left', hold: 240, gap: 360 },
     { type: 'mouse', btn: 'right', hold: 240, gap: 420 },
-    { type: 'key', vk: 0x48, hold: 80, gap: 150 }, // H
-    { type: 'key', vk: 0x49, hold: 85, gap: 180 }, // I
-    { type: 'key', vk: 0x0d, hold: 110, gap: 680 }, // Enter
+    { type: 'key', vk: 0x48, hold: 80, gap: 150 }, // 字母 H
+    { type: 'key', vk: 0x49, hold: 85, gap: 180 }, // 字母 I
+    { type: 'key', vk: 0x0d, hold: 110, gap: 680 }, // 確認鍵 Enter
   ];
   let demoStep = 0;
 
@@ -625,7 +625,7 @@ function initMcpCodeTabs(): void {
     });
   }
 
-  // macOS xattr copy
+  // 複製 macOS xattr 指令
   const xattrBtn = document.getElementById('copy-xattr-btn');
   if (xattrBtn) {
     xattrBtn.addEventListener('click', () => {
@@ -638,7 +638,7 @@ function initMcpCodeTabs(): void {
     });
   }
 
-  // Prompt chips copy
+  // 複製提示詞標籤
   document.querySelectorAll('.prompt-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       const prompt = (chip as HTMLElement).dataset.prompt || '';
@@ -656,7 +656,7 @@ function initMcpCodeTabs(): void {
 }
 
 function initPolish(): void {
-  // Pointer specular highlight on stage cards
+  // 舞台卡片的滑鼠指標鏡面反光
   document.querySelectorAll('.stage-card').forEach((card) => {
     card.addEventListener('pointermove', (e) => {
       const ev = e as PointerEvent;
@@ -666,7 +666,7 @@ function initPolish(): void {
     });
   });
 
-  // Scroll reveal (low threshold so tall sections on mobile & hash jumps never stay hidden)
+  // 捲動顯示效果（降低觸發門檻，避免手機長區塊及錨點跳轉後保持隱藏）
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
