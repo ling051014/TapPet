@@ -1814,7 +1814,7 @@ export class KuroCatEngine {
     const isCatFacing = this.keyboardOrientation === 'cat';
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx - 0.5, ry - 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1.2, rx - 1.3, ry - 1.8, 0, 0, Math.PI * 2);
     ctx.clip();
 
     // 隨鍵盤視角切換的滑鼠按鍵與滾輪幾何：
@@ -1830,45 +1830,41 @@ export class KuroCatEngine {
       ctx.quadraticCurveTo(0, 1.8, rx + 2, -0.8);
     };
 
-    // 1）滑鼠左鍵區（局部座標 +X；貓咪視角為內側下方，觀眾視角為左上方）
-    ctx.beginPath();
-    ctx.moveTo(0, 0.5);
-    ctx.quadraticCurveTo(rx * 0.52, 0.4, rx + 2, -0.8);
-    ctx.lineTo(rx + 2, ry + 2);
-    ctx.lineTo(0, ry + 2);
-    ctx.closePath();
-    ctx.fillStyle = lPress > 0.08 ? colors.left : '#fafaf7';
-    ctx.fill();
-    if (lPress > 0.08) {
-      ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * lPress).toFixed(3)})`;
-      ctx.fillRect(0, -1, rx + 2, 3.8);
-      ctx.fillRect(0, -1, 2.2, ry + 2);
-    }
-
-    // 2）滑鼠右鍵區（局部座標 -X；貓咪視角為外側下方，觀眾視角為右上方）
-    ctx.beginPath();
-    ctx.moveTo(-rx - 2, -0.8);
-    ctx.quadraticCurveTo(-rx * 0.52, 0.4, 0, 0.5);
-    ctx.lineTo(0, ry + 2);
-    ctx.lineTo(-rx - 2, ry + 2);
-    ctx.closePath();
-    ctx.fillStyle = rPress > 0.08 ? colors.right : '#fafaf7';
-    ctx.fill();
-    if (rPress > 0.08) {
-      ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * rPress).toFixed(3)})`;
-      ctx.fillRect(-rx - 2, -1, rx + 2, 3.8);
-      ctx.fillRect(-2.2, -1, 2.2, ry + 2);
-    }
+    // 左、右鍵僅在按下時呈現局部高亮及輕微下沉；平時保持同一片奶白色頂殼。
+    const drawPressedButton = (direction: number, strength: number, color: string): void => {
+      if (strength < 0.015) return;
+      ctx.save();
+      ctx.translate(0, strength * 0.85);
+      ctx.beginPath();
+      ctx.moveTo(0, 0.5);
+      ctx.quadraticCurveTo(direction * rx * 0.52, 0.4, direction * (rx + 2), -0.8);
+      ctx.lineTo(direction * (rx + 2), ry + 2);
+      ctx.lineTo(0, ry + 2);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = Math.min(0.56, strength * 0.56);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(40, 46, 51, 0.27)';
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(direction * 2.0, 1.5);
+      ctx.lineTo(direction * 2.0, ry - 3);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawPressedButton(1, lPress, colors.left);
+    drawPressedButton(-1, rPress, colors.right);
 
     // 掌根與按鍵之間的水平接縫，以及左右鍵之間的垂直分隔線
-    ctx.strokeStyle = 'rgba(42, 45, 52, 0.56)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(57, 66, 72, 0.26)';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
     traceSeam();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(42, 45, 52, 0.66)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(57, 66, 72, 0.24)';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
     ctx.moveTo(0, 0.6);
     ctx.lineTo(0, ry + 1);
@@ -1892,26 +1888,13 @@ export class KuroCatEngine {
 
     ctx.restore(); // 結束滑鼠局部方向轉換
 
-    // 在前端清晰顯示正向的 L／R 左右鍵標示
-    ctx.font = '800 7.6px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const lx = isCatFacing ? 7.4 : -7.4;
-    const rxLbl = isCatFacing ? -7.4 : 7.4;
-    const lyBase = isCatFacing ? 14.0 : -14.0;
-    const pressDir = isCatFacing ? 0.9 : -0.9;
-    ctx.fillStyle = lPress > 0.12 ? '#14161a' : 'rgba(72, 76, 86, 0.56)';
-    ctx.fillText('L', lx, lyBase + lPress * pressDir);
-    ctx.fillStyle = rPress > 0.12 ? '#ffffff' : 'rgba(72, 76, 86, 0.56)';
-    ctx.fillText('R', rxLbl, lyBase + rPress * pressDir);
-
     ctx.restore(); // 結束滑鼠裁切區域
 
-    // 清楚描繪滑鼠外部輪廓
-    ctx.strokeStyle = '#2b2d34';
-    ctx.lineWidth = 1.5;
+    // 弧形上殼邊緣的細微高光，保留連續輪廓但不畫粗黑線。
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.lineWidth = 0.72;
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1.2, rx - 1.25, ry - 1.75, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
