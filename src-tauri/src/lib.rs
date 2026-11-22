@@ -547,10 +547,10 @@ fn win_rects_overlap(
     ra.left < rb.right && ra.right > rb.left && ra.top < rb.bottom && ra.bottom > rb.top
 }
 
-/// Inspired by BongoCat ADR-0096: determine whether the foreground window is
-/// currently stacked above our pet window in Windows Z-order using early-exit
-/// synchronous EnumWindows (covering both WS_EX_TOPMOST fullscreen windows and
-/// Shell-elevated borderless / FSO fullscreen windows on any monitor).
+/// 參考 BongoCat ADR-0096：透過 Windows Z 順序判斷前景視窗是否
+/// 疊放在桌寵視窗上方；利用可提前結束的同步
+/// EnumWindows 檢查，涵蓋具有 WS_EX_TOPMOST 的全螢幕視窗，以及
+/// 任何螢幕上由 Shell 提升層級的無邊框／FSO 全螢幕視窗
 #[cfg(windows)]
 fn win_window_is_above(
     candidate: windows_sys::Win32::Foundation::HWND,
@@ -775,23 +775,23 @@ pub fn configure_macos_fullscreen_overlay(win: &tauri::WebviewWindow, always_on_
                 std::mem::transmute(objc_msgSend as *const ());
 
             let cur = get_fn(raw_ns_win, sel_get_behavior);
-            // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | FullScreenAuxiliary (1 << 8)
+            // CanJoinAllSpaces（1 << 0）｜Stationary（1 << 4）｜FullScreenAuxiliary（1 << 8）
             let next = cur | (1 << 0) | (1 << 4) | (1 << 8);
             set_usize_fn(raw_ns_win, sel_set_behavior, next);
-            // NSStatusWindowLevel = 25 (floats above native fullscreen apps/games), Normal = 0
+            // NSStatusWindowLevel 為 25（高於原生全螢幕應用與遊戲）；Normal 為 0
             set_isize_fn(raw_ns_win, sel_set_level, if always_on_top { 25 } else { 0 });
         }
     }
 }
 
 fn is_over_interactive_silhouette(rx: f64, ry: f64, is_108: bool) -> (bool, bool) {
-    // Cat body/head oval centered around (0.48, 0.49) for 65% or (0.51, 0.48) for 108-key
+    // 貓咪身體／頭部橢圓中心：65% 為 (0.48, 0.49)，108 鍵為 (0.51, 0.48)
     let (cat_cx, cat_rx) = if is_108 { (0.51, 0.21) } else { (0.48, 0.25) };
     let dx_cat = (rx - cat_cx) / cat_rx;
     let dy_cat = (ry - 0.49) / 0.27;
     let over_cat = (dx_cat * dx_cat + dy_cat * dy_cat) <= 1.0;
 
-    // Keyboard & mouse lower area
+    // 鍵盤與滑鼠所在的下方區域
     let over_desk = if is_108 {
         rx >= 0.04 && rx <= 0.94 && ry >= 0.65 && ry <= 0.94
     } else {
@@ -867,10 +867,10 @@ fn start_hit_test_loop(
             let is_drag = dragging.load(Ordering::Relaxed);
             let is_banner = update_banner_open.load(Ordering::Relaxed);
 
-            // Continuous ADR-0096-style Windows Z-order guard for borderless & FSO fullscreen games:
-            // checks actual topmost band membership + EnumWindows stacking order against the
-            // foreground window every ~150ms (and shortly after foreground switches), reasserting
-            // HWND_TOPMOST strictly on the window owner thread without stealing focus (SWP_NOACTIVATE).
+            // 針對無邊框與 FSO 全螢幕遊戲，持續檢查 Windows 視窗 Z 順序（參考 ADR-0096）：
+            // 每約 150ms（以及前景視窗切換後）確認最上層視窗群組與 EnumWindows 的
+            // 堆疊順序，必要時重新設定桌寵視窗為
+            // HWND_TOPMOST；僅在擁有視窗的執行緒中執行，並以 SWP_NOACTIVATE 避免搶走焦點
             #[cfg(windows)]
             if always_on_top && !is_menu && !is_drag {
                 let fg_raw = win_foreground_hwnd();
@@ -878,7 +878,7 @@ fn start_hit_test_loop(
                 if fg_id != last_fg_hwnd {
                     last_fg_hwnd = fg_id;
                     fg_above_attempts = 0;
-                    topmost_check_ticks = 4; // trigger a prompt Z-order check ~50ms after focus switch
+                    topmost_check_ticks = 4; // 切換焦點約 50ms 後立即觸發 Z 順序檢查
                 }
                 topmost_check_ticks = topmost_check_ticks.saturating_add(1);
                 if topmost_check_ticks >= 6 {
@@ -935,8 +935,8 @@ fn start_hit_test_loop(
             let alt_override = input_hook::is_alt_pressed();
             let effective_locked = locked && !alt_override;
 
-            // Map window-relative (rx, ry) into exact pet-local (pet_rx, pet_ry),
-            // since at small scales (20%..90%) the pet is anchored bottom-right inside a min-safe menu window!
+            // 將視窗相對座標 (rx, ry) 對應到桌寵局部座標 (pet_rx, pet_ry)，
+            // 因為縮放至 20%～90% 時，桌寵會靠齊具備最小安全尺寸的選單視窗右下角
             let (bw, bh) = base_dimensions(&layout_str);
             let win_log_w = (w / sf).max(1.0);
             let win_log_h = (h / sf).max(1.0);
@@ -953,8 +953,8 @@ fn start_hit_test_loop(
             } else {
                 (false, false)
             };
-            // While click-through is locked (and Alt is not held), suppress petting hover so users
-            // aren't misled by squinting eyes when the cat is intentionally click-through.
+            // 啟用點擊穿透鎖定且未按住 Alt 時，停用撫摸懸停效果，
+            // 避免貓咪故意穿透時仍瞇眼，誤導使用者以為可以互動
             let over_cat = if effective_locked { false } else { raw_over_cat };
 
             let over_banner = is_banner && inside && ry <= 0.19;
@@ -975,7 +975,7 @@ fn start_hit_test_loop(
                     drift_ticks = 0;
                 }
             } else {
-                // Self-heal Windows WS_EX_TRANSPARENT if DWM / Wallpaper Engine / Show-Desktop drifted it
+                // 若 DWM、Wallpaper Engine 或顯示桌面功能改變 WS_EX_TRANSPARENT，自動修復 Windows 穿透設定
                 #[cfg(windows)]
                 if let Some(actual_transparent) = win_is_click_through(&win) {
                     if actual_transparent != should_ignore {
@@ -1019,7 +1019,7 @@ pub fn run() {
     win_wait_for_previous_pid_if_requested();
 
     let mut initial_settings = load_settings();
-    // Always start unlocked so users who accidentally toggled click-through lock can never be permanently trapped across restarts/upgrades
+    // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {
         initial_settings.click_through_locked = false;
         save_settings(&initial_settings);
@@ -1201,7 +1201,7 @@ mod windows_zorder_tests {
             assert!(win_is_topmost(model));
             assert!(win_is_topmost(fg));
 
-            // Place simulated foreground topmost window above model
+            // 將模擬的前景最上層視窗放到模型上方
             SetWindowPos(
                 fg,
                 HWND_TOPMOST,
@@ -1216,7 +1216,7 @@ mod windows_zorder_tests {
                 "expected fg topmost window to be detected above model"
             );
 
-            // Reassert model to HWND_TOPMOST (same call as win_gentle_reassert_topmost)
+            // 將模型重新設為 HWND_TOPMOST（與 win_gentle_reassert_topmost 相同）
             SetWindowPos(
                 model,
                 HWND_TOPMOST,
@@ -1231,7 +1231,7 @@ mod windows_zorder_tests {
                 "expected model to sit above fg after HWND_TOPMOST reassert"
             );
 
-            // Move fg away so rectangles no longer overlap (e.g. another monitor)
+            // 移開前景視窗，使矩形不再重疊（例如移至其他螢幕）
             SetWindowPos(fg, HWND_TOPMOST, 2000, 2000, 200, 200, SWP_NOACTIVATE);
             assert!(
                 !win_window_is_above(fg, model),
@@ -1242,7 +1242,7 @@ mod windows_zorder_tests {
             let _ = DestroyWindow(model);
         }
 
-        // Verify elevation query runs safely without panicking
+        // 確認權限提升狀態查詢可安全執行且不會觸發 panic
         let _ = win_is_elevated();
     }
 }

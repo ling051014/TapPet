@@ -5,11 +5,11 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatSpot {
-    /// "head" | "body" | "leftArm" | "rightArm"
+    /// 可設定的部位："head"、"body"、"leftArm"、"rightArm"
     pub part: String,
-    /// Normalized offset (-1..1 for head/body; 0..1 along arm from shoulder to paw)
+    /// 正規化偏移量（頭部與身體為 -1～1；手臂沿肩膀到貓爪為 0～1）
     pub x: f64,
-    /// Normalized vertical offset (-1..1 for head/body; lateral px for arm)
+    /// 正規化垂直偏移量（頭部與身體為 -1～1；手臂則為橫向像素值）
     pub y: f64,
     pub rx: f64,
     pub ry: f64,
@@ -34,7 +34,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub builtin: bool,
 
-    // Core fur & outline
+    // 主要毛色與輪廓
     pub fur_color: String,
     #[serde(default)]
     pub fur_secondary_color: Option<String>,
@@ -43,7 +43,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub leg_line_color: Option<String>,
 
-    // Pattern preset: "solid" | "bicolor" | "tuxedo" | "tabby" | "calico" | "siamese"
+    // 花紋預設值："solid"、"bicolor"、"tuxedo"、"tabby"、"calico"、"siamese"
     #[serde(default)]
     pub pattern: Option<String>,
     #[serde(default)]
@@ -59,7 +59,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub calico_patch_color: Option<String>,
 
-    // Ears
+    // 耳朵
     #[serde(default)]
     pub ear_outer_color: Option<String>,
     #[serde(default)]
@@ -69,7 +69,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub ear_tuft_color: Option<String>,
 
-    // Tail
+    // 尾巴
     #[serde(default)]
     pub tail_color: Option<String>,
     #[serde(default)]
@@ -79,7 +79,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub tail_stripes: Option<bool>,
 
-    // Eyes & face
+    // 眼睛與臉部
     #[serde(default = "default_eye_top")]
     pub eye_color_top: String,
     #[serde(default)]
@@ -103,7 +103,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub whisker_color: Option<String>,
 
-    // Arms & paws
+    // 手臂與貓爪
     #[serde(default)]
     pub arm_color: Option<String>,
     #[serde(default)]
@@ -113,13 +113,13 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub arm_crease_color: Option<String>,
 
-    // Keyboard & mouse accent theme
+    // 鍵盤與滑鼠的強調色主題
     #[serde(default)]
     pub accent_color: Option<String>,
     #[serde(default)]
     pub accent_side_color: Option<String>,
 
-    // Unique pet birthmarks / patches
+    // 寵物專屬胎記與色塊
     #[serde(default)]
     pub spots: Vec<CatSpot>,
 }
@@ -487,7 +487,7 @@ pub fn all_cats() -> Vec<CatSkinConfig> {
     let custom = load_custom_cats();
     for c in custom {
         if let Some(existing) = list.iter_mut().find(|x| x.id == c.id) {
-            // Allow user to customize even built-in look while preserving id
+            // 保留 id 的同時，允許使用者自訂內建外觀
             let was_builtin = existing.builtin;
             *existing = c;
             existing.builtin = was_builtin;

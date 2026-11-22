@@ -176,7 +176,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
             return Err(format!("RegOpenKeyExW failed with code {}", status));
         }
 
-        // Clean up legacy autostart key so users upgrading from <=v4.2 never run two copies
+        // 清理舊版開機自動啟動登錄項，避免從 v4.2 或更早版本升級後同時啟動兩份程式
         let _ = RegDeleteValueW(hkey, legacy_value_name.as_ptr());
 
         let result = if enabled {

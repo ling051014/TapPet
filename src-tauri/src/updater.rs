@@ -388,13 +388,13 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     let is_setup_installer = asset_name.to_ascii_lowercase().ends_with("-setup.exe");
 
     if is_setup_installer {
-        // Launch Tauri NSIS installer in passive auto-relaunch update mode (/P /R /UPDATE)
+        // 以被動安裝、更新後自動重啟模式啟動 Tauri NSIS 安裝檔（/P /R /UPDATE）
         Command::new(&target_file)
             .args(["/P", "/R", "/UPDATE"])
             .spawn()
             .map_err(|e| format!("啟動安裝程式失敗: {}", e))?;
     } else {
-        // Portable single .exe atomic swap + relaunch after this process exits
+        // 可攜式單一 .exe 在目前行程結束後原子替換，並重新啟動
         let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let pid = std::process::id();
         let src_esc = target_file.to_string_lossy().replace('\'', "''");
@@ -500,7 +500,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("下載 macOS 更新包失敗".to_string());
     }
 
-    // Verify SHA-256 if GitHub Release provided a digest
+    // 若 GitHub Release 提供摘要值，驗證 SHA-256
     if let Some(expected_sha) = info.asset_sha256.as_deref() {
         emit_progress(
             app,
@@ -534,7 +534,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("解壓更新包失敗".to_string());
     }
 
-    // Find extracted .app (KuroCat.app or KuroCatPet.app)
+    // 尋找解壓後的 .app（KuroCat.app 或 KuroCatPet.app）
     let new_app = std::fs::read_dir(&extract_dir)
         .ok()
         .and_then(|mut it| {
@@ -549,7 +549,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         })
         .ok_or_else(|| "更新包內未找到 .app 程序".to_string())?;
 
-    // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated open-source app
+    // 清除隔離標記，避免 macOS Gatekeeper 阻擋剛更新的開源應用程式
     let _ = Command::new("/usr/bin/xattr")
         .args(["-dr", "com.apple.quarantine", new_app.to_str().unwrap_or("")])
         .status();
@@ -629,7 +629,7 @@ pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), S
 
 pub fn start_background_update_checker(app: AppHandle) {
     std::thread::spawn(move || {
-        // Gentle initial delay after launch so startup stays instant & quiet
+        // 啟動後先短暫延遲，確保啟動過程快速且安靜
         std::thread::sleep(std::time::Duration::from_secs(8));
         loop {
             if let Ok(info) = check_latest_update() {
@@ -642,7 +642,7 @@ pub fn start_background_update_checker(app: AppHandle) {
                     );
                 }
             }
-            // Re-check every 6 hours while running
+            // 執行期間每六小時重新檢查更新
             std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
         }
     });

@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-/// Starts a lightweight background watcher that detects when the OS focus is inside a
-/// password field (Windows UI Automation `IsPassword` + Win32 `ES_PASSWORD`; macOS native
-/// `IsSecureEventInputEnabled` + `AXSecureTextField`), immediately suppressing keystroke
-/// forwarding in `input_hook` and notifying the frontend to close the cat's eyes / cover BigFish's eyes.
+/// 啟動輕量背景監控，偵測作業系統焦點是否位於
+/// 密碼欄位（Windows UI Automation 的 `IsPassword`、Win32 的 `ES_PASSWORD`；macOS 原生的
+/// `IsSecureEventInputEnabled` 與 `AXSecureTextField`）；若是，立即阻止在
+/// `input_hook` 轉送按鍵內容，並通知前端讓貓咪閉眼或讓大肥魚遮眼
 pub fn start_password_privacy_watcher(
     app: AppHandle,
     settings: Arc<Mutex<AppSettings>>,
@@ -55,7 +55,7 @@ pub fn start_password_privacy_watcher(
                     let _ = app.emit("kuro-privacy", true);
                 }
             } else if active {
-                // Brief 2-tick (~280ms) debounce before exiting so focus flickers inside a login form don't flash open
+                // 結束隱私模式前先等待兩次檢查（約 280ms），避免登入表單焦點短暫跳動時眼睛反覆開合
                 clear_streak = clear_streak.saturating_add(1);
                 if clear_streak >= 2 {
                     active = false;

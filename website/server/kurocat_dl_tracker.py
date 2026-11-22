@@ -769,7 +769,7 @@ class TrackerHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        # Quiet stdout; all events are persisted in SQLite & JSONL
+        # 保持標準輸出安靜；所有事件都會寫入 SQLite 與 JSONL
         return
 
     def _send_bytes(self, status: int, content_type: str, body: bytes, extra_headers: dict[str, str] | None = None) -> None:
@@ -828,7 +828,7 @@ class TrackerHandler(BaseHTTPRequestHandler):
             ua=ua,
         )
 
-        # Delegate actual file transfer to Nginx internal sendfile location
+        # 委託 Nginx 內部 sendfile 路徑進行實際檔案傳輸
         accel_path = "/_kurocat_releases/" + quote(clean_rel, safe="/")
         self.send_response(HTTPStatus.OK)
         self.send_header("X-Accel-Redirect", accel_path)
