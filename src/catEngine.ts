@@ -2037,7 +2037,7 @@ export class KuroCatEngine {
   }
 
   /**
-   * True-scale plush velvety cat arm & chubby rounded paw ball (1:1 match to reference photo & 8.3s / 13.2s / 31.0s!)
+   * 依實際比例繪製柔軟的貓咪手臂與圓潤貓爪（對照影片 8.3、13.2、31.0 秒）
    */
   private drawPlumpCatArm(
     ctx: CanvasRenderingContext2D,
@@ -2061,7 +2061,7 @@ export class KuroCatEngine {
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
 
-    // True-scale plush proportions for 248px tall cat!
+    // 依 248px 貓咪身高設定的柔軟身體比例
     const rShoulder = 14.2;
     const rWrist = 9.4;
     const pawRx = 14.5 * (1 + squash * 0.14);
@@ -2076,7 +2076,7 @@ export class KuroCatEngine {
     ctx.save();
 
     if (isRagdoll) {
-      // Seamless pure creamy snow-white Ragdoll mitten arm melting smoothly out of the white chest!
+      // 從白色胸前自然延伸的奶油白色布偶貓手套前臂
       const armGrad = ctx.createLinearGradient(sx, sy, px, py);
       armGrad.addColorStop(0.0, '#f5f1e8');
       armGrad.addColorStop(0.5, '#f9f6ef');
@@ -2084,7 +2084,7 @@ export class KuroCatEngine {
 
       ctx.fillStyle = armGrad;
 
-      // Tapered snow-white arm silhouette (NO dark shadow smudge over the white chest!)
+      // 由肩膀向手腕逐漸變細的前臂輪廓，避免深色陰影
       const traceArmPath = () => {
         ctx.beginPath();
         ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
@@ -2106,12 +2106,12 @@ export class KuroCatEngine {
       traceArmPath();
       ctx.fill();
 
-      // Seamless white shoulder merge (invisible against white chest — ZERO grey shoulder blob!)
+      // 無接縫銜接肩膀（與白色胸口融為一體）
       ctx.beginPath();
       ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
       ctx.fill();
 
-      // Signature unique marking from user's real Ragdoll photo: adorable warm taupe-brown oval patch on viewer's RIGHT front forearm!
+      // 觀眾視角右側前臂的暖灰褐色橢圓斑紋，參照實際布偶貓照片
       if (side === 'right' && len > 26) {
         ctx.save();
         traceArmPath();
@@ -2128,7 +2128,7 @@ export class KuroCatEngine {
         ctx.restore();
       }
 
-      // Soft subtle contact shadow ONLY under the plump round white mitten paw ball
+      // 只在圓潤白色貓爪底部繪製柔和的接觸陰影
       ctx.save();
       ctx.shadowColor = 'rgba(46, 38, 30, 0.22)';
       ctx.shadowBlur = 4;
@@ -2139,7 +2139,7 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.restore();
 
-      // Refined warm-taupe arm side strokes that fade gently out at the shoulder and stay crisp along forearm & paw!
+      // 精緻的暖灰褐色前臂側邊線條，靠近肩膀處自然淡出，前臂與貓爪仍保持清晰
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
       for (const sgn of [-1, 1]) {
@@ -2166,7 +2166,7 @@ export class KuroCatEngine {
         ctx.stroke();
       }
 
-      // Crisp rounded mitten paw outline arc so the white paw reads clearly against white keyboard keys!
+      // 圓潤手套型貓爪的輪廓線，讓白色貓爪與白色鍵帽仍能區分
       const pawAng = Math.atan2(dy, dx);
       ctx.strokeStyle = 'rgba(93, 81, 72, 0.92)';
       ctx.beginPath();
@@ -2181,7 +2181,7 @@ export class KuroCatEngine {
     ctx.shadowBlur = 1.6;
     ctx.fillStyle = '#141314';
 
-    // Arm silhouette tapering gently from shoulder to wrist
+    // 從肩膀至手腕逐漸收窄的前臂輪廓
     ctx.beginPath();
     ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
     ctx.quadraticCurveTo(
@@ -2200,19 +2200,19 @@ export class KuroCatEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Seamless shoulder merge
+    // 自然銜接的肩膀
     ctx.beginPath();
     ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
     ctx.fill();
 
-    // Plump, soft rounded black velvet paw ball pressing firmly onto the key!
+    // 按壓鍵帽的柔軟黑色絨毛圓形爪墊
     ctx.beginPath();
     ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.shadowBlur = 0;
 
-    // Clean crisp subtle light-grey side separation lines ONLY where the arm crosses the black body (exact 2.2s / 8.3s / 13.2s!)
+    // 只有手臂跨越黑色身體時才畫出淺灰色分隔線（對照影片 2.2、8.3、13.2 秒）
     if (withCrease && len > 28) {
       const startFrac = 0.18;
       const endFrac = 0.72;
@@ -2242,14 +2242,14 @@ export class KuroCatEngine {
   }
 
   /**
-   * Real 2-segment articulated bent kitten arm (shoulder -> elbow -> curled plump paw on chest!)
-   * Matches original video 8.3s (left paw), 10.6s (both paws), 23.2s, 26.2s!
+   * 真正具有肩膀、手肘及胸前蜷爪的兩段式貓咪前臂
+   * 對照原始影片 8.3 秒（左爪）、10.6 秒（雙爪）、23.2 秒與 26.2 秒
    */
   private drawBentCurledArm(ctx: CanvasRenderingContext2D, paw: PawState, breath: number, alpha: number): void {
     const sh = this.getLiveShoulder(paw, breath);
     const cp = this.getLiveCurledPawPos(paw, breath);
     const sign = paw.side === 'left' ? -1 : 1;
-    // Natural elbow bends slightly outward & down below shoulder before forearm curves inward-up!
+    // 手肘自然稍微向外、向下彎曲，再讓前臂向內上方收起
     const elbowX = sh.x + sign * 8;
     const elbowY = cp.y + 8;
 
@@ -2264,7 +2264,7 @@ export class KuroCatEngine {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Continuous bent velvety arm + plump curled paw
+    // 連續的彎曲絨毛前臂與圓潤蜷爪
     ctx.strokeStyle = isRagdoll ? '#f6f2ea' : '#141314';
     ctx.lineWidth = 20;
     ctx.beginPath();
@@ -2272,7 +2272,7 @@ export class KuroCatEngine {
     ctx.quadraticCurveTo(elbowX, elbowY, cp.x, cp.y);
     ctx.stroke();
 
-    // Signature warm taupe-brown patch on viewer's RIGHT curled forearm too!
+    // 觀眾視角右側蜷曲前臂同樣具有暖灰褐色斑紋
     if (isRagdoll && paw.side === 'right') {
       ctx.save();
       ctx.fillStyle = 'rgba(134, 118, 102, 0.78)';
@@ -2287,7 +2287,7 @@ export class KuroCatEngine {
     ctx.ellipse(cp.x, cp.y, 12.5, 11.0, sign * 0.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clear crisp contour along the bent curled forearm & kitten paw
+    // 清楚呈現彎曲前臂與貓爪的輪廓
     const grad = ctx.createLinearGradient(elbowX, elbowY - 12, cp.x, cp.y + 12);
     if (isRagdoll) {
       grad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
@@ -2313,7 +2313,7 @@ export class KuroCatEngine {
   }
 
   private drawPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
-    // 1) Seated idle vertical front legs (EXACT 4 clean lines of ORIG 0.3s!) OR planted diagonal supporting leg (ORIG 2.2s!)
+    // 1）坐姿時直立的前腿（原始影片 0.3 秒的四條輪廓線），或伸向滑鼠的斜向支撐腿
     if (paw.idleWeight > 0.05) {
       ctx.save();
       ctx.globalAlpha = paw.idleWeight;
@@ -2323,7 +2323,7 @@ export class KuroCatEngine {
         const baseSp = this.spinePoint(1.0, breath);
         this.drawPlumpCatArm(ctx, 'right', sh.x - 4, sh.y + 8, baseSp.x + 28, baseSp.y - 2, 0, true);
       } else {
-        // Exact 4-line seated leg silhouette from ORIG 0.3s (outer curved leg line + crisp inner center-gap line!)
+        // 坐姿前腿的四條輪廓線：外側彎曲線與中央清晰的腿部間隔線
         const topSp = this.spinePoint(0.66, breath);
         const midSp = this.spinePoint(0.84, breath);
         const botSp = this.spinePoint(1.0, breath);
@@ -2340,7 +2340,7 @@ export class KuroCatEngine {
           return;
         }
 
-        // Signature warm taupe-brown oval leg patch on viewer's RIGHT seated front leg (1:1 match to user's real Ragdoll!)
+        // 觀眾視角右側前腿的暖灰褐色橢圓斑紋，參照實際布偶貓照片
         const isRagdoll = this.catBreed === 'ragdoll';
         if (isRagdoll && paw.side === 'right') {
           ctx.save();
@@ -2353,7 +2353,7 @@ export class KuroCatEngine {
           ctx.restore();
         }
 
-        // Crisp subtle outer leg curve & inner leg-gap line (4 total lines across both legs — exact ORIG 0.3s!)
+        // 前腿外緣的細微曲線及內側腿縫線（兩腿合計四條線，對照原始影片 0.3 秒）
         const lineGrad = ctx.createLinearGradient(topSp.x, topSp.y, botSp.x, botSp.y);
         if (isRagdoll) {
           lineGrad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
@@ -2371,13 +2371,13 @@ export class KuroCatEngine {
         ctx.lineWidth = isRagdoll ? 1.55 : 1.4;
         ctx.lineCap = 'round';
 
-        // Outer front-leg separation line (gently curves inward toward paw!)
+        // 前腿外側分隔線，朝貓爪方向稍微內彎
         ctx.beginPath();
         ctx.moveTo(outerTopX, topSp.y);
         ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
         ctx.stroke();
 
-        // Inner front-leg gap line (tapers slightly outward toward paws, exact inverted narrow V from ORIG 0.3s!)
+        // 前腿內側間隔線，朝貓爪方向稍微外擴，形成細長倒 V 形
         ctx.beginPath();
         ctx.moveTo(innerTopX, topSp.y + 10);
         ctx.lineTo(innerBotX, botSp.y - 1);
@@ -2386,12 +2386,12 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // 2) Continuous bent articulated curled chest arm (8.3s / 10.6s / 23.2s / 26.2s!)
+    // 2）胸前連續彎曲的關節式手臂（對照影片 8.3、10.6、23.2、26.2 秒）
     if (paw.curlWeight > 0.05) {
       this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight);
     }
 
-    // 3) Plump velvety poking / mouse-holding cat arm!
+    // 3）柔軟圓潤的敲鍵或握鼠手臂
     const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
     if (activeArmWeight > 0.05) {
       const sh = this.getLiveShoulder(paw, breath);
@@ -2412,7 +2412,7 @@ export class KuroCatEngine {
         ctx.restore();
       }
 
-      // Keep mouse-reaching arm pure velvet black in open air (ORIG 2.2s); show subtle separation lines when poking across black torso!
+      // 伸向滑鼠時在空中維持純黑色絨毛質感，只有穿過黑色軀幹時才繪製細微分隔線
       this.drawPlumpCatArm(ctx, paw.side, sh.x, sh.y, px, py, paw.impactSquash, paw.mode !== 'mouse');
       ctx.restore();
     }
@@ -2581,7 +2581,7 @@ export class KuroCatEngine {
     ctx.shadowBlur = s.isDarkBase ? 1.6 : 5;
     if (!s.isDarkBase) ctx.shadowOffsetY = 2;
 
-    // 1) Grounded hind paws when front paws lift
+    // 1）前爪抬起時，貼近地面的後腳掌
     const anyFrontLifted = this.leftPaw.idleWeight < 0.7 || this.rightPaw.idleWeight < 0.7;
     if (anyFrontLifted) {
       ctx.fillStyle = s.pawColor;
@@ -2604,7 +2604,7 @@ export class KuroCatEngine {
       }
     }
 
-    // 2) Unified flexible body path
+    // 2）整合後的柔性身體路徑
     const traceBodyPath = () => {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
@@ -2635,7 +2635,7 @@ export class KuroCatEngine {
     ctx.fillStyle = furGrad;
     ctx.fill();
 
-    // 3) Clipped coat pattern markings & custom spots
+    // 3）經裁切的毛色花紋與自訂斑點
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
@@ -2701,7 +2701,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Body custom spots
+    // 身體上的自訂斑點
     for (const spot of s.spots) {
       if (spot.part !== 'body') continue;
       ctx.save();
@@ -2721,7 +2721,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Head-space patterns (rotate seamlessly with headTilt!)
+    // 頭部座標系統中的花紋（隨 headTilt 平順旋轉）
     ctx.save();
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
@@ -2783,13 +2783,13 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.restore();
     } else if (s.pattern === 'tabby' && s.stripeColor) {
-      // Iconic tabby forehead "M" & cheek stripes!
+      // 虎斑貓額頭的 M 字花紋與臉頰條紋
       ctx.strokeStyle = s.stripeColor;
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.globalAlpha = 0.78;
-      // Center M stripes on forehead
+      // 額頭中央的 M 字條紋
       ctx.beginPath();
       ctx.moveTo(maskShift - 11, -30);
       ctx.lineTo(maskShift - 8, -19);
@@ -2798,7 +2798,7 @@ export class KuroCatEngine {
       ctx.moveTo(maskShift + 11, -30);
       ctx.lineTo(maskShift + 8, -19);
       ctx.stroke();
-      // Cheek tiger stripes
+      // 臉頰上的虎斑條紋
       ctx.lineWidth = 2.8;
       for (const sgn of [-1, 1]) {
         ctx.beginPath();
@@ -2811,7 +2811,7 @@ export class KuroCatEngine {
       ctx.globalAlpha = 1;
     }
 
-    // Head custom spots
+    // 頭部自訂斑點
     for (const spot of s.spots) {
       if (spot.part !== 'head') continue;
       ctx.save();
@@ -2831,8 +2831,8 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    ctx.restore(); // end head-space patterns
-    ctx.restore(); // end body clip
+    ctx.restore(); // 結束頭部座標系統花紋繪製
+    ctx.restore(); // 結束身體裁切區域
 
     if (s.outlineColor) {
       ctx.save();
@@ -2846,7 +2846,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // 4) Ears, face features & eyes in head-space
+    // 4）頭部座標系統中的耳朵、臉部細節與眼睛
     ctx.save();
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
@@ -2923,7 +2923,7 @@ export class KuroCatEngine {
     ctx.shadowOffsetY = 0;
     const wShift = this.faceTurnX * 0.72;
 
-    // Blush on petting
+    // 被撫摸時出現的臉頰紅暈
     if (s.blushColor && this.squintAmount > 0.12) {
       ctx.save();
       ctx.globalAlpha = 0.42 * this.squintAmount;
@@ -2935,7 +2935,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Nose & mouth
+    // 鼻子與嘴巴
     if (s.noseColor) {
       ctx.fillStyle = s.noseColor;
       ctx.beginPath();
@@ -2957,7 +2957,7 @@ export class KuroCatEngine {
       ctx.stroke();
     }
 
-    // Whiskers
+    // 鬍鬚
     ctx.strokeStyle = s.whiskerColor;
     ctx.lineWidth = 1.1;
     ctx.lineCap = 'round';
@@ -3127,7 +3127,7 @@ export class KuroCatEngine {
     ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
     ctx.fill();
 
-    // Custom arm spots
+    // 自訂手臂斑點
     const armPart = side === 'left' ? 'leftArm' : 'rightArm';
     const armSpots = s.spots.filter((sp) => sp.part === armPart);
     if (armSpots.length > 0 && len > 24) {
@@ -3154,7 +3154,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Mitten paw ball
+    // 手套型圓潤爪墊
     ctx.save();
     if (!s.isDarkBase) {
       ctx.shadowColor = 'rgba(36, 32, 30, 0.22)';
@@ -3289,7 +3289,7 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // Optional cute white mittens at the bottom of idle seated legs when pawColor differs from furColor!
+    // 當 pawColor 與 furColor 不同時，可在坐姿前腿底部畫出白色手套斑紋
     if (s.pawColor !== s.furColor) {
       ctx.save();
       ctx.fillStyle = s.pawColor;
@@ -3314,10 +3314,10 @@ export class KuroCatEngine {
   }
 
   /**
-   * Draw a keycap with a raised, tapered top and three separately visible sides.
-   * The cap sits entirely inside the existing key footprint; pressing moves only
-   * the top surface down and compresses the front wall, not the keyboard deck.
-   * Returns the centre of the elevated top for placing the key legend.
+   * 繪製頂面抬高、邊緣漸縮且三側可見的立體鍵帽
+   * 鍵帽完全位於原有按鍵範圍內；按壓時只有頂面下沉，
+   * 前側壁隨之壓縮，鍵盤底板保持不變
+   * 回傳頂面中心與可用尺寸，供按鍵標示定位及縮放
    */
   private drawRaisedKeycap(
     ctx: CanvasRenderingContext2D,
@@ -3340,17 +3340,17 @@ export class KuroCatEngine {
     const backInset = Math.min(1.92, capW * 0.14);
     const frontInset = Math.min(1.34, capW * 0.095);
 
-    // Soft contact shadow belongs to this cap only.
+    // 僅屬於當前鍵帽的柔和接觸陰影
     ctx.fillStyle = 'rgba(30, 32, 37, 0.26)';
     this.roundRect(ctx, capX, y + 1.08, capW, h - 1.10, 1.4);
     ctx.fill();
 
-    // The whole keycap's darker, continuous lower shell.
+    // 整個鍵帽較暗的連續下層外殼
     ctx.fillStyle = sideColor;
     this.roundRect(ctx, capX, y + 0.55, capW, h - 0.98, 1.55);
     ctx.fill();
 
-    // Left side panel: its sloping edges remain visible beside the top plane.
+    // 左側面板的斜邊仍會露在頂面旁邊
     ctx.beginPath();
     ctx.moveTo(capX + 0.29, backY + 0.64);
     ctx.lineTo(capX + backInset, backY);
@@ -3360,7 +3360,7 @@ export class KuroCatEngine {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
     ctx.fill();
 
-    // Right panel catches less light than the left panel.
+    // 右側面板的光線比左側面板更暗
     ctx.beginPath();
     ctx.moveTo(capX + capW - backInset, backY);
     ctx.lineTo(capX + capW - 0.29, backY + 0.64);
@@ -3370,7 +3370,7 @@ export class KuroCatEngine {
     ctx.fillStyle = 'rgba(23, 26, 30, 0.25)';
     ctx.fill();
 
-    // The front face flares outward towards the bottom, as on a physical key.
+    // 鍵帽前側面向底部逐漸外擴，模擬實體鍵帽造型
     ctx.beginPath();
     ctx.moveTo(capX + frontInset, frontY);
     ctx.lineTo(capX + capW - frontInset, frontY);
@@ -3386,7 +3386,7 @@ export class KuroCatEngine {
     ctx.fillStyle = wallShade;
     ctx.fill();
 
-    // Inset trapezoidal top: separate perspective corners, not a flat rectangle.
+    // 內縮的梯形頂面具有獨立透視頂點，並非平面矩形
     ctx.beginPath();
     ctx.moveTo(capX + backInset + 0.55, backY);
     ctx.lineTo(capX + capW - backInset - 0.55, backY);
@@ -3401,8 +3401,8 @@ export class KuroCatEngine {
     ctx.fillStyle = topColor;
     ctx.fill();
 
-    // Directional lighting on the elevated plane makes the beveled silhouette
-    // apparent even at the compact 65% keyboard's original small scale.
+    // 頂面以方向性光照強調抬高的斜邊輪廓，
+    // 讓原本尺寸較小的 65% 鍵盤也能看出立體效果
     const topLight = ctx.createLinearGradient(capX, backY, capX + capW * 0.55, frontY);
     topLight.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
     topLight.addColorStop(0.38, 'rgba(255, 255, 255, 0.16)');
