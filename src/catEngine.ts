@@ -3341,14 +3341,18 @@ export class KuroCatEngine {
       interpolate(interpolate(base.tl, base.tr, u), interpolate(base.bl, base.br, u), v);
 
     const centerHeight = Math.abs((base.bl.y + base.br.y - base.tl.y - base.tr.y) / 2);
-    const pressTravel = Math.min(1.8, centerHeight * 0.17) * p;
+    const pressTravel = Math.min(1.35, centerHeight * 0.11) * p;
 
-    // 頂面四角：透視、內縮與按壓行程均以鍵位投影結果為基礎。
+    // 寬鍵的左右倒角使用固定像素上限，避免空白鍵和 Shift 出現巨大的斜面。
+    const capWidth = Math.hypot(base.tr.x - base.tl.x, base.tr.y - base.tl.y);
+    const backInset = Math.min(0.12, 1.1 / Math.max(1, capWidth));
+    const frontInset = Math.min(0.10, 0.85 / Math.max(1, capWidth));
+    // 頂面佔約八成深度，剩餘部分保留一條細窄、可隨按壓縮合的前側壁。
     const face: KeyboardQuad = {
-      tl: pointOnBase(0.09, 0.105),
-      tr: pointOnBase(0.91, 0.105),
-      br: pointOnBase(0.935, 0.72),
-      bl: pointOnBase(0.065, 0.72),
+      tl: pointOnBase(backInset, 0.06),
+      tr: pointOnBase(1 - backInset, 0.06),
+      br: pointOnBase(1 - frontInset, 0.84),
+      bl: pointOnBase(frontInset, 0.84),
     };
     for (const corner of [face.tl, face.tr, face.br, face.bl]) {
       corner.y += pressTravel;
@@ -3371,7 +3375,7 @@ export class KuroCatEngine {
     ctx.lineTo(base.bl.x, base.bl.y);
     ctx.lineTo(base.tl.x, base.tl.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fill();
 
     ctx.beginPath();
@@ -3380,7 +3384,7 @@ export class KuroCatEngine {
     ctx.lineTo(base.br.x, base.br.y);
     ctx.lineTo(face.br.x, face.br.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(26, 30, 35, 0.19)';
+    ctx.fillStyle = 'rgba(26, 30, 35, 0.13)';
     ctx.fill();
 
     // 朝向觀眾的前側壁：鍵帽按下時，這塊可見面的高度會縮短。
