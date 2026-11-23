@@ -342,9 +342,12 @@ jobs:
                   };
                   engine.drawPlumpCatArm(ctx,side,90,85,195,230,0,withCrease);
                   const expectedStroke=skin.id==='black'?0:1;
-                  if(traces.length!==1+expectedStroke ||
+                  // 布偶貓右前臂有既存斑紋：需要再用同一輪廓裁切一次，
+                  // 不能把裁切路徑誤判成第二顆腳掌。
+                  const spotClip=skin.id==='ragdoll'&&side==='right'?1:0;
+                  if(traces.length!==1+expectedStroke+spotClip ||
                     traces[0].closed!==true ||
-                    (expectedStroke===1&&traces[1].closed!==false) ||
+                    (expectedStroke===1&&traces[traces.length-1].closed!==false) ||
                     arcCalls.length!==traces.length ||
                     arcCalls.some(p=>!p.anticlockwise ||
                       Math.abs(p.rx-14.5)>.01||Math.abs(p.ry-11.8)>.01||
