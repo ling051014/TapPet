@@ -1,0 +1,153 @@
+name: Verify KuroCat Interaction Integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/interactionBehavior.ts'
+      - 'src/catEngine.ts'
+      - 'website/src/main.ts'
+      - '.github/workflows/interaction-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-interactions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install and build both frontends
+        run: |
+          npm ci
+          npm run build
+          npm run build:web
+      - name: Verify original keyboard and mouse drawing remains intact
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const engine = readFileSync('src/catEngine.ts', 'utf-8');
+          assert(engine.includes('private drawOriginalRaisedKeycap('), '已驗收的立體鍵帽函式不得移除');
+          assert(engine.includes('private projectKeyboardLocalPoint('), '已驗收的鍵盤投影不得移除');
+          assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
+          assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
+          assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
+          console.log('既有鍵盤、滑鼠與新互動繪製檢查通過');
+          NODE
+      - name: Verify behavior state machine
+        shell: bash
+        run: |
+          npx esbuild src/interactionBehavior.ts --bundle --platform=node --format=esm --outfile=.tmp-kurocat-behavior.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { InteractionBehavior } from './.tmp-kurocat-behavior.mjs';
+          const t = 100000;
+          const make = (id, uStart) => ({id, uStart, uWidth:1, row:1});
+          const a=make('a',1), s=make('s',2), d=make('d',3);
+          const b=new InteractionBehavior();
+          b.begin(t);
+          b.keyDown(65,a,t,0.45,0.72);
+          b.keyDown(83,s,t+10,0.49,0.72);
+          b.keyDown(68,d,t+20,0.53,0.72);
+          assert.equal(b.snapshot().pressedKeys,3);
+          const triple=b.chooseKeys(false,'cat','65');
+          assert(triple.left && triple.right && triple.hind, '三鍵按住時雙爪與後腳均須分配');
+          assert.equal(new Set([triple.left.id,triple.right.id,triple.hind.id]).size,3);
+          b.keyUp(83);
+          assert.equal(b.snapshot().pressedKeys,2);
+          assert.equal(b.chooseKeys(false,'cat','65').hind,null,'剩下兩鍵時，後腳應收回');
+          const combo=b.chooseKeys(true,'cat','65');
+          assert.equal(combo.left,null,'滑鼠操作時左爪應空出握滑鼠');
+          assert(combo.right && combo.hind,'滑鼠加兩鍵時，右爪與後腳需要分工');
+          b.reset();
+          assert.equal(b.snapshot().pressedKeys,0,'取消監聽時應清空按鍵狀態');
+          const hunt=new InteractionBehavior();
+          hunt.begin(t);
+          hunt.mouseMove(.12,.3,t,420,440);
+          hunt.mouseMove(.88,.3,t+16,420,440);
+          let huntState;
+          for(let i=0;i<90;i++)huntState=hunt.update(1/60,t+16+i*16,.9,.2,.5,.5,0,false,false);
+          assert(huntState.hunting>.20,'滑鼠快速移動需觸發捕獵');
+          assert(Math.abs(huntState.headYaw)>.12,'頭部需跟隨游標轉向');
+          hunt.pet(t+1600);
+          for(let i=0;i<80;i++)huntState=hunt.update(1/60,t+1600+i*16,.9,.2,.5,.5,1,false,false);
+          assert(huntState.hunting<.20,'撫摸後需退出捕獵');
+          const sleeper=new InteractionBehavior();
+          sleeper.begin(t-90000);
+          let sleepy;
+          for(let i=0;i<240;i++)sleepy=sleeper.update(1/60,t+i*16,.5,.5,.5,.5,0,false,false);
+          assert(sleepy.sleepiness>.80,'閒置超過門檻需進入睡眠');
+          sleeper.keyDown(65,a,t+4000,.5,.7);
+          sleepy=sleeper.update(1/60,t+4016,.5,.5,.5,.5,0,false,false);
+          assert(sleepy.sleepiness<.80,'按鍵應喚醒貓咪');
+          console.log(JSON.stringify({heldKeys:'通過',thirdFoot:'通過',mouseKeyboardCombo:'通過',hunting:'通過',headTracking:'通過',sleep:'通過'}));
+          NODE
+      - name: Install Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Render real keyboard and mouse interaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/kurocat-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          import { mkdirSync } from 'node:fs';
+          mkdirSync('interaction-preview', {recursive:true});
+          const browser=await chromium.launch({headless:true});
+          const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
+          const errors=[];
+          page.on('pageerror', e => errors.push(e.message));
+          await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'networkidle'});
+          await page.locator('#kurocat-canvas').waitFor();
+          await page.evaluate(()=>document.fonts.ready);
+          const auto=page.locator('#btn-auto-demo');
+          if(await auto.count() && (await auto.getAttribute('class'))?.includes('active')) await auto.click();
+          await page.waitForTimeout(900);
+          const stage=page.locator('#canvas-viewport');
+          await stage.screenshot({path:'interaction-preview/idle.png'});
+          await page.keyboard.down('a');
+          await page.keyboard.down('s');
+          await page.keyboard.down('d');
+          await page.waitForTimeout(250);
+          await stage.screenshot({path:'interaction-preview/three-keys-hind-foot.png'});
+          await page.keyboard.up('a');
+          await page.keyboard.up('s');
+          await page.keyboard.up('d');
+          const bb=await stage.boundingBox();
+          if(!bb) throw Error('預覽舞台不存在');
+          await page.mouse.move(bb.x+bb.width*0.1,bb.y+bb.height*0.88);
+          await page.waitForTimeout(120);
+          await page.mouse.move(bb.x+bb.width*0.9,bb.y+bb.height*0.88,{steps:1});
+          await page.waitForTimeout(200);
+          await stage.screenshot({path:'interaction-preview/hunting.png'});
+          await page.keyboard.down('a');
+          await page.keyboard.down('s');
+          await page.mouse.down();
+          await page.waitForTimeout(250);
+          await stage.screenshot({path:'interaction-preview/mouse-and-keyboard.png'});
+          await page.mouse.up();
+          await page.keyboard.up('a');
+          await page.keyboard.up('s');
+          if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
+          await browser.close();
+          console.log('四種互動畫面已完成實際渲染');
+          NODE
+      - name: Upload interaction screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurocat-interaction-regression
+          path: interaction-preview/*.png
+          if-no-files-found: warn
