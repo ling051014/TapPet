@@ -431,6 +431,20 @@ export class KuroCatEngine {
     };
   }
 
+  // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
+  private projectHeadSurface(x: number, y: number, z: number): Vec2 {
+    const yaw = this.headYaw * 0.50;
+    const pitch = this.headPitch * 0.36;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const x1 = x * cy + z * sy;
+    const z1 = -x * sy + z * cy;
+    return {
+      x: x1,
+      y: y * Math.cos(pitch) + z1 * Math.sin(pitch),
+    };
+  }
+
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
     const sp = this.spinePoint(paw.shoulderNormY, breath);
     return {
@@ -1647,8 +1661,8 @@ export class KuroCatEngine {
 
     const drawOneEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      const earScale = 1 - Math.max(0, sideSign * this.headYaw) * 0.12;
-      ctx.translate(sideSign * 33 * earScale + this.faceTurnX * 0.18 + this.headYaw * 3.5, -28 + this.headPitch * 1.7);
+      const earPoint = this.projectHeadSurface(sideSign * 33, -28, -3);
+      ctx.translate(earPoint.x + this.faceTurnX * 0.18, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
@@ -1758,14 +1772,18 @@ export class KuroCatEngine {
     for (let i = 0; i < 3; i++) {
       const wy = 16 + i * 5.0;
       const slant = 2.0 + i * 1.1;
+      const lRoot = this.projectHeadSurface(-34 + wShift, wy, 15);
+      const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
+      const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
+      const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
       ctx.beginPath();
-      ctx.moveTo(-34 + wShift, wy);
-      ctx.lineTo(-34 + wShift - leftLen, wy + slant);
+      ctx.moveTo(lRoot.x, lRoot.y);
+      ctx.lineTo(lTip.x, lTip.y);
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.moveTo(34 + wShift, wy);
-      ctx.lineTo(34 + wShift + rightLen, wy + slant);
+      ctx.moveTo(rRoot.x, rRoot.y);
+      ctx.lineTo(rTip.x, rTip.y);
       ctx.stroke();
     }
 
@@ -1795,7 +1813,8 @@ export class KuroCatEngine {
       ctx.save();
       // 遠側眼睛隨頭部轉向略為壓縮，保留原本的虹膜顏色。
       const side = idx === 0 ? -1 : 1;
-      ctx.translate(ex + this.headYaw * 3.5, eyeY + this.headPitch * 2.8);
+      const eyePoint = this.projectHeadSurface(ex - cx, eyeY, 13);
+      ctx.translate(cx + eyePoint.x, eyePoint.y);
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
@@ -3049,8 +3068,8 @@ export class KuroCatEngine {
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      const earScale = 1 - Math.max(0, sideSign * this.headYaw) * 0.12;
-      ctx.translate(sideSign * 33 * earScale + this.faceTurnX * 0.18 + this.headYaw * 3.5, -28 + this.headPitch * 1.7);
+      const earPoint = this.projectHeadSurface(sideSign * 33, -28, -3);
+      ctx.translate(earPoint.x + this.faceTurnX * 0.18, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
@@ -3160,13 +3179,18 @@ export class KuroCatEngine {
     for (let i = 0; i < 3; i++) {
       const wy = 16 + i * 5.0;
       const slant = 2.0 + i * 1.1;
+      const lRoot = this.projectHeadSurface(-34 + wShift, wy, 15);
+      const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
+      const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
+      const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
       ctx.beginPath();
-      ctx.moveTo(-34 + wShift, wy);
-      ctx.lineTo(-34 + wShift - leftLen, wy + slant);
+      ctx.moveTo(lRoot.x, lRoot.y);
+      ctx.lineTo(lTip.x, lTip.y);
       ctx.stroke();
+
       ctx.beginPath();
-      ctx.moveTo(34 + wShift, wy);
-      ctx.lineTo(34 + wShift + rightLen, wy + slant);
+      ctx.moveTo(rRoot.x, rRoot.y);
+      ctx.lineTo(rTip.x, rTip.y);
       ctx.stroke();
     }
 
@@ -3189,7 +3213,8 @@ export class KuroCatEngine {
     for (let idx = 0; idx < 2; idx++) {
       ctx.save();
       const side = idx === 0 ? -1 : 1;
-      ctx.translate(eyeXs[idx] + this.headYaw * 3.5, eyeY + this.headPitch * 2.8);
+      const eyePoint = this.projectHeadSurface(eyeXs[idx] - cx, eyeY, 13);
+      ctx.translate(cx + eyePoint.x, eyePoint.y);
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
