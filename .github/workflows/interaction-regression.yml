@@ -589,6 +589,14 @@ jobs:
                   const outerEnd={x:base.x+sign*35,y:base.y-1};
                   const innerEnd={x:base.x+sign*9.5,y:base.y-1};
                   const matches=(items,p)=>items.filter(v=>near(v.x,p.x)&&near(v.y,p.y)).length;
+                  // 原生布偶貓在舊版已刻意不畫胸前前腿線；
+                  // 還原原狀即不該強行要求它新增輪廓。
+                  if (!engine.customSkin && engine.catBreed === 'ragdoll') {
+                    if (matches(moves,outerTop)>0 || matches(moves,innerTop)>0) {
+                      throw Error(skin.id+'/'+side+': 原生布偶貓不應被重新加上胸前輪廓線');
+                    }
+                    continue;
+                  }
                   if(matches(moves,outerTop)!==1||matches(moves,innerTop)!==1){
                     throw Error(skin.id+'/'+side+': 原本身體內的前腿輪廓起點被修改或重複');
                   }
