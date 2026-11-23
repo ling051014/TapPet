@@ -428,7 +428,7 @@ jobs:
                 ['zhuyin',null,0x33,'ˇ'],
                 ['english',true,0x41,'A'],
                 ['zhuyin',true,0x20,null],
-                ['zhuyin',true,0x60,'0'],
+                ['zhuyin',true,0x60,null],
               ]){
                 e.bubbleInputMode=mode;
                 e.bubbles.length=0;
@@ -437,6 +437,9 @@ jobs:
                 if(!bubble)throw Error(layout+'/'+mode+': 鍵盤事件缺少氣泡');
                 if(vk===0x20){
                   if(!bubble.isSpace)throw Error('注音不得修改空白鍵形狀');
+                }else if(vk===0x60){
+                  const numpadExpected=layout==='108'?'Num0':'0';
+                  if(bubble.label!==numpadExpected)throw Error('注音模式不可更改數字鍵盤原鍵名');
                 }else if(bubble.label!==wanted){
                   throw Error(layout+'/'+mode+'/'+vk+': 顯示 '+bubble.label+'，預期 '+wanted);
                 }
