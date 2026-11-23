@@ -66,7 +66,7 @@ jobs:
           // 原生與自訂貓咪身體填色仍為封閉路徑，只有上緣描線不連接兩耳。
           assert.equal(engine.split('const traceBodyPath = (includeCrown = true) => {').length-1,2,
             '兩套身體繪製器必須共用可省略頭頂橫線的輪廓路徑');
-          assert.equal(engine.split('traceBodyPath(false);').length-1,2 &&
+          assert(engine.split('traceBodyPath(false);').length-1===2 &&
             engine.split('if (includeCrown) ctx.closePath();').length-1===2,
             '非黑貓頭部描線須保留臉側線條、移除兩耳間的封閉橫線');
           const nativeEarCode=engine.slice(
