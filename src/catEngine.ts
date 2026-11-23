@@ -2034,8 +2034,8 @@ export class KuroCatEngine {
       this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e', 'rgba(72, 77, 92, 0.80)');
     }
 
-    // 5）隨 2.5D 頭部轉動而變化的細鬍鬚
-    ctx.strokeStyle = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
+    // 5）鬍鬚採用前臂輪廓的柔和漸層；長度、左右起終點和原線寬完全不變。
+    const whiskerColor = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
     ctx.lineWidth = isRagdoll ? 1.15 : 1.05;
     ctx.lineCap = 'round';
     const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);
@@ -2047,15 +2047,8 @@ export class KuroCatEngine {
       const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
       const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
       const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
-      ctx.beginPath();
-      ctx.moveTo(lRoot.x, lRoot.y);
-      ctx.lineTo(lTip.x, lTip.y);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(rRoot.x, rRoot.y);
-      ctx.lineTo(rTip.x, rTip.y);
-      ctx.stroke();
+      this.drawSoftWhisker(ctx, lRoot, lTip, whiskerColor);
+      this.drawSoftWhisker(ctx, rRoot, rTip, whiskerColor);
     }
 
     // 6）富有表情的眼睛（黑貓為檸檬黃綠色；布偶貓為明亮藍寶石色）
@@ -2064,6 +2057,26 @@ export class KuroCatEngine {
     ctx.restore(); // 結束頭部繪製
 
     ctx.restore();
+  }
+
+  /**
+   * 採用前臂輪廓的透明漸層與圓角筆觸，但不修改任何鬍鬚幾何。
+   * 原始 root/tip 座標、每根線的長度與線寬均沿用呼叫端。
+   */
+  private drawSoftWhisker(
+    ctx: CanvasRenderingContext2D, root: Vec2, tip: Vec2, color: string,
+  ): void {
+    const fade = ctx.createLinearGradient(root.x, root.y, tip.x, tip.y);
+    fade.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+    fade.addColorStop(0.22, color);
+    fade.addColorStop(0.84, color);
+    fade.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.strokeStyle = fade;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(root.x, root.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
   }
 
   /**
@@ -3481,8 +3494,7 @@ export class KuroCatEngine {
     // 鼻子、嘴巴與眼球／鬍鬚共用 2.5D 頭部投影。
     this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor);
 
-    // 鬍鬚
-    ctx.strokeStyle = s.whiskerColor;
+    // 自訂外觀也使用相同的前臂式柔和線條，只取各品種原本的 whiskerColor。
     ctx.lineWidth = 1.1;
     ctx.lineCap = 'round';
     const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);
@@ -3494,15 +3506,8 @@ export class KuroCatEngine {
       const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
       const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
       const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
-      ctx.beginPath();
-      ctx.moveTo(lRoot.x, lRoot.y);
-      ctx.lineTo(lTip.x, lTip.y);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(rRoot.x, rRoot.y);
-      ctx.lineTo(rTip.x, rTip.y);
-      ctx.stroke();
+      this.drawSoftWhisker(ctx, lRoot, lTip, s.whiskerColor);
+      this.drawSoftWhisker(ctx, rRoot, rTip, s.whiskerColor);
     }
 
     this.drawCustomEyes(ctx, s, wShift, -1);
