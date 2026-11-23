@@ -555,30 +555,31 @@ jobs:
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig(layout,'cat');
                 const ctx=canvas.getContext('2d');
-                const targets=[];
+                // 記錄實際 moveTo，待渲染完成後依這一幀的呼吸值核對。
+                // 不能用 breath=0 比較：待機預覽會先推進 20 幀呼吸動畫。
+                const moveCalls=[];
+                const moveTo=ctx.moveTo.bind(ctx);
+                ctx.moveTo=(x,y)=>{
+                  moveCalls.push({x,y});
+                  return moveTo(x,y);
+                };
+                engine.renderStatePreview('idle');
+                const breath=Math.sin(engine.elapsed*2.1)*1.0;
+                const startCounts=[];
                 for(const side of ['left','right']){
-                  const g=engine.getRestingForelegGeometry(side,0);
+                  const g=engine.getRestingForelegGeometry(side,breath);
                   if(g.halfWidth!==9.5 ||
                     Math.abs(g.offset-24)>.01 ||
                     Math.abs(g.tip.x-(g.base.x+g.sign*g.offset))>.01) {
                     throw Error(skin.id+'/'+side+' 前腳內外輪廓寬度或中心線不一致');
                   }
                   for(const edge of [-1,1]){
-                    targets.push({
-                      x:g.top.x+g.sign*(g.offset+edge*g.halfWidth),
-                      y:g.top.y+(edge===-1?9:0), side,edge,
-                    });
+                    const x=g.top.x+g.sign*(g.offset+edge*g.halfWidth);
+                    const y=g.top.y+(edge===-1?9:0);
+                    startCounts.push(moveCalls.filter(p=>
+                      Math.abs(p.x-x)<.02 && Math.abs(p.y-y)<.02).length);
                   }
                 }
-                const startCounts=targets.map(()=>0);
-                const moveTo=ctx.moveTo.bind(ctx);
-                ctx.moveTo=(x,y)=>{
-                  targets.forEach((t,i)=>{
-                    if(Math.abs(t.x-x)<.01 && Math.abs(t.y-y)<.01) startCounts[i]++;
-                  });
-                  return moveTo(x,y);
-                };
-                engine.renderStatePreview('idle');
                 if(startCounts.some(n=>n!==1)){
                   throw Error(skin.id+'/'+layout+
                     ': 兩隻前腿應正好畫出四條相接的結構輪廓 '+startCounts.join(','));
