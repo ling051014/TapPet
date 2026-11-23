@@ -1197,6 +1197,10 @@ export class KuroCatEngine {
    * 身體內側前腿曲線原封不動（在 drawPaw / drawCustomIdleLegDetails）。
    * 只補身體下緣往腳掌延伸的前臂，從原本兩條輪廓的端點接上。
    */
+  /**
+   * 待機前腳與扁圓腳掌是同一塊完整輪廓，沒有腳掌陰影或方形截斷。
+   * 身體內既有的四條前腿線條保留，不在身體外額外加線。
+   */
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
     const base = this.spinePoint(1, breath);
     const top = this.spinePoint(0.66, breath);
@@ -1207,54 +1211,43 @@ export class KuroCatEngine {
     const isRagdoll = this.catBreed === 'ragdoll';
     const armColor = skin?.armColor ?? (isRagdoll ? '#f9f6ef' : '#141314');
     const pawColor = skin?.pawColor ?? (isRagdoll ? '#fcfaf4' : '#141314');
-    const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??
-      (isRagdoll ? 'rgba(93, 81, 72, 0.78)' : 'rgba(216, 218, 222, 0.62)');
 
-    // 端點直接取自原本身體內的外側曲線／內側直線；不變更原弧度。
-    // 原內外線在身體出口相距 25.5px，不能另畫一段 17/19px 細前臂。
+    // 原來身體內的兩條輪廓端點不變，避免重畫胸口弧度。
     const outerAtBody = base.x + sign * 35;
     const innerAtBody = base.x + sign * 9.5;
-    const armHalfWidth = (35 - 9.5) / 2;
-    const outerAtPaw = tip.x + sign * armHalfWidth;
-    const innerAtPaw = tip.x - sign * armHalfWidth;
     const joinY = base.y - 1;
     const bendY = base.y + 10;
-    const endY = tip.y - 1;
-
-    // 新段起始切線與原曲線最後一段相同，呼吸／左右傾斜時也不會折角。
     const outerControlX = outerAtBody +
       (outerAtBody - (mid.x + sign * 41)) * (bendY - joinY) / Math.max(1, joinY - mid.y);
     const innerControlX = innerAtBody +
       (innerAtBody - (top.x + sign * 6.5)) * (bendY - joinY) / Math.max(1, joinY - (top.y + 10));
+    const pawOuter = tip.x + sign * 13.5;
+    const pawInner = tip.x - sign * 13.5;
 
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // 只填身體下緣以外的空間，保留胸前原有花紋與四條前腿線條。
-    ctx.fillStyle = armColor;
+    // 同一填色路徑就不會疊出腳掌陰影；不同品種的手套色以毛色漸變銜接。
+    const coat = ctx.createLinearGradient(0, joinY, 0, tip.y + 10.5);
+    coat.addColorStop(0, armColor);
+    coat.addColorStop(0.38, armColor);
+    coat.addColorStop(0.90, pawColor);
+    coat.addColorStop(1, pawColor);
+    ctx.fillStyle = coat;
     ctx.beginPath();
     ctx.moveTo(outerAtBody, joinY);
-    ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);
-    ctx.lineTo(innerAtPaw, endY);
+    ctx.quadraticCurveTo(outerControlX, bendY, pawOuter, tip.y - 2);
+    ctx.bezierCurveTo(
+      pawOuter, tip.y + 5,
+      tip.x + sign * 8, tip.y + 10.5,
+      tip.x, tip.y + 10.5,
+    );
+    ctx.bezierCurveTo(
+      tip.x - sign * 8, tip.y + 10.5,
+      pawInner, tip.y + 5,
+      pawInner, tip.y - 2,
+    );
     ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);
     ctx.closePath();
     ctx.fill();
-
-    // 身體外的小段前臂只有原毛色，沒有額外的兩條裝飾描線。
-    // 胸口的原有兩條輪廓仍由 drawPaw / drawCustomIdleLegDetails 繪製。
-
-    // 腳掌保持原本大小、角度、毛色及下半圈輪廓。
-    ctx.fillStyle = pawColor;
-    ctx.beginPath();
-    ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI * 2);
-    ctx.fill();
-    // 腳掌保留原本的下半圈描線，不新增上半圈外框或第二層圓圈。
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -1262,6 +1255,10 @@ export class KuroCatEngine {
    * 按鍵的右後腳是一塊連續的肢體。
    * 一次畫在鍵盤上層（活動前腳下層），腳掌直接是肢體末端，
    * 不將腿放在鍵盤背後，也不另外疊一顆橢圓腳掌或弧形接點。
+   */
+  /**
+   * 後腿與扁圓腳掌共用一次填色，不額外描邊或疊陰影。
+   * 繪製於鍵盤上方，但裁掉身體輪廓內的部分，不會把後腿畫在腹部上。
    */
   private drawHindFoot(ctx: CanvasRenderingContext2D, breath: number): void {
     if (this.hindFootAlpha < 0.025 || this.privacyMode) return;
@@ -1274,10 +1271,12 @@ export class KuroCatEngine {
       : skin?.furColor ?? (isRagdoll ? '#f6f2ea' : '#141314');
 
     ctx.save();
+    // 整條後腿仍在鍵盤前景；只有被身體遮住的根部需要退到身體後面。
+    this.clipHindOutsideBody(ctx, breath);
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
     const coat = ctx.createLinearGradient(root.x, root.y, toe.x, toe.y);
     coat.addColorStop(0, legColor);
-    coat.addColorStop(0.72, legColor);
+    coat.addColorStop(0.76, legColor);
     coat.addColorStop(1, pawColor);
     ctx.fillStyle = coat;
     this.traceHindFootPath(ctx, root, toe);
@@ -1286,9 +1285,8 @@ export class KuroCatEngine {
   }
 
   /**
-   * 統一的後腿／腳掌封閉輪廓：左右對稱、切線平順。
-   * 腳掌不是獨立的圓形，也不畫外圈；只在末端自然圓潤地展寬。
-   * 同一條輪廓也提供前後腿重疊處的精準裁切範圍。
+   * 與前腳同樣使用水平扁圓腳掌 (13.5 × 10.5)，
+   * 腿的末端深入掌心，讓同一次 fill 形成沒有縫隙的連續形狀。
    */
   private traceHindFootPath(ctx: CanvasRenderingContext2D, root: Vec2, toe: Vec2): void {
     const dx = toe.x - root.x;
@@ -1300,102 +1298,49 @@ export class KuroCatEngine {
     const ny = ux;
     const rootRadius = 12.5;
     const ankleRadius = 9.5;
-    const pawHalfWidth = 16;
-    const point = (along: number, across: number): Vec2 => ({
-      x: toe.x + ux * along + nx * across,
-      y: toe.y + uy * along + ny * across,
-    });
-    const topAnkle = point(-20, ankleRadius);
-    const upperPaw = point(-7, pawHalfWidth);
-    const tip = point(14, 0);
-    const lowerPaw = point(-7, -pawHalfWidth);
-    const bottomAnkle = point(-20, -ankleRadius);
-    const cubic = (a: Vec2, b: Vec2, c: Vec2): void =>
-      ctx.bezierCurveTo(a.x, a.y, b.x, b.y, c.x, c.y);
-
     ctx.beginPath();
-    // 根部在身體內延伸，兩側維持直線，沒有接合用的鼓起弧線。
     ctx.moveTo(root.x + nx * rootRadius, root.y + ny * rootRadius);
-    ctx.lineTo(topAnkle.x, topAnkle.y);
-    cubic(point(-13, ankleRadius), point(-12, pawHalfWidth), upperPaw);
-    cubic(point(5, pawHalfWidth), point(14, 8), tip);
-    cubic(point(14, -8), point(5, -pawHalfWidth), lowerPaw);
-    cubic(point(-12, -pawHalfWidth), point(-13, -ankleRadius), bottomAnkle);
+    ctx.lineTo(toe.x - ux * 3 + nx * ankleRadius, toe.y - uy * 3 + ny * ankleRadius);
+    ctx.lineTo(toe.x - ux * 3 - nx * ankleRadius, toe.y - uy * 3 - ny * ankleRadius);
     ctx.lineTo(root.x - nx * rootRadius, root.y - ny * rootRadius);
     ctx.closePath();
+    // 同一 Canvas 填色路徑中疊入扁圓的掌部，不另畫影子、輪圈或第二層。
+    ctx.moveTo(toe.x + 13.5, toe.y);
+    ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);
   }
 
   /**
-   * 只有後腳與活動前腳真正重疊時，才在重疊區恢復前腳的側緣線。
-   * 使用既有前臂線條的顏色、粗細與漸層；不替整條外伸前臂新增描邊。
+   * 僅遮掉落在既有身體輪廓內的後腳；沒有把整條腿移到鍵盤後面。
+   * 沿用 BODY_SLICES 下半身尺寸，補上小幅抗鋸齒餘量。
    */
-  private drawForelegHindOverlapEdge(
-    ctx: CanvasRenderingContext2D,
-    paw: PawState,
-    breath: number,
-    px: number,
-    py: number,
-    withCrease: boolean,
-  ): void {
-    if (!this.heldKeys.hind || this.hindFootAlpha < 0.025 || this.privacyMode) return;
-    const shoulder = this.getLiveShoulder(paw, breath);
-    const dx = px - shoulder.x;
-    const dy = py - shoulder.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 8) return;
-    const ux = dx / len;
-    const uy = dy / len;
-    const nx = -uy;
-    const ny = ux;
-    const wristDist = Math.max(6, len - 8);
-    const wx = shoulder.x + ux * wristDist;
-    const wy = shoulder.y + uy * wristDist;
-    const rShoulder = withCrease ? 14.2 : 11.9;
-    const rWrist = withCrease ? 9.4 : 11.9;
-    const midRadius = withCrease ? rShoulder * 0.84 : rShoulder;
-    const { root, toe } = this.getHindFootGeometry(breath);
-
-    ctx.save();
-    // 精準裁成後腳與前臂的重疊區，外側不產生新的手臂線。
-    this.traceHindFootPath(ctx, root, toe);
-    ctx.clip();
-    ctx.globalAlpha *= Math.min(1, this.hindFootAlpha);
-    ctx.lineCap = 'round';
-    const skin = this.customSkin;
-    const ragdoll = this.catBreed === 'ragdoll';
-    const style = ctx.createLinearGradient(shoulder.x, shoulder.y, wx, wy);
-    if (skin) {
-      const edgeColor = skin.pawOutlineColor || skin.outlineColor ||
-        skin.armCreaseColor || skin.legLineColor;
-      style.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      style.addColorStop(0.30, edgeColor);
-      style.addColorStop(1, edgeColor);
-      ctx.lineWidth = 1.65;
-    } else if (ragdoll) {
-      style.addColorStop(0, 'rgba(93, 81, 72, 0)');
-      style.addColorStop(0.24, 'rgba(93, 81, 72, 0.78)');
-      style.addColorStop(1, 'rgba(93, 81, 72, 0.92)');
-      ctx.lineWidth = 1.65;
-    } else {
-      style.addColorStop(0, 'rgba(216, 218, 222, 0)');
-      style.addColorStop(0.22, 'rgba(216, 218, 222, 0.65)');
-      style.addColorStop(0.84, 'rgba(216, 218, 222, 0.56)');
-      style.addColorStop(1, 'rgba(216, 218, 222, 0)');
-      ctx.lineWidth = 1.3;
+  private clipHindOutsideBody(ctx: CanvasRenderingContext2D, breath: number): void {
+    const bellySwell = 1 + this.typingHunch * 0.04;
+    const torso = BODY_SLICES.filter(slice => slice.t >= 0.47);
+    const left: Vec2[] = [];
+    const right: Vec2[] = [];
+    const purrShift = this.squintAmount > 0.4
+      ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
+    for (const slice of torso) {
+      const sp = this.spinePoint(slice.t, breath);
+      const hw = slice.hw * bellySwell + 1.5;
+      left.push({ x: sp.x + purrShift - hw, y: sp.y });
+      right.push({ x: sp.x + purrShift + hw, y: sp.y });
     }
-    ctx.strokeStyle = style;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(shoulder.x + nx * side * rShoulder, shoulder.y + ny * side * rShoulder);
-      ctx.quadraticCurveTo(
-        (shoulder.x + wx) * 0.5 + nx * side * midRadius,
-        (shoulder.y + wy) * 0.5 + ny * side * midRadius,
-        wx + nx * side * rWrist,
-        wy + ny * side * rWrist,
-      );
-      ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(-64, -64, this.logicalW + 128, this.logicalH + 128);
+    // 偶奇裁切：矩形內減掉貓咪軀幹，僅容許外側後腿露出。
+    ctx.moveTo(left[0].x, left[0].y - 12);
+    ctx.lineTo(right[0].x, right[0].y - 12);
+    for (const p of right) ctx.lineTo(p.x, p.y);
+    const lastR = right[right.length - 1];
+    const lastL = left[left.length - 1];
+    ctx.lineTo(lastR.x, lastR.y + 8);
+    ctx.lineTo(lastL.x, lastL.y + 8);
+    for (let i = left.length - 1; i >= 0; i--) {
+      ctx.lineTo(left[i].x, left[i].y);
     }
-    ctx.restore();
+    ctx.closePath();
+    ctx.clip('evenodd');
   }
 
   private drawPetSparkles(ctx: CanvasRenderingContext2D): void {
@@ -2953,7 +2898,6 @@ export class KuroCatEngine {
       // 伸向滑鼠時仍保留原毛色與肩膀位置。
       const withCrease = paw.mode !== 'mouse';
       this.drawPlumpCatArm(ctx, paw.side, sh.x, sh.y, px, py, paw.impactSquash, withCrease);
-      this.drawForelegHindOverlapEdge(ctx, paw, breath, px, py, withCrease);
       ctx.restore();
     }
   }

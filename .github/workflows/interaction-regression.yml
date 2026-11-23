@@ -86,9 +86,9 @@ jobs:
             '禁止把活動前腳改接下腹或另創前後腳共用接點');
           assert(engine.includes('const sh = this.getLiveShoulder(paw, breath);'),
             '兩隻活動前爪必須沿用原本肩膀位置');
-          assert.equal(engine.split('const rShoulder = withCrease ? 14.2 : 11.9;').length - 1, 3,
+          assert.equal(engine.split('const rShoulder = withCrease ? 14.2 : 11.9;').length - 1, 2,
             '打字前臂保留原本肩部半徑，滑鼠前臂改為全段等粗');
-          assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 3,
+          assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 2,
             '打字與鍵鼠並用的既有幾何保留，滑鼠手臂不再中途變細');
           assert.equal(engine.split('const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;').length - 1, 2,
             '六款貓咪應共用相同的中段前臂寬度規則');
@@ -101,10 +101,9 @@ jobs:
             '保留移除胸毛裝飾的成果，但恢復布偶貓原本的四條前腿線');
           assert(engine.includes('const rootRadius = 12.5;') &&
             engine.includes('const ankleRadius = 9.5;') &&
-            engine.includes('const pawHalfWidth = 16;') &&
             engine.includes('root: { x: anchor.x - 24, y: anchor.y - 18 }') &&
             engine.includes('this.traceHindFootPath(ctx, root, toe);'),
-            '後腳根部保持直線，腳掌輪廓平順對稱，且前景只有單一連續形狀');
+            '後腳保留既有根部定位與一體繪製');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -114,11 +113,11 @@ jobs:
           );
           assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
             '後腳伸出後不可以在身體根部再畫第二個腳掌');
-          assert(!activeHindBody.includes('ctx.ellipse(toe.x, toe.y') &&
-            activeHindBody.includes('cubic(point(5, pawHalfWidth), point(14, 8), tip);') &&
-            activeHindBody.includes('cubic(point(14, -8), point(5, -pawHalfWidth), lowerPaw);') &&
+          assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);') &&
+            activeHindBody.includes('this.clipHindOutsideBody(ctx, breath);') &&
+            activeHindBody.includes("ctx.clip('evenodd');") &&
             activeHindBody.includes('ctx.fill();'),
-            '後腳掌兩側須以鏡射對稱曲線圓順收尾，不能用崎嶇多折點拼接');
+            '後腳掌必須是與前爪相同扁圓，後腿在鍵盤上層但不能蓋住身體');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
@@ -156,20 +155,18 @@ jobs:
           const forelegCode=engine.slice(
             engine.indexOf('private drawRestingFrontPaw('),engine.indexOf('private drawHindFoot('));
           assert(engine.includes("const pawDrop = this.keyboardLayout === '108' ? 23 : 19;") &&
-            forelegCode.includes('ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI);') &&
-            !forelegCode.includes('Math.PI * 1.08, Math.PI * 1.92'),
-            '待機前腳掌不得擅自新增圓形外框；僅保留原始腳掌下半圈描線');
+            forelegCode.includes('ctx.bezierCurveTo(') &&
+            !forelegCode.includes('ctx.ellipse(tip.x, tip.y') &&
+            !forelegCode.includes('ctx.stroke();'),
+            '待機前腳必須由單一路徑連接扁圓腳掌，不能留下橢圓陰影或方形中斷');
           assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
-            forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&
-            forelegCode.split('ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);').length===2 &&
-            forelegCode.split('ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);').length===2 &&
-            !forelegCode.includes('ctx.moveTo(innerAtBody, joinY);'),
-            '身體外前臂只能填色，禁止在同一路徑上另畫兩條輪廓線');
-          assert(engine.includes('private drawForelegHindOverlapEdge(') &&
-            engine.includes('this.drawForelegHindOverlapEdge(ctx, paw, breath, px, py, withCrease);') &&
-            engine.includes('this.traceHindFootPath(ctx, root, toe);\n    ctx.clip();'),
-            '後腳按鍵時須用原手臂風格補出前腳與後腳的局部重疊分界');
+            forelegCode.includes('ctx.quadraticCurveTo(outerControlX, bendY, pawOuter, tip.y - 2);') &&
+            forelegCode.includes('ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);'),
+            '身體外前臂僅保留自然一體輪廓，胸口線條不得變形');
+          assert(!engine.includes('private drawForelegHindOverlapEdge(') &&
+            !engine.includes('this.drawForelegHindOverlapEdge('),
+            '必須完全刪掉先前添加的前後腿重疊線條');
           assert(!engine.slice(engine.indexOf('private drawPaw('),engine.indexOf('private drawKeyBubbles('))
             .includes('for (const sm of paw.smears)'),
             '活動手臂不能重畫多條殘影輪廓');
@@ -456,19 +453,20 @@ jobs:
                   engine.drawHindFoot(ctx,0);
                   const rootCount=ellipses.filter(m=>Math.hypot(m.x-base.x,m.y-base.y)<.1 &&
                     Math.abs(m.rx-15)<.1&&Math.abs(m.ry-11.5)<.1).length;
-                  const detached=ellipses.some(m=>Math.hypot(m.x-destination.x,m.y-destination.y)<.1);
+                  const pawCount=ellipses.filter(m=>Math.hypot(m.x-destination.x,m.y-destination.y)<.1 &&
+                    Math.abs(m.rx-13.5)<.1 && Math.abs(m.ry-10.5)<.1).length;
                   const painted=fills.length-before;
-                  if(rootCount!==(alpha===0?1:0)||detached||
-                    painted!==(alpha===0?0:1)||beziers.length!==(alpha===0?0:4)){
+                  if(rootCount!==(alpha===0?1:0)||pawCount!==(alpha===0?0:1)||
+                    painted!==(alpha===0?0:1)||beziers.length!==0){
                     throw Error(skin.id+'/'+layout+'/'+alpha+
                       ': 後腳須一體填色，不能穿過鍵盤後只剩獨立腳掌');
                   }
                   if(alpha>0){
                     const {root,toe}=engine.getHindFootGeometry(0);
-                    const x=Math.round((root.x+toe.x)*.5);
-                    const y=Math.round((root.y+toe.y)*.5);
+                    const x=Math.round(toe.x);
+                    const y=Math.round(toe.y);
                     if(ctx.getImageData(x,y,1,1).data[3]<alpha*255*.8){
-                      throw Error(skin.id+'/'+layout+'/'+alpha+': 後腿中間不可斷開');
+                      throw Error(skin.id+'/'+layout+'/'+alpha+': 後腳掌必須可見，不可被身體裁切');
                     }
                   }
                   checked.push(skin.id+'/'+layout+'/'+alpha);
