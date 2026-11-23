@@ -174,7 +174,7 @@ jobs:
             .includes('for (const sm of paw.smears)'),
             '活動手臂不能重畫多條殘影輪廓');
           const hindCode=engine.slice(
-            engine.indexOf('private drawHindFoot('),engine.indexOf('private drawPetSparkles('));
+            engine.indexOf('private drawHindFoot('),engine.indexOf('private traceHindFootPath('));
           assert(!hindCode.includes('ctx.globalAlpha = 1;') &&
             !hindCode.includes('ctx.strokeStyle = outline;') &&
             !hindCode.includes('ctx.stroke();\n    }\n    ctx.restore();'),
