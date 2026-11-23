@@ -315,6 +315,19 @@ jobs:
           const auto=page.locator('#btn-auto-demo');
           if(await auto.count() && (await auto.getAttribute('class'))?.includes('active')) await auto.click();
           await page.waitForTimeout(900);
+          // 防止恢復上版在手腕附近製造尖角的兩段過衝貝茲曲線。
+          const frontContour=engine.slice(
+            engine.indexOf('private traceConnectedFrontPawPath('),
+            engine.indexOf('private drawPlumpCatArm('));
+          assert(frontContour.includes('const rear = 0.38;') &&
+            frontContour.includes('const spread = Math.sqrt(1 - rear * rear);') &&
+            frontContour.includes('ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);') &&
+            frontContour.includes('const joinHandle = Math.max(0.70, Math.min(1.05, 0.85 * rWrist / 9.4));') &&
+            frontContour.split('ctx.bezierCurveTo(').length===3 &&
+            !frontContour.includes('upperWrist.x + (upperWrist.x - midUpper.x) * 0.35') &&
+            !frontContour.includes('lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35'),
+            '前腳與後腳應使用同樣的扁圓腳掌曲線，不得新增手腕過衝／鼓包');
+
           // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');

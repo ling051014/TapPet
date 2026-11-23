@@ -2607,8 +2607,9 @@ export class KuroCatEngine {
     const nx = -uy, ny = ux;
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist, wy = sy + uy * wristDist;
-    const upperWrist = { x: wx + nx * rWrist, y: wy + ny * rWrist };
-    const lowerWrist = { x: wx - nx * rWrist, y: wy - ny * rWrist };
+
+    // 胸前原本的肩寬、前臂中段曲率與原腳掌尺寸皆不變；
+    // 只將手腕末端直接接到後腳採用的同一種扁圓外弧。
     const midUpper = {
       x: (sx + wx) * 0.5 + nx * midArmRadius,
       y: (sy + wy) * 0.5 + ny * midArmRadius,
@@ -2618,7 +2619,7 @@ export class KuroCatEngine {
       y: (sy + wy) * 0.5 - ny * midArmRadius,
     };
 
-    // 橢圓後半的兩點直接作為手腕邊緣端點；外側沿扁圓走一段弧。
+    // 完全沿用 traceHindFootPath 的腳掌弧線取點，不新增第二顆橢圓。
     const rear = 0.38;
     const spread = Math.sqrt(1 - rear * rear);
     const angleOnPaw = (side: number): number =>
@@ -2628,37 +2629,37 @@ export class KuroCatEngine {
       );
     const entryAngle = angleOnPaw(1);
     const exitAngle = angleOnPaw(-1);
-    const onPaw = (a: number): Vec2 => ({
-      x: px + pawRx * Math.cos(a), y: py + pawRy * Math.sin(a),
+    const onPaw = (angle: number): Vec2 => ({
+      x: px + pawRx * Math.cos(angle),
+      y: py + pawRy * Math.sin(angle),
     });
-    const tangent = (a: number): Vec2 => ({
-      x: pawRx * Math.sin(a), y: -pawRy * Math.cos(a),
+    // 與後腳相同的弧線切線方向，避免手腕控制點過衝而形成尖角／鼓包。
+    const tangent = (angle: number): Vec2 => ({
+      x: pawRx * Math.sin(angle),
+      y: -pawRy * Math.cos(angle),
     });
     const entry = onPaw(entryAngle), exit = onPaw(exitAngle);
     const enterTangent = tangent(entryAngle);
-    const exitTangent = tangent(exitAngle);
+    const leaveTangent = tangent(exitAngle);
+    // 保留鍵盤打字／滑鼠兩種既有手腕厚度，但不因此增加額外折點。
+    const joinHandle = Math.max(0.70, Math.min(1.05, 0.85 * rWrist / 9.4));
 
     ctx.beginPath();
     ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-    ctx.quadraticCurveTo(midUpper.x, midUpper.y, upperWrist.x, upperWrist.y);
     ctx.bezierCurveTo(
-      upperWrist.x + (upperWrist.x - midUpper.x) * 0.35,
-      upperWrist.y + (upperWrist.y - midUpper.y) * 0.35,
-      entry.x - enterTangent.x * 0.55,
-      entry.y - enterTangent.y * 0.55,
+      midUpper.x, midUpper.y,
+      entry.x - enterTangent.x * joinHandle,
+      entry.y - enterTangent.y * joinHandle,
       entry.x, entry.y,
     );
-    // 和後腳一樣不是完整橢圓，也不另起路徑繪製第二顆腳掌。
     ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);
     ctx.bezierCurveTo(
-      exit.x + exitTangent.x * 0.55,
-      exit.y + exitTangent.y * 0.55,
-      lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35,
-      lowerWrist.y + (lowerWrist.y - midLower.y) * 0.35,
-      lowerWrist.x, lowerWrist.y,
+      exit.x + leaveTangent.x * joinHandle,
+      exit.y + leaveTangent.y * joinHandle,
+      midLower.x, midLower.y,
+      sx - nx * rShoulder, sy - ny * rShoulder,
     );
-    ctx.quadraticCurveTo(midLower.x, midLower.y,
-      sx - nx * rShoulder, sy - ny * rShoulder);
+    // 描線不封肩膀，填色與斑點裁切仍是一整塊連續封閉輪廓。
     if (closeRoot) ctx.closePath();
   }
 
