@@ -163,7 +163,7 @@ jobs:
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
             forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&
             forelegCode.split('ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);').length===2 &&
-            forelegCode.split('ctx.quadraticCurveTo(innerControlX, bendY, innerAtPaw, endY);').length===2 &&
+            forelegCode.split('ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);').length===2 &&
             !forelegCode.includes('ctx.moveTo(innerAtBody, joinY);'),
             '身體外前臂只能填色，禁止在同一路徑上另畫兩條輪廓線');
           assert(engine.includes('private drawForelegHindOverlapEdge(') &&
