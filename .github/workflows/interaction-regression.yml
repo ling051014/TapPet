@@ -330,6 +330,55 @@ jobs:
             !frontContour.includes('lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35'),
             '前腳與後腳應使用同樣的扁圓腳掌曲線，不得新增手腕過衝／鼓包');
 
+          // 橘貓身體條紋：兩側各四條、長度與彎曲程度不一致，且不改其他品種。
+          const orangeStripeChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
+            if(!orange)throw Error('缺少橘貓外觀');
+            const checked=[];
+            for(const layout of ['65','108']){
+              const canvas=document.createElement('canvas');
+              canvas.width=540;canvas.height=456;
+              const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+              engine.setCatAppearance('orange-tabby',orange);
+              engine.setKeyboardConfig(layout,'cat');
+              const ctx=canvas.getContext('2d');
+              const stripes=[];
+              let start=null, curve=null;
+              const moveTo=ctx.moveTo.bind(ctx);
+              const bezier=ctx.bezierCurveTo.bind(ctx);
+              const stroke=ctx.stroke.bind(ctx);
+              ctx.moveTo=(x,y)=>{start={x,y};curve=null;return moveTo(x,y);};
+              ctx.bezierCurveTo=(c1x,c1y,c2x,c2y,x,y)=>{
+                curve={c1x,c1y,c2x,c2y,x,y};return bezier(c1x,c1y,c2x,c2y,x,y);
+              };
+              ctx.stroke=(...args)=>{
+                if(ctx.strokeStyle===orange.stripeColor&&ctx.globalAlpha<0.72 && curve){
+                  stripes.push({start:{...start},curve:{...curve},width:ctx.lineWidth});
+                }
+                return stroke(...args);
+              };
+              engine.drawCustomCatBody(ctx,engine.customSkin,0,0);
+              if(stripes.length!==8)throw Error(layout+': 橘貓身體應各有四條有弧度的虎斑');
+              const left=stripes.filter(p=>p.start.x<engine.catCenterX);
+              const right=stripes.filter(p=>p.start.x>engine.catCenterX);
+              if(left.length!==4||right.length!==4)throw Error(layout+': 兩側斑紋分布不對稱');
+              for(const side of [left,right]){
+                const reaches=side.map(p=>Math.round(Math.abs(p.curve.x-p.start.x)));
+                const widths=side.map(p=>p.width);
+                if(new Set(reaches).size<4||new Set(widths).size<3||
+                  !side.every(p=>p.curve.y>p.start.y&&Math.abs(p.curve.c1y-p.start.y)>1)){
+                  throw Error(layout+': 虎斑沒有參考圖要求的不同長度與柔和曲度');
+                }
+              }
+              checked.push(layout);
+            }
+            return checked;
+          });
+          if(orangeStripeChecks.length!==2)throw Error('橘貓雙鍵盤條紋檢查不足');
+          console.log('橘貓雙側自然弧形虎斑：'+orangeStripeChecks.join(', ')+' 通過');
+
           // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');

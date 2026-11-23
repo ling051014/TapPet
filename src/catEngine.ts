@@ -3217,20 +3217,69 @@ export class KuroCatEngine {
     }
 
     if (s.pattern === 'tabby' && s.stripeColor) {
-      ctx.strokeStyle = s.stripeColor;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 4.6;
-      ctx.globalAlpha = 0.65;
-      for (const sgn of [-1, 1]) {
-        for (let i = 0; i < 4; i++) {
-          const ty = midTorso.y - 26 + i * 20;
-          ctx.beginPath();
-          ctx.moveTo(midTorso.x + purrShift + sgn * 74, ty);
-          ctx.quadraticCurveTo(midTorso.x + purrShift + sgn * 56, ty + 3, midTorso.x + purrShift + sgn * 42, ty + 7);
-          ctx.stroke();
+      if (s.id === 'orange-tabby') {
+        // 橘貓：參照實拍側腹虎斑，順著身體外緣往內、略向下彎。
+        // 每條的高度、延伸距離、弧度及粗細都略有不同；
+        // 不改胸前真正的兩隻前腳線，也不套用到其他貓咪。
+        const flankStripes = [
+          { t: 0.55, reach: 18, drop: 8,  bow: -2.2, width: 2.1, alpha: 0.57 },
+          { t: 0.67, reach: 31, drop: 14, bow: 2.8,  width: 2.8, alpha: 0.65 },
+          { t: 0.79, reach: 25, drop: 16, bow: 4.5,  width: 2.6, alpha: 0.64 },
+          { t: 0.89, reach: 16, drop: 10, bow: 1.6,  width: 2.0, alpha: 0.54 },
+        ] as const;
+        ctx.save();
+        ctx.strokeStyle = s.stripeColor;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        for (const sign of [-1, 1]) {
+          for (const stripe of flankStripes) {
+            const sp = this.spinePoint(stripe.t, breath);
+            const lower = BODY_SLICES.findIndex(slice => slice.t >= stripe.t);
+            const right = BODY_SLICES[Math.max(1, lower)];
+            const left = BODY_SLICES[Math.max(0, lower - 1)];
+            const progress = Math.min(1, Math.max(0,
+              (stripe.t - left.t) / Math.max(0.001, right.t - left.t),
+            ));
+            const halfWidth = (left.hw + (right.hw - left.hw) * progress) * bellySwell;
+            // 起筆沿坐姿側腹外緣，終點自然收進身體，不穿出輪廓。
+            const startX = sp.x + purrShift + sign * (halfWidth - 2.5);
+            const startY = sp.y;
+            const endX = startX - sign * stripe.reach;
+            const endY = startY + stripe.drop;
+            ctx.globalAlpha = stripe.alpha;
+            ctx.lineWidth = stripe.width;
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.bezierCurveTo(
+              startX - sign * stripe.reach * 0.20,
+              startY + stripe.bow,
+              endX + sign * stripe.reach * 0.33,
+              endY - stripe.bow * 0.50,
+              endX, endY,
+            );
+            ctx.stroke();
+          }
         }
+        ctx.restore();
+      } else {
+        // 使用者自訂的其他虎斑外觀維持原有條紋規則。
+        ctx.strokeStyle = s.stripeColor;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 4.6;
+        ctx.globalAlpha = 0.65;
+        for (const sgn of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const ty = midTorso.y - 26 + i * 20;
+            ctx.beginPath();
+            ctx.moveTo(midTorso.x + purrShift + sgn * 74, ty);
+            ctx.quadraticCurveTo(midTorso.x + purrShift + sgn * 56, ty + 3, midTorso.x + purrShift + sgn * 42, ty + 7);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
     }
 
     if (s.pattern === 'calico') {
