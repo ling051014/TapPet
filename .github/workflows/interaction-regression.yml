@@ -484,8 +484,8 @@ jobs:
                     pawArcs.length!==(alpha===0?0:1) ||
                     painted!==(alpha===0?0:1) ||
                     stroked!==(alpha===0?0:outlineExpected) ||
-                    moved!==(alpha===0?0:1) ||
-                    curved!==(alpha===0?0:2) ||
+                    moved!==(alpha===0?0:2) ||
+                    curved!==(alpha===0?0:3) ||
                     (alpha>0 && (!pawArcs[0].rest[3] ||
                       Math.abs(pawArcs[0].rest[2]-pawArcs[0].rest[1])>=Math.PI*2-.01))){
                     throw Error(skin.id+'/'+layout+'/'+alpha+
