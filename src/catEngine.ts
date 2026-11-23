@@ -1299,10 +1299,14 @@ export class KuroCatEngine {
     const nx = -uy;
     const ny = ux;
     const rootRadius = 12.5;
-    const padRadius = 15;
-    // 掌部是同一個封閉輪廓的終端，不再於腿前方重疊獨立圓形。
-    const padStartX = toe.x - ux * 9;
-    const padStartY = toe.y - uy * 9;
+    const ankleRadius = 9.5;
+    const pawHalfWidth = 17.5;
+    // 後腳末端恢復「窄腳踝→寬而扁的貓腳掌」輪廓。
+    // 腳掌與腿使用同一條封閉路徑，沒有第二個橢圓或圓形外框。
+    const ankleX = toe.x - ux * 19;
+    const ankleY = toe.y - uy * 19;
+    const heelX = toe.x - ux * 11;
+    const heelY = toe.y - uy * 11;
 
     ctx.save();
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
@@ -1312,18 +1316,38 @@ export class KuroCatEngine {
     coat.addColorStop(1, pawColor);
     ctx.fillStyle = coat;
     ctx.beginPath();
-    // 根部往身體內多伸 24px，邊緣筆直；與原身體交界沒有弧線或圓點。
+    // 根部保持原本直線接合，不再新增與身體接觸的弧線。
     ctx.moveTo(root.x + nx * rootRadius, root.y + ny * rootRadius);
-    ctx.lineTo(padStartX + nx * padRadius, padStartY + ny * padRadius);
+    ctx.lineTo(ankleX + nx * ankleRadius, ankleY + ny * ankleRadius);
+    // 在腳踝收窄，再向兩側展開成清楚的貓掌（不是均勻加粗的棍狀腿）。
+    ctx.quadraticCurveTo(
+      heelX + nx * ankleRadius, heelY + ny * ankleRadius,
+      toe.x - ux * 3 + nx * pawHalfWidth, toe.y - uy * 3 + ny * pawHalfWidth,
+    );
+    // 腳掌頂端圓潤、稍扁，與後腿仍是完整的一塊填色輪廓。
     ctx.bezierCurveTo(
-      toe.x + nx * padRadius + ux * 7, toe.y + ny * padRadius + uy * 7,
-      toe.x + ux * 11 + nx * 7, toe.y + uy * 11 + ny * 7,
-      toe.x + ux * 11, toe.y + uy * 11,
+      toe.x + ux * 4 + nx * (pawHalfWidth + 1), toe.y + uy * 4 + ny * (pawHalfWidth + 1),
+      toe.x + ux * 11 + nx * (pawHalfWidth - 1), toe.y + uy * 11 + ny * (pawHalfWidth - 1),
+      toe.x + ux * 13 + nx * 8, toe.y + uy * 13 + ny * 8,
     );
     ctx.bezierCurveTo(
-      toe.x + ux * 11 - nx * 7, toe.y + uy * 11 - ny * 7,
-      toe.x - nx * padRadius + ux * 7, toe.y - ny * padRadius + uy * 7,
-      padStartX - nx * padRadius, padStartY - ny * padRadius,
+      toe.x + ux * 15 + nx * 5, toe.y + uy * 15 + ny * 5,
+      toe.x + ux * 16 + nx * 2, toe.y + uy * 16 + ny * 2,
+      toe.x + ux * 16, toe.y + uy * 16,
+    );
+    ctx.bezierCurveTo(
+      toe.x + ux * 16 - nx * 2, toe.y + uy * 16 - ny * 2,
+      toe.x + ux * 15 - nx * 5, toe.y + uy * 15 - ny * 5,
+      toe.x + ux * 13 - nx * 8, toe.y + uy * 13 - ny * 8,
+    );
+    ctx.bezierCurveTo(
+      toe.x + ux * 11 - nx * (pawHalfWidth - 1), toe.y + uy * 11 - ny * (pawHalfWidth - 1),
+      toe.x + ux * 4 - nx * (pawHalfWidth + 1), toe.y + uy * 4 - ny * (pawHalfWidth + 1),
+      toe.x - ux * 3 - nx * pawHalfWidth, toe.y - uy * 3 - ny * pawHalfWidth,
+    );
+    ctx.quadraticCurveTo(
+      heelX - nx * ankleRadius, heelY - ny * ankleRadius,
+      ankleX - nx * ankleRadius, ankleY - ny * ankleRadius,
     );
     ctx.lineTo(root.x - nx * rootRadius, root.y - ny * rootRadius);
     ctx.closePath();

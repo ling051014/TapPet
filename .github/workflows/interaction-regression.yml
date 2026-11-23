@@ -100,9 +100,10 @@ jobs:
             !engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
             '布偶貓胸前半透明鬃毛與前腿裝飾線應徹底刪除');
           assert(engine.includes('const rootRadius = 12.5;') &&
-            engine.includes('const padRadius = 15;') &&
+            engine.includes('const ankleRadius = 9.5;') &&
+            engine.includes('const pawHalfWidth = 17.5;') &&
             engine.includes('root: { x: anchor.x - 24, y: anchor.y - 18 }'),
-            '後腳從原右後腳根部延長接合段，兩側筆直且與腳掌連成一體');
+            '後腳保持原根部直線接合，末端必須有比腳踝寬的貓掌');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -113,9 +114,10 @@ jobs:
           assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
             '後腳伸出後不可以在身體根部再畫第二個腳掌');
           assert(!activeHindBody.includes('ctx.ellipse(toe.x, toe.y') &&
+            activeHindBody.includes('ctx.lineTo(ankleX + nx * ankleRadius, ankleY + ny * ankleRadius);') &&
             activeHindBody.includes('ctx.bezierCurveTo(') &&
             activeHindBody.includes('ctx.fill();'),
-            '伸出的右後腳只能有單一封閉輪廓，不能留下孤立圓形腳掌');
+            '右後腳需以窄腳踝連到寬腳掌，不得以獨立圓形取代');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
@@ -451,7 +453,7 @@ jobs:
                   const detached=ellipses.some(m=>Math.hypot(m.x-destination.x,m.y-destination.y)<.1);
                   const painted=fills.length-before;
                   if(rootCount!==(alpha===0?1:0)||detached||
-                    painted!==(alpha===0?0:1)||beziers.length!==(alpha===0?0:2)){
+                    painted!==(alpha===0?0:1)||beziers.length!==(alpha===0?0:4)){
                     throw Error(skin.id+'/'+layout+'/'+alpha+
                       ': 後腳須一體填色，不能穿過鍵盤後只剩獨立腳掌');
                   }
