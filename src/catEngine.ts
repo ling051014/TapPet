@@ -584,6 +584,13 @@ export class KuroCatEngine {
     }
   }
 
+  /** 網頁預覽失去焦點時，清除未收到放開事件的暫存按鍵。 */
+  public clearHeldInputs(): void {
+    this.interaction.reset();
+    this.heldKeys = { left: null, right: null, hind: null };
+    for (const anim of this.keyAnims.values()) anim.pressed = false;
+  }
+
   public onKeyUp(vk: number): void {
     this.interaction.keyUp(vk);
     this.dafeiyu.onKeyUp(vk);
@@ -1249,7 +1256,9 @@ export class KuroCatEngine {
 
   private drawTail(ctx: CanvasRenderingContext2D): void {
     // 依照原始影片 0.3 秒畫面：尾巴從臀部稍高處水平伸出，再自然上彎成柔和的 S 形
-    const gentleDrift = Math.sin(this.elapsed * 0.9) * 1.4;
+    // 捕獵與打字時尾巴加快擺動，閒置時維持原有的柔和節奏。
+    const tailSpeed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
+    const gentleDrift = Math.sin(this.elapsed * Math.max(0.35, tailSpeed)) * (1.4 + this.huntIntensity * 2.5);
     const hipRight = this.spinePoint(0.84, 0);
 
     const startX = hipRight.x + 56;
@@ -1801,6 +1810,18 @@ export class KuroCatEngine {
         continue;
       }
 
+      // 摸頭時閉眼微笑；摸背時沿用原本的半瞇眼回饋。
+      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
+        ctx.strokeStyle = isRagdoll ? '#679cd5' : '#d4f044';
+        ctx.lineWidth = 3.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-11.5, 0.4);
+        ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       if (this.squintAmount > 0.38 && blinkVal < 0.3) {
         if (isRagdoll) {
           // 流線、慵懶的下垂眼縫，下緣帶一點水晶藍光澤
@@ -3183,6 +3204,17 @@ export class KuroCatEngine {
         continue;
       }
 
+      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
+        ctx.strokeStyle = s.squintColor;
+        ctx.lineWidth = 3.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-11.5, 0.4);
+        ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       if (this.squintAmount > 0.38 && blinkVal < 0.3) {
         if (s.squintGlowColor) {
           ctx.strokeStyle = s.squintGlowColor;

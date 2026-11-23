@@ -521,6 +521,9 @@ function initPlayground(): void {
     }
   });
 
+  // 切換分頁時清除可能缺少 keyup 的暫存按鍵，避免貓爪卡在敲擊狀態。
+  window.addEventListener('blur', () => engine.clearHeldInputs());
+
   window.addEventListener('keyup', (e) => {
     const vk = keyboardEventToVk(e);
     if (vk !== null) {
@@ -547,8 +550,10 @@ function initPlayground(): void {
 
     // 貓咪頭部及身體在正規化邏輯空間中的範圍
     const overHead = relX >= 0.30 && relX <= 0.72 && relY >= 0.14 && relY <= 0.52;
-    viewport.classList.toggle('petting', overHead);
-    engine.onWindowCursor(relX, relY, overHead);
+    const overBody = relX >= 0.29 && relX <= 0.73 && relY > 0.52 && relY <= 0.73;
+    const overCat = overHead || overBody;
+    viewport.classList.toggle('petting', overCat);
+    engine.onWindowCursor(relX, relY, overCat);
   });
 
   viewport.addEventListener('pointerleave', () => {
