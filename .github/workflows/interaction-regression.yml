@@ -400,7 +400,7 @@ jobs:
           // 台灣標準大千式注音 + 三模式顯示：字鍵切換時不得改到物理鍵位。
           const zhuyinBubbleChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/kurocat/src/keyboardLayout.ts');
+            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/kurocat/src/previewExport.ts');
             const entries=Object.entries(ZHUYIN_STANDARD_KEYS);
             if(entries.length!==41)throw Error('標準大千式應有 37 個注音符號加四個聲調鍵');
             for(const [vk,symbol] of entries){

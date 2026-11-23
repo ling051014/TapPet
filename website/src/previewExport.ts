@@ -4,7 +4,7 @@ import { BUILTIN_WEB_CATS } from './builtinCats';
 
 // 供 Chromium 回歸驗證重用實際桌寵與鍵位投影邏輯。
 export { KuroCatEngine } from '../../src/catEngine';
-export { resolveKeyByVk } from '../../src/keyboardLayout';
+export { resolveKeyByVk, formatBubbleForVk, ZHUYIN_STANDARD_KEYS } from '../../src/keyboardLayout';
 
 /**
  * README 專用的「獨立圖片素材」，完全不截取網站或 HTML 元素。
