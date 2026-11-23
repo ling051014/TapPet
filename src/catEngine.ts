@@ -1237,9 +1237,10 @@ export class KuroCatEngine {
     ctx.save();
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
     if (layer === 'rear-leg') {
-      // 後腿只從身體側後方發力，線段在身體及鍵盤後方，不覆蓋胸口。
-      const sx = hip.x + 56;
-      const sy = Math.min(base.y - 7, hip.y + 7);
+      // 後腳從低處臀側出發，拋物線先向外繞過身體，再向第三個鍵位彎回；
+      // 不是由胸前肩膀伸出。臀部與前腳分離，清楚辨識第三肢為後腿。
+      const sx = hip.x + 62;
+      const sy = Math.min(base.y - 8, hip.y + 9);
       const coat = ctx.createLinearGradient(sx, sy, target.x, target.y);
       coat.addColorStop(0, rootColor);
       coat.addColorStop(1, tipColor);
@@ -1249,7 +1250,7 @@ export class KuroCatEngine {
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + 14, base.y + 10, target.x, target.y);
+      ctx.quadraticCurveTo(sx + 19, base.y + 23, target.x, target.y);
       ctx.stroke();
     } else {
       // 蓋在對應鍵帽上的只有後腳掌，絕不再從胸口另接一隻前臂。
@@ -1415,19 +1416,21 @@ export class KuroCatEngine {
 
     this.drawTail(ctx);
     this.drawMiniMouse(ctx);
-    this.drawHindFoot(ctx, breath, 'rear-leg');
     this.drawRestingHindPaws(ctx, breath);
     this.drawCatBody(ctx, breath, purrShift);
 
-    // 待機腳掌位於鍵盤後方，鍵盤擋住腳尖而不在貓咪身上截斷。
+    // 真正的第三鍵由臀部側後方伸出，避開肩膀／胸口，並位於前腳後方。
+    this.drawHindFoot(ctx, breath, 'rear-leg');
+
+    // 待機前腳放在鍵盤後方，鍵盤能遮住腳掌下緣。
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
     this.drawPaw(ctx, this.rightPaw, breath, 'resting');
     this.drawKeyboard(ctx);
 
-    // 第三鍵只補畫後腳掌，前景始終最多兩隻前爪。
-    this.drawHindFoot(ctx, breath, 'key-contact');
+    // 兩隻前爪按鍵／操作滑鼠；後腳的接觸腳掌最後畫，不能與前臂混成一條。
     this.drawPaw(ctx, this.leftPaw, breath, 'active');
     this.drawPaw(ctx, this.rightPaw, breath, 'active');
+    this.drawHindFoot(ctx, breath, 'key-contact');
     this.drawSleepMarks(ctx);
     this.drawPetSparkles(ctx);
 
@@ -3481,14 +3484,10 @@ export class KuroCatEngine {
       ctx.closePath();
     };
 
+    // 在身體內側起筆並直接融入毛色。不要再額外疊一顆純色肩膀圓點：
+    // 暹羅的奶油白圓斑與三花的毛色斷層就是由該圓點造成的。
     ctx.fillStyle = this.getCustomArmGradient(ctx, s, side, sx, sy, px, py);
     traceArmPath();
-    ctx.fill();
-
-    // 肩膀根部與原身體同色；下方才漸變到手臂及掌墊毛色。
-    ctx.fillStyle = s.furColor;
-    ctx.beginPath();
-    ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
     ctx.fill();
 
     // 自訂手臂斑點

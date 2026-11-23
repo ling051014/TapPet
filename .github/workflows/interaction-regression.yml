@@ -67,15 +67,19 @@ jobs:
             '自訂外觀必須使用身體毛色連接肩膀，不能單一純色手臂覆蓋斑紋');
           assert(engine.includes("s.pattern === 'calico'"),
             '三花雙側斑紋應延續到活動手臂');
-          const rearLeg=engine.indexOf("this.drawHindFoot(ctx, breath, 'rear-leg')");
-          const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)', rearLeg);
-          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', body);
-          const rearToe=engine.indexOf("this.drawHindFoot(ctx, breath, 'key-contact')", keyboard);
-          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", rearToe);
-          assert(rearLeg>=0 && body>rearLeg && keyboard>body && rearToe>keyboard && activePaws>rearToe,
-            '後腿應在身體背後，第三鍵只有腳掌覆蓋鍵帽，不能從胸口多畫一條前臂');
+          const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)');
+          const rearLeg=engine.indexOf("this.drawHindFoot(ctx, breath, 'rear-leg')", body);
+          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', rearLeg);
+          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", keyboard);
+          const rearToe=engine.indexOf("this.drawHindFoot(ctx, breath, 'key-contact')", activePaws);
+          assert(body>=0 && rearLeg>body && keyboard>rearLeg && activePaws>keyboard && rearToe>activePaws,
+            '第三鍵由臀側後腳伸出，腿位於前爪後方、接觸腳掌在鍵帽上方');
           assert(!engine.includes('ctx.fillStyle = s.armColor;\n    traceArmPath();'),
             '不能恢復單色活動前臂');
+          assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
+            .includes('ctx.arc(sx, sy, rShoulder'),
+            '自訂貓咪肩膀不可再額外疊上純色圓點');
+
           console.log('既有鍵盤、滑鼠、固定鍵位氣泡與新互動繪製檢查通過');
           NODE
       - name: Verify behavior state machine
