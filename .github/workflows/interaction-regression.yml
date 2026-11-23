@@ -63,6 +63,19 @@ jobs:
           assert(!engine.includes('layoutBubbles'), '鍵帽氣泡不可回復為逐格左移的隊列');
           assert(engine.includes('this.getKeyWorldCenter(spec).x, now'), '氣泡定位必須直接使用實際鍵帽中心');
           assert(engine.includes('ctx.translate(b.x, b.y - rise)'), '氣泡只能由固定 X 垂直上浮');
+          assert(engine.includes('private getCustomArmGradient('),
+            '自訂外觀必須使用身體毛色連接肩膀，不能單一純色手臂覆蓋斑紋');
+          assert(engine.includes("s.pattern === 'calico'"),
+            '三花雙側斑紋應延續到活動手臂');
+          const rearLeg=engine.indexOf("this.drawHindFoot(ctx, breath, 'rear-leg')");
+          const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)', rearLeg);
+          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', body);
+          const rearToe=engine.indexOf("this.drawHindFoot(ctx, breath, 'key-contact')", keyboard);
+          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", rearToe);
+          assert(rearLeg>=0 && body>rearLeg && keyboard>body && rearToe>keyboard && activePaws>rearToe,
+            '後腿應在身體背後，第三鍵只有腳掌覆蓋鍵帽，不能從胸口多畫一條前臂');
+          assert(!engine.includes('ctx.fillStyle = s.armColor;\n    traceArmPath();'),
+            '不能恢復單色活動前臂');
           console.log('既有鍵盤、滑鼠、固定鍵位氣泡與新互動繪製檢查通過');
           NODE
       - name: Verify behavior state machine
@@ -168,6 +181,99 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
+          // 六款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
+          // 且前爪永遠只有左右兩隻，不可把後腳畫成從肩膀接出的第三前臂。
+          const limbChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const results=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const layout of ['65','108']){
+                for(const state of ['three-keys','combo']){
+                  const canvas=document.createElement('canvas');
+                  canvas.style.width=(layout==='108'?540:420)+'px';
+                  canvas.style.height=(layout==='108'?456:440)+'px';
+                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  engine.setCatAppearance(skin.id,skin);
+                  engine.setKeyboardConfig(layout,'cat');
+                  const fronts=[], hindLayers=[];
+                  const oldFront=engine.drawPaw.bind(engine);
+                  engine.drawPaw=(ctx,paw,breath,layer)=>{
+                    if(layer==='active')fronts.push(paw.side);
+                    oldFront(ctx,paw,breath,layer);
+                  };
+                  const oldHind=engine.drawHindFoot.bind(engine);
+                  engine.drawHindFoot=(ctx,breath,layer)=>{
+                    hindLayers.push(layer);
+                    oldHind(ctx,breath,layer);
+                  };
+                  engine.renderStatePreview(state);
+                  if(fronts.join(',')!=='left,right'){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 不可繪製第三隻前腳');
+                  }
+                  if(hindLayers.join(',')!=='rear-leg,key-contact'){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 後腿與腳掌分層錯誤');
+                  }
+                  if(engine.hindFootAlpha<.60 || !engine.heldKeys.hind){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 第三鍵不是後腳處理');
+                  }
+                  if(state==='combo' && (engine.heldKeys.left || !engine.heldKeys.right)){
+                    throw Error(skin.id+'/'+layout+': 鍵鼠並用時左手應握滑鼠、右手敲鍵');
+                  }
+                  results.push(skin.id+'/'+layout+'/'+state);
+                }
+              }
+            }
+            return results;
+          });
+          if(limbChecks.length!==24)throw Error('全部六款雙鍵盤的三鍵與鍵鼠組合都須測試');
+          console.log('第三鍵後腳分層驗證：'+limbChecks.length+' 個情境通過');
+
+          // 調色不猜新顏色：讀取每款貓本身的 furColor、armColor、
+          // calico 左橘右黑斑紋，逐點核對肩到爪的實際 Canvas 漸層。
+          const armColorChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const tested=[];
+            const swatch=(color)=>{
+              const cv=document.createElement('canvas');cv.width=1;cv.height=1;
+              const x=cv.getContext('2d');x.fillStyle=color;x.fillRect(0,0,1,1);
+              return Array.from(x.getImageData(0,0,1,1).data).slice(0,3);
+            };
+            const delta=(a,b)=>a.reduce((m,v,i)=>Math.max(m,Math.abs(v-b[i])),0);
+            for(const skin of BUILTIN_WEB_CATS){
+              if(['black','ragdoll'].includes(skin.id))continue;
+              const cv=document.createElement('canvas');cv.width=420;cv.height=440;
+              const e=new KuroCatEngine(cv,{embedded:true,snapshot:true});
+              e.setCatAppearance(skin.id,skin);
+              const s=e.customSkin;
+              if(!s)throw Error('缺少外觀配色 '+skin.id);
+              for(const side of ['left','right']){
+                const strip=document.createElement('canvas');strip.width=202;strip.height=10;
+                const ctx=strip.getContext('2d');
+                ctx.fillStyle=e.getCustomArmGradient(ctx,s,side,0,5,200,5);
+                ctx.fillRect(0,0,201,10);
+                const sample=x=>Array.from(ctx.getImageData(x,5,1,1).data).slice(0,3);
+                if(delta(sample(1),swatch(s.furColor))>13){
+                  throw Error(skin.id+'/'+side+' 肩膀顏色不等於原身體毛色');
+                }
+                if(delta(sample(199),swatch(s.armColor))>13){
+                  throw Error(skin.id+'/'+side+' 手臂末端不是原本 armColor');
+                }
+                if(s.pattern==='calico'){
+                  const patch=side==='left'?s.maskColor:s.calicoPatchColor;
+                  if(!patch || delta(sample(50),swatch(patch))>13){
+                    throw Error('三花左右手臂沒有延續原本身體色塊');
+                  }
+                }
+                tested.push(skin.id+'/'+side);
+              }
+            }
+            return tested;
+          });
+          if(armColorChecks.length!==8)throw Error('四款自訂渲染貓咪的左右肩毛色測試不完整');
+          console.log('實際 Canvas 肩膀到手臂顏色測試：'+armColorChecks.join(', '));
+
           // 五種靜態狀態 × 六款外觀 × 雙鍵盤：
           // 沿用原後腳掌、讓鍵盤在前景稍微遮住前腳尖，不能把貓咪架高。
           const idlePoseChecks=await page.evaluate(async()=>{
