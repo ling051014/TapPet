@@ -99,9 +99,9 @@ jobs:
           assert(!engine.includes("ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)'") &&
             !engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
             '布偶貓胸前半透明鬃毛與前腿裝飾線應徹底刪除');
-          assert(engine.includes('knee: { x: root.x + (toe.x - root.x) * 0.50') &&
-            engine.includes('ctx.lineWidth = 16; // 前後兩個畫層完全同粗'),
-            '後腳必須筆直延伸、前後層線寬一致');
+          assert(engine.includes('ctx.lineWidth = 23;') &&
+            engine.includes('ctx.quadraticCurveTo(knee.x, knee.y, toe.x, toe.y);'),
+            '後腳需使用圓潤且連續的 23px 曲線，不可再縮成細直線');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -121,12 +121,12 @@ jobs:
           assert(!engine.includes('getCustomArmGradient('),
             '各貓咪已配置的前臂毛色不得再被自行拼出新漸層');
           const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)');
-          const rearLeg=engine.indexOf("this.drawHindFoot(ctx, breath, 'rear-leg')", body);
-          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', rearLeg);
+          const rearLeg=engine.lastIndexOf("this.drawHindFoot(ctx, breath, 'rear-leg')", body);
+          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', body);
           const rearToe=engine.indexOf("this.drawHindFoot(ctx, breath, 'key-contact')", keyboard);
           const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", rearToe);
-          assert(body>=0 && rearLeg>body && keyboard>rearLeg && rearToe>keyboard && activePaws>rearToe,
-            '按鍵後腳須在鍵帽上、兩隻活動前腳的後方，禁止最後畫成前景圓圈');
+          assert(rearLeg>=0 && body>rearLeg && keyboard>body && rearToe>keyboard && activePaws>rearToe,
+            '後腿須被身體與鍵盤遮擋，只有腳掌在鍵帽前景、兩隻活動前腳後方');
           assert(engine.includes('ctx.fillStyle = s.armColor;\n    traceArmPath();'),
             '自訂外觀前臂必須直接使用原有 s.armColor，不能自行改色');
           assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
@@ -147,6 +147,9 @@ jobs:
             '禁止再改掉身體內原有前腿自然弧度');
           const forelegCode=engine.slice(
             engine.indexOf('private drawRestingFrontPaw('),engine.indexOf('private drawHindFoot('));
+          assert(engine.includes("const pawDrop = this.keyboardLayout === '108' ? 23 : 19;") &&
+            forelegCode.includes('Math.PI * 1.08, Math.PI * 1.92'),
+            '待機前腳掌必須縮短並露出鍵盤上緣，不能只畫被遮住的下半圈');
           assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
             forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&
@@ -378,9 +381,9 @@ jobs:
                   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
                   if(distance(origin,geo.root)>0.01 ||
                     distance(geo.toe,engine.hindFootTarget)>1 ||
-                    Math.abs(geo.knee.x-(geo.root.x+geo.toe.x)/2)>.01 ||
-                    Math.abs(geo.knee.y-(geo.root.y+geo.toe.y)/2)>.01){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 後腳應從原本後腳掌直線延伸，不能彎折或斷裂');
+                    Math.abs(geo.knee.x-(geo.root.x+(geo.toe.x-geo.root.x)*.48+12))>.01 ||
+                    Math.abs(geo.knee.y-(geo.root.y+(geo.toe.y-geo.root.y)*.32-3))>.01){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 後腳未從原本右後腳掌平滑延伸');
                   }
                   const base=engine.spinePoint(1,0);
                   for(const paw of [engine.leftPaw,engine.rightPaw]){
