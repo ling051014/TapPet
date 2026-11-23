@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>KuroCat · 桌面打字小黑貓伴侶 — 謙一 (Qianyi)</title>
-  <meta name="description" content="KuroCat 是一款輕量級 Windows & macOS 透明置頂桌面打字貓咪伴侶：6 款手繪貓咪 + 🐳 大肥魚（鯨魚娘）皮膚、輸密碼自動閉眼/遮眼防偷窺、65% / 108 鍵全尺寸可選、滑鼠左右鍵獨立識別、20%–150% 絲滑縮放、原生內建 MCP 協議支援 AI 一句話捏自己的貓。" />
+  <meta name="description" content="KuroCat 是一款輕量級 Windows & macOS 透明置頂桌面打字貓咪伴侶：6 款手繪貓咪皮膚、輸密碼自動閉眼/遮眼防偷窺、65% / 108 鍵全尺寸可選、滑鼠左右鍵獨立識別、20%–150% 絲滑縮放、原生內建 MCP 協議支援 AI 一句話捏自己的貓。" />
   <meta property="og:title" content="KuroCat · 桌面打字小黑貓伴侶" />
-  <meta property="og:description" content="免費開源的 Windows & macOS 桌面鍵鼠貓咪伴侶，支援網頁端線上互動試玩、6 款貓咪 + 鯨魚娘大肥魚皮膚、輸密碼自動閉眼防偷窺、108 鍵小鍵盤與 AI MCP 自訂。" />
+  <meta property="og:description" content="免費開源的 Windows & macOS 桌面鍵鼠貓咪伴侶，支援網頁端線上互動試玩、6 款貓咪皮膚、輸密碼自動閉眼防偷窺、108 鍵小鍵盤與 AI MCP 自訂。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://qianyi.one/kurocat/" />
   <meta property="og:image" content="https://qianyi.one/kurocat/assets/kurocat-icon.png" />
@@ -32,7 +32,7 @@
       </div>
       <nav class="nav-links" aria-label="主導航">
         <a href="#playground">線上試玩</a>
-        <a href="#whale-demo">鯨魚娘影片</a>
+        <a href="#state-gallery">全狀態對照</a>
         <a href="#download">立即下載</a>
         <a href="#features">核心特性</a>
         <a href="#mcp">AI 捏貓</a>
@@ -67,7 +67,7 @@
 
         <p class="hero-sub">
           基於 <strong>Tauri v2 + Rust 原生鉤子 + Canvas 2D</strong> 打造的透明置頂桌面鍵鼠伴侶。
-          零外部依賴、約 24 MB 輕量常駐；內建 <strong>6 款手繪貓咪 + 🐳 大肥魚（鯨魚娘）</strong>、<strong>輸密碼自動閉眼/遮眼防偷窺</strong>、<strong>65% / 108 鍵全尺寸鍵盤</strong> 與 <strong>原生 MCP 協議</strong>，發張照片就能讓 AI 一句話捏出你家的貓。
+          零外部依賴、約 24 MB 輕量常駐；內建 <strong>6 款手繪貓咪皮膚</strong>、<strong>輸密碼自動閉眼/遮眼防偷窺</strong>、<strong>65% / 108 鍵全尺寸鍵盤</strong> 與 <strong>原生 MCP 協議</strong>，發張照片就能讓 AI 一句話捏出你家的貓。
         </p>
 
         <div class="hero-actions">
@@ -87,8 +87,8 @@
             <div class="spec-lbl">原生 Rust 安裝檔體積</div>
           </div>
           <div class="hero-spec-item">
-            <div class="spec-val">7 款 + MCP</div>
-            <div class="spec-lbl">貓咪 &amp; 鯨魚娘 · AI 自訂</div>
+            <div class="spec-val">6 款 + MCP</div>
+            <div class="spec-lbl">貓咪皮膚 · AI 自訂</div>
           </div>
           <div class="hero-spec-item">
             <div class="spec-val">Win &amp; Mac</div>
@@ -121,7 +121,7 @@
         </div>
 
         <div class="playground-dock">
-          <!-- 第 1 列：七種內建外觀（六種貓咪及大肥魚） -->
+          <!-- 第 1 列：六種內建貓咪外觀 -->
           <div class="dock-row">
             <span class="dock-label">切換皮膚</span>
             <div class="skin-pills" id="skin-pills" role="group" aria-label="選擇桌寵皮膚"></div>
@@ -151,7 +151,7 @@
           <!-- 第 3 列：密碼隱私互動測試 -->
           <div class="dock-row privacy-row">
             <span class="dock-label">密碼測試</span>
-            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="點此輸入密碼：貓咪自動閉眼 / 大肥魚遮眼且隱藏按鍵…" aria-label="密碼防偷窺演示輸入框" />
+            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="點此輸入密碼：貓咪自動閉眼並隱藏按鍵…" aria-label="密碼防偷窺演示輸入框" />
             <button class="chip-btn" id="btn-privacy-demo" type="button" title="手動切換密碼防偷窺演示">🔒 密碼防偷窺</button>
           </div>
 
@@ -163,6 +163,21 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- 六款貓咪 × 九態，全部由本專案 Canvas 引擎逐張繪製 -->
+    <section class="section-block state-gallery-section reveal" id="state-gallery">
+      <div class="section-header">
+        <div class="eyebrow">Cat Skins · Live-rendered State Gallery</div>
+        <h2 class="section-title">六款貓咪，全狀態對照</h2>
+        <p class="section-sub">
+          每一款都以本專案的 Canvas 引擎實際繪製，涵蓋待機、左右追視、捕獵、三鍵後腳、
+          鍵鼠並用、摸頭、睡眠及密碼防窺。點選狀態可橫向比較六款外觀，點開圖片可放大。
+          此為網頁渲染預覽，不等於 Windows／macOS 全域鍵鼠功能已完成實機驗收。
+        </p>
+      </div>
+      <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="預覽狀態篩選"></div>
+      <div class="state-gallery-grid" id="state-gallery-grid" aria-label="六款貓咪全狀態預覽"></div>
     </section>
 
     <!-- 下載區塊 -->
@@ -284,60 +299,6 @@
       </div>
 
       <div class="showcase-stack">
-        <!-- 特色 0：鯨魚娘 14 秒直式示範影片 -->
-        <article class="stage-card whale-demo-card reveal visible" id="whale-demo">
-          <div class="split-grid whale-split-grid">
-            <div>
-              <div class="eyebrow">New Skin · 🐳 BigFish (鯨魚娘) · 14s Video</div>
-              <h3 class="card-headline">新皮膚「大肥魚」登場<br />鯨尾拍鍵 · 臉紅大笑 · 密碼遮眼</h3>
-              <p class="card-body">
-                內建全新 <strong>🐳 大肥魚（鯨魚娘）</strong> 桌寵皮膚：支援<strong>左手點滑鼠 + 右手敲鍵盤 + 大鯨尾甩拍回車/退格</strong>三線同時開工；
-                打字手速越快越害羞臉紅，飆到高能連打直接笑開花；檢測到系統密碼輸入框時自動<strong>乖巧閉眼、雙手遮眼</strong>並隱藏所有鍵帽與氣泡。
-              </p>
-              <div class="specs-row">
-                <div>
-                  <div class="spec-val">三線同動</div>
-                  <div class="spec-lbl">滑鼠 + 手打字 + 鯨尾甩拍</div>
-                </div>
-                <div>
-                  <div class="spec-val">手速感應</div>
-                  <div class="spec-lbl">加速觸發害羞臉紅 → 大笑</div>
-                </div>
-                <div>
-                  <div class="spec-val">自動遮眼</div>
-                  <div class="spec-lbl">輸密碼自動閉眼防偷窺</div>
-                </div>
-              </div>
-              <div class="card-cta-row">
-                <button class="btn-lime" id="try-dafeiyu-btn" type="button">在上方畫布切到大肥魚試玩 ↑</button>
-                <a class="btn-outline" href="/kurocat/media/whale-douyin-14s.mp4" download="KuroCat-鯨魚娘-14s豎屏演示.mp4">
-                  下載 1080P 豎屏演示（14s）
-                </a>
-              </div>
-            </div>
-
-            <div class="whale-video-stage">
-              <div class="phone-video-shell">
-                <video
-                  id="whale-demo-video"
-                  src="/kurocat/media/whale-douyin-14s.mp4"
-                  poster="/kurocat/assets/whale-douyin-poster.webp"
-                  autoplay
-                  muted
-                  loop
-                  playsinline
-                  controls
-                  preload="metadata"
-                ></video>
-              </div>
-              <div class="whale-video-bar">
-                <span class="whale-video-meta">1080×1920 · 60fps · 14s 含同步鍵鼠音效</span>
-                <button class="chip-btn" id="whale-sound-toggle" type="button">🔇 點此開啟音效</button>
-              </div>
-            </div>
-          </div>
-        </article>
-
         <!-- 特色 1：108 鍵及鍵盤方向切換 -->
         <article class="stage-card reveal">
           <div class="split-grid">
@@ -418,7 +379,7 @@
           <div class="bento-tile">
             <div class="bento-icon">🙈</div>
             <h4>輸密碼自動閉眼防偷窺</h4>
-            <p>系統級自動識別 Windows / macOS 密碼輸入框：底層鉤子攔截不外傳按鍵，貓咪溫柔閉眼、大肥魚雙手遮眼並遮蔽鍵帽與氣泡。</p>
+            <p>系統級自動識別 Windows / macOS 密碼輸入框：底層鉤子攔截不外傳按鍵，貓咪溫柔閉眼，並遮蔽鍵帽與氣泡。</p>
           </div>
           <div class="bento-tile">
             <div class="bento-icon">⚡</div>

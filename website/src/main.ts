@@ -2,6 +2,7 @@ import { KuroCatEngine, type KeyboardOrientation } from '../../src/catEngine';
 import { catAudio } from '../../src/audio';
 import type { KeyboardLayoutId } from '../../src/keyboardLayout';
 import { BUILTIN_WEB_CATS } from './builtinCats';
+import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 
 const LOCAL_MIRROR_VERSION = 'v4.7.0';
@@ -304,45 +305,6 @@ function initPlayground(): void {
       document.getElementById('playground')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       startAutoDemo();
     });
-  }
-
-  // 特色卡片可直接將即時試玩切換為大肥魚（鯨魚娘）
-  const tryDafeiyuBtn = document.getElementById('try-dafeiyu-btn');
-  if (tryDafeiyuBtn) {
-    tryDafeiyuBtn.addEventListener('click', () => {
-      const fish = BUILTIN_WEB_CATS.find((c) => c.id === 'dafeiyu');
-      if (fish) {
-        currentSkinId = fish.id;
-        engine.setCatAppearance(fish.id, fish);
-        skinHost?.querySelectorAll('.skin-btn').forEach((el) => {
-          el.classList.toggle('active', (el as HTMLElement).dataset.skinId === fish.id);
-        });
-      }
-      setLayout('65');
-      setOrient('viewer');
-      document.getElementById('playground')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      startAutoDemo();
-    });
-  }
-
-  // 鯨魚娘直式影片的聲音切換
-  const whaleVideo = document.getElementById('whale-demo-video') as HTMLVideoElement | null;
-  const whaleSoundBtn = document.getElementById('whale-sound-toggle');
-  if (whaleVideo && whaleSoundBtn) {
-    const syncSoundBtn = () => {
-      const muted = whaleVideo.muted;
-      whaleSoundBtn.classList.toggle('active', !muted);
-      whaleSoundBtn.textContent = muted ? '🔇 點此開啟音效' : '🔊 音效已開啟';
-    };
-    whaleSoundBtn.addEventListener('click', () => {
-      whaleVideo.muted = !whaleVideo.muted;
-      if (!whaleVideo.muted && whaleVideo.paused) {
-        void whaleVideo.play().catch(() => {});
-      }
-      syncSoundBtn();
-    });
-    whaleVideo.addEventListener('volumechange', syncSoundBtn);
-    syncSoundBtn();
   }
 
   // 桌布預覽背景切換（深色／淺色）
@@ -694,6 +656,7 @@ function initPolish(): void {
 applyReleaseUI(LOCAL_MIRROR_VERSION, buildDefaultAssets());
 initDownloadTracking();
 initPlayground();
+initStateGallery();
 initMcpCodeTabs();
 initPolish();
 void syncGithubMetadata();

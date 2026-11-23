@@ -6,6 +6,12 @@ on:
       - 'src/interactionBehavior.ts'
       - 'src/catEngine.ts'
       - 'website/src/main.ts'
+      - 'website/src/stateGallery.ts'
+      - 'website/index.html'
+      - 'website/src/styles.css'
+      - 'website/src/builtinCats.ts'
+      - 'src/catSkins.ts'
+      - 'src-tauri/src/cats.rs'
       - '.github/workflows/interaction-regression.yml'
   workflow_dispatch:
 permissions:
@@ -140,9 +146,25 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
+          // 六款外觀 × 九態：從正式 Canvas 引擎即時渲染，並保存逐款對照圖。
+          const rows=page.locator('.state-skin-row');
+          if(await rows.count()!==6) throw Error('內建貓咪預覽應有六款');
+          const ids=['black','ragdoll','orange-tabby','calico','tuxedo','siamese'];
+          for(let i=0;i<ids.length;i++){
+            const row=rows.nth(i);
+            if(await row.locator('.state-shot').count()!==9) throw Error(ids[i]+' 缺少九態');
+            await row.scrollIntoViewIfNeeded();
+            await page.waitForFunction(idx=>{
+              const row=document.querySelectorAll('.state-skin-row')[idx];
+              if(!row)return false;
+              const imgs=[...row.querySelectorAll('.state-shot img')];
+              return imgs.length===9&&imgs.every(img=>img.classList.contains('ready')&&img.complete&&img.naturalWidth>0);
+            },i,{timeout:45000});
+            await row.screenshot({path:'interaction-preview/state-'+ids[i]+'-nine-poses.png'});
+          }
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
-          console.log('四種互動畫面已完成實際渲染');
+          console.log('四種互動情境及六款貓咪九態對照已完成實際渲染');
           NODE
       - name: Upload interaction screenshots
         if: always()

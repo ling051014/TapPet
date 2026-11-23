@@ -9,12 +9,11 @@ import {
 } from './keyboardLayout';
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
-import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
-export type CatBreed = 'black' | 'ragdoll' | 'dafeiyu';
+export type CatBreed = 'black' | 'ragdoll';
 export type KeyboardOrientation = 'cat' | 'viewer';
 
 interface Vec2 {
@@ -105,16 +104,13 @@ export class KuroCatEngine {
   public keyboardOrientation: KeyboardOrientation = 'cat';
   private renderScale = 1.0;
   private embedded = false;
-  private dafeiyu = new DaFeiYuRenderer();
   private readonly interaction = new InteractionBehavior();
   private privacyClose = 0;
   private privacyTypingAt = -10000;
-  private lastMouseNX = 0.5;
   private lastDt = 1 / 60;
 
   public setPrivacyMode(active: boolean): void {
     this.privacyMode = active;
-    this.dafeiyu.onPrivacyModeChanged(active);
     if (active) {
       this.interaction.reset();
       this.heldKeys = { left: null, right: null, hind: null };
@@ -128,9 +124,6 @@ export class KuroCatEngine {
 
   public onPrivacyTyping(): void {
     this.privacyTypingAt = performance.now();
-    if (this.catBreed === 'dafeiyu') {
-      this.dafeiyu.onPrivacyTyping();
-    }
   }
 
   public setRenderScale(scale: number): void {
@@ -142,7 +135,6 @@ export class KuroCatEngine {
   }
 
   private syncLayoutPositions(): void {
-    const isBigFish = this.catBreed === 'dafeiyu';
     if (this.keyboardLayout === '108') {
       this.logicalW = 540;
       this.logicalH = 456;
@@ -154,29 +146,26 @@ export class KuroCatEngine {
       this.kbWidth = 398;
       this.kbHeight = 96;
       this.kbTiltRad = (2.4 * Math.PI) / 180;
-      this.mouseBaseX = isBigFish ? 54 : 46;
-      this.mouseBaseY = isBigFish ? 332 : 342;
+      this.mouseBaseX = 46;
+      this.mouseBaseY = 342;
     } else {
       this.logicalW = 420;
       this.logicalH = 440;
       this.catCenterX = 196;
       this.catTopY = 82;
       this.catBaseY = 308;
-      this.kbCenterX = isBigFish ? 234 : 214;
+      this.kbCenterX = 214;
       this.kbCenterY = 353;
       this.kbWidth = 266;
       this.kbHeight = 74;
       this.kbTiltRad = (3.4 * Math.PI) / 180;
-      this.mouseBaseX = isBigFish ? 72 : 46;
-      this.mouseBaseY = isBigFish ? 322 : 338;
+      this.mouseBaseX = 46;
+      this.mouseBaseY = 338;
     }
   }
 
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
-    if (breedId === 'dafeiyu') {
-      this.catBreed = 'dafeiyu';
-      this.customSkin = null;
-    } else if ((breedId === 'black' || breedId === 'ragdoll') && (!skin || skin.builtin)) {
+    if ((breedId === 'black' || breedId === 'ragdoll') && (!skin || skin.builtin)) {
       this.catBreed = breedId;
       this.customSkin = null;
     } else if (skin) {
@@ -206,35 +195,6 @@ export class KuroCatEngine {
       this.rightPaw.pos = { x: this.catCenterX + 18, y: this.catBaseY };
       this.rightPaw.target = { x: this.catCenterX + 18, y: this.catBaseY };
     }
-  }
-
-  private buildDaFeiYuLayout(): DaFeiYuLayout {
-    const mx = this.mouseBaseX + this.mouseOffsetX;
-    const my = this.mouseBaseY + this.mouseOffsetY;
-    const isCatFacing = this.keyboardOrientation === 'cat';
-    const localBtnX = this.mouseLeftDown ? -6.5 : this.mouseRightDown ? 6.5 : 0;
-    const localBtnY = -10.5;
-    const ang = this.kbTiltRad + (isCatFacing ? Math.PI : 0);
-    const c = Math.cos(ang);
-    const s = Math.sin(ang);
-    return {
-      logicalW: this.logicalW,
-      kbCenterX: this.kbCenterX,
-      kbCenterY: this.kbCenterY,
-      kbWidth: this.kbWidth,
-      kbHeight: this.kbHeight,
-      kbTiltRad: this.kbTiltRad,
-      mouseBtnX: mx + localBtnX * c - localBtnY * s,
-      mouseBtnY: my + localBtnX * s + localBtnY * c,
-      mouseNX: this.lastMouseNX,
-      mouseLeft: this.mouseLeftDown,
-      mouseRight: this.mouseRightDown,
-      mouseActiveAt: this.lastMouseMoveAt,
-      petEnergy: this.petEnergy,
-      privacyMode: this.privacyMode,
-      privacyTypingAt: this.privacyTypingAt,
-      is108: this.keyboardLayout === '108',
-    };
   }
 
   // 動態邏輯尺寸（65% 緊湊版為 420×440；108 鍵全尺寸版為 540×456）
@@ -337,7 +297,7 @@ export class KuroCatEngine {
   private bubbles: KeyBubble[] = [];
   private nextBubbleId = 1;
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; snapshot?: boolean }) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
     const ctx = canvas.getContext('2d');
@@ -387,7 +347,7 @@ export class KuroCatEngine {
     };
 
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    if (!options?.snapshot) window.addEventListener('resize', () => this.resize());
   }
 
   public resize(): void {
@@ -412,6 +372,44 @@ export class KuroCatEngine {
 
   public stop(): void {
     cancelAnimationFrame(this.rafId);
+  }
+
+  /**
+   * 在獨立畫布上產生指定姿態的實際引擎畫面；不啟用全域鍵鼠監聽。
+   * 由狀態對照畫廊使用，合成按鍵不會寫入儲存空間或送到外部。
+   */
+  public renderStatePreview(state: 'idle' | 'look-up' | 'look-down' | 'hunt' | 'three-keys' | 'combo' | 'pet' | 'sleep' | 'privacy'): void {
+    const t = performance.now();
+    this.showKeyBubbles = false;
+    this.setPrivacyMode(false);
+    this.clearHeldInputs();
+    this.interaction.begin(state === 'sleep' ? t - 90000 : t);
+    const key = (vk: number) => this.onKeyDown(vk, false);
+
+    if (state === 'look-up') this.onGlobalMouseMove(0.18, 0.18);
+    if (state === 'look-down') this.onGlobalMouseMove(0.85, 0.82);
+    if (state === 'hunt') {
+      this.onGlobalMouseMove(0.14, 0.32);
+      this.onGlobalMouseMove(0.88, 0.24);
+    }
+    if (state === 'three-keys' || state === 'combo') {
+      key(0x41); key(0x53); key(0x44);
+      if (state === 'combo') this.onMouseDown('left');
+    }
+    if (state === 'pet') {
+      this.onWindowCursor(0.44, 0.27, true);
+      this.onWindowCursor(0.47, 0.29, true);
+      this.onWindowCursor(0.44, 0.27, true);
+      this.onWindowCursor(0.47, 0.29, true);
+    }
+    if (state === 'privacy') this.setPrivacyMode(true);
+
+    // 以固定時間步長收斂到可比較的姿態。睡眠狀態使用較長的模擬步數。
+    const frames = state === 'sleep' ? 100 : state === 'idle' ? 18 : 24;
+    for (let i = 0; i < frames; i++) {
+      this.update(1 / 60, t + i * (1000 / 60));
+    }
+    this.render();
   }
 
   // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----
@@ -494,18 +492,6 @@ export class KuroCatEngine {
 
     this.bodyBob = Math.min(1.15, this.bodyBob + 0.65);
     this.kbBounce = Math.min(1, this.kbBounce + 0.45);
-
-    if (this.catBreed === 'dafeiyu') {
-      const pt = this.getKeyWorldCenter(spec);
-      this.dafeiyu.onKeyDown(vk, pt, this.buildDaFeiYuLayout(), repeat);
-      if (this.showKeyBubbles) {
-        const label = formatBubbleForVk(vk, spec);
-        if (label) {
-          this.spawnBubble(label, spec.id === 'space', pt.x, now);
-        }
-      }
-      return;
-    }
 
     if (Math.random() < 0.16) {
       if (Math.random() < 0.5) this.earTwitchLeft = 1;
@@ -609,7 +595,6 @@ export class KuroCatEngine {
 
   public onKeyUp(vk: number): void {
     this.interaction.keyUp(vk);
-    this.dafeiyu.onKeyUp(vk);
     if (this.privacyMode) return;
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
@@ -619,10 +604,9 @@ export class KuroCatEngine {
 
   public onGlobalMouseMove(nx: number, ny: number): void {
     const now = performance.now();
-    this.lastMouseNX = nx;
     this.interaction.mouseMove(nx, ny, now, this.logicalW, this.logicalH);
-    this.mouseTargetOffsetX = (nx - 0.5) * (this.catBreed === 'dafeiyu' ? 14 : 28);
-    this.mouseTargetOffsetY = (ny - 0.5) * (this.catBreed === 'dafeiyu' ? 11 : 20);
+    this.mouseTargetOffsetX = (nx - 0.5) * 28;
+    this.mouseTargetOffsetY = (ny - 0.5) * 20;
     this.lastMouseMoveAt = now;
 
     this.leftPaw.mode = 'mouse';
@@ -632,15 +616,11 @@ export class KuroCatEngine {
   private getMouseButtonColors(): { left: string; right: string; middle: string } {
     const primary = this.customSkin
       ? this.customSkin.accentColor
-      : this.catBreed === 'dafeiyu'
-        ? '#5cc8ff'
         : this.catBreed === 'ragdoll'
           ? '#7ac7ff'
           : '#d4f044';
     const scroll = this.customSkin
       ? this.customSkin.accentSideColor
-      : this.catBreed === 'dafeiyu'
-        ? '#2563eb'
         : this.catBreed === 'ragdoll'
           ? '#4690d8'
           : '#92ba12';
@@ -702,7 +682,6 @@ export class KuroCatEngine {
     }
 
     this.lastMouseMoveAt = now;
-    this.dafeiyu.resetLeftHandForMouse();
     this.leftPaw.mode = 'mouse';
     this.leftPaw.impactSquash = 0.72;
     this.leftPaw.lastActiveAt = now;
@@ -719,7 +698,6 @@ export class KuroCatEngine {
     this.interaction.mouseClick(now);
     this.mouseScrollFlash = 1;
     this.lastMouseMoveAt = now;
-    this.dafeiyu.resetLeftHandForMouse();
     this.leftPaw.mode = 'mouse';
     this.leftPaw.lastActiveAt = now;
   }
@@ -963,10 +941,10 @@ export class KuroCatEngine {
       Math.max(this.petEnergy, this.petHeadEnergy, this.petBodyEnergy),
       this.privacyMode, this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown,
     );
-    this.huntIntensity = this.catBreed === 'dafeiyu' ? 0 : behavior.hunting;
-    this.sleepiness = this.catBreed === 'dafeiyu' ? 0 : behavior.sleepiness;
-    this.headYaw = this.catBreed === 'dafeiyu' ? 0 : behavior.headYaw;
-    this.headPitch = this.catBreed === 'dafeiyu' ? 0 : behavior.headPitch;
+    this.huntIntensity = behavior.hunting;
+    this.sleepiness = behavior.sleepiness;
+    this.headYaw = behavior.headYaw;
+    this.headPitch = behavior.headPitch;
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
     this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout);
     this.coordinateHeldPaws(dt, now, mouseEngaged);
@@ -975,9 +953,6 @@ export class KuroCatEngine {
     const wantPrivacy = this.privacyMode ? 1 : 0;
     this.privacyClose += (wantPrivacy - this.privacyClose) * (1 - Math.exp(-14 * dt));
     catAudio.setPurrIntensity(!this.privacyMode && this.squintAmount > 0.25 ? this.squintAmount : 0);
-    if (this.catBreed === 'dafeiyu') {
-      this.dafeiyu.update(dt, now, this.buildDaFeiYuLayout());
-    }
 
     this.earTwitchLeft = Math.max(0, this.earTwitchLeft - dt * 8);
     this.earTwitchRight = Math.max(0, this.earTwitchRight - dt * 8);
@@ -1047,7 +1022,7 @@ export class KuroCatEngine {
    * 單鍵維持原本的敲擊動畫；多鍵時，爪子會持續跟隨各自的實際鍵位。
    */
   private coordinateHeldPaws(dt: number, now: number, mouseEngaged: boolean): void {
-    if (this.catBreed === 'dafeiyu' || this.privacyMode) {
+    if (this.privacyMode) {
       this.hindFootAlpha += (0 - this.hindFootAlpha) * (1 - Math.exp(-15 * dt));
       return;
     }
@@ -1259,21 +1234,6 @@ export class KuroCatEngine {
 
     const breath = Math.sin(this.elapsed * 2.1) * 1.0;
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
-
-    if (this.catBreed === 'dafeiyu') {
-      const now = performance.now();
-      const layout = this.buildDaFeiYuLayout();
-      this.dafeiyu.renderBody(ctx, now, layout);
-      this.drawMiniMouse(ctx);
-      this.drawKeyboard(ctx);
-      this.dafeiyu.renderForeground(ctx, this.lastDt, now, layout);
-      if (this.showKeyBubbles && !this.privacyMode) {
-        this.drawKeyBubbles(ctx);
-        this.drawMouseBadges(ctx);
-      }
-      ctx.restore();
-      return;
-    }
 
     // 第 1 圖層：厚實柔軟、向右下延伸的 S 形黑色尾巴（約 17px 厚、僅輕微擺動）
     this.drawTail(ctx);
@@ -2188,15 +2148,11 @@ export class KuroCatEngine {
       if (press > 0.14) {
         topColor = this.customSkin
           ? this.customSkin.accentColor
-          : this.catBreed === 'dafeiyu'
-            ? '#5cc8ff'
             : this.catBreed === 'ragdoll'
               ? '#7ac7ff'
               : '#d2f244';
         sideColor = this.customSkin
           ? this.customSkin.accentSideColor
-          : this.catBreed === 'dafeiyu'
-            ? '#2563eb'
             : this.catBreed === 'ragdoll'
               ? '#4690d8'
               : '#8cb014';
@@ -2270,7 +2226,7 @@ export class KuroCatEngine {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const dots = performance.now() - this.privacyTypingAt < 350 ? ' • • •' : '';
-      const label = this.catBreed === 'dafeiyu' ? '🔒 非禮勿視 · 已隱藏按鍵' : '🔒 密碼輸入中 · 已隱藏按鍵';
+      const label = '🔒 密碼輸入中 · 已隱藏按鍵';
       ctx.fillText(label + dots, 0, 0);
       ctx.restore();
     }

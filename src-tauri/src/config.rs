@@ -127,6 +127,9 @@ pub fn load_settings() -> AppSettings {
     if let Ok(content) = fs::read_to_string(&path) {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
+            if !crate::cats::cat_exists(&parsed.cat_breed) {
+                parsed.cat_breed = default_cat_breed();
+            }
             return parsed;
         }
     }
