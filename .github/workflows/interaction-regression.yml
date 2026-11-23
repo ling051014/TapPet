@@ -300,6 +300,16 @@ jobs:
                 if(root.y>=base.y || root.y<=base.y-32){
                   throw Error(skin.id+'/'+side+' 前臂沒有接續原有下腹腿部');
                 }
+                const lateral=Math.abs(root.x-base.x);
+                if((s.pattern==='tabby'||s.pattern==='tuxedo') && lateral<37){
+                  throw Error(skin.id+'/'+side+' 活動前腿切入異色腹部');
+                }
+                if(s.pattern==='siamese' && lateral<33){
+                  throw Error(skin.id+'/'+side+' 深色前腿接在奶油色腹部中央');
+                }
+                if(s.pattern==='calico' && lateral>20){
+                  throw Error(skin.id+'/'+side+' 白色前爪錯接到側邊色塊');
+                }
                 checked.push(skin.id+'/'+side);
               }
             }

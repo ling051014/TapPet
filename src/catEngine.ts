@@ -1160,8 +1160,12 @@ export class KuroCatEngine {
     const lowerLeg = this.spinePoint(0.93, breath);
     const sign = paw.side === 'left' ? -1 : 1;
     // 乳牛貓黑色前臂由白胸外側延伸；三花則由白色前腳內側延伸。
-    const offset = this.customSkin?.pattern === 'tuxedo' ? 39
-      : this.customSkin?.pattern === 'calico' ? 17 : 24;
+    // 虎斑和乳牛貓的腹部有另一種毛色，手臂需從腹部外側的腿線接出，
+    // 否則身體內的白腹會被橘／黑色前臂直接切開。
+    const pattern = this.customSkin?.pattern;
+    const offset = pattern === 'tuxedo' || pattern === 'tabby' ? 39
+      : pattern === 'siamese' ? 35
+      : pattern === 'calico' ? 17 : 24;
     return { x: lowerLeg.x + sign * offset, y: lowerLeg.y };
   }
 
