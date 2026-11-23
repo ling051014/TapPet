@@ -132,15 +132,27 @@ jobs:
           assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
             .includes('ctx.arc(sx, sy, rShoulder'),
             '自訂貓咪肩膀不可再額外疊上純色圓點');
-          assert(engine.includes('private getRestingForelegGeometry(') &&
-            engine.includes('halfWidth: 9.5,') &&
-            engine.includes('ctx.lineWidth = g.halfWidth * 2;'),
-            '待機前腿內外輪廓與身體外前臂須共用同一中心線及半徑');
+          // 身體內原始前腿兩條輪廓必須維持最初的曲線與直線；
+          // 外伸手臂只能由原本終點延伸，不能重新畫胸前曲率。
+          const idleForelegCode=engine.slice(
+            engine.indexOf('private drawPaw('),engine.indexOf('private drawKeyBubbles('));
+          const customForelegCode=engine.slice(
+            engine.indexOf('private drawCustomIdleLegDetails('),
+            engine.indexOf('鍵帽造型完全沿用',engine.indexOf('private drawCustomIdleLegDetails(')));
+          assert(idleForelegCode.includes('ctx.moveTo(outerTopX, topSp.y);') &&
+            idleForelegCode.includes('ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);') &&
+            idleForelegCode.includes('ctx.lineTo(innerBotX, botSp.y - 1);') &&
+            customForelegCode.includes('ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);') &&
+            customForelegCode.includes('ctx.lineTo(innerBotX, botSp.y - 1);'),
+            '禁止再改掉身體內原有前腿自然弧度');
           const forelegCode=engine.slice(
             engine.indexOf('private drawRestingFrontPaw('),engine.indexOf('private drawHindFoot('));
-          assert(forelegCode.includes('for (const edge of [-1, 1])') &&
-            forelegCode.includes('ctx.quadraticCurveTo(xm, g.mid.y, xb, g.base.y - 8)'),
-            '每隻待機前腳須有兩條從身體延伸至腳掌的連續線，不能當成裝飾');
+          assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
+            forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
+            forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&
+            forelegCode.includes('ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);') &&
+            forelegCode.includes('ctx.quadraticCurveTo(innerControlX, bendY, innerAtPaw, endY);'),
+            '外伸前臂必須從原本輪廓端點接上，寬度維持 25.5px');
           assert(!engine.slice(engine.indexOf('private drawPaw('),engine.indexOf('private drawKeyBubbles('))
             .includes('for (const sm of paw.smears)'),
             '活動手臂不能重畫多條殘影輪廓');
@@ -541,11 +553,11 @@ jobs:
           });
           if(idlePoseChecks.length!==60)throw Error('靜態四肢與遮擋驗收需涵蓋 60 種情境');
           console.log('恢復原版後腳與前景鍵盤遮擋：'+idlePoseChecks.length+' 種情境通過');
-          // 六款貓咪／兩種鍵盤：真正 Canvas 繪製時，待機兩隻前腳
-          // 都應只有內外側各一條輪廓，從胸口起點接到同寬的外伸手臂。
+          // 六款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const near=(a,b)=>Math.abs(a-b)<.02;
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['65','108']){
@@ -555,42 +567,48 @@ jobs:
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig(layout,'cat');
                 const ctx=canvas.getContext('2d');
-                // 記錄實際 moveTo，待渲染完成後依這一幀的呼吸值核對。
-                // 不能用 breath=0 比較：待機預覽會先推進 20 幀呼吸動畫。
-                const moveCalls=[];
+                const moves=[],curves=[],lines=[];
                 const moveTo=ctx.moveTo.bind(ctx);
-                ctx.moveTo=(x,y)=>{
-                  moveCalls.push({x,y});
-                  return moveTo(x,y);
+                const curveTo=ctx.quadraticCurveTo.bind(ctx);
+                const lineTo=ctx.lineTo.bind(ctx);
+                ctx.moveTo=(x,y)=>{moves.push({x,y});return moveTo(x,y);};
+                ctx.quadraticCurveTo=(cx,cy,x,y)=>{
+                  curves.push({cx,cy,x,y});return curveTo(cx,cy,x,y);
                 };
+                ctx.lineTo=(x,y)=>{lines.push({x,y});return lineTo(x,y);};
                 engine.renderStatePreview('idle');
-                const breath=Math.sin(engine.elapsed*2.1)*1.0;
-                const startCounts=[];
+                // 預覽先更新 20 幀，所以此處使用同一影格的呼吸偏移。
+                const breath=Math.sin(engine.elapsed*2.1);
+                const top=engine.spinePoint(.66,breath);
+                const mid=engine.spinePoint(.84,breath);
+                const base=engine.spinePoint(1,breath);
                 for(const side of ['left','right']){
-                  const g=engine.getRestingForelegGeometry(side,breath);
-                  if(g.halfWidth!==9.5 ||
-                    Math.abs(g.offset-24)>.01 ||
-                    Math.abs(g.tip.x-(g.base.x+g.sign*g.offset))>.01) {
-                    throw Error(skin.id+'/'+side+' 前腳內外輪廓寬度或中心線不一致');
+                  const sign=side==='left'?-1:1;
+                  const outerTop={x:top.x+sign*41,y:top.y};
+                  const innerTop={x:top.x+sign*6.5,y:top.y+10};
+                  const outerEnd={x:base.x+sign*35,y:base.y-1};
+                  const innerEnd={x:base.x+sign*9.5,y:base.y-1};
+                  const matches=(items,p)=>items.filter(v=>near(v.x,p.x)&&near(v.y,p.y)).length;
+                  if(matches(moves,outerTop)!==1||matches(moves,innerTop)!==1){
+                    throw Error(skin.id+'/'+side+': 原本身體內的前腿輪廓起點被修改或重複');
                   }
-                  for(const edge of [-1,1]){
-                    const x=g.top.x+g.sign*(g.offset+edge*g.halfWidth);
-                    const y=g.top.y+(edge===-1?9:0);
-                    startCounts.push(moveCalls.filter(p=>
-                      Math.abs(p.x-x)<.02 && Math.abs(p.y-y)<.02).length);
+                  if(!curves.some(c=>near(c.cx,mid.x+sign*41)&&near(c.cy,mid.y)&&
+                    near(c.x,outerEnd.x)&&near(c.y,outerEnd.y))||
+                    !lines.some(p=>near(p.x,innerEnd.x)&&near(p.y,innerEnd.y))){
+                    throw Error(skin.id+'/'+side+': 原本的自然曲線與內側直線被修改');
                   }
-                }
-                if(startCounts.some(n=>n!==1)){
-                  throw Error(skin.id+'/'+layout+
-                    ': 兩隻前腿應正好畫出四條相接的結構輪廓 '+startCounts.join(','));
+                  if(matches(moves,outerEnd)<1||matches(moves,innerEnd)<1||
+                    !near(Math.abs(outerEnd.x-innerEnd.x),25.5)){
+                    throw Error(skin.id+'/'+side+': 外伸手臂未由原輪廓端點同寬接續');
+                  }
                 }
                 seen.push(skin.id+'/'+layout);
               }
             }
             return seen;
           });
-          if(forelegChecks.length!==12)throw Error('前腿連續輪廓至少覆蓋 12 個實際渲染場景');
-          console.log('四條待機前腿結構輪廓連續性：'+forelegChecks.length+' 組通過');
+          if(forelegChecks.length!==12)throw Error('原前腿曲率與外伸粗細回歸需涵蓋 12 個場景');
+          console.log('原版前腿弧度與外伸接縫：'+forelegChecks.length+' 組通過');
 
           // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移／振盪。
           const dampingChecks=await page.evaluate(async()=>{

@@ -1192,76 +1192,83 @@ export class KuroCatEngine {
   }
 
   /**
-   * 待機前腳的四條線是「兩隻前腿各自的內、外側輪廓」。
-   * 身體內部與露出身體的前臂必須共享中心線與相同半徑。
+   * 身體內側前腿曲線原封不動（在 drawPaw / drawCustomIdleLegDetails）。
+   * 只補身體下緣往腳掌延伸的前臂，從原本兩條輪廓的端點接上。
    */
-  private getRestingForelegGeometry(
-    side: 'left' | 'right', breath: number,
-  ): { top: Vec2; mid: Vec2; base: Vec2; tip: Vec2; sign: -1 | 1; offset: number; halfWidth: number } {
-    const sign: -1 | 1 = side === 'left' ? -1 : 1;
-    return {
-      top: this.spinePoint(0.66, breath),
-      mid: this.spinePoint(0.84, breath),
-      base: this.spinePoint(1.0, breath),
-      tip: this.getRestingFrontPawPos(side, breath),
-      sign,
-      offset: 24,
-      halfWidth: 9.5,
-    };
-  }
-
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
-    const g = this.getRestingForelegGeometry(paw.side, breath);
+    const base = this.spinePoint(1, breath);
+    const top = this.spinePoint(0.66, breath);
+    const mid = this.spinePoint(0.84, breath);
+    const sign = paw.side === 'left' ? -1 : 1;
+    const tip = this.getRestingFrontPawPos(paw.side, breath);
     const skin = this.customSkin;
     const isRagdoll = this.catBreed === 'ragdoll';
     const armColor = skin?.armColor ?? (isRagdoll ? '#f9f6ef' : '#141314');
     const pawColor = skin?.pawColor ?? (isRagdoll ? '#fcfaf4' : '#141314');
     const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??
       (isRagdoll ? 'rgba(93, 81, 72, 0.78)' : 'rgba(216, 218, 222, 0.62)');
-    const legContour = skin?.legLineColor ??
-      (isRagdoll ? 'rgba(93, 81, 72, 0.62)' : 'rgba(210, 212, 216, 0.64)');
+
+    // 端點直接取自原本身體內的外側曲線／內側直線；不變更原弧度。
+    // 原內外線在身體出口相距 25.5px，不能另畫一段 17/19px 細前臂。
+    const outerAtBody = base.x + sign * 35;
+    const innerAtBody = base.x + sign * 9.5;
+    const armHalfWidth = (35 - 9.5) / 2;
+    const outerAtPaw = tip.x + sign * armHalfWidth;
+    const innerAtPaw = tip.x - sign * armHalfWidth;
+    const joinY = base.y - 1;
+    const bendY = base.y + 10;
+    const endY = tip.y - 1;
+
+    // 新段起始切線與原曲線最後一段相同，呼吸／左右傾斜時也不會折角。
+    const outerControlX = outerAtBody +
+      (outerAtBody - (mid.x + sign * 41)) * (bendY - joinY) / Math.max(1, joinY - mid.y);
+    const innerControlX = innerAtBody +
+      (innerAtBody - (top.x + sign * 6.5)) * (bendY - joinY) / Math.max(1, joinY - (top.y + 10));
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // 前臂填色只覆蓋身體外伸段，不遮蓋身體內部原有的毛色與花紋。
-    // 半徑與身體內的兩條輪廓線完全一致；沒有額外一條較細的手臂。
-    ctx.strokeStyle = armColor;
-    ctx.lineWidth = g.halfWidth * 2;
-    ctx.beginPath();
-    ctx.moveTo(g.base.x + g.sign * g.offset, g.base.y - 13);
-    ctx.quadraticCurveTo(
-      g.base.x + g.sign * g.offset, g.base.y + 8,
-      g.tip.x, g.tip.y - 3,
-    );
-    ctx.stroke();
 
-    // 每隻前腳恰好兩條輪廓（內側 + 外側）；從胸口一直延伸進腳掌。
-    // 不再把身體內的輪廓當裝飾，也不在身體出口截斷並另畫一套。
-    ctx.strokeStyle = legContour;
-    ctx.lineWidth = skin ? 1.5 : 1.4;
-    for (const edge of [-1, 1]) {
-      const edgeOffset = g.offset + edge * g.halfWidth;
-      const x0 = g.top.x + g.sign * edgeOffset;
-      const xm = g.mid.x + g.sign * edgeOffset;
-      const xb = g.base.x + g.sign * edgeOffset;
-      const xt = g.tip.x + g.sign * edge * g.halfWidth;
+    // 只填身體下緣以外的空間，保留胸前原有花紋與四條前腿線條。
+    ctx.fillStyle = armColor;
+    ctx.beginPath();
+    ctx.moveTo(outerAtBody, joinY);
+    ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);
+    ctx.lineTo(innerAtPaw, endY);
+    ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 外伸的兩條邊接續原輪廓；原版不畫線的普通布偶貓也不擅自新增。
+    if (skin || !isRagdoll) {
+      if (skin) {
+        ctx.strokeStyle = skin.legLineColor;
+        ctx.lineWidth = 1.5;
+      } else {
+        const lineGrad = ctx.createLinearGradient(base.x, joinY, base.x, tip.y);
+        lineGrad.addColorStop(0, 'rgba(210, 212, 216, 0.25)');
+        lineGrad.addColorStop(0.6, 'rgba(210, 212, 216, 0.62)');
+        lineGrad.addColorStop(1, 'rgba(210, 212, 216, 0.62)');
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 1.4;
+      }
       ctx.beginPath();
-      ctx.moveTo(x0, g.top.y + (edge === -1 ? 9 : 0));
-      ctx.quadraticCurveTo(xm, g.mid.y, xb, g.base.y - 8);
-      ctx.quadraticCurveTo(xb, g.base.y + 9, xt, g.tip.y - 7);
+      ctx.moveTo(outerAtBody, joinY);
+      ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);
+      ctx.moveTo(innerAtBody, joinY);
+      ctx.quadraticCurveTo(innerControlX, bendY, innerAtPaw, endY);
       ctx.stroke();
     }
 
-    // 腳掌是同一條前腿的末端，遮住線條收尾，不加一圈肩膀裝飾。
+    // 腳掌保持原本大小、角度、毛色及下半圈輪廓。
     ctx.fillStyle = pawColor;
     ctx.beginPath();
-    ctx.ellipse(g.tip.x, g.tip.y, 13.5, 10.5, g.sign * 0.10, 0, Math.PI * 2);
+    ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = outline;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.ellipse(g.tip.x, g.tip.y, 13.5, 10.5, g.sign * 0.10, 0, Math.PI);
+    ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI);
     ctx.stroke();
     ctx.restore();
   }
@@ -2796,16 +2803,51 @@ export class KuroCatEngine {
     if (layer === 'resting' && paw.idleWeight > 0.05) {
       ctx.save();
       ctx.globalAlpha = paw.idleWeight;
+      const topSp = this.spinePoint(0.66, breath);
       const midSp = this.spinePoint(0.84, breath);
-      const sign: -1 | 1 = paw.side === 'left' ? -1 : 1;
+      const botSp = this.spinePoint(1.0, breath);
+      const sign = paw.side === 'left' ? -1 : 1;
+      const outerTopX = topSp.x + sign * 41;
+      const outerBotX = botSp.x + sign * 35;
+      const innerTopX = topSp.x + sign * 6.5;
+      const innerBotX = botSp.x + sign * 9.5;
+
       if (this.customSkin) {
-        this.drawCustomIdleLegDetails(ctx, this.customSkin, paw, midSp, sign);
-      } else if (this.catBreed === 'ragdoll' && paw.side === 'right') {
-        // 保留原本右側前腿奶茶色花斑，輪廓改由共用前腿路徑負責。
-        ctx.fillStyle = 'rgba(134, 118, 102, 0.80)';
-        ctx.beginPath();
-        ctx.ellipse(midSp.x + 21, midSp.y + 12, 9.5, 13.5, 0.22, 0, Math.PI * 2);
-        ctx.fill();
+        this.drawCustomIdleLegDetails(
+          ctx, this.customSkin, paw, topSp, midSp, botSp,
+          sign, outerTopX, outerBotX, innerTopX, innerBotX,
+        );
+      } else {
+        const isRagdoll = this.catBreed === 'ragdoll';
+        if (isRagdoll && paw.side === 'right') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(134, 118, 102, 0.80)';
+          ctx.beginPath();
+          ctx.ellipse(midSp.x + 21, midSp.y + 12, 9.5, 13.5, 0.22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 布偶貓胸前原本的半透明四條前腿線條也一併移除。
+        // 保留黑貓原有的淺灰前腿分隔線，不改其外型。
+        if (!isRagdoll) {
+          const lineGrad = ctx.createLinearGradient(topSp.x, topSp.y, botSp.x, botSp.y);
+          lineGrad.addColorStop(0.0, 'rgba(210, 212, 216, 0.0)');
+          lineGrad.addColorStop(0.18, 'rgba(210, 212, 216, 0.64)');
+          lineGrad.addColorStop(0.92, 'rgba(210, 212, 216, 0.62)');
+          lineGrad.addColorStop(1.0, 'rgba(210, 212, 216, 0.25)');
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(outerTopX, topSp.y);
+          ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(innerTopX, topSp.y + 10);
+          ctx.lineTo(innerBotX, botSp.y - 1);
+          ctx.stroke();
+        }
       }
       this.drawRestingFrontPaw(ctx, paw, breath);
       ctx.restore();
@@ -3700,11 +3742,15 @@ export class KuroCatEngine {
     ctx: CanvasRenderingContext2D,
     s: ResolvedSkin,
     paw: PawState,
+    topSp: Vec2,
     midSp: Vec2,
+    botSp: Vec2,
     sign: -1 | 1,
+    outerTopX: number,
+    outerBotX: number,
+    innerTopX: number,
+    innerBotX: number,
   ): void {
-    // 原版身體內部的斑紋仍保留；輪廓交由 drawRestingFrontPaw
-    // 以同一條中心線延伸出身體，避免再疊出另外四條不相連的線。
     const armPart = paw.side === 'left' ? 'leftArm' : 'rightArm';
     for (const sp of s.spots) {
       if (sp.part !== armPart) continue;
@@ -3716,6 +3762,21 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.restore();
     }
+
+    // 手套與爪墊統一由 drawRestingFrontPaw 繪製，避免身體上多一塊不連續色斑。
+
+    ctx.strokeStyle = s.legLineColor;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(outerTopX, topSp.y);
+    ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(innerTopX, topSp.y + 10);
+    ctx.lineTo(innerBotX, botSp.y - 1);
+    ctx.stroke();
   }
 
   /**
