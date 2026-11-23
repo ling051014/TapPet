@@ -105,6 +105,17 @@ jobs:
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
+          const activeHindBody=engine.slice(
+            engine.indexOf('private drawHindFoot('),
+            engine.indexOf('private drawPetSparkles('),
+          );
+          assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
+            '後腳伸出後不可以在身體根部再畫第二個腳掌');
+          assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 15, 11.5'),
+            '伸出的腳掌必須和待機的原本右後腳掌同尺寸');
+          assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
+            '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
+
           assert(engine.includes('const { root, knee, toe } = this.getHindFootGeometry(breath)'),
             '後腳伸出應由同一隻後腳根部連續到膝關節和鍵帽');
           assert(!engine.includes('getCustomArmGradient('),
@@ -357,6 +368,53 @@ jobs:
           });
           if(limbChecks.length!==24)throw Error('全部六款雙鍵盤的三鍵與鍵鼠組合都須測試');
           console.log('第三鍵後腳分層驗證：'+limbChecks.length+' 個情境通過');
+          // 同一隻後腳的腳掌只能出現一次：待機位於臀部，按鍵後移至鍵帽。
+          // 直接攔截 Canvas ellipse 呼叫，包含中間過渡幀與兩種鍵盤。
+          const hindPawChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const checked=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const layout of ['65','108']){
+                const canvas=document.createElement('canvas');
+                canvas.width=540;canvas.height=456;
+                const ctx=canvas.getContext('2d');
+                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                engine.setCatAppearance(skin.id,skin);
+                engine.setKeyboardConfig(layout,'cat');
+                const base=engine.getRightHindFootAnchor(0);
+                const destination={x:base.x+50,y:base.y+48};
+                const markers=[];
+                const original=ctx.ellipse.bind(ctx);
+                ctx.ellipse=(x,y,rx,ry,...rest)=>{
+                  markers.push({x,y,rx,ry});
+                  return original(x,y,rx,ry,...rest);
+                };
+                const countsAt=(p)=>markers.filter(m=>Math.hypot(m.x-p.x,m.y-p.y)<.1&&
+                    Math.abs(m.rx-15)<.1&&Math.abs(m.ry-11.5)<.1).length;
+                for(const alpha of [0,0.15,0.5,1]){
+                  markers.length=0;
+                  engine.hindFootAlpha=alpha;
+                  engine.hindFootPos=destination;
+                  engine.drawRestingHindPaws(ctx,0);
+                  engine.drawHindFoot(ctx,0,'rear-leg');
+                  engine.drawHindFoot(ctx,0,'key-contact');
+                  const rootCount=countsAt(base);
+                  const toeCount=countsAt(destination);
+                  if(rootCount!==(alpha===0?1:0)||toeCount!==(alpha===0?0:1)){
+                    throw Error(skin.id+'/'+layout+'/'+alpha+
+                      ': 一隻右後腳不應同時留在臀部並出現在鍵帽 ('+
+                      rootCount+'/'+toeCount+')');
+                  }
+                  checked.push(skin.id+'/'+layout+'/'+alpha);
+                }
+              }
+            }
+            return checked;
+          });
+          if(hindPawChecks.length!==48)throw Error('唯一後腳掌測試應涵蓋全部 48 組狀態');
+          console.log('唯一後腳掌原位／伸出／中途過渡測試：'+hindPawChecks.length+' 組通過');
+
 
           // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
           // 不以任意混色或在肩膀補大色塊來假裝接縫正常。

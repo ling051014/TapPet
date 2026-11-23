@@ -1101,10 +1101,12 @@ export class KuroCatEngine {
     if (third) {
       this.hindFootTarget = this.clampToKeyboardSurface(this.getKeyWorldCenter(third));
       if (this.hindFootPos.x === 0 && this.hindFootPos.y === 0) {
-        this.hindFootPos = { x: this.catCenterX + 28, y: this.catBaseY - 7 };
+        // 原本的右後腳掌就是按鍵腳掌，從同一座標開始移動。
+        this.hindFootPos = this.getRightHindFootAnchor(0);
       }
     } else {
-      this.hindFootTarget = { x: this.catCenterX + 30, y: this.catBaseY - 7 };
+      // 鬆開按鍵後收回原本後腳掌位置，沒有第二個「固定腳掌」。
+      this.hindFootTarget = this.getRightHindFootAnchor(0);
     }
     const follow = 1 - Math.exp(-32 * dt);
     this.hindFootPos.x += (this.hindFootTarget.x - this.hindFootPos.x) * follow;
@@ -1143,7 +1145,9 @@ export class KuroCatEngine {
     const rearRight = this.getRightHindFootAnchor(breath);
     const feet = [
       { x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5, alpha: 1 },
-      { x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5, alpha: 1 - this.hindFootAlpha },
+      // 同一隻右後腳伸出時不再保留待機腳掌，避免根部疊加兩隻腳。
+      { x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5,
+        alpha: this.hindFootAlpha < 0.025 ? 1 : 0 },
     ];
     ctx.save();
     ctx.fillStyle = fill;
@@ -1244,11 +1248,7 @@ export class KuroCatEngine {
     ctx.strokeStyle = coat;
 
     if (layer === 'rear-leg') {
-      // 與待機右後腳掌相同的根部，不能從胸口或另外的肢體起筆。
-      ctx.fillStyle = legColor;
-      ctx.beginPath();
-      ctx.ellipse(root.x, root.y, 15, 11.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // 只畫從原本後腳位置向鍵帽伸出的腿；根部不能再畫另一個腳掌。
       ctx.beginPath();
       ctx.moveTo(root.x, root.y);
       ctx.lineTo(knee.x, knee.y);
@@ -1259,9 +1259,11 @@ export class KuroCatEngine {
       ctx.lineTo(toe.x, toe.y);
       ctx.stroke();
 
+      // 唯一的右後腳掌隨動作移到鍵帽，大小維持待機時的 15×11.5。
+      ctx.globalAlpha = 1;
       ctx.fillStyle = pawColor;
       ctx.beginPath();
-      ctx.ellipse(toe.x, toe.y, 11, 8.5, -0.12, 0, Math.PI * 2);
+      ctx.ellipse(toe.x, toe.y, 15, 11.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
