@@ -1779,7 +1779,7 @@ export class KuroCatEngine {
     }
 
     // 2）利用量測後的輪廓切片建立平滑曲線（左上→右上→右下→底部→左上）
-    const traceBodyPath = () => {
+    const traceBodyPath = (includeCrown = true) => {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
@@ -1792,8 +1792,13 @@ export class KuroCatEngine {
         x: rightPts[0].x - 14 * crownCos + 6 * crownSin,
         y: rightPts[0].y - 14 * crownSin - 6 * crownCos,
       };
-      ctx.moveTo(topLeft.x, topLeft.y);
-      ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      if (includeCrown) {
+        ctx.moveTo(topLeft.x, topLeft.y);
+        ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      } else {
+        // 頭頂兩耳間的外框線不繪製；兩側臉部輪廓仍沿原曲線。
+        ctx.moveTo(topRight.x, topRight.y);
+      }
       // 頭頂右側與輪廓切片使用切線方向一致的曲線，不再硬轉折。
       ctx.bezierCurveTo(
         topRight.x + (topRight.x - crownPt.x) * 0.25,
@@ -1830,7 +1835,8 @@ export class KuroCatEngine {
         topLeft.y - (crownY - topLeft.y) * 0.25,
         topLeft.x, topLeft.y,
       );
-      ctx.closePath();
+      // 填色／裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
+      if (includeCrown) ctx.closePath();
     };
 
     traceBodyPath();
@@ -1925,7 +1931,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
-      traceBodyPath();
+      traceBodyPath(false);
       ctx.strokeStyle = inkOutline;
       ctx.lineWidth = 1.8;
       ctx.lineJoin = 'round';
@@ -1959,12 +1965,18 @@ export class KuroCatEngine {
       };
 
       if (isRagdoll) {
+        // 耳根不要繼承身體陰影，避免閉合填色邊產生水平接縫。
+        ctx.shadowColor = 'rgba(0, 0, 0, 0)';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
         // 由深咖啡灰褐色耳緣漸層至暖拿鐵色底部（參照實際貓咪）
         const earGrad = ctx.createLinearGradient(0, -23, 0, 18);
         earGrad.addColorStop(0.0, '#463b33');
         earGrad.addColorStop(0.42, '#625449');
         earGrad.addColorStop(0.82, '#8b7c6e');
-        earGrad.addColorStop(1.0, '#9c8d7e');
+        // 下緣淡出，避免耳朵閉合路徑在額頭上留下硬橫線。
+        earGrad.addColorStop(1.0, 'rgba(156, 141, 126, 0)');
         ctx.fillStyle = earGrad;
         earPath();
         ctx.fill();
@@ -1991,15 +2003,6 @@ export class KuroCatEngine {
         ctx.closePath();
         ctx.fill();
 
-        // 布偶貓耳朵內的蓬鬆奶油白色飾毛
-        ctx.strokeStyle = 'rgba(252, 249, 242, 0.90)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(sideSign * -7, 6);
-        ctx.quadraticCurveTo(sideSign * -1, 3, sideSign * 5, 6);
-        ctx.moveTo(sideSign * -4, 10);
-        ctx.quadraticCurveTo(sideSign * 2, 7.5, sideSign * 8, 10);
-        ctx.stroke();
         ctx.restore();
       } else {
         ctx.fillStyle = catBlack;
@@ -3135,7 +3138,7 @@ export class KuroCatEngine {
     if (!s.isDarkBase) ctx.shadowOffsetY = 2;
 
     // 2）整合後的柔性身體路徑
-    const traceBodyPath = () => {
+    const traceBodyPath = (includeCrown = true) => {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
@@ -3148,8 +3151,13 @@ export class KuroCatEngine {
         x: rightPts[0].x - 14 * crownCos + 6 * crownSin,
         y: rightPts[0].y - 14 * crownSin - 6 * crownCos,
       };
-      ctx.moveTo(topLeft.x, topLeft.y);
-      ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      if (includeCrown) {
+        ctx.moveTo(topLeft.x, topLeft.y);
+        ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      } else {
+        // 頭頂兩耳間的外框線不繪製；兩側臉部輪廓仍沿原曲線。
+        ctx.moveTo(topRight.x, topRight.y);
+      }
       // 頭頂右側與輪廓切片使用切線方向一致的曲線，不再硬轉折。
       ctx.bezierCurveTo(
         topRight.x + (topRight.x - crownPt.x) * 0.25,
@@ -3177,7 +3185,8 @@ export class KuroCatEngine {
         topLeft.y - (crownY - topLeft.y) * 0.25,
         topLeft.x, topLeft.y,
       );
-      ctx.closePath();
+      // 填色／裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
+      if (includeCrown) ctx.closePath();
     };
 
     traceBodyPath();
@@ -3390,7 +3399,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
-      traceBodyPath();
+      traceBodyPath(false);
       ctx.strokeStyle = s.outlineColor;
       ctx.lineWidth = 1.8;
       ctx.lineJoin = 'round';
@@ -3420,13 +3429,21 @@ export class KuroCatEngine {
         ctx.closePath();
       };
 
+      // 自訂貓咪也必須在畫耳朵前清掉身體的陰影，
+      // 不能等耳朵填完後才清除，否則耳根會留下直線影。
+      ctx.shadowColor = 'rgba(0, 0, 0, 0)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
       const baseEarCol =
         s.pattern === 'calico' && sideSign === -1
           ? s.maskColor || s.earOuterColor
           : s.earOuterColor;
       const earGrad = ctx.createLinearGradient(0, -23, 0, 18);
       earGrad.addColorStop(0.0, s.earTipColor || baseEarCol);
-      earGrad.addColorStop(1.0, baseEarCol);
+      earGrad.addColorStop(0.82, baseEarCol);
+      // 僅讓耳根最後一小段淡出，其他耳尖與花紋沿用原色。
+      earGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = earGrad;
       earPath();
       ctx.fill();

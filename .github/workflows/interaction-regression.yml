@@ -63,6 +63,28 @@ jobs:
             '耳根輪廓不可再次出現硬直線收尾');
           assert.equal(engine.split('this.getHeadEarAnchor(sideSign)').length - 1, 2,
             '兩套耳朵繪製方式必須共用頭部偏航變形');
+          // 原生與自訂貓咪身體填色仍為封閉路徑，只有上緣描線不連接兩耳。
+          assert.equal(engine.split('const traceBodyPath = (includeCrown = true) => {').length-1,2,
+            '兩套身體繪製器必須共用可省略頭頂橫線的輪廓路徑');
+          assert.equal(engine.split('traceBodyPath(false);').length-1,2 &&
+            engine.split('if (includeCrown) ctx.closePath();').length-1===2,
+            '非黑貓頭部描線須保留臉側線條、移除兩耳間的封閉橫線');
+          const nativeEarCode=engine.slice(
+            engine.indexOf('const drawOneEar ='),engine.indexOf('drawOneEar(-1, lTwitch)'));
+          const customEarCode=engine.slice(
+            engine.indexOf('const drawCustomEar ='),engine.indexOf('drawCustomEar(-1, lTwitch)'));
+          assert(!nativeEarCode.includes("ctx.strokeStyle = 'rgba(252, 249, 242, 0.90)'") &&
+            !nativeEarCode.includes('sideSign * -1, 3, sideSign * 5, 6') &&
+            !nativeEarCode.includes('sideSign * 2, 7.5, sideSign * 8, 10'),
+            '布偶貓兩耳內各兩條白色裝飾弧線必須完整刪除');
+          assert(nativeEarCode.indexOf('ctx.shadowBlur = 0;') <
+              nativeEarCode.indexOf('earPath();') &&
+            customEarCode.indexOf('ctx.shadowBlur = 0;') <
+              customEarCode.indexOf('earPath();') &&
+            nativeEarCode.includes("earGrad.addColorStop(1.0, 'rgba(156, 141, 126, 0)');") &&
+            customEarCode.includes("earGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');"),
+            '所有彩色貓耳根須清除閉合邊陰影並柔和接回頭部');
+
           assert(engine.includes('private drawClosedEyeLid('), '睡眠應使用與摸頭一致的眼皮弧線');
           assert.equal(engine.split("this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed')").length - 1, 4,
             '一般與自訂外觀的摸頭、睡眠應共用同一眼皮色彩及筆觸');
