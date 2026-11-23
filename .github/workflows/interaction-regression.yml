@@ -180,9 +180,10 @@ jobs:
           const hindCode=engine.slice(
             engine.indexOf('private drawHindFoot('),engine.indexOf('private traceHindFootPath('));
           assert(!hindCode.includes('ctx.globalAlpha = 1;') &&
-            !hindCode.includes('ctx.strokeStyle = outline;') &&
-            !hindCode.includes('ctx.stroke();\n    }\n    ctx.restore();'),
-            '後腳按鍵不能突然全不透明或疊加前景圓形描邊');
+            hindCode.includes('ctx.strokeStyle = outline;') &&
+            hindCode.includes('ctx.lineWidth = 1.35;') &&
+            !hindCode.includes('ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);'),
+            '後腳保持動態透明度並沿連續輪廓描邊，不可疊加獨立圓形');
           assert(engine.includes('private followPawSmoothly(') &&
             engine.includes('this.followPawSmoothly(paw.pos, paw.target, paw.vel, dt, followRate);') &&
             engine.includes('this.followPawSmoothly(this.hindFootPos, this.hindFootTarget, this.hindFootVel, dt, 34);'),
