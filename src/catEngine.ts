@@ -1106,10 +1106,10 @@ export class KuroCatEngine {
     const ragdoll = this.catBreed === 'ragdoll';
     const fill = skin?.pawColor ?? (ragdoll ? '#f7f5f0' : '#141314');
     const stroke = skin?.pawOutlineColor ?? skin?.outlineColor ?? (ragdoll ? '#5d5148' : null);
-    // 沿用之前其他互動狀態中的原始中心點與半徑，不增大、不外移。
+    // 保留舊版兩隻小圓後腳的半徑與畫法，僅微調到能從身體兩側露出的位置。
     const feet = [
-      { x: base.x - 42, y: base.y - 3, rx: 14.5, ry: 11.5 },
-      { x: base.x + 32, y: base.y - 1, rx: 15.0, ry: 11.5 },
+      { x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5 },
+      { x: base.x + 48, y: base.y + 1, rx: 15.0, ry: 11.5 },
     ];
     ctx.save();
     ctx.fillStyle = fill;

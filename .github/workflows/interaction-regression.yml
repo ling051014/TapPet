@@ -44,9 +44,9 @@ jobs:
           assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
           assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
           assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
-          assert(engine.includes('x: base.x - 42, y: base.y - 3, rx: 14.5, ry: 11.5') &&
-            engine.includes('x: base.x + 32, y: base.y - 1, rx: 15.0, ry: 11.5'),
-            '後腳需沿用原版短圓腳掌的位置、大小與色彩，不能新造後腿');
+          assert(engine.includes('x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5') &&
+            engine.includes('x: base.x + 48, y: base.y + 1, rx: 15.0, ry: 11.5'),
+            '後腳保持原版短圓腳掌大小，兩側必須清楚露出，不能新造長後腿');
           const restLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'resting')");
           const keyboardLayer=engine.indexOf('this.drawKeyboard(ctx);', restLayer);
           const activeLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", keyboardLayer);
@@ -214,7 +214,7 @@ jobs:
                   // 腳尖下半段會由前景的鍵盤遮擋。
                   const paws=[
                     [left.x,left.y-10],[right.x,right.y-10],
-                    [base.x-51,base.y+4],[base.x+41,base.y+5],
+                    [base.x-58,base.y+6],[base.x+57,base.y+6],
                   ];
                   if(!paws.every(([x,y])=>visible(x,y))){
                     throw Error(skin.id+'/'+layout+'/'+state+': 前後腳掌未完整呈現在正確圖層');
