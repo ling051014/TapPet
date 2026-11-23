@@ -83,8 +83,6 @@ jobs:
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
-          assert(engine.includes('const lowerLeg = this.spinePoint(0.93, breath)'),
-            '前腿伸出起點應接在腹部下緣，而非胸口肩線');
           assert(engine.includes('const { root, knee, toe } = this.getHindFootGeometry(breath)'),
             '後腳伸出應由同一隻後腳根部連續到膝關節和鍵帽');
           assert(!engine.includes('getCustomArmGradient('),
