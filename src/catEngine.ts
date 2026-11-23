@@ -1137,17 +1137,15 @@ export class KuroCatEngine {
     return { x: base.x + 48, y: base.y + 1 };
   }
 
-  /** 唯一右後腳從原本的臀側腳掌起步，以柔和曲線轉向被按住的鍵。 */
-  private getHindFootGeometry(breath: number): { root: Vec2; knee: Vec2; toe: Vec2 } {
-    const root = this.getRightHindFootAnchor(breath);
-    const toe = this.hindFootPos;
-    const dx = toe.x - root.x;
-    const dy = toe.y - root.y;
+  /**
+   * 右後腳從原坐姿右後腳掌往軀幹內延長一段後起筆，
+   * 讓前景的完整後腿與身體自然銜接；沒有額外的弧形根部。
+   */
+  private getHindFootGeometry(breath: number): { root: Vec2; toe: Vec2 } {
+    const anchor = this.getRightHindFootAnchor(breath);
     return {
-      root,
-      // 只是 Bézier 控制點，不是折角／第二個腳掌。由臀側先往外順弧，再落向鍵盤。
-      knee: { x: root.x + dx * 0.48 + 12, y: root.y + dy * 0.32 - 3 },
-      toe,
+      root: { x: anchor.x - 24, y: anchor.y - 18 },
+      toe: this.hindFootPos,
     };
   }
 
@@ -1279,16 +1277,13 @@ export class KuroCatEngine {
   }
 
   /**
-   * 右後腳的整條腿只能畫在身體與鍵盤的後方；腳掌才允許蓋在鍵帽上。
-   * 不能把鍵盤前後圖層切在腿中間，否則會形成穿過鍵盤的黑色細棍。
+   * 按鍵的右後腳是一塊連續的肢體。
+   * 一次畫在鍵盤上層（活動前腳下層），腳掌直接是肢體末端，
+   * 不將腿放在鍵盤背後，也不另外疊一顆橢圓腳掌或弧形接點。
    */
-  private drawHindFoot(
-    ctx: CanvasRenderingContext2D,
-    breath: number,
-    layer: 'rear-leg' | 'key-contact',
-  ): void {
+  private drawHindFoot(ctx: CanvasRenderingContext2D, breath: number): void {
     if (this.hindFootAlpha < 0.025 || this.privacyMode) return;
-    const { root, knee, toe } = this.getHindFootGeometry(breath);
+    const { root, toe } = this.getHindFootGeometry(breath);
     const skin = this.customSkin;
     const isRagdoll = this.catBreed === 'ragdoll';
     const pawColor = skin?.pawColor ?? (isRagdoll ? '#f7f4ed' : '#141314');
@@ -1296,30 +1291,43 @@ export class KuroCatEngine {
       : skin?.pattern === 'siamese' ? skin.armColor
       : skin?.furColor ?? (isRagdoll ? '#f6f2ea' : '#141314');
 
+    const dx = toe.x - root.x;
+    const dy = toe.y - root.y;
+    const length = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / length;
+    const uy = dy / length;
+    const nx = -uy;
+    const ny = ux;
+    const rootRadius = 12.5;
+    const padRadius = 15;
+    // 掌部是同一個封閉輪廓的終端，不再於腿前方重疊獨立圓形。
+    const padStartX = toe.x - ux * 9;
+    const padStartY = toe.y - uy * 9;
+
     ctx.save();
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    if (layer === 'rear-leg') {
-      // 23px 圓潤後腿延續原來直徑 30px 的坐姿腳掌；整段在身體／鍵盤後方。
-      const coat = ctx.createLinearGradient(root.x, root.y, toe.x, toe.y);
-      coat.addColorStop(0, legColor);
-      coat.addColorStop(0.84, legColor);
-      coat.addColorStop(1, pawColor);
-      ctx.strokeStyle = coat;
-      ctx.lineWidth = 23;
-      ctx.beginPath();
-      ctx.moveTo(root.x, root.y);
-      ctx.quadraticCurveTo(knee.x, knee.y, toe.x, toe.y);
-      ctx.stroke();
-    } else {
-      // 鍵盤前方只有唯一的接觸腳掌，沒有任何前景腿線穿透鍵帽。
-      ctx.fillStyle = pawColor;
-      ctx.beginPath();
-      ctx.ellipse(toe.x, toe.y, 15, 11.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const coat = ctx.createLinearGradient(root.x, root.y, toe.x, toe.y);
+    coat.addColorStop(0, legColor);
+    coat.addColorStop(0.72, legColor);
+    coat.addColorStop(1, pawColor);
+    ctx.fillStyle = coat;
+    ctx.beginPath();
+    // 根部往身體內多伸 24px，邊緣筆直；與原身體交界沒有弧線或圓點。
+    ctx.moveTo(root.x + nx * rootRadius, root.y + ny * rootRadius);
+    ctx.lineTo(padStartX + nx * padRadius, padStartY + ny * padRadius);
+    ctx.bezierCurveTo(
+      toe.x + nx * padRadius + ux * 7, toe.y + ny * padRadius + uy * 7,
+      toe.x + ux * 11 + nx * 7, toe.y + uy * 11 + ny * 7,
+      toe.x + ux * 11, toe.y + uy * 11,
+    );
+    ctx.bezierCurveTo(
+      toe.x + ux * 11 - nx * 7, toe.y + uy * 11 - ny * 7,
+      toe.x - nx * padRadius + ux * 7, toe.y - ny * padRadius + uy * 7,
+      padStartX - nx * padRadius, padStartY - ny * padRadius,
+    );
+    ctx.lineTo(root.x - nx * rootRadius, root.y - ny * rootRadius);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -1472,18 +1480,16 @@ export class KuroCatEngine {
 
     this.drawTail(ctx);
     this.drawMiniMouse(ctx);
-    // 整條後腿先畫，讓身體遮住臀側根部、鍵盤遮住腿下段，接合不再像黏在身體表面。
-    this.drawHindFoot(ctx, breath, 'rear-leg');
     this.drawRestingHindPaws(ctx, breath);
     this.drawCatBody(ctx, breath, purrShift);
 
-    // 待機前腳放在鍵盤後方，鍵盤能遮住腳掌下緣。
+    // 待機前腳與原有身體輪廓保持在鍵盤後方。
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
     this.drawPaw(ctx, this.rightPaw, breath, 'resting');
     this.drawKeyboard(ctx);
 
-    // 後腳踩鍵的接觸腳掌在鍵帽上，但必須永遠畫在兩隻活動前腳後方。
-    this.drawHindFoot(ctx, breath, 'key-contact');
+    // 按鍵後腿連腳掌一次完整畫在鍵盤上層，不再拆成中間隔著鍵盤的兩層。
+    this.drawHindFoot(ctx, breath);
     this.drawPaw(ctx, this.leftPaw, breath, 'active');
     this.drawPaw(ctx, this.rightPaw, breath, 'active');
     this.drawSleepMarks(ctx);

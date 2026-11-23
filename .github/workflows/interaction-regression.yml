@@ -99,9 +99,10 @@ jobs:
           assert(!engine.includes("ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)'") &&
             !engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
             '布偶貓胸前半透明鬃毛與前腿裝飾線應徹底刪除');
-          assert(engine.includes('ctx.lineWidth = 23;') &&
-            engine.includes('ctx.quadraticCurveTo(knee.x, knee.y, toe.x, toe.y);'),
-            '後腳需使用圓潤且連續的 23px 曲線，不可再縮成細直線');
+          assert(engine.includes('const rootRadius = 12.5;') &&
+            engine.includes('const padRadius = 15;') &&
+            engine.includes('root: { x: anchor.x - 24, y: anchor.y - 18 }'),
+            '後腳從原右後腳根部延長接合段，兩側筆直且與腳掌連成一體');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -111,22 +112,26 @@ jobs:
           );
           assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
             '後腳伸出後不可以在身體根部再畫第二個腳掌');
-          assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 15, 11.5'),
-            '伸出的腳掌必須和待機的原本右後腳掌同尺寸');
+          assert(!activeHindBody.includes('ctx.ellipse(toe.x, toe.y') &&
+            activeHindBody.includes('ctx.bezierCurveTo(') &&
+            activeHindBody.includes('ctx.fill();'),
+            '伸出的右後腳只能有單一封閉輪廓，不能留下孤立圓形腳掌');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
-          assert(engine.includes('const { root, knee, toe } = this.getHindFootGeometry(breath)'),
-            '後腳伸出應由同一隻後腳根部連續到膝關節和鍵帽');
+          assert(engine.includes('const { root, toe } = this.getHindFootGeometry(breath)'),
+            '後腳伸出應由原後腳根部以單一輪廓連續連到鍵帽');
           assert(!engine.includes('getCustomArmGradient('),
             '各貓咪已配置的前臂毛色不得再被自行拼出新漸層');
           const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)');
-          const rearLeg=engine.lastIndexOf("this.drawHindFoot(ctx, breath, 'rear-leg')", body);
           const keyboard=engine.indexOf('this.drawKeyboard(ctx)', body);
-          const rearToe=engine.indexOf("this.drawHindFoot(ctx, breath, 'key-contact')", keyboard);
-          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", rearToe);
-          assert(rearLeg>=0 && body>rearLeg && keyboard>body && rearToe>keyboard && activePaws>rearToe,
-            '後腿須被身體與鍵盤遮擋，只有腳掌在鍵帽前景、兩隻活動前腳後方');
+          const fullHind=engine.indexOf('this.drawHindFoot(ctx, breath);', keyboard);
+          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", fullHind);
+          assert(body>=0 && keyboard>body && fullHind>keyboard && activePaws>fullHind &&
+            engine.split('this.drawHindFoot(ctx, breath);').length===2 &&
+            !engine.includes("this.drawHindFoot(ctx, breath, 'rear-leg')") &&
+            !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
+            '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
           assert(engine.includes('ctx.fillStyle = s.armColor;\n    traceArmPath();'),
             '自訂外觀前臂必須直接使用原有 s.armColor，不能自行改色');
           assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
@@ -344,16 +349,16 @@ jobs:
                   const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
                   engine.setCatAppearance(skin.id,skin);
                   engine.setKeyboardConfig(layout,'cat');
-                  const fronts=[], hindLayers=[], paintedForearms=[];
+                  const fronts=[], hindCalls=[], paintedForearms=[];
                   const oldFront=engine.drawPaw.bind(engine);
                   engine.drawPaw=(ctx,paw,breath,layer)=>{
                     if(layer==='active')fronts.push(paw.side);
                     oldFront(ctx,paw,breath,layer);
                   };
                   const oldHind=engine.drawHindFoot.bind(engine);
-                  engine.drawHindFoot=(ctx,breath,layer)=>{
-                    hindLayers.push(layer);
-                    oldHind(ctx,breath,layer);
+                  engine.drawHindFoot=(ctx,breath)=>{
+                    hindCalls.push('complete');
+                    oldHind(ctx,breath);
                   };
                   const oldArm=engine.drawPlumpCatArm.bind(engine);
                   engine.drawPlumpCatArm=(ctx,side,sx,sy,px,py,squash,crease)=>{
@@ -364,8 +369,8 @@ jobs:
                   if(fronts.join(',')!=='left,right'){
                     throw Error(skin.id+'/'+layout+'/'+state+': 不可繪製第三隻前腳');
                   }
-                  if(hindLayers.join(',')!=='rear-leg,key-contact'){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 後腿與腳掌分層錯誤');
+                  if(hindCalls.join(',')!=='complete'){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 後腿應為一次完整渲染');
                   }
                   if(engine.hindFootAlpha<.60 || !engine.heldKeys.hind){
                     throw Error(skin.id+'/'+layout+'/'+state+': 第三鍵不是後腳處理');
@@ -380,11 +385,11 @@ jobs:
                   const origin=engine.getRightHindFootAnchor(0);
                   const geo=engine.getHindFootGeometry(0);
                   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-                  if(distance(origin,geo.root)>0.01 ||
+                  if(Math.abs(geo.root.x-(origin.x-24))>.01 ||
+                    Math.abs(geo.root.y-(origin.y-18))>.01 ||
                     distance(geo.toe,engine.hindFootTarget)>1 ||
-                    Math.abs(geo.knee.x-(geo.root.x+(geo.toe.x-geo.root.x)*.48+12))>.01 ||
-                    Math.abs(geo.knee.y-(geo.root.y+(geo.toe.y-geo.root.y)*.32-3))>.01){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 後腳未從原本右後腳掌平滑延伸');
+                    Object.hasOwn(geo,'knee')){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 後腳接點沒有向身體延長，或又新增不必要的弧形接點');
                   }
                   const base=engine.spinePoint(1,0);
                   for(const paw of [engine.leftPaw,engine.rightPaw]){
@@ -407,8 +412,8 @@ jobs:
           });
           if(limbChecks.length!==24)throw Error('全部六款雙鍵盤的三鍵與鍵鼠組合都須測試');
           console.log('第三鍵後腳分層驗證：'+limbChecks.length+' 個情境通過');
-          // 同一隻後腳的腳掌只能出現一次：待機位於臀部，按鍵後移至鍵帽。
-          // 直接攔截 Canvas ellipse 呼叫，包含中間過渡幀與兩種鍵盤。
+          // 六外觀 × 雙鍵盤 × 四個透明度：原坐姿右腳掌只在未按鍵時存在。
+          // 按鍵後必須是一條前景完整後腿，且不能另外疊出圓形腳掌。
           const hindPawChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -423,27 +428,40 @@ jobs:
                 engine.setKeyboardConfig(layout,'cat');
                 const base=engine.getRightHindFootAnchor(0);
                 const destination={x:base.x+50,y:base.y+48};
-                const markers=[];
-                const original=ctx.ellipse.bind(ctx);
+                const ellipses=[],fills=[],beziers=[];
+                const ellipse=ctx.ellipse.bind(ctx);
+                const fill=ctx.fill.bind(ctx);
+                const bezier=ctx.bezierCurveTo.bind(ctx);
                 ctx.ellipse=(x,y,rx,ry,...rest)=>{
-                  markers.push({x,y,rx,ry});
-                  return original(x,y,rx,ry,...rest);
+                  ellipses.push({x,y,rx,ry});
+                  return ellipse(x,y,rx,ry,...rest);
                 };
-                const countsAt=(p)=>markers.filter(m=>Math.hypot(m.x-p.x,m.y-p.y)<.1&&
-                    Math.abs(m.rx-15)<.1&&Math.abs(m.ry-11.5)<.1).length;
+                ctx.fill=(...args)=>{fills.push(1);return fill(...args);};
+                ctx.bezierCurveTo=(...args)=>{beziers.push(args);return bezier(...args);};
                 for(const alpha of [0,0.15,0.5,1]){
-                  markers.length=0;
+                  ctx.clearRect(0,0,canvas.width,canvas.height);
+                  ellipses.length=0;fills.length=0;beziers.length=0;
                   engine.hindFootAlpha=alpha;
                   engine.hindFootPos=destination;
                   engine.drawRestingHindPaws(ctx,0);
-                  engine.drawHindFoot(ctx,0,'rear-leg');
-                  engine.drawHindFoot(ctx,0,'key-contact');
-                  const rootCount=countsAt(base);
-                  const toeCount=countsAt(destination);
-                  if(rootCount!==(alpha===0?1:0)||toeCount!==(alpha===0?0:1)){
+                  const before=fills.length;
+                  engine.drawHindFoot(ctx,0);
+                  const rootCount=ellipses.filter(m=>Math.hypot(m.x-base.x,m.y-base.y)<.1 &&
+                    Math.abs(m.rx-15)<.1&&Math.abs(m.ry-11.5)<.1).length;
+                  const detached=ellipses.some(m=>Math.hypot(m.x-destination.x,m.y-destination.y)<.1);
+                  const painted=fills.length-before;
+                  if(rootCount!==(alpha===0?1:0)||detached||
+                    painted!==(alpha===0?0:1)||beziers.length!==(alpha===0?0:2)){
                     throw Error(skin.id+'/'+layout+'/'+alpha+
-                      ': 一隻右後腳不應同時留在臀部並出現在鍵帽 ('+
-                      rootCount+'/'+toeCount+')');
+                      ': 後腳須一體填色，不能穿過鍵盤後只剩獨立腳掌');
+                  }
+                  if(alpha>0){
+                    const {root,toe}=engine.getHindFootGeometry(0);
+                    const x=Math.round((root.x+toe.x)*.5);
+                    const y=Math.round((root.y+toe.y)*.5);
+                    if(ctx.getImageData(x,y,1,1).data[3]<alpha*255*.8){
+                      throw Error(skin.id+'/'+layout+'/'+alpha+': 後腿中間不可斷開');
+                    }
                   }
                   checked.push(skin.id+'/'+layout+'/'+alpha);
                 }
@@ -451,8 +469,8 @@ jobs:
             }
             return checked;
           });
-          if(hindPawChecks.length!==48)throw Error('唯一後腳掌測試應涵蓋全部 48 組狀態');
-          console.log('唯一後腳掌原位／伸出／中途過渡測試：'+hindPawChecks.length+' 組通過');
+          if(hindPawChecks.length!==48)throw Error('完整後腿與腳掌測試應涵蓋全部 48 組狀態');
+          console.log('後腿單一輪廓／無獨立腳掌／動作過渡：'+hindPawChecks.length+' 組通過');
 
 
           // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
