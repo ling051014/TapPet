@@ -1424,13 +1424,16 @@ export class KuroCatEngine {
         const relY = sp.y - hcy;
         const lx0 = sp.x + purrShift - hw - hcx;
         const rx0 = sp.x + purrShift + hw - hcx;
+        // 依偏航角縮放頭部輪廓，保留原本身體及毛色。
+        const headScale = 1 - Math.abs(this.headYaw) * 0.11;
+        const yawShift = this.headYaw * 4;
         leftPts.push({
-          x: hcx + lx0 * cosA - relY * sinA,
-          y: hcy + lx0 * sinA + relY * cosA,
+          x: hcx + (lx0 * headScale + yawShift) * cosA - relY * sinA,
+          y: hcy + (lx0 * headScale + yawShift) * sinA + relY * cosA,
         });
         rightPts.push({
-          x: hcx + rx0 * cosA - relY * sinA,
-          y: hcy + rx0 * sinA + relY * cosA,
+          x: hcx + (rx0 * headScale + yawShift) * cosA - relY * sinA,
+          y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA,
         });
       } else {
         leftPts.push({ x: sp.x + purrShift - hw, y: sp.y });
@@ -1635,7 +1638,8 @@ export class KuroCatEngine {
 
     const drawOneEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      ctx.translate(sideSign * 33 + this.faceTurnX * 0.18, -28);
+      const earScale = 1 - Math.max(0, sideSign * this.headYaw) * 0.12;
+      ctx.translate(sideSign * 33 * earScale + this.faceTurnX * 0.18 + this.headYaw * 3.5, -28 + this.headPitch * 1.7);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
@@ -1767,17 +1771,23 @@ export class KuroCatEngine {
   private drawEyes(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
     const isRagdoll = this.catBreed === 'ragdoll';
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
-    const closedness = Math.max(blinkVal, this.squintAmount * 0.85, this.privacyClose);
+    const closedness = Math.max(
+      blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
+      this.petHeadEnergy * 0.9, this.sleepiness * 0.94, this.privacyClose,
+    );
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
     const eyeXs = [cx - 23.0, cx + 23.0];
-    const rx = 14.8 + this.typingHunch * 1.0;
-    const ry = 13.4 - this.typingHunch * 0.5;
+    const rx = 14.8 + this.typingHunch * 1.0 + this.huntIntensity * 0.85;
+    const ry = 13.4 - this.typingHunch * 0.5 + this.huntIntensity * 1.4;
 
     for (let idx = 0; idx < 2; idx++) {
       const ex = eyeXs[idx];
       ctx.save();
-      ctx.translate(ex, eyeY);
+      // 遠側眼睛隨頭部轉向略為壓縮，保留原本的虹膜顏色。
+      const side = idx === 0 ? -1 : 1;
+      ctx.translate(ex + this.headYaw * 3.5, eyeY + this.headPitch * 2.8);
+      ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
         ctx.strokeStyle = isRagdoll ? '#212533' : '#d4f044';
@@ -1848,8 +1858,9 @@ export class KuroCatEngine {
         // 眼睛向下看鍵盤時，瞳孔貼近虹膜下緣
         const px = this.eyeLookX;
         const py = this.eyeLookY;
-        const pupilRx = 6.2;
-        const pupilRy = 8.8;
+        // 捕獵時由細長瞳孔漸變成大圓瞳。
+        const pupilRx = 6.2 + this.huntIntensity * 5.0;
+        const pupilRy = 8.8 + this.huntIntensity * 2.6;
 
         ctx.fillStyle = isRagdoll ? '#101624' : '#0e0e10';
         ctx.beginPath();
@@ -2719,8 +2730,11 @@ export class KuroCatEngine {
         const relY = sp.y - hcy;
         const lx0 = sp.x + purrShift - hw - hcx;
         const rx0 = sp.x + purrShift + hw - hcx;
-        leftPts.push({ x: hcx + lx0 * cosA - relY * sinA, y: hcy + lx0 * sinA + relY * cosA });
-        rightPts.push({ x: hcx + rx0 * cosA - relY * sinA, y: hcy + rx0 * sinA + relY * cosA });
+        // 自訂外觀採用相同的輕量頭部投影，不改動既有斑紋資料。
+        const headScale = 1 - Math.abs(this.headYaw) * 0.11;
+        const yawShift = this.headYaw * 4;
+        leftPts.push({ x: hcx + (lx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (lx0 * headScale + yawShift) * sinA + relY * cosA });
+        rightPts.push({ x: hcx + (rx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA });
       } else {
         leftPts.push({ x: sp.x + purrShift - hw, y: sp.y });
         rightPts.push({ x: sp.x + purrShift + hw, y: sp.y });
@@ -3014,7 +3028,8 @@ export class KuroCatEngine {
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      ctx.translate(sideSign * 33 + this.faceTurnX * 0.18, -28);
+      const earScale = 1 - Math.max(0, sideSign * this.headYaw) * 0.12;
+      ctx.translate(sideSign * 33 * earScale + this.faceTurnX * 0.18 + this.headYaw * 3.5, -28 + this.headPitch * 1.7);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
@@ -3142,14 +3157,19 @@ export class KuroCatEngine {
 
   private drawCustomEyes(ctx: CanvasRenderingContext2D, s: ResolvedSkin, cx: number, eyeY: number): void {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
-    const closedness = Math.max(blinkVal, this.squintAmount * 0.85, this.privacyClose);
+    const closedness = Math.max(
+      blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
+      this.petHeadEnergy * 0.9, this.sleepiness * 0.94, this.privacyClose,
+    );
     const eyeXs = [cx - 23.0, cx + 23.0];
-    const rx = 14.8 + this.typingHunch * 1.0;
-    const ry = 13.4 - this.typingHunch * 0.5;
+    const rx = 14.8 + this.typingHunch * 1.0 + this.huntIntensity * 0.85;
+    const ry = 13.4 - this.typingHunch * 0.5 + this.huntIntensity * 1.4;
 
     for (let idx = 0; idx < 2; idx++) {
       ctx.save();
-      ctx.translate(eyeXs[idx], eyeY);
+      const side = idx === 0 ? -1 : 1;
+      ctx.translate(eyeXs[idx] + this.headYaw * 3.5, eyeY + this.headPitch * 2.8);
+      ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
         ctx.strokeStyle = s.squintColor;
@@ -3203,7 +3223,7 @@ export class KuroCatEngine {
         const py = this.eyeLookY;
         ctx.fillStyle = s.pupilColor;
         ctx.beginPath();
-        ctx.ellipse(px, py, 6.2, 8.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py, 6.2 + this.huntIntensity * 5.0, 8.8 + this.huntIntensity * 2.6, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (s.eyeCatchlight) {
