@@ -105,3 +105,5 @@ npm run tauri:build    # 編譯 Release 執行檔與安裝檔
 本專案基於 [MIT License](LICENSE) 開源。
 
 - 內建皮膚 **🐳 大肥魚（鯨魚娘）** 執行時素材基於 MIT 開源專案 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)（參考衍生 [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu)）製作，完整許可宣告見 `src/assets/dafeiyu/LICENSE-MIT.txt`。
+
+- 鍵鼠互動、頭部視差及多鍵後腳行為，參考 [chanke17/KuroCat](https://github.com/chanke17/KuroCat) 的 MIT 開源實作重新整合。完整來源與授權聲明見 [第三方授權與致謝](docs/THIRD_PARTY_NOTICES.md)。
