@@ -86,9 +86,9 @@ jobs:
             '禁止把活動前腳改接下腹或另創前後腳共用接點');
           assert(engine.includes('const sh = this.getLiveShoulder(paw, breath);'),
             '兩隻活動前爪必須沿用原本肩膀位置');
-          assert.equal(engine.split('const rShoulder = withCrease ? 14.2 : 11.9;').length - 1, 2,
+          assert.equal(engine.split('const rShoulder = withCrease ? 14.2 : 11.9;').length - 1, 3,
             '打字前臂保留原本肩部半徑，滑鼠前臂改為全段等粗');
-          assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 2,
+          assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 3,
             '打字與鍵鼠並用的既有幾何保留，滑鼠手臂不再中途變細');
           assert.equal(engine.split('const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;').length - 1, 2,
             '六款貓咪應共用相同的中段前臂寬度規則');
