@@ -431,12 +431,13 @@ export class KuroCatEngine {
         press(0x4b, 0x55); // K、U
         break;
       case 'three-keys':
-        press(0x41, 0x53, 0x44); // A、S、D + 後腳
+        // 左右前腳分別按 L、A，第三個 D 由右後腳按下；
+        // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
+        press(0x4c, 0x44, 0x41);
         break;
       case 'combo':
-        // 鍵鼠並用：左前爪操作滑鼠、右前爪按一鍵，另一鍵交給後腳。
-        // 避免示範時憑空畫出第三隻前爪或吞掉多餘鍵位。
-        press(0x41, 0x53);
+        // 左前爪握滑鼠、右前爪按 D、右後腳按 A（各有獨立鍵位）。
+        press(0x41, 0x44);
         this.onMouseDown('left');
         break;
       case 'hunt':
@@ -1102,6 +1103,24 @@ export class KuroCatEngine {
    * 直接沿用舊版身體繪製器的後腳掌橢圓尺寸及毛色。
    * 待機也顯示短圓腳掌，不新增長後腿；第三腳按鍵時原動畫照舊。
    */
+  /** 右後腳按鍵時沿用待機後腳掌的唯一座標，不得另外指定「肩膀」。 */
+  private getRightHindFootAnchor(breath: number): Vec2 {
+    const base = this.spinePoint(1, breath);
+    return { x: base.x + 48, y: base.y + 1 };
+  }
+
+  /** 後腳的根部、膝部及按鍵腳尖分離，三者只屬於同一隻右後腳。 */
+  private getHindFootGeometry(breath: number): { root: Vec2; knee: Vec2; toe: Vec2 } {
+    const root = this.getRightHindFootAnchor(breath);
+    const keyboardBackEdge = this.kbCenterY - this.kbHeight * 0.5;
+    return {
+      root,
+      // 膝部往身體右外側彎折；上段從既有後腳伸出，下段通往按鍵。
+      knee: { x: root.x + 23, y: Math.min(root.y + 24, keyboardBackEdge - 2) },
+      toe: this.hindFootPos,
+    };
+  }
+
   private drawRestingHindPaws(ctx: CanvasRenderingContext2D, breath: number): void {
     const base = this.spinePoint(1, breath);
     const skin = this.customSkin;
@@ -1109,9 +1128,10 @@ export class KuroCatEngine {
     const fill = skin?.pawColor ?? (ragdoll ? '#f7f5f0' : '#141314');
     const stroke = skin?.pawOutlineColor ?? skin?.outlineColor ?? (ragdoll ? '#5d5148' : null);
     // 保留舊版兩隻小圓後腳的半徑與畫法，僅微調到能從身體兩側露出的位置。
+    const rearRight = this.getRightHindFootAnchor(breath);
     const feet = [
       { x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5, alpha: 1 },
-      { x: base.x + 48, y: base.y + 1, rx: 15.0, ry: 11.5, alpha: 1 - this.hindFootAlpha },
+      { x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5, alpha: 1 - this.hindFootAlpha },
     ];
     ctx.save();
     ctx.fillStyle = fill;
@@ -1133,34 +1153,16 @@ export class KuroCatEngine {
   }
 
   /**
-   * 以外觀已有的毛色與斑紋推導肩膀銜接色，避免活動手臂用單一
-   * armColor 覆蓋住身體三花、暹羅與胸前原本的毛色。
+   * 活動前腳從坐姿原有的下腹腿部延伸，而非從胸口再長出新手臂。
+   * 起點保持在原有腿部輪廓內；毛色沿用每款外觀既有 armColor。
    */
-  private getCustomArmGradient(
-    ctx: CanvasRenderingContext2D,
-    s: ResolvedSkin,
-    side: 'left' | 'right',
-    sx: number, sy: number, px: number, py: number,
-  ): CanvasGradient {
-    const coat = ctx.createLinearGradient(sx, sy, px, py);
-    if (s.pattern === 'calico') {
-      // 肩部直接沿用三花對應側的原始毛色，不在橘／黑肩膀留下白色接縫。
-      const flank = side === 'left'
-        ? (s.maskColor ?? s.furColor)
-        : (s.calicoPatchColor ?? s.furColor);
-      coat.addColorStop(0, flank);
-      coat.addColorStop(0.34, flank);
-      coat.addColorStop(0.66, s.armColor);
-    } else if (s.pattern === 'siamese') {
-      // 暹羅由身體側邊既有的暖燕麥色漸層至巧克力色前臂，沒有白色肩塊。
-      coat.addColorStop(0, s.furSecondaryColor);
-      coat.addColorStop(0.42, s.armColor);
-    } else {
-      coat.addColorStop(0, s.furColor);
-      coat.addColorStop(0.20, s.armColor);
-    }
-    coat.addColorStop(1, s.armColor);
-    return coat;
+  private getActiveForelegRoot(paw: PawState, breath: number): Vec2 {
+    const lowerLeg = this.spinePoint(0.93, breath);
+    const sign = paw.side === 'left' ? -1 : 1;
+    // 乳牛貓黑色前臂由白胸外側延伸；三花則由白色前腳內側延伸。
+    const offset = this.customSkin?.pattern === 'tuxedo' ? 39
+      : this.customSkin?.pattern === 'calico' ? 17 : 24;
+    return { x: lowerLeg.x + sign * offset, y: lowerLeg.y };
   }
 
   /**
@@ -1189,13 +1191,7 @@ export class KuroCatEngine {
     // 不再用一整條純色手臂覆蓋原有白胸／虎斑／三花色塊。
     const armRootX = base.x + sign * 24;
     const armRootY = base.y - 6;
-    if (skin) {
-      ctx.strokeStyle = this.getCustomArmGradient(
-        ctx, skin, paw.side, armRootX, armRootY, tip.x, tip.y,
-      );
-    } else {
-      ctx.strokeStyle = armColor;
-    }
+    ctx.strokeStyle = armColor;
     ctx.lineWidth = 17;
     ctx.beginPath();
     ctx.moveTo(armRootX, armRootY);
@@ -1216,9 +1212,9 @@ export class KuroCatEngine {
   }
 
   /**
-   * 第三個鍵只由右後腳操作，與兩隻前爪的 drawPaw 完全分離。
-   * 後腿從臀部／後側伸出並在身體後面繪製，鍵帽前景僅顯示接觸腳掌，
-   * 避免以前景長直線從胸口伸出、看起來像多一隻前腳。
+   * 第三鍵只延伸原本的右後腳。
+   * 後腿在鍵盤後方由既有右後腳掌伸至膝部；其下段與按鍵腳掌
+   * 畫在鍵盤前景。前腳函式完全不參與第三鍵。
    */
   private drawHindFoot(
     ctx: CanvasRenderingContext2D,
@@ -1226,40 +1222,38 @@ export class KuroCatEngine {
     layer: 'rear-leg' | 'key-contact',
   ): void {
     if (this.hindFootAlpha < 0.025 || this.privacyMode) return;
-    const hip = this.spinePoint(0.88, breath);
-    const base = this.spinePoint(1, breath);
-    const target = this.hindFootPos;
-    const s = this.customSkin;
+    const { root, knee, toe } = this.getHindFootGeometry(breath);
+    const skin = this.customSkin;
     const isRagdoll = this.catBreed === 'ragdoll';
-    const rootColor = s
-      ? (s.pattern === 'calico' ? s.calicoPatchColor || s.furColor : s.furColor)
-      : (isRagdoll ? '#f6f2ea' : '#141314');
-    const tipColor = s?.pawColor || (isRagdoll ? '#f7f4ed' : '#141314');
-    const outline = s?.pawOutlineColor || s?.outlineColor ||
+    // 與待機後腳掌取同一種原始毛色，不重新發明後腳顏色。
+    const fill = skin?.pawColor || (isRagdoll ? '#f7f4ed' : '#141314');
+    const outline = skin?.pawOutlineColor || skin?.outlineColor ||
       (isRagdoll ? 'rgba(111, 89, 73, 0.65)' : 'rgba(202, 205, 207, 0.30)');
+
     ctx.save();
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
+    ctx.strokeStyle = fill;
+    ctx.fillStyle = fill;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
     if (layer === 'rear-leg') {
-      // 後腳從低處臀側出發，拋物線先向外繞過身體，再向第三個鍵位彎回；
-      // 不是由胸前肩膀伸出。臀部與前腳分離，清楚辨識第三肢為後腿。
-      const sx = hip.x + 62;
-      const sy = Math.min(base.y - 8, hip.y + 9);
-      const coat = ctx.createLinearGradient(sx, sy, target.x, target.y);
-      coat.addColorStop(0, rootColor);
-      coat.addColorStop(1, tipColor);
-      ctx.strokeStyle = coat;
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      // 後段：精確從待機右後腳掌起筆，繞過臀部外側而非胸部／肩膀。
+      ctx.lineWidth = 15;
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + 19, base.y + 23, target.x, target.y);
+      ctx.moveTo(root.x, root.y);
+      ctx.quadraticCurveTo(root.x + 20, root.y + 2, knee.x, knee.y);
       ctx.stroke();
     } else {
-      // 蓋在對應鍵帽上的只有後腳掌，絕不再從胸口另接一隻前臂。
-      ctx.fillStyle = tipColor;
+      // 前段：膝部自然接往第三個鍵，留在鍵帽前景；不再只有孤立的爪墊。
+      ctx.lineWidth = 12.5;
       ctx.beginPath();
-      ctx.ellipse(target.x, target.y, 11, 8.5, -0.12, 0, Math.PI * 2);
+      ctx.moveTo(knee.x, knee.y);
+      ctx.quadraticCurveTo(knee.x + 9, knee.y + 12, toe.x, toe.y);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(toe.x, toe.y, 11, 8.5, -0.12, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
@@ -2443,8 +2437,8 @@ export class KuroCatEngine {
     const wy = sy + uy * wristDist;
 
     // 依 248px 貓咪身高設定的柔軟身體比例
-    const rShoulder = 14.2;
-    const rWrist = 9.4;
+    const rShoulder = 12.2;
+    const rWrist = 10.2;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 
@@ -2763,7 +2757,8 @@ export class KuroCatEngine {
     // 3）柔軟圓潤的敲鍵或握鼠手臂
     const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
     if (layer === 'active' && activeArmWeight > 0.05) {
-      const sh = this.getLiveShoulder(paw, breath);
+      // 與身體內既有前腿的下緣銜接，避免胸前出現生硬的大圓接縫。
+      const sh = this.getActiveForelegRoot(paw, breath);
       const px = paw.pos.x;
       const mouseClickDrop =
         paw.mode === 'mouse'
@@ -3464,8 +3459,8 @@ export class KuroCatEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    const rShoulder = 14.2;
-    const rWrist = 9.4;
+    const rShoulder = 12.2;
+    const rWrist = 10.2;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 
@@ -3491,7 +3486,7 @@ export class KuroCatEngine {
 
     // 在身體內側起筆並直接融入毛色。不要再額外疊一顆純色肩膀圓點：
     // 暹羅的奶油白圓斑與三花的毛色斷層就是由該圓點造成的。
-    ctx.fillStyle = this.getCustomArmGradient(ctx, s, side, sx, sy, px, py);
+    ctx.fillStyle = s.armColor;
     traceArmPath();
     ctx.fill();
 
@@ -3602,7 +3597,7 @@ export class KuroCatEngine {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    ctx.strokeStyle = this.getCustomArmGradient(ctx, s, paw.side, sh.x, sh.y, cp.x, cp.y);
+    ctx.strokeStyle = s.armColor;
     ctx.lineWidth = 20;
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
