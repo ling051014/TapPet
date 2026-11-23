@@ -517,6 +517,18 @@ export class KuroCatEngine {
     };
   }
 
+  /**
+   * 耳根與頭部外輪廓共用偏航縮放及平移值。
+   * 耳尖／內耳的原始形狀、花紋與獨立抖耳動畫均保持不變。
+   */
+  private getHeadEarAnchor(sideSign: -1 | 1): Vec2 {
+    const headScale = 1 - Math.abs(this.headYaw) * 0.11;
+    return {
+      x: sideSign * 31.5 * headScale + this.headYaw * 4,
+      y: -26,
+    };
+  }
+
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
     const sp = this.spinePoint(paw.shoulderNormY, breath);
     return {
@@ -1645,10 +1657,26 @@ export class KuroCatEngine {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
-      ctx.moveTo(leftPts[0].x + 14 * crownCos + 6 * crownSin, leftPts[0].y + 14 * crownSin - 6 * crownCos);
-      ctx.quadraticCurveTo(crownPt.x, crownPt.y - 2, rightPts[0].x - 14 * crownCos + 6 * crownSin, rightPts[0].y - 14 * crownSin - 6 * crownCos);
+      const crownY = crownPt.y - 2;
+      const topLeft = {
+        x: leftPts[0].x + 14 * crownCos + 6 * crownSin,
+        y: leftPts[0].y + 14 * crownSin - 6 * crownCos,
+      };
+      const topRight = {
+        x: rightPts[0].x - 14 * crownCos + 6 * crownSin,
+        y: rightPts[0].y - 14 * crownSin - 6 * crownCos,
+      };
+      ctx.moveTo(topLeft.x, topLeft.y);
+      ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      // 頭頂右側與輪廓切片使用切線方向一致的曲線，不再硬轉折。
+      ctx.bezierCurveTo(
+        topRight.x + (topRight.x - crownPt.x) * 0.25,
+        topRight.y + (topRight.y - crownY) * 0.25,
+        rightPts[0].x - (rightPts[1].x - rightPts[0].x) * 0.28,
+        rightPts[0].y - (rightPts[1].y - rightPts[0].y) * 0.28,
+        rightPts[0].x, rightPts[0].y,
+      );
 
-      ctx.lineTo(rightPts[0].x, rightPts[0].y);
       for (let i = 0; i < rightPts.length - 1; i++) {
         const p0 = rightPts[i];
         const p1 = rightPts[i + 1];
@@ -1669,7 +1697,13 @@ export class KuroCatEngine {
         const my = (p0.y + p1.y) * 0.5;
         ctx.quadraticCurveTo(p0.x, p0.y, mx, my);
       }
-      ctx.lineTo(leftPts[0].x, leftPts[0].y);
+      // 左側最後一段接回頭頂；首尾切線一致，避免左耳根缺角與凸角。
+      ctx.bezierCurveTo(
+        leftPts[0].x, leftPts[0].y,
+        topLeft.x - (crownPt.x - topLeft.x) * 0.25,
+        topLeft.y - (crownY - topLeft.y) * 0.25,
+        topLeft.x, topLeft.y,
+      );
       ctx.closePath();
     };
 
@@ -1797,8 +1831,8 @@ export class KuroCatEngine {
 
     const drawOneEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      const earPoint = this.projectHeadSurface(sideSign * 33, -28, -3);
-      ctx.translate(earPoint.x + this.faceTurnX * 0.18, earPoint.y);
+      const earPoint = this.getHeadEarAnchor(sideSign);
+      ctx.translate(earPoint.x, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
@@ -2944,9 +2978,25 @@ export class KuroCatEngine {
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
-      ctx.moveTo(leftPts[0].x + 14 * crownCos + 6 * crownSin, leftPts[0].y + 14 * crownSin - 6 * crownCos);
-      ctx.quadraticCurveTo(crownPt.x, crownPt.y - 2, rightPts[0].x - 14 * crownCos + 6 * crownSin, rightPts[0].y - 14 * crownSin - 6 * crownCos);
-      ctx.lineTo(rightPts[0].x, rightPts[0].y);
+      const crownY = crownPt.y - 2;
+      const topLeft = {
+        x: leftPts[0].x + 14 * crownCos + 6 * crownSin,
+        y: leftPts[0].y + 14 * crownSin - 6 * crownCos,
+      };
+      const topRight = {
+        x: rightPts[0].x - 14 * crownCos + 6 * crownSin,
+        y: rightPts[0].y - 14 * crownSin - 6 * crownCos,
+      };
+      ctx.moveTo(topLeft.x, topLeft.y);
+      ctx.quadraticCurveTo(crownPt.x, crownY, topRight.x, topRight.y);
+      // 頭頂右側與輪廓切片使用切線方向一致的曲線，不再硬轉折。
+      ctx.bezierCurveTo(
+        topRight.x + (topRight.x - crownPt.x) * 0.25,
+        topRight.y + (topRight.y - crownY) * 0.25,
+        rightPts[0].x - (rightPts[1].x - rightPts[0].x) * 0.28,
+        rightPts[0].y - (rightPts[1].y - rightPts[0].y) * 0.28,
+        rightPts[0].x, rightPts[0].y,
+      );
       for (let i = 0; i < rightPts.length - 1; i++) {
         const p0 = rightPts[i];
         const p1 = rightPts[i + 1];
@@ -2959,7 +3009,13 @@ export class KuroCatEngine {
         const p1 = leftPts[i - 1];
         ctx.quadraticCurveTo(p0.x, p0.y, (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
       }
-      ctx.lineTo(leftPts[0].x, leftPts[0].y);
+      // 左側最後一段接回頭頂；首尾切線一致，避免左耳根缺角與凸角。
+      ctx.bezierCurveTo(
+        leftPts[0].x, leftPts[0].y,
+        topLeft.x - (crownPt.x - topLeft.x) * 0.25,
+        topLeft.y - (crownY - topLeft.y) * 0.25,
+        topLeft.x, topLeft.y,
+      );
       ctx.closePath();
     };
 
@@ -3191,8 +3247,8 @@ export class KuroCatEngine {
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
-      const earPoint = this.projectHeadSurface(sideSign * 33, -28, -3);
-      ctx.translate(earPoint.x + this.faceTurnX * 0.18, earPoint.y);
+      const earPoint = this.getHeadEarAnchor(sideSign);
+      ctx.translate(earPoint.x, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch));
 
       const earPath = () => {
