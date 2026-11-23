@@ -1,0 +1,216 @@
+import type { KeySpec, KeyboardLayoutId } from './keyboardLayout';
+
+export interface InteractionKeys {
+  left: KeySpec | null;
+  right: KeySpec | null;
+  hind: KeySpec | null;
+}
+
+export interface InteractionState {
+  hunting: number;
+  sleepiness: number;
+  headYaw: number;
+  headPitch: number;
+  eyeAlert: number;
+  mouseSpeed: number;
+  pressedKeys: number;
+  hindActive: boolean;
+  mouseAndKeyboard: boolean;
+}
+
+/**
+ * 將原生鍵盤、滑鼠與撫摸訊號協調成貓咪的行為狀態。
+ * 參考 chanke17/KuroCat 的 CatPhysics 狀態機，保留原有 KuroCat-TW 的外型及事件介面。
+ * 不記錄輸入文字，只在記憶體中暫存目前按住的虛擬鍵碼。
+ */
+export class InteractionBehavior {
+  private held = new Map<number, { spec: KeySpec; order: number }>();
+  private nextOrder = 0;
+  private lastActivity = 0;
+  private lastMouseMove = -100000;
+  private lastMouseX = 0.5;
+  private lastMouseY = 0.5;
+  private lastMouseTime = -100000;
+  private lastKeyTime = -100000;
+  private lastPetTime = -100000;
+  private velocity = 0;
+  private huntTarget = 0;
+  private huntUntil = -100000;
+  private hunting = 0;
+  private sleepiness = 0;
+  private yaw = 0;
+  private pitch = 0;
+  private yawSpeed = 0;
+  private pitchSpeed = 0;
+  private eyeAlert = 0;
+  private lastKeyPoint = { x: 0.5, y: 0.7 };
+  private combo = false;
+
+  begin(now: number): void {
+    this.lastActivity = now;
+  }
+
+  keyDown(vk: number, spec: KeySpec, now: number, logicalX: number, logicalY: number): void {
+    if (!this.held.has(vk)) this.held.set(vk, { spec, order: ++this.nextOrder });
+    this.lastKeyTime = now;
+    this.lastKeyPoint = { x: logicalX, y: logicalY };
+    this.lastActivity = now;
+    this.sleepiness = 0;
+    this.eyeAlert = Math.max(this.eyeAlert, 0.3);
+  }
+
+  keyUp(vk: number): void {
+    this.held.delete(vk);
+  }
+
+  mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): void {
+    if (this.lastMouseTime > 0) {
+      const dt = Math.max(0.008, (now - this.lastMouseTime) / 1000);
+      if (dt < 0.45) {
+        const dx = (nx - this.lastMouseX) * logicalW;
+        const dy = (ny - this.lastMouseY) * logicalH;
+        const speed = Math.hypot(dx, dy) / dt;
+        this.velocity = Math.max(this.velocity * 0.54, Math.min(1800, speed));
+        // 短促甩動滑鼠也能觸發捕獵；慢速移動不會意外進入捕獵。
+        if (speed > 210) {
+          this.huntTarget = Math.max(this.huntTarget, Math.min(1, 0.50 + (speed - 210) / 510));
+          this.huntUntil = now + 900;
+        }
+      }
+    }
+    this.lastMouseX = nx;
+    this.lastMouseY = ny;
+    this.lastMouseTime = now;
+    this.lastMouseMove = now;
+    this.lastActivity = now;
+    this.sleepiness = 0;
+  }
+
+  mouseClick(now: number): void {
+    this.lastActivity = now;
+    this.sleepiness = 0;
+    this.eyeAlert = Math.max(this.eyeAlert, 0.27);
+  }
+
+  pet(now: number): void {
+    this.lastPetTime = now;
+    this.lastActivity = now;
+    this.sleepiness = 0;
+    this.huntTarget = 0;
+    this.huntUntil = -100000;
+  }
+
+  reset(): void {
+    this.held.clear();
+    this.huntTarget = 0;
+    this.hunting = 0;
+    this.combo = false;
+  }
+
+  chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId): InteractionKeys {
+    const recent = [...this.held.values()].sort((a, b) => b.order - a.order);
+    const unique: KeySpec[] = [];
+    const ids = new Set<string>();
+    for (const item of recent) {
+      if (!ids.has(item.spec.id)) {
+        unique.push(item.spec);
+        ids.add(item.spec.id);
+      }
+    }
+    if (unique.length === 0) return { left: null, right: null, hind: null };
+    const totalUnits = layout === '108' ? 22.7 : 15;
+    const horizontal = (key: KeySpec): number => {
+      const u = key.uStart + key.uWidth * 0.5;
+      return orientation === 'cat' ? totalUnits - u : u;
+    };
+    let left: KeySpec | null = null;
+    let right: KeySpec | null = null;
+    let hind: KeySpec | null = null;
+    if (mouseActive) {
+      // 左爪握滑鼠，右爪敲最近的一鍵；剩下的鍵由後腳幫忙按。
+      right = unique[0] ?? null;
+      hind = unique.length >= 2 ? unique[1] : null;
+    } else {
+      const sorted = [...unique].sort((a, b) => horizontal(a) - horizontal(b));
+      left = sorted[0] ?? null;
+      right = sorted.length > 1 ? sorted[sorted.length - 1] : null;
+      if (unique.length >= 3) {
+        hind = unique.find(k => k.id !== left?.id && k.id !== right?.id) ?? null;
+      } else if (unique.length === 1 && horizontal(unique[0]) > totalUnits * 0.54) {
+        right = unique[0];
+        left = null;
+      }
+    }
+    return { left, right, hind };
+  }
+
+  update(
+    dt: number,
+    now: number,
+    cursorX: number,
+    cursorY: number,
+    eyeOriginX: number,
+    eyeOriginY: number,
+    petEnergy: number,
+    privacy: boolean,
+    mouseDown: boolean,
+  ): InteractionState {
+    const step = Math.min(0.05, Math.max(0.001, dt));
+    const smooth = (rate: number): number => 1 - Math.exp(-rate * step);
+    this.velocity *= Math.exp(-5.5 * step);
+    const petting = petEnergy > 0.25 || now - this.lastPetTime < 300;
+    if (privacy || petting) {
+      this.huntTarget = 0;
+      this.huntUntil = -100000;
+    } else if (now > this.huntUntil) {
+      this.huntTarget = Math.max(0, this.huntTarget - step * 0.88);
+    }
+    this.hunting += (this.huntTarget - this.hunting) * smooth(this.huntTarget > this.hunting ? 11 : 5.3);
+    this.hunting = Math.max(0, Math.min(1, this.hunting));
+
+    const idleMs = now - Math.max(this.lastActivity, this.lastKeyTime, this.lastMouseMove, this.lastPetTime);
+    const sleepTarget = this.held.size === 0 && !mouseDown && !privacy && idleMs > 45000
+      ? Math.min(1, (idleMs - 45000) / 35000)
+      : 0;
+    this.sleepiness += (sleepTarget - this.sleepiness) * smooth(sleepTarget > 0 ? 1.5 : 6.0);
+
+    const recentTyping = now - this.lastKeyTime < 650 || this.held.size > 0;
+    const recentMouse = now - this.lastMouseMove < 1200;
+    let gazeX = Math.max(-1, Math.min(1, (cursorX - eyeOriginX) * 1.65));
+    let gazeY = Math.max(-1, Math.min(1, (cursorY - eyeOriginY) * 1.65));
+    if (recentTyping && !recentMouse) {
+      gazeX = Math.max(-0.95, Math.min(0.95, (this.lastKeyPoint.x - eyeOriginX) * 1.7));
+      gazeY = Math.max(-0.4, Math.min(0.95, (this.lastKeyPoint.y - eyeOriginY) * 1.6));
+    } else if (recentTyping && recentMouse) {
+      const keyX = Math.max(-0.9, Math.min(0.9, (this.lastKeyPoint.x - eyeOriginX) * 1.7));
+      gazeX = gazeX * 0.72 + keyX * 0.28;
+      gazeY = gazeY * 0.72 + 0.25;
+    }
+    const targetYaw = this.sleepiness > 0.45 ? 0 : gazeX;
+    const targetPitch = this.sleepiness > 0.45 ? this.sleepiness * 0.45 : gazeY;
+    // 與參考實作相同的阻尼彈簧轉頭，捕獵時反應會更快。
+    const spring = (value: number, speed: number, target: number, stiffness: number, damping: number): [number, number] => {
+      const nextSpeed = (speed + (target - value) * stiffness * step) * Math.exp(-damping * step);
+      return [Math.max(-1, Math.min(1, value + nextSpeed * step)), nextSpeed];
+    };
+    [this.yaw, this.yawSpeed] = spring(this.yaw, this.yawSpeed, targetYaw, 78 + this.hunting * 80, 12.0);
+    [this.pitch, this.pitchSpeed] = spring(this.pitch, this.pitchSpeed, targetPitch, 78 + this.hunting * 80, 12.0);
+    this.eyeAlert += (0 - this.eyeAlert) * smooth(4.2);
+    this.combo = this.held.size > 0 && (recentMouse || mouseDown);
+    return this.snapshot();
+  }
+
+  snapshot(): InteractionState {
+    return {
+      hunting: this.hunting,
+      sleepiness: this.sleepiness,
+      headYaw: this.yaw,
+      headPitch: this.pitch,
+      eyeAlert: this.eyeAlert,
+      mouseSpeed: this.velocity,
+      pressedKeys: this.held.size,
+      hindActive: this.held.size >= 3 || (this.combo && this.held.size >= 2),
+      mouseAndKeyboard: this.combo,
+    };
+  }
+}
