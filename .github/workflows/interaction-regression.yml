@@ -148,8 +148,9 @@ jobs:
           const forelegCode=engine.slice(
             engine.indexOf('private drawRestingFrontPaw('),engine.indexOf('private drawHindFoot('));
           assert(engine.includes("const pawDrop = this.keyboardLayout === '108' ? 23 : 19;") &&
-            forelegCode.includes('Math.PI * 1.08, Math.PI * 1.92'),
-            '待機前腳掌必須縮短並露出鍵盤上緣，不能只畫被遮住的下半圈');
+            forelegCode.includes('ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI);') &&
+            !forelegCode.includes('Math.PI * 1.08, Math.PI * 1.92'),
+            '待機前腳掌不得擅自新增圓形外框；僅保留原始腳掌下半圈描線');
           assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
             forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&

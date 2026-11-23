@@ -1269,13 +1269,9 @@ export class KuroCatEngine {
     ctx.beginPath();
     ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI * 2);
     ctx.fill();
+    // 腳掌保留原本的下半圈描線，不新增上半圈外框或第二層圓圈。
     ctx.strokeStyle = outline;
     ctx.lineWidth = 1.25;
-    // 上半圈是露在鍵盤上緣的唯一可見腳掌邊界；原本只畫下半圈會被鍵盤完全遮住。
-    ctx.beginPath();
-    ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.stroke();
-    // 保留原始腳掌下緣形狀，由鍵盤自然遮擋。
     ctx.beginPath();
     ctx.ellipse(tip.x, tip.y, 13.5, 10.5, sign * 0.10, 0, Math.PI);
     ctx.stroke();
