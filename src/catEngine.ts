@@ -1153,23 +1153,6 @@ export class KuroCatEngine {
   }
 
   /**
-   * 活動前腳從坐姿原有的下腹腿部延伸，而非從胸口再長出新手臂。
-   * 起點保持在原有腿部輪廓內；毛色沿用每款外觀既有 armColor。
-   */
-  private getActiveForelegRoot(paw: PawState, breath: number): Vec2 {
-    const lowerLeg = this.spinePoint(0.93, breath);
-    const sign = paw.side === 'left' ? -1 : 1;
-    // 乳牛貓黑色前臂由白胸外側延伸；三花則由白色前腳內側延伸。
-    // 虎斑和乳牛貓的腹部有另一種毛色，手臂需從腹部外側的腿線接出，
-    // 否則身體內的白腹會被橘／黑色前臂直接切開。
-    const pattern = this.customSkin?.pattern;
-    const offset = pattern === 'tuxedo' || pattern === 'tabby' ? 39
-      : pattern === 'siamese' ? 35
-      : pattern === 'calico' ? 17 : 24;
-    return { x: lowerLeg.x + sign * offset, y: lowerLeg.y };
-  }
-
-  /**
    * 前腳在閒置時保持自然放下，而非只在身體上畫到一半的腿部線條。
    * 腳掌位於身體底部與鍵盤上緣之間，無論摸頭、睡眠或隱私狀態都可見。
    */
@@ -2441,8 +2424,8 @@ export class KuroCatEngine {
     const wy = sy + uy * wristDist;
 
     // 依 248px 貓咪身高設定的柔軟身體比例
-    const rShoulder = 12.2;
-    const rWrist = 10.2;
+    const rShoulder = 14.2;
+    const rWrist = 9.4;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 
@@ -2761,8 +2744,8 @@ export class KuroCatEngine {
     // 3）柔軟圓潤的敲鍵或握鼠手臂
     const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
     if (layer === 'active' && activeArmWeight > 0.05) {
-      // 與身體內既有前腿的下緣銜接，避免胸前出現生硬的大圓接縫。
-      const sh = this.getActiveForelegRoot(paw, breath);
+      // 前腳維持原本肩膀的定位；不可把前臂改接到下腹或後腳。
+      const sh = this.getLiveShoulder(paw, breath);
       const px = paw.pos.x;
       const mouseClickDrop =
         paw.mode === 'mouse'
@@ -3463,8 +3446,8 @@ export class KuroCatEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    const rShoulder = 12.2;
-    const rWrist = 10.2;
+    const rShoulder = 14.2;
+    const rWrist = 9.4;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 

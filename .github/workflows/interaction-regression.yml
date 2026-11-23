@@ -72,8 +72,14 @@ jobs:
             const rise = 18 * (1 - (1 - t) * (1 - t));
             assert(alpha > 0 && alpha < 1 && rise > 0, '每個動畫階段需同時上浮及淡出');
           }
-          assert(engine.includes('private getActiveForelegRoot('),
-            '活動前爪只能從原有下腹腿部延伸，不可從胸前長出新手臂');
+          assert(!engine.includes('private getActiveForelegRoot('),
+            '禁止把活動前腳改接下腹或另創前後腳共用接點');
+          assert(engine.includes('const sh = this.getLiveShoulder(paw, breath);'),
+            '兩隻活動前爪必須沿用原本肩膀位置');
+          assert.equal(engine.split('const rShoulder = 14.2;').length - 1, 2,
+            '一般與自訂貓咪前臂必須維持原本肩膀寬度');
+          assert.equal(engine.split('const rWrist = 9.4;').length - 1, 2,
+            '一般與自訂貓咪手腕必須維持原本寬度');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -216,7 +222,7 @@ jobs:
                   const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
                   engine.setCatAppearance(skin.id,skin);
                   engine.setKeyboardConfig(layout,'cat');
-                  const fronts=[], hindLayers=[];
+                  const fronts=[], hindLayers=[], paintedForearms=[];
                   const oldFront=engine.drawPaw.bind(engine);
                   engine.drawPaw=(ctx,paw,breath,layer)=>{
                     if(layer==='active')fronts.push(paw.side);
@@ -226,6 +232,11 @@ jobs:
                   engine.drawHindFoot=(ctx,breath,layer)=>{
                     hindLayers.push(layer);
                     oldHind(ctx,breath,layer);
+                  };
+                  const oldArm=engine.drawPlumpCatArm.bind(engine);
+                  engine.drawPlumpCatArm=(ctx,side,sx,sy,px,py,squash,crease)=>{
+                    paintedForearms.push({side,x:sx,y:sy});
+                    oldArm(ctx,side,sx,sy,px,py,squash,crease);
                   };
                   engine.renderStatePreview(state);
                   if(fronts.join(',')!=='left,right'){
@@ -254,9 +265,15 @@ jobs:
                   }
                   const base=engine.spinePoint(1,0);
                   for(const paw of [engine.leftPaw,engine.rightPaw]){
-                    const root=engine.getActiveForelegRoot(paw,0);
-                    if(root.y<base.y-31 || root.y>base.y || root.x<base.x-55 || root.x>base.x+55){
-                      throw Error(skin.id+'/'+layout+'/'+state+': 前臂根部仍然接在胸口');
+                    const root=engine.getLiveShoulder(paw,0);
+                    const expected=engine.spinePoint(paw.shoulderNormY,0);
+                    if(Math.abs(root.x-(expected.x+paw.shoulderHalfX))>.01 ||
+                       Math.abs(root.y-expected.y)>.01 || root.y>base.y-70){
+                      throw Error(skin.id+'/'+layout+'/'+state+': 前爪被移到腹部或後腳位置');
+                    }
+                    if(!paintedForearms.some(a=>a.side===paw.side &&
+                       Math.abs(a.x-root.x)<.05 && Math.abs(a.y-root.y)<2)){
+                      throw Error(skin.id+'/'+layout+'/'+state+': 真正畫出的前爪沒有從肩膀伸出');
                     }
                   }
                   results.push(skin.id+'/'+layout+'/'+state);
@@ -268,7 +285,7 @@ jobs:
           if(limbChecks.length!==24)throw Error('全部六款雙鍵盤的三鍵與鍵鼠組合都須測試');
           console.log('第三鍵後腳分層驗證：'+limbChecks.length+' 個情境通過');
 
-          // 使用各款既有 armColor 直接畫活動前臂，前臂根部接到下腹，
+          // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
           // 不以任意混色或在肩膀補大色塊來假裝接縫正常。
           const armColorChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
@@ -295,20 +312,13 @@ jobs:
                 if(pixel[3]<220 || expected.some((v,i)=>Math.abs(v-pixel[i])>10)){
                   throw Error(skin.id+'/'+side+' 活動前臂顏色未使用既有 armColor');
                 }
+                const paw=side==='left'?engine.leftPaw:engine.rightPaw;
                 const base=engine.spinePoint(1,0);
-                const root=engine.getActiveForelegRoot(side==='left'?engine.leftPaw:engine.rightPaw,0);
-                if(root.y>=base.y || root.y<=base.y-32){
-                  throw Error(skin.id+'/'+side+' 前臂沒有接續原有下腹腿部');
-                }
-                const lateral=Math.abs(root.x-base.x);
-                if((s.pattern==='tabby'||s.pattern==='tuxedo') && lateral<37){
-                  throw Error(skin.id+'/'+side+' 活動前腿切入異色腹部');
-                }
-                if(s.pattern==='siamese' && lateral<33){
-                  throw Error(skin.id+'/'+side+' 深色前腿接在奶油色腹部中央');
-                }
-                if(s.pattern==='calico' && lateral>20){
-                  throw Error(skin.id+'/'+side+' 白色前爪錯接到側邊色塊');
+                const root=engine.getLiveShoulder(paw,0);
+                const shoulder=engine.spinePoint(paw.shoulderNormY,0);
+                if(root.y>base.y-70 || Math.abs(root.y-shoulder.y)>.01 ||
+                   Math.abs(root.x-shoulder.x-paw.shoulderHalfX)>.01){
+                  throw Error(skin.id+'/'+side+' 前臂定位沒有恢復原本肩膀');
                 }
                 checked.push(skin.id+'/'+side);
               }
