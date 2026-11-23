@@ -146,11 +146,12 @@ export class KuroCatEngine {
       // 原坐姿不變，鍵盤略往前移，留給靜止前爪自然放置的空間。
       this.catTopY = 66;
       this.catBaseY = 292;
-      this.kbCenterX = 290;
-      this.kbCenterY = 374;
-      this.kbWidth = 398;
-      this.kbHeight = 96;
-      this.kbTiltRad = (2.4 * Math.PI) / 180;
+      // 降低俯視角度：保留鍵盤後緣 y=323，縮短往觀眾方向的縱深。
+      this.kbCenterX = 280;
+      this.kbCenterY = 362;
+      this.kbWidth = 360;
+      this.kbHeight = 72;
+      this.kbTiltRad = (1.3 * Math.PI) / 180;
       this.mouseBaseX = 46;
       this.mouseBaseY = 360;
     } else {
@@ -160,11 +161,12 @@ export class KuroCatEngine {
       // 保留原坐姿比例，後腳與鍵盤有小段空間容納前腳。
       this.catTopY = 76;
       this.catBaseY = 302;
-      this.kbCenterX = 214;
-      this.kbCenterY = 366;
-      this.kbWidth = 266;
-      this.kbHeight = 74;
-      this.kbTiltRad = (3.4 * Math.PI) / 180;
+      // 保留鍵盤後緣 y=326，讓待機前腳與原本的身體距離不變。
+      this.kbCenterX = 204;
+      this.kbCenterY = 357;
+      this.kbWidth = 236;
+      this.kbHeight = 56;
+      this.kbTiltRad = (1.8 * Math.PI) / 180;
       this.mouseBaseX = 46;
       this.mouseBaseY = 351;
     }
@@ -215,11 +217,11 @@ export class KuroCatEngine {
   private readonly catHeight = 226;
 
   // 坐在貓咪下方的機械鍵盤底座
-  private kbCenterX = 214;
-  private kbCenterY = 366;
-  private kbWidth = 266;
-  private kbHeight = 74;
-  private kbTiltRad = (3.4 * Math.PI) / 180;
+  private kbCenterX = 204;
+  private kbCenterY = 357;
+  private kbWidth = 236;
+  private kbHeight = 56;
+  private kbTiltRad = (1.8 * Math.PI) / 180;
 
   // 鍵盤左側、依實際比例繪製的白色橢圓滑鼠
   private mouseBaseX = 46;
@@ -832,21 +834,27 @@ export class KuroCatEngine {
 
   // ---- 鍵盤、鍵帽與貓爪共用的透視投影 ----
 
+  private getKeyboardSurface(): { farHalf: number; nearHalf: number; farY: number; nearY: number } {
+    // 低角度、長焦感的弱透視：近側只比遠側略寬，不將鍵盤攤成扇形。
+    // 鍵帽、外殼及爪尖限制共用同一組邊界。
+    return {
+      farHalf: (this.kbWidth * 0.98) / 2 - 5,
+      nearHalf: (this.kbWidth * 1.02) / 2 - 5,
+      farY: -this.kbHeight / 2 + 4,
+      nearY: this.kbHeight / 2 - 4,
+    };
+  }
+
   private projectKeyboardLocalPoint(screenU: number, screenRow: number): Vec2 {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const u = Math.max(0, Math.min(1, screenU / layout.totalUnits));
     const t = Math.max(0, Math.min(1, screenRow / layout.totalRows));
+    const { farHalf, nearHalf, farY, nearY } = this.getKeyboardSurface();
 
-    // 使用單一投影函式：頂部較遠、底部較近；遠排高度較短。
-    // 外框與鍵帽共用左右邊界，不能再只縮放鍵帽寬度。
-    const depth = t / (1 + 0.22 * (1 - t));
-    // 完全保留已驗收的鍵位透視。外框留白由外殼尺寸負責，
-    // 不再透過縮小整個鍵盤去補角落留白。
-    const farHalf = (this.kbWidth * 0.955) / 2 - 5;
-    const nearHalf = (this.kbWidth * 1.035) / 2 - 5;
+    // 讓列距的透視縮短與近遠端寬度來自同一比例，不另加誇張的縱深變形。
+    const perspective = nearHalf / farHalf - 1;
+    const depth = t / (1 + perspective * (1 - t));
     const halfWidth = farHalf + (nearHalf - farHalf) * depth;
-    const farY = -this.kbHeight / 2 + 4;
-    const nearY = this.kbHeight / 2 - 4;
 
     return {
       x: (u * 2 - 1) * halfWidth,
@@ -872,7 +880,7 @@ export class KuroCatEngine {
   private getKeyWorldCenter(spec: KeySpec): Vec2 {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const catFacing = this.keyboardOrientation === 'cat';
-    const u = Math.max(0.65, Math.min(layout.totalUnits - 0.65, spec.uStart + spec.uWidth * 0.5));
+    const u = Math.max(0, Math.min(layout.totalUnits, spec.uStart + spec.uWidth * 0.5));
     const row = spec.rowY ?? spec.row;
     const span = spec.rowSpan ?? 1;
     // 頂面中心位於鍵位深度約 43% 處，翻轉視角時同步反向。
@@ -880,25 +888,26 @@ export class KuroCatEngine {
   }
 
   private clampToKeyboardSurface(pt: Vec2): Vec2 {
-    // 轉換至鍵盤局部座標並限制位置，確保圓潤的貓爪不會超出鍵盤邊框
+    // 逆轉與鍵帽繪製相同的位移、旋轉，再依實際梯形限制爪尖位置。
+    const centerY = this.kbCenterY + this.kbBounce * 1.1;
     const dx = pt.x - this.kbCenterX;
-    const dy = pt.y - this.kbCenterY;
+    const dy = pt.y - centerY;
     const cos = Math.cos(-this.kbTiltRad);
     const sin = Math.sin(-this.kbTiltRad);
     const lx = dx * cos - dy * sin;
     const ly = dx * sin + dy * cos;
 
-    const maxX = this.kbWidth * 0.5 - 15;
-    const minY = -this.kbHeight * 0.5 + 8;
-    const maxY = this.kbHeight * 0.5 - 14;
+    const { farHalf, nearHalf, farY, nearY } = this.getKeyboardSurface();
+    const cy = Math.max(farY + 2, Math.min(nearY - 2, ly));
+    const depth = (cy - farY) / (nearY - farY);
+    const maxX = farHalf + (nearHalf - farHalf) * depth - 2;
     const cx = Math.max(-maxX, Math.min(maxX, lx));
-    const cy = Math.max(minY, Math.min(maxY, ly));
 
     const rcos = Math.cos(this.kbTiltRad);
     const rsin = Math.sin(this.kbTiltRad);
     return {
       x: this.kbCenterX + cx * rcos - cy * rsin,
-      y: this.kbCenterY + cx * rsin + cy * rcos,
+      y: centerY + cx * rsin + cy * rcos,
     };
   }
 
@@ -2480,20 +2489,19 @@ export class KuroCatEngine {
     ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1);
     ctx.rotate(this.kbTiltRad);
 
-    // 真實 3D 梯形鍵盤透視：遠端上緣較窄，近端下緣較寬；
-    // 貓咪視角（空白鍵在上方窄邊）與觀眾視角（Esc／功能鍵列在上方窄邊）皆正確投影
-    // 在已驗收的鍵位投影外側加寬外殼，保留四角的圓角留白，
-    // 不更動原本的透視斜率、鍵位分佈或貓爪落點。
-    const topHalfW = (this.kbWidth * 0.955) / 2 + 4;
-    const botHalfW = (this.kbWidth * 1.035) / 2 + 4;
-    const halfH = this.kbHeight / 2 + 3;
+    // 鍵盤後緣仍靠著貓咪，頂面不再大幅攤開。
+    // 保留原 180° 鍵位方向與立體鍵帽；外殼依共用投影保留圓角留白。
+    const { farHalf, nearHalf, nearY } = this.getKeyboardSurface();
+    const topHalfW = farHalf + 9;
+    const botHalfW = nearHalf + 9;
+    const halfH = nearY + 7;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
     ctx.shadowBlur = 11;
     ctx.shadowOffsetY = 5;
     ctx.fillStyle = '#191a1e';
-    this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
+    this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 6.5, 6.5);
     ctx.fill();
     ctx.restore();
 
