@@ -10,6 +10,7 @@ import {
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
+import type { PreviewStateId } from './previewStates';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -375,39 +376,101 @@ export class KuroCatEngine {
   }
 
   /**
-   * 在獨立畫布上產生指定姿態的實際引擎畫面；不啟用全域鍵鼠監聽。
-   * 由狀態對照畫廊使用，合成按鍵不會寫入儲存空間或送到外部。
+   * 以桌寵本身的 Canvas 引擎產生獨立姿態畫面，非網站 UI 截圖。
+   * 每個預覽使用新實例；只模擬正式支援的鍵盤、滑鼠及撫摸事件。
+   * 型別由 src/previewStates.ts 衍生，新狀態未補對應行為會編譯失敗。
    */
-  public renderStatePreview(state: 'idle' | 'look-up' | 'look-down' | 'hunt' | 'three-keys' | 'combo' | 'pet' | 'sleep' | 'privacy'): void {
-    const t = performance.now();
-    this.showKeyBubbles = false;
+  public renderStatePreview(state: PreviewStateId): void {
+    const now = performance.now();
+    const statesWithBubbles: PreviewStateId[] = [
+      'typing', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle',
+    ];
+    this.showKeyBubbles = statesWithBubbles.includes(state);
     this.setPrivacyMode(false);
     this.clearHeldInputs();
-    this.interaction.begin(state === 'sleep' ? t - 90000 : t);
-    const key = (vk: number) => this.onKeyDown(vk, false);
+    this.onWindowCursor(0.5, 0.5, false);
+    this.interaction.begin(state === 'sleep' ? now - 90000 : now);
 
-    if (state === 'look-up') this.onGlobalMouseMove(0.18, 0.18);
-    if (state === 'look-down') this.onGlobalMouseMove(0.85, 0.82);
-    if (state === 'hunt') {
-      this.onGlobalMouseMove(0.14, 0.32);
-      this.onGlobalMouseMove(0.88, 0.24);
-    }
-    if (state === 'three-keys' || state === 'combo') {
-      key(0x41); key(0x53); key(0x44);
-      if (state === 'combo') this.onMouseDown('left');
-    }
-    if (state === 'pet') {
-      this.onWindowCursor(0.44, 0.27, true);
-      this.onWindowCursor(0.47, 0.29, true);
-      this.onWindowCursor(0.44, 0.27, true);
-      this.onWindowCursor(0.47, 0.29, true);
-    }
-    if (state === 'privacy') this.setPrivacyMode(true);
+    const press = (...keys: number[]): void => {
+      keys.forEach(vk => this.onKeyDown(vk, false));
+    };
+    const move = (x: number, y: number): void => {
+      this.onWindowCursor(x, y, false);
+      this.onGlobalMouseMove(x, y);
+    };
+    const rub = (head: boolean): void => {
+      // 模擬一段實際的滑鼠撫摸，並讓能量收斂至可辨識的姿態。
+      const y = head ? 0.28 : 0.61;
+      this.onWindowCursor(0.43, y, true);
+      this.onWindowCursor(0.47, y + 0.01, true);
+      this.onWindowCursor(0.43, y, true);
+      this.onWindowCursor(0.47, y + 0.01, true);
+      this.petEnergy = 1;
+      if (head) this.petHeadEnergy = 1;
+      else this.petBodyEnergy = 1;
+      this.interaction.pet(now);
+    };
 
-    // 以固定時間步長收斂到可比較的姿態。睡眠狀態使用較長的模擬步數。
-    const frames = state === 'sleep' ? 100 : state === 'idle' ? 18 : 24;
+    switch (state) {
+      case 'idle':
+      case 'sleep':
+        break;
+      case 'look-up':
+        move(0.16, 0.16);
+        break;
+      case 'look-down':
+        move(0.85, 0.80);
+        break;
+      case 'typing':
+        press(0x4b, 0x55); // K、U
+        break;
+      case 'three-keys':
+        press(0x41, 0x53, 0x44); // A、S、D + 後腳
+        break;
+      case 'combo':
+        press(0x41, 0x53, 0x44);
+        this.onMouseDown('left');
+        break;
+      case 'hunt':
+        this.onWindowCursor(0.88, 0.24, false);
+        this.onGlobalMouseMove(0.13, 0.32);
+        this.onGlobalMouseMove(0.88, 0.24);
+        break;
+      case 'mouse-left':
+        move(0.40, 0.53);
+        this.onMouseDown('left');
+        break;
+      case 'mouse-right':
+        move(0.40, 0.53);
+        this.onMouseDown('right');
+        break;
+      case 'mouse-middle':
+        move(0.40, 0.53);
+        this.onMouseDown('middle');
+        break;
+      case 'mouse-wheel':
+        move(0.40, 0.53);
+        this.onMouseWheel();
+        break;
+      case 'pet-head':
+        rub(true);
+        break;
+      case 'pet-back':
+        rub(false);
+        break;
+      case 'privacy':
+        this.setPrivacyMode(true);
+        this.onPrivacyTyping();
+        break;
+      default: {
+        const unhandled: never = state;
+        throw new Error(`尚未實作預覽狀態：${unhandled}`);
+      }
+    }
+
+    const frames = state === 'sleep' ? 120 : state === 'idle' ? 20 : 25;
     for (let i = 0; i < frames; i++) {
-      this.update(1 / 60, t + i * (1000 / 60));
+      this.update(1 / 60, now + i * (1000 / 60));
     }
     this.render();
   }

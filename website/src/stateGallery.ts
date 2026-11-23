@@ -1,21 +1,12 @@
 import { KuroCatEngine } from '../../src/catEngine';
 import { BUILTIN_WEB_CATS } from './builtinCats';
+import { PREVIEW_STATES } from '../../src/previewStates';
 
 /**
- * 九態使用與正式桌寵相同的 Canvas 繪圖器，不是手繪示意圖。
+ * 所有已登錄狀態共用正式桌寵 Canvas 繪圖器，不是手繪示意圖。
  * 在畫廊可見時逐張渲染 WebP；不監聽全域鍵盤、不儲存使用者輸入。
  */
-const STATES = [
-  { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
-  { id: 'look-up', name: '左上追視', detail: '頭部與雙眼視差' },
-  { id: 'look-down', name: '右下追視', detail: '不同角度的轉頭' },
-  { id: 'hunt', name: '捕獵', detail: '大圓瞳、伏身與尾巴' },
-  { id: 'three-keys', name: '三鍵齊按', detail: '兩前爪與後腳協作' },
-  { id: 'combo', name: '鍵鼠並用', detail: '左爪滑鼠、右爪與後腳' },
-  { id: 'pet', name: '摸頭', detail: '閉眼與微光效果' },
-  { id: 'sleep', name: '睡眠', detail: '閒置後閉眼與 Z' },
-  { id: 'privacy', name: '密碼防窺', detail: '閉眼及鍵盤遮罩' },
-] as const;
+const STATES = PREVIEW_STATES;
 
 type PreviewId = (typeof STATES)[number]['id'];
 
@@ -119,7 +110,7 @@ export function initStateGallery(): void {
     const heading = document.createElement('h3');
     heading.textContent = `${skin.emoji || '🐱'} ${skin.name}`;
     const meta = document.createElement('span');
-    meta.textContent = '9 種預覽狀態 · 65% 鍵盤';
+    meta.textContent = `${STATES.length} 種預覽狀態 · 65% 鍵盤`;
     header.append(heading, meta);
     const grid = document.createElement('div');
     grid.className = 'state-shot-grid';

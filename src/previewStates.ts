@@ -1,0 +1,24 @@
+/**
+ * 單一權威狀態清單：README 獨立 JPG、網站展示及引擎預覽共用。
+ * 新增已實作互動時，請在此登錄並於 KuroCatEngine.renderStatePreview 補上對應模擬。
+ * 圖片產生器會依清單長度計算排版，絕不寫死「六態」或「九態」。
+ */
+export const PREVIEW_STATES = [
+  { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
+  { id: 'look-up', name: '左上追視', detail: '頭部、耳朵與眼睛視差' },
+  { id: 'look-down', name: '右下追視', detail: '頭部、耳朵與眼睛視差' },
+  { id: 'typing', name: '打字', detail: '前爪敲擊、身體節奏及鍵帽' },
+  { id: 'three-keys', name: '三鍵齊按', detail: '雙前爪與第三隻後腳分工' },
+  { id: 'combo', name: '鍵鼠並用', detail: '滑鼠與鍵盤同時操作' },
+  { id: 'hunt', name: '捕獵', detail: '大圓瞳、伏身與甩尾' },
+  { id: 'mouse-left', name: '滑鼠左鍵', detail: '左鍵獨立高亮及按壓' },
+  { id: 'mouse-right', name: '滑鼠右鍵', detail: '右鍵獨立高亮及按壓' },
+  { id: 'mouse-middle', name: '滑鼠中鍵', detail: '中鍵獨立高亮及按壓' },
+  { id: 'mouse-wheel', name: '滑鼠滾輪', detail: '滾輪觸發回饋' },
+  { id: 'pet-head', name: '摸頭', detail: '閉眼、呼嚕及微光' },
+  { id: 'pet-back', name: '摸背', detail: '半瞇眼及微光' },
+  { id: 'sleep', name: '閒置睡眠', detail: '閉眼與浮動 Z' },
+  { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
+] as const;
+
+export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];

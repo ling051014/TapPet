@@ -1,0 +1,80 @@
+import { KuroCatEngine } from '../../src/catEngine';
+import { PREVIEW_STATES } from '../../src/previewStates';
+import { BUILTIN_WEB_CATS } from './builtinCats';
+
+/**
+ * README 專用的「獨立圖片素材」，完全不截取網站或 HTML 元素。
+ * 與正式桌寵共用 KuroCatEngine Canvas 畫法；每款貓產生一張 JPG。
+ * 格數與高度直接讀取 PREVIEW_STATES，新增/刪除狀態不須修改排版常數。
+ */
+const COLS = 3;
+const CELL_W = 480;
+const CELL_H = 420;
+const BACKGROUND = '#e9ecea'; // 統一淺灰，不使用深色背景
+const SEPARATOR = '#cbd1ce';
+
+export function exportPreviewSheet(skinId: string): {
+  dataUrl: string;
+  width: number;
+  height: number;
+  count: number;
+} {
+  const skin = BUILTIN_WEB_CATS.find(cat => cat.id === skinId);
+  if (!skin) throw new Error(`找不到桌寵外觀：${skinId}`);
+
+  const rows = Math.ceil(PREVIEW_STATES.length / COLS);
+  const width = CELL_W * COLS;
+  const height = CELL_H * rows;
+  const sheet = document.createElement('canvas');
+  sheet.width = width;
+  sheet.height = height;
+  const ctx = sheet.getContext('2d', { alpha: false });
+  if (!ctx) throw new Error('無法建立桌寵預覽畫布');
+
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(0, 0, width, height);
+
+  PREVIEW_STATES.forEach((state, index) => {
+    const x = (index % COLS) * CELL_W;
+    const y = Math.floor(index / COLS) * CELL_H;
+
+    // 渲染單隻貓的獨立透明 Canvas，與網站容器完全無關。
+    const pose = document.createElement('canvas');
+    pose.width = 420;
+    pose.height = 440;
+    const engine = new KuroCatEngine(pose, { embedded: true, snapshot: true });
+    engine.setCatAppearance(skin.id, skin);
+    engine.setKeyboardConfig('65', 'cat');
+    engine.renderStatePreview(state.id);
+
+    const destH = 378;
+    const destW = destH * 420 / 440;
+    const destX = x + (CELL_W - destW) / 2;
+    const destY = y + 38;
+    ctx.drawImage(pose, destX, destY, destW, destH);
+
+    // 淺色標籤、清晰繁體中文；無網頁卡片、按鈕或導覽介面。
+    const label = `${index + 1}. ${state.name}`;
+    ctx.font = '700 18px "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const tagW = Math.min(CELL_W - 20, textW + 26);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 10, y + 10, tagW, 31);
+    ctx.fillStyle = '#24292b';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 22, y + 26);
+  });
+
+  ctx.fillStyle = SEPARATOR;
+  for (let x = CELL_W; x < width; x += CELL_W) {
+    ctx.fillRect(x - 1, 0, 2, height);
+  }
+  for (let y = CELL_H; y < height; y += CELL_H) {
+    ctx.fillRect(0, y - 1, width, 2);
+  }
+
+  const dataUrl = sheet.toDataURL('image/jpeg', 0.93);
+  if (!dataUrl.startsWith('data:image/jpeg;base64,')) throw new Error('JPEG 產生失敗');
+  return { dataUrl, width, height, count: PREVIEW_STATES.length };
+}

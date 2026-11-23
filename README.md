@@ -51,45 +51,29 @@
 
 **驗收限制：** Windows 遊戲內持續按鍵與多鍵組合、macOS 實機監聽，以及各種外觀的完整動作細節仍待實機或人工檢查。詳見 [互動整合與驗收紀錄](docs/INTERACTION_INTEGRATION.md)。
 
-## 🐾 六款貓咪 × 九種狀態預覽
+## 🐾 六款貓咪 · 全部已實作狀態預覽
 
-提供與 [chanke17/KuroCat](https://github.com/chanke17/KuroCat)「四款皮膚六態預覽」類似的全狀態對照，本版展示**六款內建貓咪，各九種狀態**：
+以下每張 `assets/preview_*.jpg` 都是**獨立的 JPG 素材圖**，不是網站截圖。
+以 KuroCat-TW 自己的 Canvas 繪圖引擎、淺灰色背景、統一尺寸與每格狀態標籤產生，
+方便逐項比較 [chanke17/KuroCat](https://github.com/chanke17/KuroCat) 的原生狀態對照圖。
+狀態由 [`src/previewStates.ts`](src/previewStates.ts) 集中登錄，**依實際已實作狀態數自動排版**，沒有固定六態或九態的限制。
 
-| 外觀 | 待機 | 左上追視 | 右下追視 | 捕獵 | 三鍵後腳 | 鍵鼠並用 | 摸頭 | 睡眠 | 密碼防窺 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 經典小黑貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 布偶貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 大橘貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 三花貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 乳牛貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 暹羅貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-
-### 六款實際繪製的九態預覽圖
-
-以下為 GitHub Actions 從本專案的 Canvas 引擎截取的九態對照圖（每張依序包含九種狀態），並非參考專案或另外繪製的示意圖：
-
-| 經典小黑貓 | 布偶貓 |
+| 經典小黑貓 | 暖奶茶布偶貓 |
 | :---: | :---: |
-| ![小黑貓九態對照](docs/previews/state-black-nine-poses.jpg) | ![布偶貓九態對照](docs/previews/state-ragdoll-nine-poses.jpg) |
+| ![經典小黑貓所有互動狀態](assets/preview_black.jpg) | ![暖奶茶布偶貓所有互動狀態](assets/preview_ragdoll.jpg) |
 
 | 大橘貓 | 三花貓 |
 | :---: | :---: |
-| ![大橘貓九態對照](docs/previews/state-orange-tabby-nine-poses.jpg) | ![三花貓九態對照](docs/previews/state-calico-nine-poses.jpg) |
+| ![大橘貓所有互動狀態](assets/preview_orange.jpg) | ![三花貓所有互動狀態](assets/preview_calico.jpg) |
 
 | 乳牛貓 | 暹羅貓 |
 | :---: | :---: |
-| ![乳牛貓九態對照](docs/previews/state-tuxedo-nine-poses.jpg) | ![暹羅貓九態對照](docs/previews/state-siamese-nine-poses.jpg) |
+| ![乳牛貓所有互動狀態](assets/preview_tuxedo.jpg) | ![暹羅貓所有互動狀態](assets/preview_siamese.jpg) |
 
-**預覽位置：** [網站來源（內含全狀態對照畫廊）](website/index.html#state-gallery)。網站利用桌寵本身的 Canvas 引擎即時產生畫面，支援選擇單一狀態比較六款貓咪，或查看每款貓咪所有狀態，並可放大查看。不是自行繪製的示意圖。
+此版現有的預覽清單包含：待機、左上／右下追視、打字、三鍵後腳、鍵鼠並用、捕獵、滑鼠左／右／中鍵、滾輪、摸頭、摸背、閒置睡眠與密碼防窺。
+圖片由 GitHub Actions 在 Chromium 內呼叫正式 Canvas 引擎的獨立預覽入口產生，輸出至 `assets/`。新增功能時，必須同時接入狀態清單與真實引擎事件，再由驗證流程重新生成圖片。
 
-可於專案根目錄執行：
-
-```bash
-npm ci
-npm run dev -- --config vite.web.config.ts
-```
-
-瀏覽本機顯示的 `/kurocat/` 頁面，捲動至**「六款貓咪，全狀態對照」**。參考來源的四款外觀與本專案的六款不同，兩者的繪製方式與原生鍵鼠監聽架構亦不同；此處對比的是**可見動作與外觀**，不代表已通過 Windows／macOS 實機驗收。
+**驗收界線：**這些圖證明網頁 Canvas 可以產生相應的姿勢，不代表 Windows、macOS 全域輸入監聽與遊戲內互動已完成桌面實機驗收。
 
 ## 🤖 MCP 接入指南（用 AI 改貓 / 加自己的貓）
 

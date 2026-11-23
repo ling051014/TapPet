@@ -5,8 +5,10 @@ on:
     paths:
       - 'src/interactionBehavior.ts'
       - 'src/catEngine.ts'
+      - 'src/previewStates.ts'
       - 'website/src/main.ts'
       - 'website/src/stateGallery.ts'
+      - 'website/src/previewExport.ts'
       - 'website/index.html'
       - 'website/src/styles.css'
       - 'website/src/builtinCats.ts'
@@ -109,9 +111,9 @@ jobs:
           done
           node --input-type=module <<'NODE'
           import { chromium } from 'playwright';
-          import { mkdirSync } from 'node:fs';
+          import { mkdirSync, writeFileSync } from 'node:fs';
           mkdirSync('interaction-preview', {recursive:true});
-          mkdirSync('docs/previews', {recursive:true});
+          mkdirSync('assets', {recursive:true});
           const browser=await chromium.launch({headless:true});
           const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
           const errors=[];
@@ -147,35 +149,51 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
-          // 六款外觀 × 九態：從正式 Canvas 引擎即時渲染，並保存逐款對照圖。
+          // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
-          if(await rows.count()!==6) throw Error('內建貓咪預覽應有六款');
-          const ids=['black','ragdoll','orange-tabby','calico','tuxedo','siamese'];
-          for(let i=0;i<ids.length;i++){
+          if(await rows.count()!==6) throw Error('應有六款貓咪外觀');
+          const stateCount=(await page.locator('#state-gallery-filters .state-filter').count())-1;
+          if(stateCount<1) throw Error('沒有可預覽的互動狀態');
+          const cats=[
+            ['black','black'],
+            ['ragdoll','ragdoll'],
+            ['orange-tabby','orange'],
+            ['calico','calico'],
+            ['tuxedo','tuxedo'],
+            ['siamese','siamese'],
+          ];
+          for(let i=0;i<cats.length;i++){
             const row=rows.nth(i);
-            if(await row.locator('.state-shot').count()!==9) throw Error(ids[i]+' 缺少九態');
-            await row.scrollIntoViewIfNeeded();
-            await page.waitForFunction(idx=>{
-              const row=document.querySelectorAll('.state-skin-row')[idx];
-              if(!row)return false;
-              const imgs=[...row.querySelectorAll('.state-shot img')];
-              return imgs.length===9&&imgs.every(img=>img.classList.contains('ready')&&img.complete&&img.naturalWidth>0);
-            },i,{timeout:45000});
-            await row.screenshot({path:'interaction-preview/state-'+ids[i]+'-nine-poses.png'});
-            await row.screenshot({path:'docs/previews/state-'+ids[i]+'-nine-poses.jpg',type:'jpeg',quality:83});
+            if(await row.locator('.state-shot').count()!==stateCount) {
+              throw Error(cats[i][0]+' 的狀態數與共用狀態清單不同');
+            }
+            // 獨立 JPG 使用實際桌寵 Canvas 引擎在離屏畫布合成，不含網站 UI。
+            const sheet=await page.evaluate(async id=>{
+              const {exportPreviewSheet}=await import('/kurocat/src/previewExport.ts');
+              return exportPreviewSheet(id);
+            },cats[i][0]);
+            if(sheet.count!==stateCount) throw Error('JPG 狀態數不一致：'+cats[i][0]);
+            if(sheet.width!==1440||sheet.height!==420*Math.ceil(stateCount/3)) {
+              throw Error('JPG 尺寸不符合自動排版：'+cats[i][0]);
+            }
+            if(!sheet.dataUrl.startsWith('data:image/jpeg;base64,')) throw Error('不是 JPEG：'+cats[i][0]);
+            const jpg=Buffer.from(sheet.dataUrl.slice('data:image/jpeg;base64,'.length),'base64');
+            if(jpg.length<30000) throw Error('JPG 異常或空白：'+cats[i][0]);
+            writeFileSync('assets/preview_'+cats[i][1]+'.jpg',jpg);
+            console.log(cats[i][0]+': '+sheet.count+' 個狀態、'+sheet.width+'×'+sheet.height+'、'+jpg.length+' bytes');
           }
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
-          console.log('四種互動情境及六款貓咪九態對照已完成實際渲染');
+          console.log('輸入互動測試與六款桌寵獨立 JPG 產圖完成');
           NODE
-      - name: Publish six static preview sheets to README
+      - name: Publish standalone JPG assets to repository
         if: github.event_name == 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/previews/state-*-nine-poses.jpg
+          git add assets/preview_*.jpg
           if ! git diff --cached --quiet; then
-            git commit -m "docs: publish six cat nine-state preview sheets [skip ci]"
+            git commit -m "docs: update native cat state preview JPGs [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Upload interaction screenshots
@@ -183,5 +201,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: kurocat-interaction-regression
-          path: interaction-preview/*.png
+          path: |
+            interaction-preview/*.png
+            assets/preview_*.jpg
           if-no-files-found: warn
