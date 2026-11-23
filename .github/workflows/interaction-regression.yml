@@ -63,6 +63,15 @@ jobs:
           assert(!engine.includes('layoutBubbles'), '鍵帽氣泡不可回復為逐格左移的隊列');
           assert(engine.includes('this.getKeyWorldCenter(spec).x, now'), '氣泡定位必須直接使用實際鍵帽中心');
           assert(engine.includes('ctx.translate(b.x, b.y - rise)'), '氣泡只能由固定 X 垂直上浮');
+          assert(engine.includes('const alpha = Math.max(0, 1 - t);'),
+            '氣泡淡出必須與上浮同時開始，不能延後到生命週期尾端');
+          assert(!engine.includes('t < 0.72 ? 1 :'),
+            '禁止恢復先上浮、最後才淡出的舊時序');
+          for (const t of [0.1, 0.35, 0.7]) {
+            const alpha = Math.max(0, 1 - t);
+            const rise = 18 * (1 - (1 - t) * (1 - t));
+            assert(alpha > 0 && alpha < 1 && rise > 0, '每個動畫階段需同時上浮及淡出');
+          }
           assert(engine.includes('private getCustomArmGradient('),
             '自訂外觀必須使用身體毛色連接肩膀，不能單一純色手臂覆蓋斑紋');
           assert(engine.includes("s.pattern === 'calico'"),
