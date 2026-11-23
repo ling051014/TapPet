@@ -1281,12 +1281,27 @@ export class KuroCatEngine {
     ctx.fillStyle = coat;
     this.traceHindFootPath(ctx, root, toe);
     ctx.fill();
+    // 後腳和腳掌共用同一條外緣，不對腳掌另外疊畫圓框。
+    // 黑貓維持原本無外框；其餘品種採用各自已配置的爪／身體輪廓色。
+    const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??
+      (isRagdoll ? '#5d5148' : null);
+    if (outline) {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.35;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   /**
    * 與前腳同樣使用水平扁圓腳掌 (13.5 × 10.5)，
    * 腿的末端深入掌心，讓同一次 fill 形成沒有縫隙的連續形狀。
+   */
+  /**
+   * 後腿與水平扁圓腳掌共用一條連續封閉輪廓。
+   * 圓弧只用作末端外緣；橢圓的兩個端點直接銜接後腿兩側，
+   * 不再有獨立的圓形子路徑、縫隙或額外疊加的腳掌。
    */
   private traceHindFootPath(ctx: CanvasRenderingContext2D, root: Vec2, toe: Vec2): void {
     const dx = toe.x - root.x;
@@ -1298,15 +1313,47 @@ export class KuroCatEngine {
     const ny = ux;
     const rootRadius = 12.5;
     const ankleRadius = 9.5;
+    const pawRx = 13.5;
+    const pawRy = 10.5;
+
+    // 後側左右兩端在同一顆扁圓腳掌上；沿面向鍵帽的一側走外弧。
+    // 使用橢圓參數角度，確保曲線的起點就是後腿的終點。
+    const rear = 0.38;
+    const spread = Math.sqrt(1 - rear * rear);
+    const angleOnPaw = (side: number): number =>
+      Math.atan2(
+        (-uy * rear + ny * side * spread) / pawRy,
+        (-ux * rear + nx * side * spread) / pawRx,
+      );
+    const entryAngle = angleOnPaw(1);
+    const exitAngle = angleOnPaw(-1);
+    const onPaw = (angle: number): Vec2 => ({
+      x: toe.x + pawRx * Math.cos(angle),
+      y: toe.y + pawRy * Math.sin(angle),
+    });
+    const entry = onPaw(entryAngle);
+    const exit = onPaw(exitAngle);
+    // 與橢圓外緣相同的切線方向，腳踝進入腳掌時沒有折角。
+    const tangent = (angle: number): Vec2 => ({
+      x: pawRx * Math.sin(angle),
+      y: -pawRy * Math.cos(angle),
+    });
+    const enterTangent = tangent(entryAngle);
+    const leaveTangent = tangent(exitAngle);
+
     ctx.beginPath();
     ctx.moveTo(root.x + nx * rootRadius, root.y + ny * rootRadius);
-    ctx.lineTo(toe.x - ux * 3 + nx * ankleRadius, toe.y - uy * 3 + ny * ankleRadius);
-    ctx.lineTo(toe.x - ux * 3 - nx * ankleRadius, toe.y - uy * 3 - ny * ankleRadius);
-    ctx.lineTo(root.x - nx * rootRadius, root.y - ny * rootRadius);
+    ctx.quadraticCurveTo(
+      entry.x - enterTangent.x * 0.85, entry.y - enterTangent.y * 0.85,
+      entry.x, entry.y,
+    );
+    // 逆時針沿腳掌外緣繞過前端，不畫完整圓圈，也不另起子路徑。
+    ctx.ellipse(toe.x, toe.y, pawRx, pawRy, 0, entryAngle, exitAngle, true);
+    ctx.quadraticCurveTo(
+      exit.x + leaveTangent.x * 0.85, exit.y + leaveTangent.y * 0.85,
+      root.x - nx * rootRadius, root.y - ny * rootRadius,
+    );
     ctx.closePath();
-    // 同一 Canvas 填色路徑中疊入扁圓的掌部，不另畫影子、輪圈或第二層。
-    ctx.moveTo(toe.x + 13.5, toe.y);
-    ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);
   }
 
   /**

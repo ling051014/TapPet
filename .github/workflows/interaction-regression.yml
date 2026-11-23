@@ -113,13 +113,18 @@ jobs:
           );
           assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
             '後腳伸出後不可以在身體根部再畫第二個腳掌');
-          assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);') &&
+          assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, pawRx, pawRy, 0, entryAngle, exitAngle, true);') &&
+            !activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);') &&
+            activeHindBody.includes('const pawRx = 13.5;') &&
+            activeHindBody.includes('const pawRy = 10.5;') &&
             activeHindBody.includes('this.clipHindOutsideBody(ctx, breath);') &&
             activeHindBody.includes("ctx.clip('evenodd');") &&
             activeHindBody.includes('ctx.quadraticCurveTo(base.x + purrShift, base.y + 3.5, lastL.x, lastL.y);') &&
             !activeHindBody.includes('ctx.lineTo(lastR.x, lastR.y + 8);') &&
+            activeHindBody.includes('const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??') &&
+            activeHindBody.includes('ctx.strokeStyle = outline;') &&
             activeHindBody.includes('ctx.fill();'),
-            '後腳需使用正確的身體下緣裁切，不能把連到鍵盤的後腿截斷');
+            '後腿與扁圓腳掌須以同一路徑連續銜接，且非黑貓可見輪廓線');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
@@ -435,40 +440,67 @@ jobs:
                 engine.setKeyboardConfig(layout,'cat');
                 const base=engine.getRightHindFootAnchor(0);
                 const destination={x:base.x+50,y:base.y+48};
-                const ellipses=[],fills=[],beziers=[];
+                const ellipses=[],fills=[],strokes=[],quadratics=[],moves=[];
                 const ellipse=ctx.ellipse.bind(ctx);
                 const fill=ctx.fill.bind(ctx);
-                const bezier=ctx.bezierCurveTo.bind(ctx);
+                const stroke=ctx.stroke.bind(ctx);
+                const quadratic=ctx.quadraticCurveTo.bind(ctx);
+                const moveTo=ctx.moveTo.bind(ctx);
                 ctx.ellipse=(x,y,rx,ry,...rest)=>{
-                  ellipses.push({x,y,rx,ry});
+                  ellipses.push({x,y,rx,ry,rest});
                   return ellipse(x,y,rx,ry,...rest);
                 };
                 ctx.fill=(...args)=>{fills.push(1);return fill(...args);};
-                ctx.bezierCurveTo=(...args)=>{beziers.push(args);return bezier(...args);};
+                ctx.stroke=(...args)=>{strokes.push(ctx.strokeStyle);return stroke(...args);};
+                ctx.quadraticCurveTo=(...args)=>{quadratics.push(args);return quadratic(...args);};
+                ctx.moveTo=(...args)=>{moves.push(args);return moveTo(...args);};
                 for(const alpha of [0,0.15,0.5,1]){
                   ctx.clearRect(0,0,canvas.width,canvas.height);
-                  ellipses.length=0;fills.length=0;beziers.length=0;
+                  ellipses.length=0;fills.length=0;strokes.length=0;
+                  quadratics.length=0;moves.length=0;
                   engine.hindFootAlpha=alpha;
                   engine.hindFootPos=destination;
                   engine.drawRestingHindPaws(ctx,0);
-                  const before=fills.length;
+                  const beforeFill=fills.length;
+                  const beforeStroke=strokes.length;
+                  const beforeMoves=moves.length;
+                  const beforeQuadratics=quadratics.length;
+                  const beforeEllipses=ellipses.length;
                   engine.drawHindFoot(ctx,0);
                   const rootCount=ellipses.filter(m=>Math.hypot(m.x-base.x,m.y-base.y)<.1 &&
                     Math.abs(m.rx-15)<.1&&Math.abs(m.ry-11.5)<.1).length;
-                  const pawCount=ellipses.filter(m=>Math.hypot(m.x-destination.x,m.y-destination.y)<.1 &&
-                    Math.abs(m.rx-13.5)<.1 && Math.abs(m.ry-10.5)<.1).length;
-                  const painted=fills.length-before;
-                  if(rootCount!==(alpha===0?1:0)||pawCount!==(alpha===0?0:1)||
-                    painted!==(alpha===0?0:1)||beziers.length!==0){
+                  const pawArcs=ellipses.slice(beforeEllipses).filter(m=>
+                    Math.hypot(m.x-destination.x,m.y-destination.y)<.1 &&
+                    Math.abs(m.rx-13.5)<.1&&Math.abs(m.ry-10.5)<.1);
+                  const painted=fills.length-beforeFill;
+                  const stroked=strokes.length-beforeStroke;
+                  const moved=moves.length-beforeMoves;
+                  const curved=quadratics.length-beforeQuadratics;
+                  const outlineExpected=skin.id==='black'?0:1;
+                  // 只要進入動態姿勢，腳掌就必須是同一封閉輪廓的部分弧線，
+                  // 而不是另外補上的完整橢圓或被腳掌覆蓋的腿。
+                  if(rootCount!==(alpha===0?1:0) ||
+                    pawArcs.length!==(alpha===0?0:1) ||
+                    painted!==(alpha===0?0:1) ||
+                    stroked!==(alpha===0?0:outlineExpected) ||
+                    moved!==(alpha===0?0:1) ||
+                    curved!==(alpha===0?0:2) ||
+                    (alpha>0 && (!pawArcs[0].rest[3] ||
+                      Math.abs(pawArcs[0].rest[2]-pawArcs[0].rest[1])>=Math.PI*2-.01))){
                     throw Error(skin.id+'/'+layout+'/'+alpha+
-                      ': 後腳須一體填色，不能穿過鍵盤後只剩獨立腳掌');
+                      ': 後腿腳掌需單一路徑連接；有色品種要有原版外框');
                   }
                   if(alpha>0){
                     const {root,toe}=engine.getHindFootGeometry(0);
-                    const x=Math.round(toe.x);
-                    const y=Math.round(toe.y);
-                    if(ctx.getImageData(x,y,1,1).data[3]<alpha*255*.8){
-                      throw Error(skin.id+'/'+layout+'/'+alpha+': 後腳掌必須可見，不可被身體裁切');
+                    const ux=(toe.x-root.x)/Math.hypot(toe.x-root.x,toe.y-root.y);
+                    const uy=(toe.y-root.y)/Math.hypot(toe.x-root.x,toe.y-root.y);
+                    for(const back of [0,5,10]){
+                      const x=Math.round(toe.x-ux*back);
+                      const y=Math.round(toe.y-uy*back);
+                      if(ctx.getImageData(x,y,1,1).data[3]<alpha*255*.7){
+                        throw Error(skin.id+'/'+layout+'/'+alpha+
+                          ': 腳掌中心到腳踝不能有透明斷層');
+                      }
                     }
                   }
                   checked.push(skin.id+'/'+layout+'/'+alpha);
