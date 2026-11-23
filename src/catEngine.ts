@@ -1334,8 +1334,10 @@ export class KuroCatEngine {
     for (const p of right) ctx.lineTo(p.x, p.y);
     const lastR = right[right.length - 1];
     const lastL = left[left.length - 1];
-    ctx.lineTo(lastR.x, lastR.y + 8);
-    ctx.lineTo(lastL.x, lastL.y + 8);
+    const base = this.spinePoint(1, breath);
+    // 身體真正底部只在中軸往下鼓約 6px：遮罩不能另加 8px
+    // 否則會把已經伸出身體的後腿從中間切斷。
+    ctx.quadraticCurveTo(base.x + purrShift, base.y + 3.5, lastL.x, lastL.y);
     for (let i = left.length - 1; i >= 0; i--) {
       ctx.lineTo(left[i].x, left[i].y);
     }

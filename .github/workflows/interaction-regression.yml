@@ -116,8 +116,10 @@ jobs:
           assert(activeHindBody.includes('ctx.ellipse(toe.x, toe.y, 13.5, 10.5, 0, 0, Math.PI * 2);') &&
             activeHindBody.includes('this.clipHindOutsideBody(ctx, breath);') &&
             activeHindBody.includes("ctx.clip('evenodd');") &&
+            activeHindBody.includes('ctx.quadraticCurveTo(base.x + purrShift, base.y + 3.5, lastL.x, lastL.y);') &&
+            !activeHindBody.includes('ctx.lineTo(lastR.x, lastR.y + 8);') &&
             activeHindBody.includes('ctx.fill();'),
-            '後腳掌必須是與前爪相同扁圓，後腿在鍵盤上層但不能蓋住身體');
+            '後腳需使用正確的身體下緣裁切，不能把連到鍵盤的後腿截斷');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
