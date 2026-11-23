@@ -227,7 +227,8 @@ jobs:
                 const image=canvas.getContext('2d').getImageData(100,65,210,190).data;
                 let opaque=0;
                 for(let k=3;k<image.length;k+=4)if(image[k]>150)opaque++;
-                if(opaque<6000)throw Error(skin.id+' 轉頭姿勢的頭部渲染缺失');
+                // 此取樣區域只涵蓋頭部上半段，不能用整個身體的像素門檻。
+                if(opaque<900)throw Error(skin.id+' 轉頭姿勢的頭部渲染缺失：'+opaque);
                 ctx.drawImage(canvas,420*i,0,420,440);
               });
               results.push({id:skin.id,url:sheet.toDataURL('image/png')});
