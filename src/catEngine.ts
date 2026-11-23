@@ -1983,8 +1983,8 @@ export class KuroCatEngine {
   private drawProjectedMuzzle(
     ctx: CanvasRenderingContext2D,
     shift: number,
-    noseColor?: string,
-    mouthColor?: string,
+    noseColor?: string | null,
+    mouthColor?: string | null,
   ): void {
     const point = (x: number, y: number, depth = 12): Vec2 =>
       this.projectHeadSurface(x + shift, y, depth);
