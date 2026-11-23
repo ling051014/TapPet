@@ -1121,15 +1121,15 @@ export class KuroCatEngine {
     return { x: base.x + 48, y: base.y + 1 };
   }
 
-  /** 後腳的根部、膝部及按鍵腳尖分離，三者只屬於同一隻右後腳。 */
+  /** 後腳從坐姿右後腳掌直線延伸至按鍵，分段只是為了鍵盤前後遮擋。 */
   private getHindFootGeometry(breath: number): { root: Vec2; knee: Vec2; toe: Vec2 } {
     const root = this.getRightHindFootAnchor(breath);
-    const keyboardBackEdge = this.kbCenterY - this.kbHeight * 0.5;
+    const toe = this.hindFootPos;
     return {
       root,
-      // 膝部往身體右外側彎折；上段從既有後腳伸出，下段通往按鍵。
-      knee: { x: root.x + 23, y: Math.min(root.y + 24, keyboardBackEdge - 2) },
-      toe: this.hindFootPos,
+      // 同一直線的分層接點：不再虛構向外折的膝蓋。
+      knee: { x: root.x + (toe.x - root.x) * 0.50, y: root.y + (toe.y - root.y) * 0.50 },
+      toe,
     };
   }
 
@@ -1211,9 +1211,8 @@ export class KuroCatEngine {
   }
 
   /**
-   * 第三鍵只延伸原本的右後腳。
-   * 後腿在鍵盤後方由既有右後腳掌伸至膝部；其下段與按鍵腳掌
-   * 畫在鍵盤前景。前腳函式完全不參與第三鍵。
+   * 第 5／6 格後腳維持從原坐姿後腳掌到鍵帽的連續肢體。
+   * 兩個畫層僅處理鍵盤遮擋，不改變腳寬、方向或毛色。
    */
   private drawHindFoot(
     ctx: CanvasRenderingContext2D,
@@ -1224,33 +1223,43 @@ export class KuroCatEngine {
     const { root, knee, toe } = this.getHindFootGeometry(breath);
     const skin = this.customSkin;
     const isRagdoll = this.catBreed === 'ragdoll';
-    // 與待機後腳掌取同一種原始毛色，不重新發明後腳顏色。
-    const fill = skin?.pawColor || (isRagdoll ? '#f7f4ed' : '#141314');
+    const pawColor = skin?.pawColor ?? (isRagdoll ? '#f7f4ed' : '#141314');
+    // 使用原本身體及四肢的毛色：乳牛貓的腿是黑色、腳掌才是白色；
+    // 三花貓右後腿接續深色塊，橘貓後腿接續橘色毛皮。
+    const legColor = skin?.pattern === 'calico' ? (skin.calicoPatchColor ?? skin.furColor)
+      : skin?.pattern === 'siamese' ? skin.armColor
+      : skin?.furColor ?? (isRagdoll ? '#f6f2ea' : '#141314');
     const outline = skin?.pawOutlineColor || skin?.outlineColor ||
       (isRagdoll ? 'rgba(111, 89, 73, 0.65)' : 'rgba(202, 205, 207, 0.30)');
 
     ctx.save();
     ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
-    ctx.strokeStyle = fill;
-    ctx.fillStyle = fill;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    ctx.lineWidth = 16; // 前後兩個畫層完全同粗，不再出現 15px→12.5px 接縫。
+    const coat = ctx.createLinearGradient(root.x, root.y, toe.x, toe.y);
+    coat.addColorStop(0, legColor);
+    coat.addColorStop(0.78, legColor);
+    coat.addColorStop(1, pawColor);
+    ctx.strokeStyle = coat;
 
     if (layer === 'rear-leg') {
-      // 後段：精確從待機右後腳掌起筆，繞過臀部外側而非胸部／肩膀。
-      ctx.lineWidth = 15;
+      // 與待機右後腳掌相同的根部，不能從胸口或另外的肢體起筆。
+      ctx.fillStyle = legColor;
+      ctx.beginPath();
+      ctx.ellipse(root.x, root.y, 15, 11.5, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.beginPath();
       ctx.moveTo(root.x, root.y);
-      ctx.quadraticCurveTo(root.x + 20, root.y + 2, knee.x, knee.y);
+      ctx.lineTo(knee.x, knee.y);
       ctx.stroke();
     } else {
-      // 前段：膝部自然接往第三個鍵，留在鍵帽前景；不再只有孤立的爪墊。
-      ctx.lineWidth = 12.5;
       ctx.beginPath();
       ctx.moveTo(knee.x, knee.y);
-      ctx.quadraticCurveTo(knee.x + 9, knee.y + 12, toe.x, toe.y);
+      ctx.lineTo(toe.x, toe.y);
       ctx.stroke();
 
+      ctx.fillStyle = pawColor;
       ctx.beginPath();
       ctx.ellipse(toe.x, toe.y, 11, 8.5, -0.12, 0, Math.PI * 2);
       ctx.fill();
@@ -1744,18 +1753,7 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
-      // 2b）下巴下方柔軟、奶油白色的胸前鬃毛
-      const neckSp = this.spinePoint(0.47, breath);
-      ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)';
-      ctx.lineWidth = 1.8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(neckSp.x + purrShift, neckSp.y - 2, 34, 0.22 * Math.PI, 0.78 * Math.PI);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(neckSp.x + purrShift - 16, neckSp.y + 18, 14, 0.18 * Math.PI, 0.72 * Math.PI);
-      ctx.arc(neckSp.x + purrShift + 16, neckSp.y + 18, 14, 0.28 * Math.PI, 0.82 * Math.PI);
-      ctx.stroke();
+      // 胸前不再疊加半透明的三條弧線，保留原本底毛漸層與色塊。
 
       // 2c）自訂奶茶灰褐色頭頂與寬闊奶油白額紋（依實際布偶貓照片還原）
       ctx.save();
@@ -1907,30 +1905,16 @@ export class KuroCatEngine {
       if (this.squintAmount > 0.12) {
         ctx.fillStyle = `rgba(244, 146, 166, ${(0.42 * this.squintAmount).toFixed(3)})`;
         ctx.beginPath();
-        ctx.ellipse(wShift - 30, 13, 8.5, 4.6, -0.08, 0, Math.PI * 2);
-        ctx.ellipse(wShift + 30, 13, 8.5, 4.6, 0.08, 0, Math.PI * 2);
+        const leftBlush = this.projectHeadSurface(wShift - 30, 13, 14);
+        const rightBlush = this.projectHeadSurface(wShift + 30, 13, 14);
+        const cheekWidth = 8.5 * Math.cos(this.headYaw * 0.50);
+        ctx.ellipse(leftBlush.x, leftBlush.y, cheekWidth, 4.6, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(rightBlush.x, rightBlush.y, cheekWidth, 4.6, 0.08, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 將粉紅色布偶貓鼻子置中於倒 V 形白色額紋內
-      ctx.fillStyle = '#ee8e9e';
-      ctx.beginPath();
-      ctx.moveTo(wShift - 4.1, 9.6);
-      ctx.quadraticCurveTo(wShift, 8.5, wShift + 4.1, 9.6);
-      ctx.quadraticCurveTo(wShift + 3.2, 13.8, wShift, 14.3);
-      ctx.quadraticCurveTo(wShift - 3.2, 13.8, wShift - 4.1, 9.6);
-      ctx.closePath();
-      ctx.fill();
-
-      // 細緻可愛的 w 形小貓嘴巴
-      ctx.strokeStyle = 'rgba(72, 77, 92, 0.80)';
-      ctx.lineWidth = 1.35;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(wShift - 5.8, 16.6);
-      ctx.quadraticCurveTo(wShift - 2.9, 19.6, wShift, 16.4);
-      ctx.quadraticCurveTo(wShift + 2.9, 19.6, wShift + 5.8, 16.6);
-      ctx.stroke();
+      // 保留原鼻口顏色，改採真正的頭部曲面投影。
+      this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e', 'rgba(72, 77, 92, 0.80)');
     }
 
     // 5）隨 2.5D 頭部轉動而變化的細鬍鬚
@@ -1990,6 +1974,53 @@ export class KuroCatEngine {
       ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
     }
     ctx.stroke();
+  }
+
+  /**
+   * 鼻尖與嘴角採用與眼睛、鬍鬚一致的 2.5D 臉部投影。
+   * 只修幾何透視，不更換每種貓原本的鼻色、嘴色與表情比例。
+   */
+  private drawProjectedMuzzle(
+    ctx: CanvasRenderingContext2D,
+    shift: number,
+    noseColor?: string,
+    mouthColor?: string,
+  ): void {
+    const point = (x: number, y: number, depth = 12): Vec2 =>
+      this.projectHeadSurface(x + shift, y, depth);
+
+    if (noseColor) {
+      const left = point(-4.1, 9.6);
+      const top = point(0, 8.5);
+      const right = point(4.1, 9.6);
+      const lowerRight = point(3.2, 13.8);
+      const tip = point(0, 14.3);
+      const lowerLeft = point(-3.2, 13.8);
+      ctx.fillStyle = noseColor;
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y);
+      ctx.quadraticCurveTo(top.x, top.y, right.x, right.y);
+      ctx.quadraticCurveTo(lowerRight.x, lowerRight.y, tip.x, tip.y);
+      ctx.quadraticCurveTo(lowerLeft.x, lowerLeft.y, left.x, left.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (mouthColor) {
+      const left = point(-5.8, 16.6);
+      const leftCurve = point(-2.9, 19.6);
+      const center = point(0, 16.4);
+      const rightCurve = point(2.9, 19.6);
+      const right = point(5.8, 16.6);
+      ctx.strokeStyle = mouthColor;
+      ctx.lineWidth = 1.35;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y);
+      ctx.quadraticCurveTo(leftCurve.x, leftCurve.y, center.x, center.y);
+      ctx.quadraticCurveTo(rightCurve.x, rightCurve.y, right.x, right.y);
+      ctx.stroke();
+    }
   }
 
   private drawEyes(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
@@ -2458,8 +2489,10 @@ export class KuroCatEngine {
     const wy = sy + uy * wristDist;
 
     // 依 248px 貓咪身高設定的柔軟身體比例
-    const rShoulder = 14.2;
-    const rWrist = 9.4;
+    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
+    const rShoulder = withCrease ? 14.2 : 11.9;
+    const rWrist = withCrease ? 9.4 : 11.9;
+    const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 
@@ -2485,15 +2518,15 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
         ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * (rShoulder * 0.84),
-          (sy + wy) * 0.5 + ny * (rShoulder * 0.84),
+          (sx + wx) * 0.5 + nx * midArmRadius,
+          (sy + wy) * 0.5 + ny * midArmRadius,
           wx + nx * rWrist,
           wy + ny * rWrist,
         );
         ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
         ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 - nx * (rShoulder * 0.84),
-          (sy + wy) * 0.5 - ny * (rShoulder * 0.84),
+          (sx + wx) * 0.5 - nx * midArmRadius,
+          (sy + wy) * 0.5 - ny * midArmRadius,
           sx - nx * rShoulder,
           sy - ny * rShoulder,
         );
@@ -2554,8 +2587,8 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.moveTo(esx, esy);
         ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * sgn * (rShoulder * 0.84),
-          (sy + wy) * 0.5 + ny * sgn * (rShoulder * 0.84),
+          (sx + wx) * 0.5 + nx * sgn * midArmRadius,
+          (sy + wy) * 0.5 + ny * sgn * midArmRadius,
           eex,
           eey,
         );
@@ -2581,15 +2614,15 @@ export class KuroCatEngine {
     ctx.beginPath();
     ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
     ctx.quadraticCurveTo(
-      (sx + wx) * 0.5 + nx * (rShoulder * 0.84),
-      (sy + wy) * 0.5 + ny * (rShoulder * 0.84),
+      (sx + wx) * 0.5 + nx * midArmRadius,
+      (sy + wy) * 0.5 + ny * midArmRadius,
       wx + nx * rWrist,
       wy + ny * rWrist,
     );
     ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
     ctx.quadraticCurveTo(
-      (sx + wx) * 0.5 - nx * (rShoulder * 0.84),
-      (sy + wy) * 0.5 - ny * (rShoulder * 0.84),
+      (sx + wx) * 0.5 - nx * midArmRadius,
+      (sy + wy) * 0.5 - ny * midArmRadius,
       sx - nx * rShoulder,
       sy - ny * rShoulder,
     );
@@ -2742,29 +2775,26 @@ export class KuroCatEngine {
           ctx.restore();
         }
 
-        const lineGrad = ctx.createLinearGradient(topSp.x, topSp.y, botSp.x, botSp.y);
-        if (isRagdoll) {
-          lineGrad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
-          lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)');
-          lineGrad.addColorStop(0.92, 'rgba(93, 81, 72, 0.68)');
-          lineGrad.addColorStop(1.0, 'rgba(93, 81, 72, 0.28)');
-        } else {
+        // 布偶貓胸前原本的半透明四條前腿線條也一併移除。
+        // 保留黑貓原有的淺灰前腿分隔線，不改其外型。
+        if (!isRagdoll) {
+          const lineGrad = ctx.createLinearGradient(topSp.x, topSp.y, botSp.x, botSp.y);
           lineGrad.addColorStop(0.0, 'rgba(210, 212, 216, 0.0)');
           lineGrad.addColorStop(0.18, 'rgba(210, 212, 216, 0.64)');
           lineGrad.addColorStop(0.92, 'rgba(210, 212, 216, 0.62)');
           lineGrad.addColorStop(1.0, 'rgba(210, 212, 216, 0.25)');
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(outerTopX, topSp.y);
+          ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(innerTopX, topSp.y + 10);
+          ctx.lineTo(innerBotX, botSp.y - 1);
+          ctx.stroke();
         }
-        ctx.strokeStyle = lineGrad;
-        ctx.lineWidth = isRagdoll ? 1.55 : 1.4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(outerTopX, topSp.y);
-        ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(innerTopX, topSp.y + 10);
-        ctx.lineTo(innerBotX, botSp.y - 1);
-        ctx.stroke();
       }
       this.drawRestingFrontPaw(ctx, paw, breath);
       ctx.restore();
@@ -3321,33 +3351,17 @@ export class KuroCatEngine {
       ctx.globalAlpha = 0.42 * this.squintAmount;
       ctx.fillStyle = s.blushColor;
       ctx.beginPath();
-      ctx.ellipse(wShift - 30, 13, 8.5, 4.6, -0.08, 0, Math.PI * 2);
-      ctx.ellipse(wShift + 30, 13, 8.5, 4.6, 0.08, 0, Math.PI * 2);
+      const leftBlush = this.projectHeadSurface(wShift - 30, 13, 14);
+      const rightBlush = this.projectHeadSurface(wShift + 30, 13, 14);
+      const cheekWidth = 8.5 * Math.cos(this.headYaw * 0.50);
+      ctx.ellipse(leftBlush.x, leftBlush.y, cheekWidth, 4.6, -0.08, 0, Math.PI * 2);
+      ctx.ellipse(rightBlush.x, rightBlush.y, cheekWidth, 4.6, 0.08, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 鼻子與嘴巴
-    if (s.noseColor) {
-      ctx.fillStyle = s.noseColor;
-      ctx.beginPath();
-      ctx.moveTo(wShift - 4.1, 9.6);
-      ctx.quadraticCurveTo(wShift, 8.5, wShift + 4.1, 9.6);
-      ctx.quadraticCurveTo(wShift + 3.2, 13.8, wShift, 14.3);
-      ctx.quadraticCurveTo(wShift - 3.2, 13.8, wShift - 4.1, 9.6);
-      ctx.closePath();
-      ctx.fill();
-    }
-    if (s.mouthColor) {
-      ctx.strokeStyle = s.mouthColor;
-      ctx.lineWidth = 1.35;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(wShift - 5.8, 16.6);
-      ctx.quadraticCurveTo(wShift - 2.9, 19.6, wShift, 16.4);
-      ctx.quadraticCurveTo(wShift + 2.9, 19.6, wShift + 5.8, 16.6);
-      ctx.stroke();
-    }
+    // 鼻子、嘴巴與眼球／鬍鬚共用 2.5D 頭部投影。
+    this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor);
 
     // 鬍鬚
     ctx.strokeStyle = s.whiskerColor;
@@ -3502,8 +3516,10 @@ export class KuroCatEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    const rShoulder = 14.2;
-    const rWrist = 9.4;
+    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
+    const rShoulder = withCrease ? 14.2 : 11.9;
+    const rWrist = withCrease ? 9.4 : 11.9;
+    const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;
     const pawRx = 14.5 * (1 + squash * 0.14);
     const pawRy = 11.8 * (1 - squash * 0.12);
 
@@ -3512,15 +3528,15 @@ export class KuroCatEngine {
       ctx.beginPath();
       ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
       ctx.quadraticCurveTo(
-        (sx + wx) * 0.5 + nx * (rShoulder * 0.84),
-        (sy + wy) * 0.5 + ny * (rShoulder * 0.84),
+        (sx + wx) * 0.5 + nx * midArmRadius,
+        (sy + wy) * 0.5 + ny * midArmRadius,
         wx + nx * rWrist,
         wy + ny * rWrist,
       );
       ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
       ctx.quadraticCurveTo(
-        (sx + wx) * 0.5 - nx * (rShoulder * 0.84),
-        (sy + wy) * 0.5 - ny * (rShoulder * 0.84),
+        (sx + wx) * 0.5 - nx * midArmRadius,
+        (sy + wy) * 0.5 - ny * midArmRadius,
         sx - nx * rShoulder,
         sy - ny * rShoulder,
       );
@@ -3590,8 +3606,8 @@ export class KuroCatEngine {
         ctx.beginPath();
         ctx.moveTo(esx, esy);
         ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * sgn * (rShoulder * 0.84),
-          (sy + wy) * 0.5 + ny * sgn * (rShoulder * 0.84),
+          (sx + wx) * 0.5 + nx * sgn * midArmRadius,
+          (sy + wy) * 0.5 + ny * sgn * midArmRadius,
           wx + nx * sgn * rWrist,
           wy + ny * sgn * rWrist,
         );
