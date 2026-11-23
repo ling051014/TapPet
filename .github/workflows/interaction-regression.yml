@@ -160,6 +160,60 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
+          // 待機、摸頭、摸背、睡眠及密碼防窺必須完整保留四肢。
+          // 同時驗證兩種鍵盤尺寸的前腳掌距離與繪製像素。
+          const idlePoseChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const targetStates=['idle','pet-head','pet-back','sleep','privacy'];
+            const result=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const layout of ['65','108']){
+                for(const state of targetStates){
+                  const canvas=document.createElement('canvas');
+                  canvas.style.width=(layout==='108'?540:420)+'px';
+                  canvas.style.height=(layout==='108'?456:440)+'px';
+                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  engine.setCatAppearance(skin.id,skin);
+                  engine.setKeyboardConfig(layout,'cat');
+                  engine.renderStatePreview(state);
+                  const base=engine.spinePoint(1,0);
+                  const keyboardTop=engine.kbCenterY-engine.kbHeight/2-3;
+                  const left=engine.getRestingFrontPawPos('left',0);
+                  const right=engine.getRestingFrontPawPos('right',0);
+                  if(left.y<=base.y+10 || right.y<=base.y+10){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳掌沒有伸出身體底部');
+                  }
+                  if(left.y+10.5>keyboardTop-7 || right.y+10.5>keyboardTop-7){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳掌與鍵盤沒有安全間距');
+                  }
+                  const {w,h}=engine.getLogicalSize();
+                  const fit=Math.min(canvas.width*0.86/w,canvas.height*0.86/h);
+                  const offX=(canvas.width-w*fit)*.5;
+                  const offY=(canvas.height-h*fit)*.52;
+                  const ctxt=canvas.getContext('2d');
+                  const visible=(lx,ly)=>{
+                    const x=Math.round(offX+lx*fit), y=Math.round(offY+ly*fit);
+                    if(x<0||x>=canvas.width||y<0||y>=canvas.height)return false;
+                    const d=ctxt.getImageData(x-1,y-1,3,3).data;
+                    for(let z=3;z<d.length;z+=4)if(d[z]>100)return true;
+                    return false;
+                  };
+                  const toes=[
+                    [left.x,left.y], [right.x,right.y],
+                    [base.x-76,base.y+8], [base.x+76,base.y+8],
+                  ];
+                  if(!toes.every(([x,y])=>visible(x,y))){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 四肢的腳掌像素缺失');
+                  }
+                  result.push(skin.id+'/'+layout+'/'+state);
+                }
+              }
+            }
+            return result;
+          });
+          if(idlePoseChecks.length!==60)throw Error('六款 × 兩鍵盤 × 五種待機狀態回歸覆蓋不完整');
+          console.log('四肢、鍵盤間距和腳掌像素驗證：'+idlePoseChecks.length+' 種情境通過');
           // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
           if(await rows.count()!==6) throw Error('應有六款貓咪外觀');
