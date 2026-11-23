@@ -3254,12 +3254,158 @@ export class KuroCatEngine {
 
     if (s.pattern === 'tabby' && s.stripeColor) {
       if (s.id === 'orange-tabby') {
-        // 參考圖額頭兩眼之間只有三筆短短的虎斑，不是長 M 字或捲曲裝飾。
-        // 左右稍斜、中央最短；其餘臉頰留給原本的鬍鬚，不疊加深色刷痕。
+        // 僅橘貓：參考圖中左右各四條短斜紋，沿身體微彎，絕不回勾。
+        // 胸前的原始前腿輪廓維持不變。
+        const flankStripes = [
+          { t: 0.56, reach: 12, drop: 8,  bend: 1.7, width: 1.50, opacity: 0.56 },
+          { t: 0.68, reach: 17, drop: 11, bend: 2.2, width: 1.75, opacity: 0.64 },
+          { t: 0.80, reach: 19, drop: 10, bend: 1.9, width: 1.65, opacity: 0.61 },
+          { t: 0.91, reach: 13, drop: 6,  bend: 1.3, width: 1.45, opacity: 0.53 },
+        ] as const;
+        for (const sign of [-1, 1]) {
+          for (const stripe of flankStripes) {
+            const sp = this.spinePoint(stripe.t, breath);
+            const lower = BODY_SLICES.findIndex(slice => slice.t >= stripe.t);
+            const right = BODY_SLICES[Math.max(1, lower)];
+            const left = BODY_SLICES[Math.max(0, lower - 1)];
+            const progress = Math.min(1, Math.max(0,
+              (stripe.t - left.t) / Math.max(0.001, right.t - left.t),
+            ));
+            const halfWidth = (left.hw + (right.hw - left.hw) * progress) * bellySwell;
+            const from = { x: sp.x + purrShift + sign * (halfWidth - 4), y: sp.y };
+            const to = { x: from.x - sign * stripe.reach, y: from.y + stripe.drop };
+            // 控制點都落在起點到終點之間；不允許形成 U/C 形彎鉤。
+            const c1 = { x: from.x - sign * stripe.reach * 0.23, y: from.y + stripe.drop * 0.27 + stripe.bend };
+            const c2 = { x: from.x - sign * stripe.reach * 0.71, y: from.y + stripe.drop * 0.75 + stripe.bend };
+            this.drawSoftTabbyCurve(ctx, from, c1, c2, to, s.stripeColor, stripe.width, stripe.opacity);
+          }
+        }
+      } else {
+        // 使用者自訂的其他虎斑外觀維持原有條紋規則。
+        ctx.strokeStyle = s.stripeColor;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 4.6;
+        ctx.globalAlpha = 0.65;
+        for (const sgn of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const ty = midTorso.y - 26 + i * 20;
+            ctx.beginPath();
+            ctx.moveTo(midTorso.x + purrShift + sgn * 74, ty);
+            ctx.quadraticCurveTo(midTorso.x + purrShift + sgn * 56, ty + 3, midTorso.x + purrShift + sgn * 42, ty + 7);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    if (s.pattern === 'calico') {
+      const orangePatch = s.maskColor || '#ea9446';
+      const darkPatch = s.calicoPatchColor || '#3c3634';
+      ctx.save();
+      ctx.shadowBlur = 4;
+      ctx.shadowColor = orangePatch;
+      ctx.fillStyle = orangePatch;
+      ctx.beginPath();
+      ctx.ellipse(midTorso.x + purrShift - 54, midTorso.y + 10, 38, 52, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowColor = darkPatch;
+      ctx.fillStyle = darkPatch;
+      ctx.beginPath();
+      ctx.ellipse(midTorso.x + purrShift + 56, midTorso.y - 4, 36, 56, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 身體上的自訂斑點
+    for (const spot of s.spots) {
+      if (spot.part !== 'body') continue;
+      ctx.save();
+      ctx.globalAlpha = spot.opacity ?? 0.85;
+      ctx.fillStyle = spot.color;
+      ctx.beginPath();
+      ctx.ellipse(
+        midTorso.x + purrShift + spot.x * 65,
+        midTorso.y + spot.y * 65,
+        Math.max(2, spot.rx),
+        Math.max(2, spot.ry),
+        spot.rotation || 0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 頭部座標系統中的花紋（隨 headTilt 平順旋轉）
+    ctx.save();
+    ctx.translate(hcx, hcy);
+    ctx.rotate(this.headTilt);
+    const maskShift = this.faceTurnX * 0.72;
+
+    if (s.pattern === 'bicolor' && s.maskColor) {
+      ctx.save();
+      ctx.fillStyle = s.maskColor;
+      ctx.shadowColor = s.maskColor;
+      ctx.shadowBlur = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(-74, -44);
+      ctx.lineTo(74, -44);
+      ctx.lineTo(70, 20);
+      ctx.quadraticCurveTo(maskShift + 42, 18, maskShift + 26, 9);
+      ctx.quadraticCurveTo(maskShift + 17, 0, maskShift + 13.5, -13);
+      ctx.quadraticCurveTo(maskShift + 7, -21.5, maskShift, -22.5);
+      ctx.quadraticCurveTo(maskShift - 7, -21.5, maskShift - 13.5, -13);
+      ctx.quadraticCurveTo(maskShift - 17, 0, maskShift - 26, 9);
+      ctx.quadraticCurveTo(maskShift - 42, 18, -70, 20);
+      ctx.closePath();
+      ctx.fill();
+      if (s.foreheadBridgeColor) {
+        ctx.fillStyle = s.foreheadBridgeColor;
+        ctx.shadowBlur = 5.5;
+        ctx.beginPath();
+        ctx.ellipse(maskShift, -32, 18, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (s.pattern === 'tuxedo' && s.bellyBibColor) {
+      ctx.fillStyle = s.bellyBibColor;
+      ctx.beginPath();
+      ctx.ellipse(maskShift, 22, 26, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.pattern === 'siamese' && s.maskColor) {
+      ctx.save();
+      ctx.fillStyle = s.maskColor;
+      ctx.shadowColor = s.maskColor;
+      ctx.shadowBlur = 9;
+      ctx.beginPath();
+      ctx.ellipse(maskShift, 3, 42, 27, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (s.pattern === 'calico') {
+      const orangePatch = s.maskColor || '#ea9446';
+      const darkPatch = s.calicoPatchColor || '#3c3634';
+      ctx.save();
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = orangePatch;
+      ctx.shadowColor = orangePatch;
+      ctx.beginPath();
+      ctx.ellipse(-34 + maskShift * 0.4, -18, 34, 28, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = darkPatch;
+      ctx.shadowColor = darkPatch;
+      ctx.beginPath();
+      ctx.ellipse(36 + maskShift * 0.4, -16, 32, 26, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (s.pattern === 'tabby' && s.stripeColor) {
+      if (s.id === 'orange-tabby') {
+        // 額頭僅三條短小毛流；臉頰只保留既有淡色鬍鬚，不加深色刷痕。
         const forehead = [
           { from: [-10, -29], c1: [-10.1, -27.4], c2: [-8.7, -25.9], to: [-8, -24.5], width: 1.55, opacity: 0.68 },
-          { from: [0, -30],   c1: [0.5, -28.7],   c2: [0.8, -27.4],  to: [0.6, -26],  width: 1.65, opacity: 0.72 },
-          { from: [10, -29],  c1: [10.0, -27.7],  c2: [8.8, -26.0],  to: [8.4, -24.8],width: 1.55, opacity: 0.67 },
+          { from: [0, -30],   c1: [0.5, -28.7], c2: [0.8, -27.4],    to: [0.6, -26],  width: 1.65, opacity: 0.72 },
+          { from: [10, -29],  c1: [10, -27.7],  c2: [8.8, -26],      to: [8.4, -24.8],width: 1.55, opacity: 0.67 },
         ] as const;
         for (const mark of forehead) {
           this.drawSoftTabbyCurve(
