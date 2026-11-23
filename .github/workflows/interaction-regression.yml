@@ -336,7 +336,17 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
             if(!orange)throw Error('缺少橘貓外觀');
-            const checked=[];
+            const results=[];
+            const bow=(p)=>{
+              const m={
+                x:(p.from.x+3*p.c1.x+3*p.c2.x+p.to.x)/8,
+                y:(p.from.y+3*p.c1.y+3*p.c2.y+p.to.y)/8,
+              };
+              return Math.hypot(
+                m.x-(p.from.x+p.to.x)/2,
+                m.y-(p.from.y+p.to.y)/2,
+              );
+            };
             for(const layout of ['65','108']){
               const canvas=document.createElement('canvas');
               canvas.width=540;canvas.height=456;
@@ -345,39 +355,69 @@ jobs:
               engine.setKeyboardConfig(layout,'cat');
               const ctx=canvas.getContext('2d');
               const stripes=[];
-              let start=null, curve=null;
-              const moveTo=ctx.moveTo.bind(ctx);
-              const bezier=ctx.bezierCurveTo.bind(ctx);
-              const stroke=ctx.stroke.bind(ctx);
-              ctx.moveTo=(x,y)=>{start={x,y};curve=null;return moveTo(x,y);};
-              ctx.bezierCurveTo=(c1x,c1y,c2x,c2y,x,y)=>{
-                curve={c1x,c1y,c2x,c2y,x,y};return bezier(c1x,c1y,c2x,c2y,x,y);
-              };
-              ctx.stroke=(...args)=>{
-                if(ctx.strokeStyle===orange.stripeColor&&ctx.globalAlpha<0.72 && curve){
-                  stripes.push({start:{...start},curve:{...curve},width:ctx.lineWidth});
-                }
-                return stroke(...args);
+              const gradients=[];
+              const original=engine.drawSoftTabbyCurve.bind(engine);
+              engine.drawSoftTabbyCurve=(context,from,c1,c2,to,color,width,opacity)=>{
+                stripes.push({from:{...from},c1:{...c1},c2:{...c2},to:{...to},color,width,opacity});
+                const create=context.createLinearGradient.bind(context);
+                context.createLinearGradient=(...args)=>{
+                  const gradient=create(...args), stops=[];
+                  gradients.push(stops);
+                  const add=gradient.addColorStop.bind(gradient);
+                  gradient.addColorStop=(offset,value)=>{
+                    stops.push({offset,value});
+                    return add(offset,value);
+                  };
+                  return gradient;
+                };
+                try{original(context,from,c1,c2,to,color,width,opacity);}
+                finally{context.createLinearGradient=create;}
               };
               engine.drawCustomCatBody(ctx,engine.customSkin,0,0);
-              if(stripes.length!==8)throw Error(layout+': 橘貓身體應各有四條有弧度的虎斑');
-              const left=stripes.filter(p=>p.start.x<engine.catCenterX);
-              const right=stripes.filter(p=>p.start.x>engine.catCenterX);
-              if(left.length!==4||right.length!==4)throw Error(layout+': 兩側斑紋分布不對稱');
+              if(stripes.length!==15 || gradients.length!==15){
+                throw Error(layout+': 橘貓應有身體8條、額頭3條、臉頰4條有弧度花紋');
+              }
+              const body=stripes.slice(0,8);
+              const forehead=stripes.slice(8,11);
+              const cheek=stripes.slice(11);
+              const left=body.filter(p=>p.from.x<engine.catCenterX);
+              const right=body.filter(p=>p.from.x>engine.catCenterX);
+              if(left.length!==4||right.length!==4)throw Error(layout+': 側腹左右條紋數量不符');
               for(const side of [left,right]){
-                const reaches=side.map(p=>Math.round(Math.abs(p.curve.x-p.start.x)));
-                const widths=side.map(p=>p.width);
-                if(new Set(reaches).size<4||new Set(widths).size<3||
-                  !side.every(p=>p.curve.y>p.start.y&&Math.abs(p.curve.c1y-p.start.y)>1)){
-                  throw Error(layout+': 虎斑沒有參考圖要求的不同長度與柔和曲度');
+                if(new Set(side.map(p=>Math.round(Math.abs(p.to.x-p.from.x)))).size!==4 ||
+                  side.some(p=>bow(p)<7||p.to.y<=p.from.y)){
+                  throw Error(layout+': 身體花紋看起來仍接近直線，缺少長短錯落與明顯弧度');
                 }
               }
-              checked.push(layout);
+              if(forehead.some(p=>bow(p)<2.0)||cheek.some(p=>bow(p)<2.0)){
+                throw Error(layout+': 額頭或臉頰仍為生硬直線');
+              }
+              for(let i=0;i<stripes.length;i++){
+                const p=stripes[i], stops=gradients[i];
+                if(p.color!==orange.stripeColor ||
+                  stops.length!==4||
+                  [0,0.22,0.84,1].some((n,j)=>Math.abs(stops[j].offset-n)>.001) ||
+                  stops[0].value.toLowerCase()!==orange.stripeColor.toLowerCase()+'00'||
+                  stops[1].value!==orange.stripeColor||
+                  stops[2].value!==orange.stripeColor||
+                  stops[3].value.toLowerCase()!==orange.stripeColor.toLowerCase()+'00'){
+                  throw Error(layout+': 橘貓條紋沒有採用原色鬍鬚式兩端淡出漸層');
+                }
+              }
+              // 其他自訂虎斑仍維持原版，不應誤套這組橘貓專屬花紋。
+              const alternative={...orange,id:'custom-tabby',name:'自訂虎斑'};
+              const other=new KuroCatEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
+              other.setCatAppearance(alternative.id,alternative);
+              let unintended=0;
+              other.drawSoftTabbyCurve=()=>{unintended++;};
+              other.drawCustomCatBody(other.ctx,other.customSkin,0,0);
+              if(unintended!==0)throw Error('自訂虎斑不應被改動');
+              results.push(layout);
             }
-            return checked;
+            return results;
           });
-          if(orangeStripeChecks.length!==2)throw Error('橘貓雙鍵盤條紋檢查不足');
-          console.log('橘貓雙側自然弧形虎斑：'+orangeStripeChecks.join(', ')+' 通過');
+          if(orangeStripeChecks.length!==2)throw Error('橘貓雙鍵盤條紋驗收不足');
+          console.log('橘貓身體與額頭／臉頰自然曲線和鬍鬚式漸層：'+orangeStripeChecks.join(', ')+' 通過');
 
           // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{

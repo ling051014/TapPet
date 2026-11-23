@@ -2066,6 +2066,42 @@ export class KuroCatEngine {
    * 採用前臂輪廓的透明漸層與圓角筆觸，但不修改任何鬍鬚幾何。
    * 原始 root/tip 座標、每根線的長度與線寬均沿用呼叫端。
    */
+  /**
+   * 橘貓虎斑沿用鬍鬚的視覺筆觸：圓角、同色透明漸層與兩端淡出。
+   * 路徑用三次貝茲曲線而不是直線；不影響既有鬍鬚本身的長度或線寬。
+   */
+  private drawSoftTabbyCurve(
+    ctx: CanvasRenderingContext2D,
+    from: Vec2, control1: Vec2, control2: Vec2, to: Vec2,
+    color: string, width: number, opacity: number,
+  ): void {
+    ctx.save();
+    const stripeColor = color.trim();
+    const fadeColor = /^#[0-9a-f]{6}$/i.test(stripeColor)
+      ? `${stripeColor}00`
+      : /^#[0-9a-f]{3}$/i.test(stripeColor)
+        ? `#${[...stripeColor.slice(1)].map(c => c + c).join('')}00`
+        : `rgb(from ${stripeColor} r g b / 0)`;
+    const fade = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    fade.addColorStop(0.0, fadeColor);
+    fade.addColorStop(0.22, stripeColor);
+    fade.addColorStop(0.84, stripeColor);
+    fade.addColorStop(1.0, fadeColor);
+    ctx.strokeStyle = fade;
+    ctx.globalAlpha *= opacity;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = width;
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.bezierCurveTo(control1.x, control1.y, control2.x, control2.y, to.x, to.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawSoftWhisker(
     ctx: CanvasRenderingContext2D, root: Vec2, tip: Vec2, color: string,
   ): void {
@@ -3218,21 +3254,15 @@ export class KuroCatEngine {
 
     if (s.pattern === 'tabby' && s.stripeColor) {
       if (s.id === 'orange-tabby') {
-        // 橘貓：參照實拍側腹虎斑，順著身體外緣往內、略向下彎。
-        // 每條的高度、延伸距離、弧度及粗細都略有不同；
-        // 不改胸前真正的兩隻前腳線，也不套用到其他貓咪。
+        // 舊版雖用 Bézier，控制點偏移只有 2～4px，肉眼仍像直線。
+        // 這次讓每條側腹條紋明顯往下成弧，再順勢向內收尾，長短交錯。
+        // 保留原有身體輪廓、白色肚毛與胸前兩隻真正的前腿線。
         const flankStripes = [
-          { t: 0.55, reach: 18, drop: 8,  bow: -2.2, width: 2.1, alpha: 0.57 },
-          { t: 0.67, reach: 31, drop: 14, bow: 2.8,  width: 2.8, alpha: 0.65 },
-          { t: 0.79, reach: 25, drop: 16, bow: 4.5,  width: 2.6, alpha: 0.64 },
-          { t: 0.89, reach: 16, drop: 10, bow: 1.6,  width: 2.0, alpha: 0.54 },
+          { t: 0.53, reach: 16, drop: 10, arc: 11, width: 2.5, opacity: 0.76 },
+          { t: 0.65, reach: 23, drop: 14, arc: 15, width: 2.9, opacity: 0.81 },
+          { t: 0.77, reach: 28, drop: 16, arc: 14, width: 2.7, opacity: 0.78 },
+          { t: 0.89, reach: 18, drop: 9,  arc: 11, width: 2.2, opacity: 0.72 },
         ] as const;
-        ctx.save();
-        ctx.strokeStyle = s.stripeColor;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
         for (const sign of [-1, 1]) {
           for (const stripe of flankStripes) {
             const sp = this.spinePoint(stripe.t, breath);
@@ -3243,26 +3273,30 @@ export class KuroCatEngine {
               (stripe.t - left.t) / Math.max(0.001, right.t - left.t),
             ));
             const halfWidth = (left.hw + (right.hw - left.hw) * progress) * bellySwell;
-            // 起筆沿坐姿側腹外緣，終點自然收進身體，不穿出輪廓。
-            const startX = sp.x + purrShift + sign * (halfWidth - 2.5);
-            const startY = sp.y;
-            const endX = startX - sign * stripe.reach;
-            const endY = startY + stripe.drop;
-            ctx.globalAlpha = stripe.alpha;
-            ctx.lineWidth = stripe.width;
-            ctx.beginPath();
-            ctx.moveTo(startX, startY);
-            ctx.bezierCurveTo(
-              startX - sign * stripe.reach * 0.20,
-              startY + stripe.bow,
-              endX + sign * stripe.reach * 0.33,
-              endY - stripe.bow * 0.50,
-              endX, endY,
+            const from = {
+              x: sp.x + purrShift + sign * (halfWidth - 3.5),
+              y: sp.y,
+            };
+            const to = {
+              x: from.x - sign * stripe.reach,
+              y: from.y + stripe.drop,
+            };
+            // 控制點在原起終點連線下方形成 8～11px 可辨識弧度，
+            // 不再是將直線稍微偏移 2px 的假曲線。
+            const control1 = {
+              x: from.x - sign * stripe.reach * 0.08,
+              y: from.y + stripe.arc,
+            };
+            const control2 = {
+              x: to.x + sign * stripe.reach * 0.44,
+              y: to.y + stripe.arc * 0.90,
+            };
+            this.drawSoftTabbyCurve(
+              ctx, from, control1, control2, to,
+              s.stripeColor, stripe.width, stripe.opacity,
             );
-            ctx.stroke();
           }
         }
-        ctx.restore();
       } else {
         // 使用者自訂的其他虎斑外觀維持原有條紋規則。
         ctx.strokeStyle = s.stripeColor;
@@ -3383,32 +3417,66 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.restore();
     } else if (s.pattern === 'tabby' && s.stripeColor) {
-      // 虎斑貓額頭的 M 字花紋與臉頰條紋
-      ctx.strokeStyle = s.stripeColor;
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = 0.78;
-      // 額頭中央的 M 字條紋
-      ctx.beginPath();
-      ctx.moveTo(maskShift - 11, -30);
-      ctx.lineTo(maskShift - 8, -19);
-      ctx.moveTo(maskShift, -32);
-      ctx.lineTo(maskShift, -18);
-      ctx.moveTo(maskShift + 11, -30);
-      ctx.lineTo(maskShift + 8, -19);
-      ctx.stroke();
-      // 臉頰上的虎斑條紋
-      ctx.lineWidth = 2.8;
-      for (const sgn of [-1, 1]) {
+      if (s.id === 'orange-tabby') {
+        // 橘貓額頭原本的三條死直線，改成短長不一、略向兩側彎的毛流。
+        // 仍維持額頭三條、臉頰左右各兩條的位置與辨識度。
+        const forehead = [
+          { from: [-12, -31], c1: [-16, -28], c2: [-12, -24], to: [-8, -21], width: 2.4, opacity: 0.84 },
+          { from: [0, -33],   c1: [-6, -29],  c2: [-2, -24],  to: [1, -19],  width: 2.7, opacity: 0.87 },
+          { from: [12, -31],  c1: [16, -27],  c2: [11, -24],  to: [8, -22],  width: 2.3, opacity: 0.81 },
+        ] as const;
+        for (const mark of forehead) {
+          this.drawSoftTabbyCurve(
+            ctx,
+            { x: maskShift + mark.from[0], y: mark.from[1] },
+            { x: maskShift + mark.c1[0], y: mark.c1[1] },
+            { x: maskShift + mark.c2[0], y: mark.c2[1] },
+            { x: maskShift + mark.to[0], y: mark.to[1] },
+            s.stripeColor, mark.width, mark.opacity,
+          );
+        }
+        for (const sign of [-1, 1]) {
+          const cheekStripes = [
+            { from: [58, 6],  c1: [56, 12], c2: [48, 15], to: [41, 12], width: 2.2, opacity: 0.77 },
+            { from: [56, 15], c1: [53, 23], c2: [43, 22], to: [39, 19], width: 1.9, opacity: 0.72 },
+          ] as const;
+          for (const mark of cheekStripes) {
+            this.drawSoftTabbyCurve(
+              ctx,
+              { x: sign * mark.from[0], y: mark.from[1] },
+              { x: sign * mark.c1[0], y: mark.c1[1] },
+              { x: sign * mark.c2[0], y: mark.c2[1] },
+              { x: sign * mark.to[0], y: mark.to[1] },
+              s.stripeColor, mark.width, mark.opacity,
+            );
+          }
+        }
+      } else {
+        // 其他自訂虎斑外觀原樣保留，避免擴大此次修改範圍。
+        ctx.strokeStyle = s.stripeColor;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.globalAlpha = 0.78;
         ctx.beginPath();
-        ctx.moveTo(sgn * 58, 6);
-        ctx.lineTo(sgn * 42, 9);
-        ctx.moveTo(sgn * 56, 14);
-        ctx.lineTo(sgn * 41, 16);
+        ctx.moveTo(maskShift - 11, -30);
+        ctx.lineTo(maskShift - 8, -19);
+        ctx.moveTo(maskShift, -32);
+        ctx.lineTo(maskShift, -18);
+        ctx.moveTo(maskShift + 11, -30);
+        ctx.lineTo(maskShift + 8, -19);
         ctx.stroke();
+        ctx.lineWidth = 2.8;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(sgn * 58, 6);
+          ctx.lineTo(sgn * 42, 9);
+          ctx.moveTo(sgn * 56, 14);
+          ctx.lineTo(sgn * 41, 16);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
     }
 
     // 頭部自訂斑點
