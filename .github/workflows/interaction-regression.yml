@@ -258,8 +258,11 @@ jobs:
                 ctx.fillStyle=e.getCustomArmGradient(ctx,s,side,0,5,200,5);
                 ctx.fillRect(0,0,201,10);
                 const sample=x=>Array.from(ctx.getImageData(x,5,1,1).data).slice(0,3);
-                if(delta(sample(1),swatch(s.furColor))>13){
-                  throw Error(skin.id+'/'+side+' 肩膀顏色不等於原身體毛色');
+                const shoulderColor=s.pattern==='calico'
+                  ? (side==='left'?s.maskColor:s.calicoPatchColor)
+                  : s.pattern==='siamese'?s.furSecondaryColor:s.furColor;
+                if(!shoulderColor || delta(sample(1),swatch(shoulderColor))>13){
+                  throw Error(skin.id+'/'+side+' 肩膀顏色未沿用該側原始毛色');
                 }
                 if(delta(sample(199),swatch(s.armColor))>13){
                   throw Error(skin.id+'/'+side+' 手臂末端不是原本 armColor');

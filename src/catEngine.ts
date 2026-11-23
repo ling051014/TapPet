@@ -1143,18 +1143,21 @@ export class KuroCatEngine {
     sx: number, sy: number, px: number, py: number,
   ): CanvasGradient {
     const coat = ctx.createLinearGradient(sx, sy, px, py);
-    coat.addColorStop(0, s.furColor);
     if (s.pattern === 'calico') {
+      // 肩部直接沿用三花對應側的原始毛色，不在橘／黑肩膀留下白色接縫。
       const flank = side === 'left'
         ? (s.maskColor ?? s.furColor)
         : (s.calicoPatchColor ?? s.furColor);
-      // 三花原有左右身體斑塊延續至肩／上臂，再回到手臂原色。
-      coat.addColorStop(0.14, flank);
-      coat.addColorStop(0.32, flank);
-      coat.addColorStop(0.61, s.armColor);
+      coat.addColorStop(0, flank);
+      coat.addColorStop(0.34, flank);
+      coat.addColorStop(0.66, s.armColor);
+    } else if (s.pattern === 'siamese') {
+      // 暹羅由身體側邊既有的暖燕麥色漸層至巧克力色前臂，沒有白色肩塊。
+      coat.addColorStop(0, s.furSecondaryColor);
+      coat.addColorStop(0.42, s.armColor);
     } else {
-      // 暹羅的奶油色肩膀自然過渡到深色手套，不再突兀切換。
-      coat.addColorStop(s.pattern === 'siamese' ? 0.43 : 0.20, s.armColor);
+      coat.addColorStop(0, s.furColor);
+      coat.addColorStop(0.20, s.armColor);
     }
     coat.addColorStop(1, s.armColor);
     return coat;
