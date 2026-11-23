@@ -118,6 +118,15 @@ jobs:
             engine.includes("this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e'") &&
             engine.includes('this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor)'),
             '布偶與自訂貓咪的鼻口必須與眼睛共用曲面透視');
+          // 兩套眼睛：刪除固定雙白點，統一使用原作者捕獵時單點高光。
+          assert(!engine.includes('px - 3.6, py - 4.0') &&
+            !engine.includes('px + 3.2, py + 3.2') &&
+            engine.includes('private drawAuthorHuntingGlint(') &&
+            engine.split('this.drawAuthorHuntingGlint(').length-1===2 &&
+            engine.includes('if (hunt <= 0.25) return;') &&
+            engine.includes('const glintAlpha = Math.min(1, (hunt - 0.25) / 0.55) * 0.92;') &&
+            engine.includes('const glintRadius = 2.1 + hunt * 0.9;'),
+            '全部六款眼睛須用原作者捕獵時單顆白色反光，平時不能留下雙高光');
           // 鬍鬚的原始幾何、數量、線寬不變；只換成和前臂同樣的漸層筆觸。
           assert(engine.split('const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);').length - 1===2 &&
             engine.split('const rightLen = Math.max(8, 12 + this.faceTurnX * 0.55);').length - 1===2 &&
@@ -355,6 +364,60 @@ jobs:
           });
           if(whiskerChecks.length!==36)throw Error('六款雙鍵盤三角度的鬍鬚端點測試不足');
           console.log('六款貓咪鬍鬚原長度與柔和描線：'+whiskerChecks.length+' 組通過');
+
+          // 六種外觀 × 雙鍵盤 × 四種捕獵強度：平時無白點，捕獵時每眼一顆。
+          const eyeGlintChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const checked=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const layout of ['65','108']){
+                for(const hunt of [0,0.25,0.55,1]){
+                  const canvas=document.createElement('canvas');
+                  canvas.width=540;canvas.height=456;
+                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  engine.setCatAppearance(skin.id,skin);
+                  engine.setKeyboardConfig(layout,'cat');
+                  engine.huntIntensity=hunt;
+                  const spots=[], calls=[];
+                  const original=engine.drawAuthorHuntingGlint.bind(engine);
+                  engine.drawAuthorHuntingGlint=(ctx,px,py,rx,ry)=>{
+                    calls.push({px,py,rx,ry});
+                    const before=spots.length;
+                    const arc=ctx.arc.bind(ctx);
+                    ctx.arc=(x,y,r,start,end,...rest)=>{
+                      spots.push({x,y,r,start,end});return arc(x,y,r,start,end,...rest);
+                    };
+                    try{original(ctx,px,py,rx,ry);}finally{ctx.arc=arc;}
+                    if(spots.length-before!==(hunt>0.25?1:0)){
+                      throw Error(skin.id+'/'+layout+'/'+hunt+': 每眼只能一顆捕獵反光');
+                    }
+                  };
+                  engine.render();
+                  if(calls.length!==2 || spots.length!==(hunt>0.25?2:0)){
+                    throw Error(skin.id+'/'+layout+'/'+hunt+': 雙眼高光數量錯誤');
+                  }
+                  if(hunt>0.25){
+                    const expectedR=2.1+hunt*0.9;
+                    for(let eye=0;eye<2;eye++){
+                      const call=calls[eye], dot=spots[eye];
+                      const expectedX=call.px-call.rx*2*0.22+expectedR*0.5;
+                      const expectedY=call.py-call.ry*2*0.22+expectedR*0.5;
+                      if(Math.abs(dot.x-expectedX)>0.001 ||
+                        Math.abs(dot.y-expectedY)>0.001 ||
+                        Math.abs(dot.r-expectedR)>0.001){
+                        throw Error(skin.id+'/'+layout+'/'+hunt+': 反光未依原作者位置跟隨瞳孔');
+                      }
+                    }
+                  }
+                  checked.push(skin.id+'/'+layout+'/'+hunt);
+                }
+              }
+            }
+            return checked;
+          });
+          if(eyeGlintChecks.length!==48)throw Error('六款雙鍵盤捕獵高光測試不完整');
+          console.log('原作者單點瞳孔高光：'+eyeGlintChecks.length+' 組通過');
 
           // 六款貓咪 × 左轉／正面／右轉的極端角度，加上抖耳，
           // 留下不含網頁介面的實際頭部輪廓截圖供驗收。

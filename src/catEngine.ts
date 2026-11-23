@@ -2262,18 +2262,8 @@ export class KuroCatEngine {
         ctx.ellipse(px, py, pupilRx, pupilRy, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (isRagdoll) {
-          // 眼睛中兩個清晰的星光高光點
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-          ctx.beginPath();
-          ctx.arc(px - 3.6, py - 4.0, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.beginPath();
-          ctx.arc(px + 3.2, py + 3.2, 1.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // 原作者的捕獵大圓眼：平時沒有亮點，捕獵時每眼只有一顆小反光。
+        this.drawAuthorHuntingGlint(ctx, px, py, pupilRx, pupilRy);
       }
 
       ctx.restore();
@@ -3533,6 +3523,32 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /**
+   * 參照 chanke17/KuroCat 的捕獵大圓眼高光：
+   * 正常眨眼／待機無亮點；捕獵強度 > 0.25 才每眼顯示一顆小白色反光。
+   * 跟隨原有瞳孔中心與尺寸，不修改虹膜、視線或眼睛輪廓。
+   */
+  private drawAuthorHuntingGlint(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    pupilRx: number,
+    pupilRy: number,
+  ): void {
+    const hunt = Math.max(0, Math.min(1, this.huntIntensity));
+    if (hunt <= 0.25) return;
+
+    const glintAlpha = Math.min(1, (hunt - 0.25) / 0.55) * 0.92;
+    const glintRadius = 2.1 + hunt * 0.9;
+    // 原作者的高光位置：大圓瞳左上方，而非兩顆固定在瞳孔中央的白點。
+    const glintX = px - (pupilRx * 2) * 0.22 + glintRadius * 0.5;
+    const glintY = py - (pupilRy * 2) * 0.22 + glintRadius * 0.5;
+    ctx.fillStyle = `rgba(255, 255, 255, ${glintAlpha})`;
+    ctx.beginPath();
+    ctx.arc(glintX, glintY, glintRadius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   private drawCustomEyes(ctx: CanvasRenderingContext2D, s: ResolvedSkin, cx: number, eyeY: number): void {
     const closedEyeColor = this.getClosedEyeColor(s);
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
@@ -3611,14 +3627,12 @@ export class KuroCatEngine {
         ctx.fill();
 
         if (s.eyeCatchlight) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-          ctx.beginPath();
-          ctx.arc(px - 3.6, py - 4.0, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.beginPath();
-          ctx.arc(px + 3.2, py + 3.2, 1.2, 0, Math.PI * 2);
-          ctx.fill();
+          // 既有關閉高光的自訂設定保持有效；啟用者僅捕獵時顯示單點反光。
+          this.drawAuthorHuntingGlint(
+            ctx, px, py,
+            6.2 + this.huntIntensity * 5.0,
+            8.8 + this.huntIntensity * 2.6,
+          );
         }
       }
       ctx.restore();
