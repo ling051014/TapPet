@@ -64,6 +64,22 @@
 | 乳牛貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 暹羅貓 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
+### 六款實際繪製的九態預覽圖
+
+以下為 GitHub Actions 從本專案的 Canvas 引擎截取的九態對照圖（每張依序包含九種狀態），並非參考專案或另外繪製的示意圖：
+
+| 經典小黑貓 | 布偶貓 |
+| :---: | :---: |
+| ![小黑貓九態對照](docs/previews/state-black-nine-poses.jpg) | ![布偶貓九態對照](docs/previews/state-ragdoll-nine-poses.jpg) |
+
+| 大橘貓 | 三花貓 |
+| :---: | :---: |
+| ![大橘貓九態對照](docs/previews/state-orange-tabby-nine-poses.jpg) | ![三花貓九態對照](docs/previews/state-calico-nine-poses.jpg) |
+
+| 乳牛貓 | 暹羅貓 |
+| :---: | :---: |
+| ![乳牛貓九態對照](docs/previews/state-tuxedo-nine-poses.jpg) | ![暹羅貓九態對照](docs/previews/state-siamese-nine-poses.jpg) |
+
 **預覽位置：** [網站來源（內含全狀態對照畫廊）](website/index.html#state-gallery)。網站利用桌寵本身的 Canvas 引擎即時產生畫面，支援選擇單一狀態比較六款貓咪，或查看每款貓咪所有狀態，並可放大查看。不是自行繪製的示意圖。
 
 可於專案根目錄執行：

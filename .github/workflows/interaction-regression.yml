@@ -15,7 +15,7 @@ on:
       - '.github/workflows/interaction-regression.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify-interactions:
     runs-on: ubuntu-latest
@@ -111,6 +111,7 @@ jobs:
           import { chromium } from 'playwright';
           import { mkdirSync } from 'node:fs';
           mkdirSync('interaction-preview', {recursive:true});
+          mkdirSync('docs/previews', {recursive:true});
           const browser=await chromium.launch({headless:true});
           const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
           const errors=[];
@@ -161,11 +162,22 @@ jobs:
               return imgs.length===9&&imgs.every(img=>img.classList.contains('ready')&&img.complete&&img.naturalWidth>0);
             },i,{timeout:45000});
             await row.screenshot({path:'interaction-preview/state-'+ids[i]+'-nine-poses.png'});
+            await row.screenshot({path:'docs/previews/state-'+ids[i]+'-nine-poses.jpg',type:'jpeg',quality:83});
           }
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
           console.log('四種互動情境及六款貓咪九態對照已完成實際渲染');
           NODE
+      - name: Publish six static preview sheets to README
+        if: github.event_name == 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/previews/state-*-nine-poses.jpg
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: publish six cat nine-state preview sheets [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Upload interaction screenshots
         if: always()
         uses: actions/upload-artifact@v4
