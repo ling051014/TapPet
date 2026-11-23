@@ -44,6 +44,14 @@ jobs:
           assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
           assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
           assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
+          assert(engine.includes('private getClosedEyeColor('), '閉眼配色需由同一入口取得');
+          assert(engine.includes('private drawClosedEyeLid('), '睡眠應使用與摸頭一致的眼皮弧線');
+          assert.equal(engine.split("this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed')").length - 1, 4,
+            '一般與自訂外觀的摸頭、睡眠應共用同一眼皮色彩及筆觸');
+          assert.equal(engine.split('if (this.sleepiness > 0.68)').length - 1, 2,
+            '一般與自訂外觀需有獨立的熟睡閉眼繪製分支');
+          assert(engine.includes('ctx.fillStyle = this.getClosedEyeColor(this.customSkin ?? undefined)'),
+            '睡眠 Z 提示配色需與對應貓咪的眼皮一致');
           console.log('既有鍵盤、滑鼠與新互動繪製檢查通過');
           NODE
       - name: Verify behavior state machine

@@ -1170,7 +1170,7 @@ export class KuroCatEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = this.customSkin?.isDarkBase || this.catBreed === 'black' ? '#d4f044' : '#71808c';
+    ctx.fillStyle = this.getClosedEyeColor(this.customSkin ?? undefined);
     for (let i = 0; i < 3; i++) {
       const phase = (this.elapsed * 0.55 + i / 3) % 1;
       ctx.globalAlpha = this.sleepiness * (1 - phase) * 0.72;
@@ -1851,8 +1851,36 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /**
+   * 所有完整閉眼姿態使用相同的外觀色值，避免睡眠把虹膜壓扁後
+   * 呈現不同色澤和厚度。臉部表情的弧度可不同，但筆觸配色保持一致。
+   */
+  private getClosedEyeColor(skin?: ResolvedSkin): string {
+    return skin?.squintColor ?? (this.catBreed === 'ragdoll' ? '#679cd5' : '#d4f044');
+  }
+
+  private drawClosedEyeLid(
+    ctx: CanvasRenderingContext2D,
+    color: string,
+    expression: 'relaxed' | 'privacy',
+  ): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = expression === 'privacy' ? 2.9 : 3.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (expression === 'privacy') {
+      ctx.moveTo(-13.5, -0.5);
+      ctx.quadraticCurveTo(0, 5.2, 13.5, -0.5);
+    } else {
+      ctx.moveTo(-11.5, 0.4);
+      ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
+    }
+    ctx.stroke();
+  }
+
   private drawEyes(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
     const isRagdoll = this.catBreed === 'ragdoll';
+    const closedEyeColor = this.getClosedEyeColor();
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
@@ -1874,26 +1902,19 @@ export class KuroCatEngine {
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
-        ctx.strokeStyle = isRagdoll ? '#212533' : '#d4f044';
-        ctx.lineWidth = 2.9;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-13.5, -0.5);
-        ctx.quadraticCurveTo(0, 5.2, 13.5, -0.5);
-        ctx.stroke();
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
         ctx.restore();
         continue;
       }
 
-      // 摸頭時閉眼微笑；摸背時沿用原本的半瞇眼回饋。
+      // 摸頭與熟睡都使用同一套眼皮色彩及線條，不再把虹膜壓扁充當閉眼。
       if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
-        ctx.strokeStyle = isRagdoll ? '#679cd5' : '#d4f044';
-        ctx.lineWidth = 3.1;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-11.5, 0.4);
-        ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
-        ctx.stroke();
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
+        ctx.restore();
+        continue;
+      }
+      if (this.sleepiness > 0.68) {
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
       }
@@ -3253,6 +3274,7 @@ export class KuroCatEngine {
   }
 
   private drawCustomEyes(ctx: CanvasRenderingContext2D, s: ResolvedSkin, cx: number, eyeY: number): void {
+    const closedEyeColor = this.getClosedEyeColor(s);
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
@@ -3270,25 +3292,18 @@ export class KuroCatEngine {
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyClose > 0.45) {
-        ctx.strokeStyle = s.squintColor;
-        ctx.lineWidth = 2.9;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-13.5, -0.5);
-        ctx.quadraticCurveTo(0, 5.2, 13.5, -0.5);
-        ctx.stroke();
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
         ctx.restore();
         continue;
       }
 
       if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
-        ctx.strokeStyle = s.squintColor;
-        ctx.lineWidth = 3.1;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-11.5, 0.4);
-        ctx.quadraticCurveTo(0, 4.5, 11.5, 0.4);
-        ctx.stroke();
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
+        ctx.restore();
+        continue;
+      }
+      if (this.sleepiness > 0.68) {
+        this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
       }
