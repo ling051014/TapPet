@@ -181,8 +181,11 @@ jobs:
             !engine.includes("this.drawHindFoot(ctx, breath, 'rear-leg')") &&
             !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
             '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
-          assert(engine.includes('ctx.fillStyle = s.armColor;\n    traceArmPath();'),
-            '自訂外觀前臂必須直接使用原有 s.armColor，不能自行改色');
+          assert(engine.includes('const traceArmPath = () =>\n      this.traceConnectedFrontPawPath(') &&
+            engine.includes('coat.addColorStop(0, s.armColor);') &&
+            engine.includes('coat.addColorStop(0.72, s.armColor);') &&
+            engine.includes('coat.addColorStop(0.94, s.pawColor);'),
+            '自訂前腳應以既有毛色到腳掌色的連續輪廓接合，不得再疊一顆腳掌');
           assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
             .includes('ctx.arc(sx, sy, rShoulder'),
             '自訂貓咪肩膀不可再額外疊上純色圓點');
@@ -310,6 +313,56 @@ jobs:
           const auto=page.locator('#btn-auto-demo');
           if(await auto.count() && (await auto.getAttribute('class'))?.includes('active')) await auto.click();
           await page.waitForTimeout(900);
+          // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
+          const frontPawChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const results=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const side of ['left','right']){
+                for(const withCrease of [false,true]){
+                  const canvas=document.createElement('canvas');
+                  canvas.width=400;canvas.height=400;
+                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  engine.setCatAppearance(skin.id,skin);
+                  const ctx=canvas.getContext('2d');
+                  const traces=[], arcCalls=[];
+                  const oldTrace=engine.traceConnectedFrontPawPath.bind(engine);
+                  engine.traceConnectedFrontPawPath=(context,...args)=>{
+                    const closed=args.length<10||args[9]!==false;
+                    traces.push({closed});
+                    oldTrace(context,...args);
+                  };
+                  const ellipse=ctx.ellipse.bind(ctx);
+                  ctx.ellipse=(x,y,rx,ry,rot,start,end,...rest)=>{
+                    if(Math.abs(x-195)<0.01&&Math.abs(y-230)<0.01){
+                      arcCalls.push({rx,ry,start,end,anticlockwise:rest[0]});
+                    }
+                    return ellipse(x,y,rx,ry,rot,start,end,...rest);
+                  };
+                  engine.drawPlumpCatArm(ctx,side,90,85,195,230,0,withCrease);
+                  const expectedStroke=skin.id==='black'?0:1;
+                  if(traces.length!==1+expectedStroke ||
+                    traces[0].closed!==true ||
+                    (expectedStroke===1&&traces[1].closed!==false) ||
+                    arcCalls.length!==traces.length ||
+                    arcCalls.some(p=>!p.anticlockwise ||
+                      Math.abs(p.rx-14.5)>.01||Math.abs(p.ry-11.8)>.01||
+                      Math.abs(p.start-p.end)<.01)){
+                    throw Error(skin.id+'/'+side+'/'+withCrease+
+                      ': 前腿與扁圓腳掌需同一路徑銜接，不得再疊獨立腳掌');
+                  }
+                  const p=ctx.getImageData(195,230,1,1).data;
+                  if(p[3]<200)throw Error(skin.id+'/'+side+': 腳掌中心不應透明或斷裂');
+                  results.push(skin.id+'/'+side+'/'+withCrease);
+                }
+              }
+            }
+            return results;
+          });
+          if(frontPawChecks.length!==24)throw Error('六款貓咪左右前腳的單路徑驗收不足');
+          console.log('前臂與腳掌一體輪廓：'+frontPawChecks.length+' 組通過');
+
           // 六款 × 雙鍵盤 × 左／正／右視角：驗證每根鬍鬚的端點與原版公式一致。
           // 包含黑貓／布偶貓原生路徑，以及四種自訂品種路徑。
           const whiskerChecks=await page.evaluate(async()=>{

@@ -2589,6 +2589,79 @@ export class KuroCatEngine {
   /**
    * 依實際比例繪製柔軟的貓咪手臂與圓潤貓爪（對照影片 8.3、13.2、31.0 秒）
    */
+  /**
+   * 活動前腳也沿用後腳的「單一路徑直接轉入扁圓腳掌」：
+   * 保留原手臂肩膀、手腕及腳掌尺寸，只取代手腕平切加獨立橢圓的接法。
+   * closeRoot=false 用來只描可見外緣，不畫一條橫線封住肩膀。
+   */
+  private traceConnectedFrontPawPath(
+    ctx: CanvasRenderingContext2D,
+    sx: number, sy: number, px: number, py: number,
+    rShoulder: number, midArmRadius: number, rWrist: number,
+    pawRx: number, pawRy: number, closeRoot = true,
+  ): void {
+    const dx = px - sx;
+    const dy = py - sy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
+    const wristDist = Math.max(6, len - 8);
+    const wx = sx + ux * wristDist, wy = sy + uy * wristDist;
+    const upperWrist = { x: wx + nx * rWrist, y: wy + ny * rWrist };
+    const lowerWrist = { x: wx - nx * rWrist, y: wy - ny * rWrist };
+    const midUpper = {
+      x: (sx + wx) * 0.5 + nx * midArmRadius,
+      y: (sy + wy) * 0.5 + ny * midArmRadius,
+    };
+    const midLower = {
+      x: (sx + wx) * 0.5 - nx * midArmRadius,
+      y: (sy + wy) * 0.5 - ny * midArmRadius,
+    };
+
+    // 橢圓後半的兩點直接作為手腕邊緣端點；外側沿扁圓走一段弧。
+    const rear = 0.38;
+    const spread = Math.sqrt(1 - rear * rear);
+    const angleOnPaw = (side: number): number =>
+      Math.atan2(
+        (-uy * rear + ny * side * spread) / pawRy,
+        (-ux * rear + nx * side * spread) / pawRx,
+      );
+    const entryAngle = angleOnPaw(1);
+    const exitAngle = angleOnPaw(-1);
+    const onPaw = (a: number): Vec2 => ({
+      x: px + pawRx * Math.cos(a), y: py + pawRy * Math.sin(a),
+    });
+    const tangent = (a: number): Vec2 => ({
+      x: pawRx * Math.sin(a), y: -pawRy * Math.cos(a),
+    });
+    const entry = onPaw(entryAngle), exit = onPaw(exitAngle);
+    const enterTangent = tangent(entryAngle);
+    const exitTangent = tangent(exitAngle);
+
+    ctx.beginPath();
+    ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
+    ctx.quadraticCurveTo(midUpper.x, midUpper.y, upperWrist.x, upperWrist.y);
+    ctx.bezierCurveTo(
+      upperWrist.x + (upperWrist.x - midUpper.x) * 0.35,
+      upperWrist.y + (upperWrist.y - midUpper.y) * 0.35,
+      entry.x - enterTangent.x * 0.55,
+      entry.y - enterTangent.y * 0.55,
+      entry.x, entry.y,
+    );
+    // 和後腳一樣不是完整橢圓，也不另起路徑繪製第二顆腳掌。
+    ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);
+    ctx.bezierCurveTo(
+      exit.x + exitTangent.x * 0.55,
+      exit.y + exitTangent.y * 0.55,
+      lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35,
+      lowerWrist.y + (lowerWrist.y - midLower.y) * 0.35,
+      lowerWrist.x, lowerWrist.y,
+    );
+    ctx.quadraticCurveTo(midLower.x, midLower.y,
+      sx - nx * rShoulder, sy - ny * rShoulder);
+    if (closeRoot) ctx.closePath();
+  }
+
   private drawPlumpCatArm(
     ctx: CanvasRenderingContext2D,
     side: 'left' | 'right',
@@ -2636,31 +2709,12 @@ export class KuroCatEngine {
 
       ctx.fillStyle = armGrad;
 
-      // 由肩膀向手腕逐漸變細的前臂輪廓，避免深色陰影
-      const traceArmPath = () => {
-        ctx.beginPath();
-        ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-        ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * midArmRadius,
-          (sy + wy) * 0.5 + ny * midArmRadius,
-          wx + nx * rWrist,
-          wy + ny * rWrist,
+      // 前臂與腳掌使用同一塊輪廓，手腕不再有平切線。
+      const traceArmPath = () =>
+        this.traceConnectedFrontPawPath(
+          ctx, sx, sy, px, py, rShoulder, midArmRadius, rWrist, pawRx, pawRy,
         );
-        ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
-        ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 - nx * midArmRadius,
-          (sy + wy) * 0.5 - ny * midArmRadius,
-          sx - nx * rShoulder,
-          sy - ny * rShoulder,
-        );
-        ctx.closePath();
-      };
       traceArmPath();
-      ctx.fill();
-
-      // 無接縫銜接肩膀（與白色胸口融為一體）
-      ctx.beginPath();
-      ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
       ctx.fill();
 
       // 觀眾視角右側前臂的暖灰褐色橢圓斑紋，參照實際布偶貓照片
@@ -2680,49 +2734,17 @@ export class KuroCatEngine {
         ctx.restore();
       }
 
-      // 只在圓潤白色貓爪底部繪製柔和的接觸陰影
-      ctx.save();
-      ctx.shadowColor = 'rgba(46, 38, 30, 0.22)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
-      ctx.fillStyle = '#fcfaf4';
-      ctx.beginPath();
-      ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // 精緻的暖灰褐色前臂側邊線條，靠近肩膀處自然淡出，前臂與貓爪仍保持清晰
+      // 手臂側邊線與腳掌外緣一次連續描繪，不在手腕留下重疊線。
+      const edgeGrad = ctx.createLinearGradient(sx, sy, px, py);
+      edgeGrad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
+      edgeGrad.addColorStop(0.24, 'rgba(93, 81, 72, 0.78)');
+      edgeGrad.addColorStop(1.0, 'rgba(93, 81, 72, 0.92)');
+      ctx.strokeStyle = edgeGrad;
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
-      for (const sgn of [-1, 1]) {
-        const startFrac = withCrease ? 0.16 : 0.08;
-        const esx = sx + ux * (len * startFrac) + nx * sgn * (rShoulder * (1 - startFrac * 0.16));
-        const esy = sy + uy * (len * startFrac) + ny * sgn * (rShoulder * (1 - startFrac * 0.16));
-        const eex = wx + nx * sgn * rWrist;
-        const eey = wy + ny * sgn * rWrist;
-
-        const edgeGrad = ctx.createLinearGradient(esx, esy, eex, eey);
-        edgeGrad.addColorStop(0.0, 'rgba(93, 81, 72, 0.0)');
-        edgeGrad.addColorStop(0.24, 'rgba(93, 81, 72, 0.78)');
-        edgeGrad.addColorStop(1.0, 'rgba(93, 81, 72, 0.92)');
-
-        ctx.strokeStyle = edgeGrad;
-        ctx.beginPath();
-        ctx.moveTo(esx, esy);
-        ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * sgn * midArmRadius,
-          (sy + wy) * 0.5 + ny * sgn * midArmRadius,
-          eex,
-          eey,
-        );
-        ctx.stroke();
-      }
-
-      // 圓潤手套型貓爪的輪廓線，讓白色貓爪與白色鍵帽仍能區分
-      const pawAng = Math.atan2(dy, dx);
-      ctx.strokeStyle = 'rgba(93, 81, 72, 0.92)';
-      ctx.beginPath();
-      ctx.ellipse(px, py, pawRx, pawRy, 0, pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62);
+      this.traceConnectedFrontPawPath(
+        ctx, sx, sy, px, py, rShoulder, midArmRadius, rWrist, pawRx, pawRy, false,
+      );
       ctx.stroke();
 
       ctx.restore();
@@ -2733,33 +2755,10 @@ export class KuroCatEngine {
     ctx.shadowBlur = 1.6;
     ctx.fillStyle = '#141314';
 
-    // 從肩膀至手腕逐漸收窄的前臂輪廓
-    ctx.beginPath();
-    ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-    ctx.quadraticCurveTo(
-      (sx + wx) * 0.5 + nx * midArmRadius,
-      (sy + wy) * 0.5 + ny * midArmRadius,
-      wx + nx * rWrist,
-      wy + ny * rWrist,
+    // 黑貓也和後腳一樣：手腕與扁圓前爪一筆相連，不加獨立橢圓。
+    this.traceConnectedFrontPawPath(
+      ctx, sx, sy, px, py, rShoulder, midArmRadius, rWrist, pawRx, pawRy,
     );
-    ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
-    ctx.quadraticCurveTo(
-      (sx + wx) * 0.5 - nx * midArmRadius,
-      (sy + wy) * 0.5 - ny * midArmRadius,
-      sx - nx * rShoulder,
-      sy - ny * rShoulder,
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // 自然銜接的肩膀
-    ctx.beginPath();
-    ctx.arc(sx, sy, rShoulder, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 按壓鍵帽的柔軟黑色絨毛圓形爪墊
-    ctx.beginPath();
-    ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.shadowBlur = 0;
@@ -3678,28 +3677,23 @@ export class KuroCatEngine {
     const pawRy = 11.8 * (1 - squash * 0.12);
 
     ctx.save();
-    const traceArmPath = () => {
-      ctx.beginPath();
-      ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-      ctx.quadraticCurveTo(
-        (sx + wx) * 0.5 + nx * midArmRadius,
-        (sy + wy) * 0.5 + ny * midArmRadius,
-        wx + nx * rWrist,
-        wy + ny * rWrist,
+    const traceArmPath = () =>
+      this.traceConnectedFrontPawPath(
+        ctx, sx, sy, px, py, rShoulder, midArmRadius, rWrist, pawRx, pawRy,
       );
-      ctx.lineTo(wx - nx * rWrist, wy - ny * rWrist);
-      ctx.quadraticCurveTo(
-        (sx + wx) * 0.5 - nx * midArmRadius,
-        (sy + wy) * 0.5 - ny * midArmRadius,
-        sx - nx * rShoulder,
-        sy - ny * rShoulder,
-      );
-      ctx.closePath();
-    };
 
-    // 在身體內側起筆並直接融入毛色。不要再額外疊一顆純色肩膀圓點：
-    // 暹羅的奶油白圓斑與三花的毛色斷層就是由該圓點造成的。
-    ctx.fillStyle = s.armColor;
+    // 完整的一塊前臂與前掌；原毛色在手腕附近銜接原腳掌色。
+    // 不額外覆蓋白色橢圓，不畫陰影，也不產生平切的截斷線。
+    if (s.armColor === s.pawColor) {
+      ctx.fillStyle = s.armColor;
+    } else {
+      const coat = ctx.createLinearGradient(sx, sy, px, py);
+      coat.addColorStop(0, s.armColor);
+      coat.addColorStop(0.72, s.armColor);
+      coat.addColorStop(0.94, s.pawColor);
+      coat.addColorStop(1, s.pawColor);
+      ctx.fillStyle = coat;
+    }
     traceArmPath();
     ctx.fill();
 
@@ -3730,48 +3724,20 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // 手套型圓潤爪墊
-    ctx.save();
-    if (!s.isDarkBase) {
-      ctx.shadowColor = 'rgba(36, 32, 30, 0.22)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
-    }
-    ctx.fillStyle = s.pawColor;
-    ctx.beginPath();
-    ctx.ellipse(px, py, pawRx, pawRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
     const edgeColor = s.pawOutlineColor || s.outlineColor;
     if (edgeColor) {
+      // 保留原本各品種的輪廓配色，但手臂側線與貓掌只描同一段外緣。
+      const edgeFade = ctx.createLinearGradient(sx, sy, px, py);
+      edgeFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      edgeFade.addColorStop(0.30, edgeColor);
+      edgeFade.addColorStop(1, edgeColor);
+      ctx.strokeStyle = edgeFade;
+      ctx.globalAlpha = 0.92;
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
-      for (const sgn of [-1, 1]) {
-        const startFrac = withCrease ? 0.16 : 0.08;
-        const esx = sx + ux * (len * startFrac) + nx * sgn * (rShoulder * (1 - startFrac * 0.16));
-        const esy = sy + uy * (len * startFrac) + ny * sgn * (rShoulder * (1 - startFrac * 0.16));
-        const edgeFade = ctx.createLinearGradient(esx, esy, wx + nx * sgn * rWrist, wy + ny * sgn * rWrist);
-        edgeFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        edgeFade.addColorStop(0.30, edgeColor);
-        edgeFade.addColorStop(1, edgeColor);
-        ctx.strokeStyle = edgeFade;
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(esx, esy);
-        ctx.quadraticCurveTo(
-          (sx + wx) * 0.5 + nx * sgn * midArmRadius,
-          (sy + wy) * 0.5 + ny * sgn * midArmRadius,
-          wx + nx * sgn * rWrist,
-          wy + ny * sgn * rWrist,
-        );
-        ctx.stroke();
-      }
-      const pawAng = Math.atan2(dy, dx);
-      ctx.globalAlpha = 0.92;
-      ctx.strokeStyle = edgeColor;
-      ctx.beginPath();
-      ctx.ellipse(px, py, pawRx, pawRy, 0, pawAng - Math.PI * 0.62, pawAng + Math.PI * 0.62);
+      this.traceConnectedFrontPawPath(
+        ctx, sx, sy, px, py, rShoulder, midArmRadius, rWrist, pawRx, pawRy, false,
+      );
       ctx.stroke();
     } else if (s.armCreaseColor && withCrease && len > 28) {
       for (const sgn of [-1, 1]) {
