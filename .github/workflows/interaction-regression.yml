@@ -44,6 +44,14 @@ jobs:
           assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
           assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
           assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
+          assert(engine.includes('x: base.x - 42, y: base.y - 3, rx: 14.5, ry: 11.5') &&
+            engine.includes('x: base.x + 32, y: base.y - 1, rx: 15.0, ry: 11.5'),
+            '後腳需沿用原版短圓腳掌的位置、大小與色彩，不能新造後腿');
+          const restLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'resting')");
+          const keyboardLayer=engine.indexOf('this.drawKeyboard(ctx);', restLayer);
+          const activeLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", keyboardLayer);
+          assert(restLayer>=0 && keyboardLayer>restLayer && activeLayer>keyboardLayer,
+            '靜止前腳應在鍵盤後方，實際伸爪敲擊時才覆蓋鍵帽');
           assert(engine.includes('private getClosedEyeColor('), '閉眼配色需由同一入口取得');
           assert(engine.includes('private drawClosedEyeLid('), '睡眠應使用與摸頭一致的眼皮弧線');
           assert.equal(engine.split("this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed')").length - 1, 4,
@@ -160,8 +168,8 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
-          // 待機、摸頭、摸背、睡眠及密碼防窺必須完整保留四肢。
-          // 同時驗證兩種鍵盤尺寸的前腳掌距離與繪製像素。
+          // 五種靜態狀態 × 六款外觀 × 雙鍵盤：
+          // 沿用原後腳掌、讓鍵盤在前景稍微遮住前腳尖，不能把貓咪架高。
           const idlePoseChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -181,11 +189,14 @@ jobs:
                   const keyboardTop=engine.kbCenterY-engine.kbHeight/2-3;
                   const left=engine.getRestingFrontPawPos('left',0);
                   const right=engine.getRestingFrontPawPos('right',0);
-                  if(left.y<=base.y+10 || right.y<=base.y+10){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳掌沒有伸出身體底部');
+                  // 小段呼吸空間留在後腳與鍵盤之間，而非前腳與鍵盤之間。
+                  const hindToKeyboard=keyboardTop-base.y;
+                  if(hindToKeyboard<16 || hindToKeyboard>39){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 身體與鍵盤間距過窄或過大 '+hindToKeyboard);
                   }
-                  if(left.y+10.5>keyboardTop-7 || right.y+10.5>keyboardTop-7){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳掌與鍵盤沒有安全間距');
+                  const pawOverlap=left.y+10.5-keyboardTop;
+                  if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳必須貼到鍵盤後緣，並被稍微遮住');
                   }
                   const {w,h}=engine.getLogicalSize();
                   const fit=Math.min(canvas.width*0.86/w,canvas.height*0.86/h);
@@ -194,17 +205,19 @@ jobs:
                   const ctxt=canvas.getContext('2d');
                   const visible=(lx,ly)=>{
                     const x=Math.round(offX+lx*fit), y=Math.round(offY+ly*fit);
-                    if(x<0||x>=canvas.width||y<0||y>=canvas.height)return false;
+                    if(x<1||x>=canvas.width-1||y<1||y>=canvas.height-1)return false;
                     const d=ctxt.getImageData(x-1,y-1,3,3).data;
                     for(let z=3;z<d.length;z+=4)if(d[z]>100)return true;
                     return false;
                   };
-                  const toes=[
-                    [left.x,left.y], [right.x,right.y],
-                    [base.x-76,base.y+8], [base.x+76,base.y+8],
+                  // 原尺寸小後腳掌露出身體下緣；前爪上半段清楚可見，
+                  // 腳尖下半段會由前景的鍵盤遮擋。
+                  const paws=[
+                    [left.x,left.y-10],[right.x,right.y-10],
+                    [base.x-51,base.y+4],[base.x+41,base.y+5],
                   ];
-                  if(!toes.every(([x,y])=>visible(x,y))){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 四肢的腳掌像素缺失');
+                  if(!paws.every(([x,y])=>visible(x,y))){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 前後腳掌未完整呈現在正確圖層');
                   }
                   result.push(skin.id+'/'+layout+'/'+state);
                 }
@@ -212,8 +225,8 @@ jobs:
             }
             return result;
           });
-          if(idlePoseChecks.length!==60)throw Error('六款 × 兩鍵盤 × 五種待機狀態回歸覆蓋不完整');
-          console.log('四肢、鍵盤間距和腳掌像素驗證：'+idlePoseChecks.length+' 種情境通過');
+          if(idlePoseChecks.length!==60)throw Error('靜態四肢與遮擋驗收需涵蓋 60 種情境');
+          console.log('恢復原版後腳與前景鍵盤遮擋：'+idlePoseChecks.length+' 種情境通過');
           // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
           if(await rows.count()!==6) throw Error('應有六款貓咪外觀');

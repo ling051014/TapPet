@@ -141,30 +141,30 @@ export class KuroCatEngine {
       this.logicalW = 540;
       this.logicalH = 456;
       this.catCenterX = 278;
-      // 後腳與鍵盤間保留真正可放前爪的空間（108 鍵）。
-      this.catTopY = 56;
-      this.catBaseY = 282;
+      // 原坐姿不變，鍵盤略往前移，留給靜止前爪自然放置的空間。
+      this.catTopY = 66;
+      this.catBaseY = 292;
       this.kbCenterX = 290;
-      this.kbCenterY = 379;
+      this.kbCenterY = 374;
       this.kbWidth = 398;
       this.kbHeight = 96;
       this.kbTiltRad = (2.4 * Math.PI) / 180;
       this.mouseBaseX = 46;
-      this.mouseBaseY = 368;
+      this.mouseBaseY = 360;
     } else {
       this.logicalW = 420;
       this.logicalH = 440;
       this.catCenterX = 196;
-      // 身體底部不再貼在鍵盤上緣；保留前爪的著地區（65% 鍵盤）。
-      this.catTopY = 64;
-      this.catBaseY = 290;
+      // 保留原坐姿比例，後腳與鍵盤有小段空間容納前腳。
+      this.catTopY = 76;
+      this.catBaseY = 302;
       this.kbCenterX = 214;
-      this.kbCenterY = 375;
+      this.kbCenterY = 366;
       this.kbWidth = 266;
       this.kbHeight = 74;
       this.kbTiltRad = (3.4 * Math.PI) / 180;
       this.mouseBaseX = 46;
-      this.mouseBaseY = 365;
+      this.mouseBaseY = 351;
     }
   }
 
@@ -208,20 +208,20 @@ export class KuroCatEngine {
   private logicalW = 420;
   private logicalH = 440;
   private catCenterX = 196;
-  private catTopY = 64;
-  private catBaseY = 290;
+  private catTopY = 76;
+  private catBaseY = 302;
   private readonly catHeight = 226;
 
   // 坐在貓咪下方的機械鍵盤底座
   private kbCenterX = 214;
-  private kbCenterY = 375;
+  private kbCenterY = 366;
   private kbWidth = 266;
   private kbHeight = 74;
   private kbTiltRad = (3.4 * Math.PI) / 180;
 
   // 鍵盤左側、依實際比例繪製的白色橢圓滑鼠
   private mouseBaseX = 46;
-  private mouseBaseY = 365;
+  private mouseBaseY = 351;
   private mouseOffsetX = 0;
   private mouseOffsetY = 0;
   private mouseTargetOffsetX = 0;
@@ -1097,44 +1097,35 @@ export class KuroCatEngine {
   }
 
   /**
-   * 坐姿後腳不應由前腳是否抬起決定顯示。
-   * 左右各一隻從髖部延伸到地面的後腳，身體畫在其前方，
-   * 因此後腳自然露在兩側與身體底部；第三鍵抬起右後腳時則淡出該側。
+   * 直接沿用舊版身體繪製器的後腳掌橢圓尺寸及毛色。
+   * 待機也顯示短圓腳掌，不新增長後腿；第三腳按鍵時原動畫照舊。
    */
   private drawRestingHindPaws(ctx: CanvasRenderingContext2D, breath: number): void {
     const base = this.spinePoint(1, breath);
     const skin = this.customSkin;
-    const isRagdoll = this.catBreed === 'ragdoll';
-    const fur = skin?.furColor ?? (isRagdoll ? '#f6f2ea' : '#141314');
-    const pawColor = skin?.pawColor ?? (isRagdoll ? '#f7f5f0' : '#141314');
-    const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??
-      (isRagdoll ? 'rgba(93, 81, 72, 0.62)' : 'rgba(214, 216, 220, 0.55)');
-
-    for (const side of [-1, 1] as const) {
-      const opacity = side === 1 ? 1 - this.hindFootAlpha : 1;
-      if (opacity < 0.025) continue;
-      const hip = this.spinePoint(0.82, breath);
-      const fx = base.x + side * 63;
-      const fy = base.y + 8;
+    const ragdoll = this.catBreed === 'ragdoll';
+    const fill = skin?.pawColor ?? (ragdoll ? '#f7f5f0' : '#141314');
+    const stroke = skin?.pawOutlineColor ?? skin?.outlineColor ?? (ragdoll ? '#5d5148' : null);
+    // 沿用之前其他互動狀態中的原始中心點與半徑，不增大、不外移。
+    const feet = [
+      { x: base.x - 42, y: base.y - 3, rx: 14.5, ry: 11.5 },
+      { x: base.x + 32, y: base.y - 1, rx: 15.0, ry: 11.5 },
+    ];
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.lineWidth = skin ? 1.85 : 1.9;
+    for (const foot of feet) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
-      ctx.strokeStyle = fur;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 21;
       ctx.beginPath();
-      ctx.moveTo(hip.x + side * 46, hip.y);
-      ctx.quadraticCurveTo(hip.x + side * 64, base.y - 10, fx, fy);
-      ctx.stroke();
-
-      ctx.fillStyle = pawColor;
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, 18.5, 12, side * 0.12, 0, Math.PI * 2);
+      ctx.ellipse(foot.x, foot.y, foot.rx, foot.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 1.25;
-      ctx.stroke();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
       ctx.restore();
     }
+    ctx.restore();
   }
 
   /**
@@ -1143,7 +1134,7 @@ export class KuroCatEngine {
    */
   private getRestingFrontPawPos(side: 'left' | 'right', breath = 0): Vec2 {
     const base = this.spinePoint(1, breath);
-    return { x: base.x + (side === 'left' ? -24 : 24), y: base.y + 21 };
+    return { x: base.x + (side === 'left' ? -24 : 24), y: base.y + 25 };
   }
 
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
@@ -1163,7 +1154,7 @@ export class KuroCatEngine {
     ctx.lineWidth = 17;
     ctx.beginPath();
     ctx.moveTo(base.x + sign * 26, base.y - 24);
-    ctx.quadraticCurveTo(base.x + sign * 28, base.y + 7, tip.x, tip.y - 1);
+    ctx.quadraticCurveTo(base.x + sign * 28, base.y + 8, tip.x, tip.y - 1);
     ctx.stroke();
 
     ctx.fillStyle = pawColor;
@@ -1357,21 +1348,21 @@ export class KuroCatEngine {
     const breath = Math.sin(this.elapsed * 2.1) * 1.0;
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
-    // 第 1 圖層：厚實柔軟、向右下延伸的 S 形黑色尾巴（約 17px 厚、僅輕微擺動）
     this.drawTail(ctx);
-
-    // 第 2 圖層：迷你滑鼠與 65% 機械鍵盤
     this.drawMiniMouse(ctx);
-    this.drawKeyboard(ctx);
+    // 原版的短後腳掌位於身體後面，畫法不改成長腿。
     this.drawRestingHindPaws(ctx, breath);
-
-    // 第 3 圖層：可隨脊椎彎曲的貓咪輪廓（耳朵、臉頰、頸部、梨形腹部、臀部、眼睛和鬍鬚）
     this.drawCatBody(ctx, breath, purrShift);
-    this.drawHindFoot(ctx, breath);
 
-    // 第 4 圖層：依比例繪製的柔軟貓爪（前臂收起、支撐滑鼠、胸前蜷爪與敲擊鍵盤）
-    this.drawPaw(ctx, this.leftPaw, breath);
-    this.drawPaw(ctx, this.rightPaw, breath);
+    // 靜止時兩隻前腳在鍵盤後方，腳尖可以自然被鍵盤後緣擋住。
+    this.drawPaw(ctx, this.leftPaw, breath, 'resting');
+    this.drawPaw(ctx, this.rightPaw, breath, 'resting');
+    this.drawKeyboard(ctx);
+
+    // 敲擊鍵盤／滑鼠仍沿用原來前景的活動手爪與第三後腳，不隱藏按鍵動作。
+    this.drawHindFoot(ctx, breath);
+    this.drawPaw(ctx, this.leftPaw, breath, 'active');
+    this.drawPaw(ctx, this.rightPaw, breath, 'active');
     this.drawSleepMarks(ctx);
     this.drawPetSparkles(ctx);
 
@@ -2631,9 +2622,13 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
-    // 1）待機：兩隻前腳從胸腹連續落到鍵盤前方的空隙，保留原有毛色花紋。
-    if (paw.idleWeight > 0.05) {
+  private drawPaw(
+    ctx: CanvasRenderingContext2D,
+    paw: PawState,
+    breath: number,
+    layer: 'resting' | 'active',
+  ): void {
+    if (layer === 'resting' && paw.idleWeight > 0.05) {
       ctx.save();
       ctx.globalAlpha = paw.idleWeight;
       const topSp = this.spinePoint(0.66, breath);
@@ -2690,13 +2685,13 @@ export class KuroCatEngine {
     }
 
     // 2）胸前連續彎曲的關節式手臂（對照影片 8.3、10.6、23.2、26.2 秒）
-    if (paw.curlWeight > 0.05) {
+    if (layer === 'active' && paw.curlWeight > 0.05) {
       this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight);
     }
 
     // 3）柔軟圓潤的敲鍵或握鼠手臂
     const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
-    if (activeArmWeight > 0.05) {
+    if (layer === 'active' && activeArmWeight > 0.05) {
       const sh = this.getLiveShoulder(paw, breath);
       const px = paw.pos.x;
       const mouseClickDrop =
