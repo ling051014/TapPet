@@ -422,7 +422,7 @@ export class KuroCatEngine {
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
     const leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
-    const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath) * shearCurve + swayDipY;
+    const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     return {
@@ -869,7 +869,7 @@ export class KuroCatEngine {
     const targetTypingEnergy = Math.min(1, this.recentKeyTimes.length / 7);
     this.typingEnergy += (targetTypingEnergy - this.typingEnergy) * (1 - Math.exp(-9 * dt));
 
-    const isTypingRecently = now - this.lastAnyKeyAt < 650;
+    const isTypingRecently = now - this.lastAnyKeyAt < 650 || this.interaction.snapshot().pressedKeys > 0;
     const targetHunch = isTypingRecently ? 0.45 + this.typingEnergy * 0.55 : 0;
     this.typingHunch += (targetHunch - this.typingHunch) * (1 - Math.exp(-10 * dt));
 
@@ -908,11 +908,29 @@ export class KuroCatEngine {
     const desiredHeadTilt =
       this.typingSway * 0.18 +
       this.typingHunch * (this.strikeRock * 0.065 - 0.02) +
-      this.spineLean * 0.085;
+      this.spineLean * 0.085 + this.headYaw * (0.11 + this.huntIntensity * 0.05);
     this.headTilt += (desiredHeadTilt - this.headTilt) * (1 - Math.exp(-12 * dt));
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 0.65));
+    this.petHeadEnergy = Math.max(0, this.petHeadEnergy - dt * (this.cursorOverCat ? 0.24 : 0.64));
+    this.petBodyEnergy = Math.max(0, this.petBodyEnergy - dt * (this.cursorOverCat ? 0.25 : 0.64));
     this.lastDt = dt;
+
+    // 行為協調器與現有貓咪動畫共用狀態，不改動桌面輸入監聽方式。
+    const eyeOrigin = this.spinePoint(0.24, 0);
+    const behavior = this.interaction.update(
+      dt, now, this.cursorRelX, this.cursorRelY,
+      eyeOrigin.x / this.logicalW, eyeOrigin.y / this.logicalH,
+      Math.max(this.petEnergy, this.petHeadEnergy, this.petBodyEnergy),
+      this.privacyMode, this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown,
+    );
+    this.huntIntensity = this.catBreed === 'dafeiyu' ? 0 : behavior.hunting;
+    this.sleepiness = this.catBreed === 'dafeiyu' ? 0 : behavior.sleepiness;
+    this.headYaw = this.catBreed === 'dafeiyu' ? 0 : behavior.headYaw;
+    this.headPitch = this.catBreed === 'dafeiyu' ? 0 : behavior.headPitch;
+    const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
+    this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout);
+    this.coordinateHeldPaws(dt, now, mouseEngaged);
     const wantSquint = this.petEnergy > 0.3 ? 1 : 0;
     this.squintAmount += (wantSquint - this.squintAmount) * (1 - Math.exp(-12 * dt));
     const wantPrivacy = this.privacyMode ? 1 : 0;
@@ -925,7 +943,7 @@ export class KuroCatEngine {
     this.earTwitchLeft = Math.max(0, this.earTwitchLeft - dt * 8);
     this.earTwitchRight = Math.max(0, this.earTwitchRight - dt * 8);
 
-    if (!this.isBlinking && this.elapsed >= this.nextBlinkAt) {
+    if (!this.isBlinking && this.elapsed >= this.nextBlinkAt && this.huntIntensity < 0.35 && this.sleepiness < 0.5) {
       this.isBlinking = true;
       this.blinkProgress = 0;
     }
@@ -960,7 +978,7 @@ export class KuroCatEngine {
     this.eyeLookX += (targetEyeX - this.eyeLookX) * eyeLerp;
     this.eyeLookY += (targetEyeY - this.eyeLookY) * eyeLerp;
 
-    const targetFaceTurn = dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5;
+    const targetFaceTurn = dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5 + this.headYaw * 5.5;
     this.faceTurnX += (targetFaceTurn - this.faceTurnX) * (1 - Math.exp(-11 * dt));
 
     for (const anim of this.keyAnims.values()) {
@@ -983,6 +1001,91 @@ export class KuroCatEngine {
       const desiredY = b.targetY - age * 10;
       b.y += (desiredY - b.y) * (1 - Math.exp(-16 * dt));
     }
+  }
+
+  /**
+   * 同步持續按住的鍵與左右前爪及後腳。
+   * 單鍵維持原本的敲擊動畫；多鍵時，爪子會持續跟隨各自的實際鍵位。
+   */
+  private coordinateHeldPaws(dt: number, now: number, mouseEngaged: boolean): void {
+    if (this.catBreed === 'dafeiyu' || this.privacyMode) {
+      this.hindFootAlpha += (0 - this.hindFootAlpha) * (1 - Math.exp(-15 * dt));
+      return;
+    }
+    const hold = (paw: PawState, key: KeySpec | null): void => {
+      if (!key) return;
+      paw.mode = 'poke';
+      paw.pokeTime = 0;
+      paw.target = this.clampToKeyboardSurface(this.getKeyWorldCenter(key));
+      paw.lastActiveAt = now;
+      paw.impactSquash = Math.max(paw.impactSquash, 0.15);
+    };
+    if (mouseEngaged && !this.heldKeys.left) {
+      this.leftPaw.mode = 'mouse';
+      this.leftPaw.lastActiveAt = now;
+    }
+    hold(this.leftPaw, this.heldKeys.left);
+    hold(this.rightPaw, this.heldKeys.right);
+
+    const third = this.heldKeys.hind;
+    const alphaTarget = third ? 1 : 0;
+    this.hindFootAlpha += (alphaTarget - this.hindFootAlpha) * (1 - Math.exp(-(third ? 18 : 13) * dt));
+    if (third) {
+      this.hindFootTarget = this.clampToKeyboardSurface(this.getKeyWorldCenter(third));
+      if (this.hindFootPos.x === 0 && this.hindFootPos.y === 0) {
+        this.hindFootPos = { x: this.catCenterX + 28, y: this.catBaseY - 7 };
+      }
+    } else {
+      this.hindFootTarget = { x: this.catCenterX + 30, y: this.catBaseY - 7 };
+    }
+    const follow = 1 - Math.exp(-32 * dt);
+    this.hindFootPos.x += (this.hindFootTarget.x - this.hindFootPos.x) * follow;
+    this.hindFootPos.y += (this.hindFootTarget.y - this.hindFootPos.y) * follow;
+  }
+
+  private drawHindFoot(ctx: CanvasRenderingContext2D, breath: number): void {
+    if (this.hindFootAlpha < 0.025 || this.privacyMode) return;
+    const hip = this.spinePoint(0.84, breath);
+    const sx = hip.x + 28;
+    const sy = hip.y - 1;
+    const target = this.hindFootPos;
+    const isRagdoll = this.catBreed === 'ragdoll';
+    const fill = this.customSkin?.pawColor || (isRagdoll ? '#f7f4ed' : '#141314');
+    const outline = this.customSkin?.pawOutlineColor || (isRagdoll ? 'rgba(111, 89, 73, 0.65)' : 'rgba(202, 205, 207, 0.30)');
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, this.hindFootAlpha);
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = 16;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + target.x) * 0.5 + 10, (sy + target.y) * 0.5 - 12, target.x, target.y);
+    ctx.stroke();
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(target.x, target.y, 11, 8.5, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawSleepMarks(ctx: CanvasRenderingContext2D): void {
+    if (this.sleepiness < 0.55 || this.privacyMode) return;
+    const head = this.spinePoint(0.12, 0);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = this.customSkin?.isDarkBase || this.catBreed === 'black' ? '#d4f044' : '#71808c';
+    for (let i = 0; i < 3; i++) {
+      const phase = (this.elapsed * 0.55 + i / 3) % 1;
+      ctx.globalAlpha = this.sleepiness * (1 - phase) * 0.72;
+      ctx.fillText('Z', head.x + 60 + i * 8, head.y - 6 - phase * 35 - i * 4);
+    }
+    ctx.restore();
   }
 
   private updatePaw(paw: PawState, dt: number, now: number): void {
@@ -1128,10 +1231,12 @@ export class KuroCatEngine {
 
     // 第 3 圖層：可隨脊椎彎曲的貓咪輪廓（耳朵、臉頰、頸部、梨形腹部、臀部、眼睛和鬍鬚）
     this.drawCatBody(ctx, breath, purrShift);
+    this.drawHindFoot(ctx, breath);
 
     // 第 4 圖層：依比例繪製的柔軟貓爪（前臂收起、支撐滑鼠、胸前蜷爪與敲擊鍵盤）
     this.drawPaw(ctx, this.leftPaw, breath);
     this.drawPaw(ctx, this.rightPaw, breath);
+    this.drawSleepMarks(ctx);
 
     // 第 5 圖層：彈跳的 3D 鍵帽氣泡與滑鼠按鍵標示
     if (this.showKeyBubbles && !this.privacyMode) {
