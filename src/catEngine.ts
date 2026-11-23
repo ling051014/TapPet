@@ -324,6 +324,8 @@ export class KuroCatEngine {
   private hindFootAlpha = 0;
   private petHeadEnergy = 0;
   private petBodyEnergy = 0;
+  private lastPetSparkleAt = -100000;
+  private petSparkles: Array<{ x: number; y: number; age: number; life: number; radius: number }> = [];
 
   // 貓爪
   private leftPaw: PawState;
@@ -740,6 +742,16 @@ export class KuroCatEngine {
           if (py < headY + 12) this.petHeadEnergy = Math.min(1, this.petHeadEnergy + energy * 1.25);
           else this.petBodyEnergy = Math.min(1, this.petBodyEnergy + energy);
           this.interaction.pet(now);
+          if (!this.privacyMode && now - this.lastPetSparkleAt > 145 && this.petSparkles.length < 10) {
+            this.lastPetSparkleAt = now;
+            this.petSparkles.push({
+              x: px + (Math.random() - 0.5) * 13,
+              y: py - 3,
+              age: 0,
+              life: 0.8 + Math.random() * 0.35,
+              radius: 1.3 + Math.random() * 1.5,
+            });
+          }
         }
       }
       this.lastPetCursorX = px;
@@ -883,6 +895,12 @@ export class KuroCatEngine {
     }
     this.mouseScrollFlash = Math.max(0, this.mouseScrollFlash - dt * 4.5);
     this.mouseBadges = this.mouseBadges.filter((b) => now - b.createdAt < b.lifetime);
+    // 撫摸產生的微光粒子只保留短暫的動畫狀態，不寫入任何儲存空間。
+    for (const light of this.petSparkles) {
+      light.age += dt;
+      light.y -= dt * 12;
+    }
+    this.petSparkles = this.petSparkles.filter(light => light.age < light.life);
 
     while (this.recentKeyTimes.length > 0 && now - this.recentKeyTimes[0] > 950) {
       this.recentKeyTimes.shift();
@@ -1093,6 +1111,20 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  private drawPetSparkles(ctx: CanvasRenderingContext2D): void {
+    if (this.privacyMode || this.petSparkles.length === 0) return;
+    ctx.save();
+    ctx.fillStyle = this.customSkin?.eyeColorBottom || (this.catBreed === 'ragdoll' ? '#a7ddff' : '#d4f044');
+    for (const light of this.petSparkles) {
+      const life = Math.max(0, 1 - light.age / light.life);
+      ctx.globalAlpha = life * 0.72;
+      ctx.beginPath();
+      ctx.arc(light.x, light.y, light.radius * life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawSleepMarks(ctx: CanvasRenderingContext2D): void {
     if (this.sleepiness < 0.55 || this.privacyMode) return;
     const head = this.spinePoint(0.12, 0);
@@ -1258,6 +1290,7 @@ export class KuroCatEngine {
     this.drawPaw(ctx, this.leftPaw, breath);
     this.drawPaw(ctx, this.rightPaw, breath);
     this.drawSleepMarks(ctx);
+    this.drawPetSparkles(ctx);
 
     // 第 5 圖層：彈跳的 3D 鍵帽氣泡與滑鼠按鍵標示
     if (this.showKeyBubbles && !this.privacyMode) {
