@@ -1,4 +1,18 @@
 export type KeyboardLayoutId = '65' | '108';
+export type BubbleInputMode = 'auto' | 'english' | 'zhuyin';
+
+// 台灣標準大千式注音鍵位；僅影響氣泡文字，不影響實體鍵帽或動畫。
+// 數字鍵盤的 VK_NUMPAD0～9 不在此表中，因此不會誤轉成聲母／韻母。
+export const ZHUYIN_STANDARD_KEYS: Readonly<Record<number, string>> = Object.freeze({
+  0x31: 'ㄅ', 0x32: 'ㄉ', 0x33: 'ˇ', 0x34: 'ˋ', 0x35: 'ㄓ',
+  0x36: 'ˊ', 0x37: '˙', 0x38: 'ㄚ', 0x39: 'ㄞ', 0x30: 'ㄢ', 0xbd: 'ㄦ',
+  0x51: 'ㄆ', 0x57: 'ㄊ', 0x45: 'ㄍ', 0x52: 'ㄐ', 0x54: 'ㄔ',
+  0x59: 'ㄗ', 0x55: 'ㄧ', 0x49: 'ㄛ', 0x4f: 'ㄟ', 0x50: 'ㄣ',
+  0x41: 'ㄇ', 0x53: 'ㄋ', 0x44: 'ㄎ', 0x46: 'ㄑ', 0x47: 'ㄕ',
+  0x48: 'ㄘ', 0x4a: 'ㄨ', 0x4b: 'ㄜ', 0x4c: 'ㄠ', 0xba: 'ㄤ',
+  0x5a: 'ㄈ', 0x58: 'ㄌ', 0x43: 'ㄏ', 0x56: 'ㄒ', 0x42: 'ㄖ',
+  0x4e: 'ㄙ', 0x4d: 'ㄩ', 0xbc: 'ㄝ', 0xbe: 'ㄡ', 0xbf: 'ㄥ',
+});
 
 export interface KeySpec {
   id: string;
@@ -269,7 +283,8 @@ export function resolveKeyByVk(vk: number, layoutId: KeyboardLayoutId = '65'): K
   return null;
 }
 
-export function formatBubbleForVk(vk: number, fallbackSpec: KeySpec | null): string {
+export function formatBubbleForVk(vk: number, fallbackSpec: KeySpec | null, useZhuyin = false): string {
+  if (useZhuyin && ZHUYIN_STANDARD_KEYS[vk]) return ZHUYIN_STANDARD_KEYS[vk];
   if (fallbackSpec?.bubble) return fallbackSpec.bubble;
   if (vk >= 0x70 && vk <= 0x7b) {
     return `F${vk - 0x6f}`;

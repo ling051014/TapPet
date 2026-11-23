@@ -34,6 +34,17 @@ pub fn normalize_keyboard_layout(raw: &str) -> String {
     }
 }
 
+pub fn default_bubble_input_mode() -> String {
+    "auto".to_string()
+}
+
+pub fn normalize_bubble_input_mode(raw: &str) -> String {
+    match raw.trim() {
+        "english" | "zhuyin" => raw.trim().to_string(),
+        _ => default_bubble_input_mode(),
+    }
+}
+
 pub fn default_keyboard_orientation() -> String {
     "cat".to_string()
 }
@@ -55,6 +66,8 @@ pub struct AppSettings {
     pub always_on_top: bool,
     pub click_through_locked: bool,
     pub show_key_bubbles: bool,
+    #[serde(default = "default_bubble_input_mode")]
+    pub bubble_input_mode: String,
     pub sound_enabled: bool,
     pub autostart: bool,
     #[serde(default = "default_cat_breed")]
@@ -80,6 +93,7 @@ impl Default for AppSettings {
             always_on_top: true,
             click_through_locked: false,
             show_key_bubbles: true,
+            bubble_input_mode: default_bubble_input_mode(),
             sound_enabled: true,
             autostart: false,
             cat_breed: default_cat_breed(),
@@ -127,6 +141,7 @@ pub fn load_settings() -> AppSettings {
     if let Ok(content) = fs::read_to_string(&path) {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
+            parsed.bubble_input_mode = normalize_bubble_input_mode(&parsed.bubble_input_mode);
             if !crate::cats::cat_exists(&parsed.cat_breed) {
                 parsed.cat_breed = default_cat_breed();
             }

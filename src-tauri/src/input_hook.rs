@@ -12,6 +12,8 @@ pub enum InputEvent {
         vk: u32,
         scan: u32,
         repeat: bool,
+        #[serde(rename = "imeZhuyin")]
+        ime_zhuyin: Option<bool>,
     },
     KeyUp {
         vk: u32,
@@ -237,6 +239,69 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
     Some(vk)
 }
 
+/// 只查詢作用中視窗的輸入法身分與中英文模式，不讀取輸入字串。
+/// 若 Windows TSF / IMM 沒有提供可靠資訊，回傳 None，讓自動模式保留英文氣泡。
+#[cfg(windows)]
+fn detect_active_bopomofo_ime() -> Option<bool> {
+    use windows_sys::Win32::UI::Input::Ime::{ImmGetDefaultIMEWnd, ImmGetDescriptionW};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG,
+    };
+
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_null() {
+            return None;
+        }
+        let thread = GetWindowThreadProcessId(foreground, std::ptr::null_mut());
+        if thread == 0 {
+            return None;
+        }
+        let layout = GetKeyboardLayout(thread);
+        let layout_id = layout as usize;
+        // 0x0404 代表台灣繁中語系，不等同於注音鍵位。
+        if (layout_id & 0xffff) != 0x0404 {
+            return Some(false);
+        }
+        let mut buf = [0u16; 128];
+        let copied = ImmGetDescriptionW(layout, buf.as_mut_ptr(), buf.len() as u32);
+        let description = String::from_utf16_lossy(&buf[..(copied as usize).min(buf.len())])
+            .to_lowercase();
+        // 已知的 MS Bopomofo 鍵盤配置碼，也兼容能提供明確描述的舊式 IMM。
+        let is_bopomofo = (layout_id & 0xffff_ffff) == 0xe020_0404
+            || description.contains("bopomofo")
+            || description.contains("注音")
+            || description.contains("phonetic")
+            || description.contains("zhuyin");
+        if !is_bopomofo {
+            return if copied == 0 { None } else { Some(false) };
+        }
+
+        let ime_window = ImmGetDefaultIMEWnd(foreground);
+        if ime_window.is_null() {
+            return None;
+        }
+        // WM_IME_CONTROL + IMC_GETOPENSTATUS，最多等待 25 ms 防止鍵盤事件被卡住。
+        const WM_IME_CONTROL: u32 = 0x0283;
+        const IMC_GETOPENSTATUS: usize = 0x0005;
+        let mut open = 0usize;
+        let status = SendMessageTimeoutW(
+            ime_window, WM_IME_CONTROL, IMC_GETOPENSTATUS, 0,
+            SMTO_ABORTIFHUNG, 25, &mut open,
+        );
+        if status == 0 {
+            return None;
+        }
+        Some(open != 0)
+    }
+}
+
+#[cfg(not(windows))]
+fn detect_active_bopomofo_ime() -> Option<bool> {
+    None
+}
+
 pub fn start_global_hooks(app: AppHandle) {
     let (tx, rx) = mpsc::channel::<RawHookMsg>();
     let _ = HOOK_TX.set(tx);
@@ -269,7 +334,10 @@ pub fn start_global_hooks(app: AppHandle) {
                         if !repeat {
                             KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
                         }
-                        let _ = app.emit("kuro-input", InputEvent::KeyDown { vk, scan, repeat });
+                        let _ = app.emit("kuro-input", InputEvent::KeyDown {
+                            vk, scan, repeat,
+                            ime_zhuyin: if repeat { None } else { detect_active_bopomofo_ime() },
+                        });
                     }
                 }
                 RawHookMsg::KeyUp { vk, scan, source } => {

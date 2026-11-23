@@ -224,6 +224,8 @@ function initPlayground(): void {
   let currentLayout: KeyboardLayoutId = '65';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
+  // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英／注音。
+  engine.bubbleInputMode = 'english';
   let autoDemoRunning = true;
   let autoDemoTimer: number | null = null;
 
@@ -286,6 +288,17 @@ function initPlayground(): void {
     btn.addEventListener('click', () => {
       const val = (btn as HTMLElement).dataset.layout === '108' ? '108' : '65';
       setLayout(val);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.webBubbleMode === 'zhuyin' ? 'zhuyin' : 'english';
+      engine.bubbleInputMode = mode;
+      document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach((item) => {
+        item.classList.toggle('active', item.dataset.webBubbleMode === mode);
+        item.setAttribute('aria-pressed', String(item.dataset.webBubbleMode === mode));
+      });
     });
   });
 

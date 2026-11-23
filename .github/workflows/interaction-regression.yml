@@ -5,6 +5,14 @@ on:
     paths:
       - 'src/interactionBehavior.ts'
       - 'src/catEngine.ts'
+      - 'src/keyboardLayout.ts'
+      - 'src/main.ts'
+      - 'index.html'
+      - 'src/style.css'
+      - 'src-tauri/src/input_hook.rs'
+      - 'src-tauri/src/config.rs'
+      - 'src-tauri/src/lib.rs'
+      - 'src-tauri/Cargo.toml'
       - 'src/previewStates.ts'
       - 'website/src/main.ts'
       - 'website/src/stateGallery.ts'
@@ -388,6 +396,62 @@ jobs:
           });
           if(orangeStripeChecks.length!==2)throw Error('橘貓雙鍵盤測試不足');
           console.log('橘貓簡潔花紋：'+orangeStripeChecks.join(', ')+' 通過');
+
+          // 台灣標準大千式注音 + 三模式顯示：字鍵切換時不得改到物理鍵位。
+          const zhuyinBubbleChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/kurocat/src/keyboardLayout.ts');
+            const entries=Object.entries(ZHUYIN_STANDARD_KEYS);
+            if(entries.length!==41)throw Error('標準大千式應有 37 個注音符號加四個聲調鍵');
+            for(const [vk,symbol] of entries){
+              const code=Number(vk);
+              if(formatBubbleForVk(code,null,true)!==symbol||
+                formatBubbleForVk(code,null,false)===symbol){
+                throw Error('無法正確切換注音鍵碼 '+vk);
+              }
+            }
+            for(const [vk,symbol] of [[0x31,'ㄅ'],[0x33,'ˇ'],[0x41,'ㄇ'],
+              [0x53,'ㄋ'],[0x44,'ㄎ'],[0x46,'ㄑ'],[0x5a,'ㄈ'],[0xbd,'ㄦ']]){
+              if(ZHUYIN_STANDARD_KEYS[vk]!==symbol)throw Error('注音對照錯誤 '+vk);
+            }
+            const results=[];
+            for(const layout of ['65','108']){
+              const canvas=document.createElement('canvas');
+              canvas.width=540;canvas.height=456;
+              const e=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+              e.setKeyboardConfig(layout,'cat');
+              for(const [mode,ime,vk,wanted] of [
+                ['auto',true,0x41,'ㄇ'],
+                ['auto',false,0x41,'A'],
+                ['auto',null,0x31,'1'],
+                ['zhuyin',false,0x31,'ㄅ'],
+                ['zhuyin',null,0x33,'ˇ'],
+                ['english',true,0x41,'A'],
+                ['zhuyin',true,0x20,null],
+                ['zhuyin',true,0x60,'0'],
+              ]){
+                e.bubbleInputMode=mode;
+                e.bubbles.length=0;
+                e.onKeyDown(vk,false,ime);
+                const bubble=e.bubbles.at(-1);
+                if(!bubble)throw Error(layout+'/'+mode+': 鍵盤事件缺少氣泡');
+                if(vk===0x20){
+                  if(!bubble.isSpace)throw Error('注音不得修改空白鍵形狀');
+                }else if(bubble.label!==wanted){
+                  throw Error(layout+'/'+mode+'/'+vk+': 顯示 '+bubble.label+'，預期 '+wanted);
+                }
+                results.push(layout+'/'+mode+'/'+vk);
+                e.onKeyUp(vk);
+              }
+              e.setPrivacyMode(true);
+              e.bubbles.length=0;
+              e.onKeyDown(0x41,false,true);
+              if(e.bubbles.length!==0)throw Error('隱私模式不能顯示任何注音氣泡');
+            }
+            return results;
+          });
+          if(zhuyinBubbleChecks.length!==16)throw Error('英／注音／自動切換情境不足');
+          console.log('英文／注音／自動按鍵氣泡：'+zhuyinBubbleChecks.length+' 情境通過');
 
           // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{

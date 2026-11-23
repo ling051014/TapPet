@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
 import { catAudio } from './audio';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
-import type { KeyboardLayoutId } from './keyboardLayout';
+import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
 
 interface AppSettings {
   x: number | null;
@@ -14,6 +14,7 @@ interface AppSettings {
   alwaysOnTop: boolean;
   clickThroughLocked: boolean;
   showKeyBubbles: boolean;
+  bubbleInputMode: BubbleInputMode;
   soundEnabled: boolean;
   autostart: boolean;
   catBreed: string;
@@ -25,7 +26,7 @@ interface AppSettings {
 }
 
 type InputEvent =
-  | { kind: 'keyDown'; vk: number; scan: number; repeat: boolean }
+  | { kind: 'keyDown'; vk: number; scan: number; repeat: boolean; imeZhuyin?: boolean | null }
   | { kind: 'keyUp'; vk: number; scan: number }
   | { kind: 'mouseDown'; button: string }
   | { kind: 'mouseUp'; button: string }
@@ -76,6 +77,7 @@ let settings: AppSettings = {
   alwaysOnTop: true,
   clickThroughLocked: false,
   showKeyBubbles: true,
+  bubbleInputMode: 'auto',
   soundEnabled: true,
   autostart: false,
   catBreed: 'black',
@@ -145,6 +147,13 @@ function syncMenuUI(): void {
     updateScaleSliderVisual(settings.scale);
   }
 
+  const bubbleMode: BubbleInputMode = settings.bubbleInputMode === 'zhuyin' ? 'zhuyin'
+    : settings.bubbleInputMode === 'english' ? 'english' : 'auto';
+  document.querySelectorAll<HTMLButtonElement>('[data-bubble-mode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.bubbleMode === bubbleMode);
+    btn.setAttribute('aria-pressed', String(btn.dataset.bubbleMode === bubbleMode));
+  });
+  engine.bubbleInputMode = bubbleMode;
   const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
@@ -487,7 +496,7 @@ async function bootstrap(): Promise<void> {
     const p = ev.payload;
     switch (p.kind) {
       case 'keyDown':
-        engine.onKeyDown(p.vk, p.repeat);
+        engine.onKeyDown(p.vk, p.repeat, p.imeZhuyin ?? null);
         break;
       case 'keyUp':
         engine.onKeyUp(p.vk);
@@ -553,9 +562,15 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-bubble-mode]',
     );
     if (!target) return;
+
+    const bubbleModeAttr = target.dataset.bubbleMode;
+    if (bubbleModeAttr === 'auto' || bubbleModeAttr === 'english' || bubbleModeAttr === 'zhuyin') {
+      void applySettingsPatch({ bubbleInputMode: bubbleModeAttr });
+      return;
+    }
 
     const kbLayoutAttr = target.dataset.kblayout;
     if (kbLayoutAttr === '65' || kbLayoutAttr === '108') {

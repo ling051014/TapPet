@@ -4,6 +4,7 @@ import {
   getKeyboardLayout,
   type KeySpec,
   type KeyboardLayoutId,
+  type BubbleInputMode,
   formatBubbleForVk,
   resolveKeyByVk,
 } from './keyboardLayout';
@@ -97,6 +98,7 @@ export class KuroCatEngine {
   private elapsed = 0;
 
   public showKeyBubbles = true;
+  public bubbleInputMode: BubbleInputMode = 'auto';
   public privacyMode = false;
   public catBreed: CatBreed = 'black';
   public customSkin: ResolvedSkin | null = null;
@@ -551,7 +553,7 @@ export class KuroCatEngine {
 
   // ---- 輸入事件處理 ----
 
-  public onKeyDown(vk: number, repeat: boolean): void {
+  public onKeyDown(vk: number, repeat: boolean, imeZhuyin: boolean | null = null): void {
     if (this.privacyMode) {
       if (!repeat) this.onPrivacyTyping();
       return;
@@ -664,7 +666,9 @@ export class KuroCatEngine {
     }
 
     if (this.showKeyBubbles) {
-      const label = formatBubbleForVk(vk, spec);
+      const useZhuyin = this.bubbleInputMode === 'zhuyin' ||
+        (this.bubbleInputMode === 'auto' && imeZhuyin === true);
+      const label = formatBubbleForVk(vk, spec, useZhuyin);
       if (label) {
         // 以實際鍵帽中心作為定位來源，不受前爪選擇或空白鍵敲擊點影響。
         this.spawnBubble(label, spec.id === 'space', this.getKeyWorldCenter(spec).x, now);
@@ -3019,7 +3023,11 @@ export class KuroCatEngine {
       ctx.rotate(b.rot);
       ctx.scale(scale, scale);
 
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      // 注音使用繁中字型，其他鍵名仍依照原本樣式繪製。
+      const isZhuyinGlyph = /[ㄅ-ㄩˊˇˋ˙]/.test(b.label);
+      ctx.font = isZhuyinGlyph
+        ? '700 13px "Microsoft JhengHei UI", "Noto Sans TC", system-ui, sans-serif'
+        : '700 12px "Segoe UI", system-ui, sans-serif';
       const textW = ctx.measureText(b.label).width;
       const boxW = b.isSpace ? 40 : Math.max(24, textW + 13);
       const boxH = 24;

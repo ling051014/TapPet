@@ -256,6 +256,10 @@ body {
   gap: 5px;
 }
 
+.bubble-mode-pills {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .kb-pill {
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.05);
