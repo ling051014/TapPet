@@ -302,7 +302,7 @@ jobs:
           done
           node --input-type=module <<'NODE'
           import { chromium } from 'playwright';
-          import { mkdirSync, writeFileSync } from 'node:fs';
+          import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
           mkdirSync('interaction-preview', {recursive:true});
           mkdirSync('assets', {recursive:true});
           const browser=await chromium.launch({headless:true});
@@ -316,9 +316,10 @@ jobs:
           if(await auto.count() && (await auto.getAttribute('class'))?.includes('active')) await auto.click();
           await page.waitForTimeout(900);
           // 防止恢復上版在手腕附近製造尖角的兩段過衝貝茲曲線。
-          const frontContour=engine.slice(
-            engine.indexOf('private traceConnectedFrontPawPath('),
-            engine.indexOf('private drawPlumpCatArm('));
+          const engineCode=readFileSync('src/catEngine.ts','utf8');
+          const frontContour=engineCode.slice(
+            engineCode.indexOf('private traceConnectedFrontPawPath('),
+            engineCode.indexOf('private drawPlumpCatArm('));
           assert(frontContour.includes('const rear = 0.38;') &&
             frontContour.includes('const spread = Math.sqrt(1 - rear * rear);') &&
             frontContour.includes('ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);') &&
