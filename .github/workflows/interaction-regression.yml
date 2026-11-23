@@ -97,13 +97,14 @@ jobs:
             engine.includes('this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor)'),
             '布偶與自訂貓咪的鼻口必須與眼睛共用曲面透視');
           assert(!engine.includes("ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)'") &&
-            !engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
-            '布偶貓胸前半透明鬃毛與前腿裝飾線應徹底刪除');
+            engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
+            '保留移除胸毛裝飾的成果，但恢復布偶貓原本的四條前腿線');
           assert(engine.includes('const rootRadius = 12.5;') &&
             engine.includes('const ankleRadius = 9.5;') &&
-            engine.includes('const pawHalfWidth = 17.5;') &&
-            engine.includes('root: { x: anchor.x - 24, y: anchor.y - 18 }'),
-            '後腳保持原根部直線接合，末端必須有比腳踝寬的貓掌');
+            engine.includes('const pawHalfWidth = 16;') &&
+            engine.includes('root: { x: anchor.x - 24, y: anchor.y - 18 }') &&
+            engine.includes('this.traceHindFootPath(ctx, root, toe);'),
+            '後腳根部保持直線，腳掌輪廓平順對稱，且前景只有單一連續形狀');
           assert(engine.includes('private getRightHindFootAnchor(') &&
             engine.includes('private getHindFootGeometry('),
             '第三鍵必須接續唯一的原有右後腳掌位置');
@@ -114,10 +115,10 @@ jobs:
           assert(!activeHindBody.includes('ctx.ellipse(root.x, root.y'),
             '後腳伸出後不可以在身體根部再畫第二個腳掌');
           assert(!activeHindBody.includes('ctx.ellipse(toe.x, toe.y') &&
-            activeHindBody.includes('ctx.lineTo(ankleX + nx * ankleRadius, ankleY + ny * ankleRadius);') &&
-            activeHindBody.includes('ctx.bezierCurveTo(') &&
+            activeHindBody.includes('cubic(point(5, pawHalfWidth), point(14, 8), tip);') &&
+            activeHindBody.includes('cubic(point(14, -8), point(5, -pawHalfWidth), lowerPaw);') &&
             activeHindBody.includes('ctx.fill();'),
-            '右後腳需以窄腳踝連到寬腳掌，不得以獨立圓形取代');
+            '後腳掌兩側須以鏡射對稱曲線圓順收尾，不能用崎嶇多折點拼接');
           assert(engine.includes('alpha: this.hindFootAlpha < 0.025 ? 1 : 0'),
             '後腳開始伸出後，待機原處的腳掌必須消失，不能同時存在');
 
@@ -161,9 +162,14 @@ jobs:
           assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
             forelegCode.includes('const armHalfWidth = (35 - 9.5) / 2;') &&
-            forelegCode.includes('ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);') &&
-            forelegCode.includes('ctx.quadraticCurveTo(innerControlX, bendY, innerAtPaw, endY);'),
-            '外伸前臂必須從原本輪廓端點接上，寬度維持 25.5px');
+            forelegCode.split('ctx.quadraticCurveTo(outerControlX, bendY, outerAtPaw, endY);').length===2 &&
+            forelegCode.split('ctx.quadraticCurveTo(innerControlX, bendY, innerAtPaw, endY);').length===2 &&
+            !forelegCode.includes('ctx.moveTo(innerAtBody, joinY);'),
+            '身體外前臂只能填色，禁止在同一路徑上另畫兩條輪廓線');
+          assert(engine.includes('private drawForelegHindOverlapEdge(') &&
+            engine.includes('this.drawForelegHindOverlapEdge(ctx, paw, breath, px, py, withCrease);') &&
+            engine.includes('this.traceHindFootPath(ctx, root, toe);\n    ctx.clip();'),
+            '後腳按鍵時須用原手臂風格補出前腳與後腳的局部重疊分界');
           assert(!engine.slice(engine.indexOf('private drawPaw('),engine.indexOf('private drawKeyBubbles('))
             .includes('for (const sm of paw.smears)'),
             '活動手臂不能重畫多條殘影輪廓');
@@ -613,14 +619,7 @@ jobs:
                   const outerEnd={x:base.x+sign*35,y:base.y-1};
                   const innerEnd={x:base.x+sign*9.5,y:base.y-1};
                   const matches=(items,p)=>items.filter(v=>near(v.x,p.x)&&near(v.y,p.y)).length;
-                  // 原生布偶貓在舊版已刻意不畫胸前前腿線；
-                  // 還原原狀即不該強行要求它新增輪廓。
-                  if (!engine.customSkin && engine.catBreed === 'ragdoll') {
-                    if (matches(moves,outerTop)>0 || matches(moves,innerTop)>0) {
-                      throw Error(skin.id+'/'+side+': 原生布偶貓不應被重新加上胸前輪廓線');
-                    }
-                    continue;
-                  }
+                  // 布偶貓與其他五款同樣需要兩條真正的前腿原始輪廓。
                   if(matches(moves,outerTop)!==1||matches(moves,innerTop)!==1){
                     throw Error(skin.id+'/'+side+': 原本身體內的前腿輪廓起點被修改或重複');
                   }
@@ -629,9 +628,9 @@ jobs:
                     !lines.some(p=>near(p.x,innerEnd.x)&&near(p.y,innerEnd.y))){
                     throw Error(skin.id+'/'+side+': 原本的自然曲線與內側直線被修改');
                   }
-                  if(matches(moves,outerEnd)<1||matches(moves,innerEnd)<1||
+                  if(matches(moves,outerEnd)!==1||matches(moves,innerEnd)!==0||
                     !near(Math.abs(outerEnd.x-innerEnd.x),25.5)){
-                    throw Error(skin.id+'/'+side+': 外伸手臂未由原輪廓端點同寬接續');
+                    throw Error(skin.id+'/'+side+': 外伸段不應再畫額外輪廓起筆點');
                   }
                 }
                 seen.push(skin.id+'/'+layout);
