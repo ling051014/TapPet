@@ -3431,8 +3431,15 @@ export class KuroCatEngine {
       const earGrad = ctx.createLinearGradient(0, -23, 0, 18);
       earGrad.addColorStop(0.0, s.earTipColor || baseEarCol);
       earGrad.addColorStop(0.82, baseEarCol);
-      // 僅讓耳根最後一小段淡出，其他耳尖與花紋沿用原色。
-      earGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      // 耳根透明化必須沿用同一種毛色的 RGB，不能混入透明黑色。
+      // 六款內建色均為 #RRGGBB；也兼容自訂 #RGB 與 CSS 色彩。
+      const earBaseHex = baseEarCol.trim();
+      const earFadeColor = /^#[0-9a-f]{6}$/i.test(earBaseHex)
+        ? `${earBaseHex}00`
+        : /^#[0-9a-f]{3}$/i.test(earBaseHex)
+          ? `#${[...earBaseHex.slice(1)].map(c => c + c).join('')}00`
+          : `rgb(from ${earBaseHex} r g b / 0)`;
+      earGrad.addColorStop(1.0, earFadeColor);
       ctx.fillStyle = earGrad;
       earPath();
       ctx.fill();

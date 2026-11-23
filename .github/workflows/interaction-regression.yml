@@ -82,8 +82,10 @@ jobs:
             customEarCode.indexOf('ctx.shadowBlur = 0;') <
               customEarCode.indexOf('earPath();') &&
             nativeEarCode.includes("earGrad.addColorStop(1.0, 'rgba(156, 141, 126, 0)');") &&
-            customEarCode.includes("earGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');"),
-            '所有彩色貓耳根須清除閉合邊陰影並柔和接回頭部');
+            customEarCode.includes('earGrad.addColorStop(1.0, earFadeColor);') &&
+            customEarCode.includes('const earBaseHex = baseEarCol.trim();') &&
+            !customEarCode.includes("earGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');"),
+            '彩色貓耳根必須以相同毛色透明化，禁止透明黑混色暗邊');
 
           assert(engine.includes('private drawClosedEyeLid('), '睡眠應使用與摸頭一致的眼皮弧線');
           assert.equal(engine.split("this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed')").length - 1, 4,
@@ -365,6 +367,60 @@ jobs:
           });
           if(frontPawChecks.length!==24)throw Error('六款貓咪左右前腳的單路徑驗收不足');
           console.log('前臂與腳掌一體輪廓：'+frontPawChecks.length+' 組通過');
+
+          // 內建四色自訂外觀 × 兩種鍵盤：兩側耳根的末端 RGB 必須等於各耳底色，
+          // 只有透明度降為零，不能重新混進黑色造成髒邊。
+          const earFadeChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const seen=[];
+            for(const skin of BUILTIN_WEB_CATS.filter(x=>x.id!=='black'&&x.id!=='ragdoll')){
+              for(const layout of ['65','108']){
+                const canvas=document.createElement('canvas');
+                canvas.width=540;canvas.height=456;
+                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                engine.setCatAppearance(skin.id,skin);
+                engine.setKeyboardConfig(layout,'cat');
+                const ctx=canvas.getContext('2d');
+                const gradients=[];
+                const create=ctx.createLinearGradient.bind(ctx);
+                ctx.createLinearGradient=(x0,y0,x1,y1)=>{
+                  const gradient=create(x0,y0,x1,y1);
+                  if(x0===0&&y0===-23&&x1===0&&y1===18){
+                    const stops=[];
+                    gradients.push(stops);
+                    const add=gradient.addColorStop.bind(gradient);
+                    gradient.addColorStop=(offset,color)=>{
+                      stops.push({offset,color});
+                      return add(offset,color);
+                    };
+                  }
+                  return gradient;
+                };
+                engine.renderStatePreview('idle');
+                if(gradients.length!==2){
+                  throw Error(skin.id+'/'+layout+': 必須保留兩耳原有漸層');
+                }
+                for(const [i,side] of [-1,1].entries()){
+                  const base=skin.pattern==='calico'&&side===-1
+                    ? (skin.maskColor||skin.earOuterColor)
+                    : skin.earOuterColor;
+                  const stops=gradients[i];
+                  const baseStop=stops.find(s=>s.offset===0.82);
+                  const tipStop=stops.find(s=>s.offset===1);
+                  if(!baseStop||baseStop.color.toLowerCase()!==base.toLowerCase()||
+                     !tipStop||tipStop.color.toLowerCase()!==base.toLowerCase()+'00'){
+                    throw Error(skin.id+'/'+layout+'/'+side+
+                      ': 耳根漸層必須使用原毛色透明版，不得混入黑色');
+                  }
+                }
+                seen.push(skin.id+'/'+layout);
+              }
+            }
+            return seen;
+          });
+          if(earFadeChecks.length!==8)throw Error('四款貓咪雙鍵盤耳根同色透明測試不足');
+          console.log('彩色貓耳根同色透明漸層：'+earFadeChecks.join(', '));
 
           // 六款 × 雙鍵盤 × 左／正／右視角：驗證每根鬍鬚的端點與原版公式一致。
           // 包含黑貓／布偶貓原生路徑，以及四種自訂品種路徑。
