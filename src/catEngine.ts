@@ -59,10 +59,9 @@ interface KeyBubble {
   id: number;
   label: string;
   isSpace: boolean;
-  x: number;
-  targetX: number;
-  y: number;
-  targetY: number;
+  // 出現時直接對齊實際鍵帽 X；生命週期內不重新排隊或水平移動。
+  readonly x: number;
+  readonly y: number;
   rot: number;
   createdAt: number;
   lifetime: number;
@@ -183,10 +182,13 @@ export class KuroCatEngine {
     const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : '65';
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
     const layoutChanged = this.keyboardLayout !== nextLayout;
+    const orientationChanged = this.keyboardOrientation !== nextOrientation;
     this.keyboardLayout = nextLayout;
     this.keyboardOrientation = nextOrientation;
     this.interaction.reset();
     this.heldKeys = { left: null, right: null, hind: null };
+    // 變更配置或視角時，舊氣泡的位置已不再對應現有鍵帽。
+    if (layoutChanged || orientationChanged) this.bubbles.length = 0;
 
     this.syncLayoutPositions();
 
@@ -644,7 +646,8 @@ export class KuroCatEngine {
     if (this.showKeyBubbles) {
       const label = formatBubbleForVk(vk, spec);
       if (label) {
-        this.spawnBubble(label, spec.id === 'space', targetPoint.x, now);
+        // 以實際鍵帽中心作為定位來源，不受前爪選擇或空白鍵敲擊點影響。
+        this.spawnBubble(label, spec.id === 'space', this.getKeyWorldCenter(spec).x, now);
       }
     }
   }
@@ -876,45 +879,23 @@ export class KuroCatEngine {
   }
 
   private spawnBubble(label: string, isSpace: boolean, keyX: number, now: number): void {
-    if (this.bubbles.length >= 6) {
-      this.bubbles.shift();
-    }
-    const minX = this.keyboardLayout === '108' ? 145 : 125;
-    const maxX = this.logicalW - 105;
-    const baseX = Math.max(minX, Math.min(maxX, keyX * 0.45 + this.kbCenterX * 0.55));
-    const staggerY = 258 + ((this.nextBubbleId % 3) - 1) * 10 + (Math.random() - 0.5) * 6;
+    // 保留各自獨立上浮、淡出的氣泡；高頻輸入時限制暫存數，避免無限累積。
+    if (this.bubbles.length >= 48) this.bubbles.shift();
+
+    // 只在視窗邊緣做安全裁切；不可因其他按鍵或氣泡的出現改變 X。
+    const bubbleWidth = isSpace ? 40 : Math.max(24, label.length * 7.5 + 13);
+    const halfWidth = bubbleWidth / 2 + 6;
+    const anchorX = Math.max(halfWidth, Math.min(this.logicalW - halfWidth, keyX));
     this.bubbles.push({
       id: this.nextBubbleId++,
       label,
       isSpace,
-      x: baseX,
-      targetX: baseX,
-      y: 292,
-      targetY: staggerY,
+      x: anchorX,
+      y: 258, // 保留現有鍵帽氣泡的水平線，所有按鍵使用相同高度。
       rot: ((Math.random() - 0.5) * 4.5 * Math.PI) / 180,
       createdAt: now,
       lifetime: 940,
     });
-    this.layoutBubbles();
-  }
-
-  private layoutBubbles(): void {
-    const count = this.bubbles.length;
-    if (count === 0) return;
-
-    const widths = this.bubbles.map((b) => (b.isSpace ? 40 : Math.max(25, b.label.length * 7.5 + 14)));
-    const gap = 3.5;
-    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (count - 1);
-    const anchor = this.kbCenterX + 12;
-    const leftBound = this.keyboardLayout === '108' ? 140 : 126;
-    const rightBound = this.logicalW - 82;
-    let cursor = Math.max(leftBound, Math.min(rightBound - totalW, anchor - totalW * 0.5));
-
-    for (let i = 0; i < count; i++) {
-      const w = widths[i];
-      this.bubbles[i].targetX = cursor + w * 0.5;
-      cursor += w + gap;
-    }
   }
 
   // ---- 模擬狀態更新 ----
@@ -1067,17 +1048,8 @@ export class KuroCatEngine {
     this.updatePaw(this.leftPaw, dt, now);
     this.updatePaw(this.rightPaw, dt, now);
 
-    const beforeLen = this.bubbles.length;
+    // 每個按鍵氣泡各自計時，移除過期項目；新按鍵不影響舊氣泡定位。
     this.bubbles = this.bubbles.filter((b) => now - b.createdAt < b.lifetime);
-    if (this.bubbles.length !== beforeLen) {
-      this.layoutBubbles();
-    }
-    for (const b of this.bubbles) {
-      const age = (now - b.createdAt) / b.lifetime;
-      b.x += (b.targetX - b.x) * (1 - Math.exp(-18 * dt));
-      const desiredY = b.targetY - age * 10;
-      b.y += (desiredY - b.y) * (1 - Math.exp(-16 * dt));
-    }
   }
 
   /**
@@ -2715,10 +2687,12 @@ export class KuroCatEngine {
         scale = 1 - ((t - 0.76) / 0.24) * 0.1;
       }
       const alpha = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
+      // 各自從對應鍵帽 X 垂直上浮並淡出，沒有橫向漂移、隊列擠位。
+      const rise = 18 * (1 - (1 - t) * (1 - t));
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(b.x, b.y);
+      ctx.translate(b.x, b.y - rise);
       ctx.rotate(b.rot);
       ctx.scale(scale, scale);
 

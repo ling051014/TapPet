@@ -52,7 +52,10 @@ jobs:
             '一般與自訂外觀需有獨立的熟睡閉眼繪製分支');
           assert(engine.includes('ctx.fillStyle = this.getClosedEyeColor(this.customSkin ?? undefined)'),
             '睡眠 Z 提示配色需與對應貓咪的眼皮一致');
-          console.log('既有鍵盤、滑鼠與新互動繪製檢查通過');
+          assert(!engine.includes('layoutBubbles'), '鍵帽氣泡不可回復為逐格左移的隊列');
+          assert(engine.includes('this.getKeyWorldCenter(spec).x, now'), '氣泡定位必須直接使用實際鍵帽中心');
+          assert(engine.includes('ctx.translate(b.x, b.y - rise)'), '氣泡只能由固定 X 垂直上浮');
+          console.log('既有鍵盤、滑鼠、固定鍵位氣泡與新互動繪製檢查通過');
           NODE
       - name: Verify behavior state machine
         shell: bash
@@ -190,6 +193,48 @@ jobs:
             writeFileSync('assets/preview_'+cats[i][1]+'.jpg',jpg);
             console.log(cats[i][0]+': '+sheet.count+' 個狀態、'+sheet.width+'×'+sheet.height+'、'+jpg.length+' bytes');
           }
+          // 回歸測試：新鍵帽氣泡的 X 必須與鍵位投影一致，之後按鍵不能推走舊氣泡。
+          const bubbleResults=await page.evaluate(async()=>{
+            const {KuroCatEngine,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
+            const tests=[];
+            for(const layout of ['65','108']){
+              for(const orientation of ['cat','viewer']){
+                const canvas=document.createElement('canvas');
+                canvas.style.width='540px';
+                canvas.style.height='456px';
+                document.body.appendChild(canvas);
+                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                engine.setKeyboardConfig(layout,orientation);
+                const projected=(vk)=>{
+                  const spec=resolveKeyByVk(vk,layout);
+                  if(!spec)throw Error('無法解析按鍵 '+vk);
+                  return engine.getKeyWorldCenter(spec).x;
+                };
+                engine.onKeyDown(0x41,false); // A
+                if(engine.bubbles.length!==1) throw Error('按 A 未出現獨立氣泡');
+                const first=engine.bubbles[0];
+                const startX=first.x, startY=first.y;
+                if(Math.abs(startX-projected(0x41))>0.1) throw Error('A 氣泡未對準鍵帽');
+                engine.onKeyDown(0x4c,false); // L
+                if(engine.bubbles.length!==2) throw Error('按 L 未出現第二顆氣泡');
+                const second=engine.bubbles[1];
+                if(Math.abs(second.x-projected(0x4c))>0.1) throw Error('L 氣泡未對準鍵帽');
+                if(Math.abs(startX-first.x)>0.001) throw Error('新氣泡推動舊氣泡');
+                if(Math.abs(first.y-second.y)>0.001||Math.abs(first.y-startY)>0.001) {
+                  throw Error('不同鍵帽未處在同一條氣泡水平線');
+                }
+                // 模擬下一幀後氣泡 X 仍保持不變。
+                engine.update(1/60,performance.now()+20);
+                if(Math.abs(startX-first.x)>0.001||Math.abs(second.x-projected(0x4c))>0.1) {
+                  throw Error('按鍵氣泡在動畫更新時產生水平漂移');
+                }
+                tests.push(layout+'/'+orientation);
+                canvas.remove();
+              }
+            }
+            return tests;
+          });
+          console.log('固定鍵位氣泡驗收：'+bubbleResults.join(', '));
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
           console.log('輸入互動測試與六款桌寵獨立 JPG 產圖完成');
