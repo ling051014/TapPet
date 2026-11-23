@@ -10,6 +10,7 @@ import {
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
+import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -105,6 +106,7 @@ export class KuroCatEngine {
   private renderScale = 1.0;
   private embedded = false;
   private dafeiyu = new DaFeiYuRenderer();
+  private readonly interaction = new InteractionBehavior();
   private privacyClose = 0;
   private privacyTypingAt = -10000;
   private lastMouseNX = 0.5;
@@ -114,6 +116,8 @@ export class KuroCatEngine {
     this.privacyMode = active;
     this.dafeiyu.onPrivacyModeChanged(active);
     if (active) {
+      this.interaction.reset();
+      this.heldKeys = { left: null, right: null, hind: null };
       this.bubbles.length = 0;
       for (const anim of this.keyAnims.values()) {
         anim.pressed = false;
@@ -191,6 +195,8 @@ export class KuroCatEngine {
     const layoutChanged = this.keyboardLayout !== nextLayout;
     this.keyboardLayout = nextLayout;
     this.keyboardOrientation = nextOrientation;
+    this.interaction.reset();
+    this.heldKeys = { left: null, right: null, hind: null };
 
     this.syncLayoutPositions();
 
@@ -307,6 +313,18 @@ export class KuroCatEngine {
   private typingEnergy = 0;
   private lastAnyKeyAt = -10000;
 
+  // 跨鍵鼠操作共用的行為狀態；不影響現有鍵盤及滑鼠繪製。
+  private huntIntensity = 0;
+  private sleepiness = 0;
+  private headYaw = 0;
+  private headPitch = 0;
+  private heldKeys: InteractionKeys = { left: null, right: null, hind: null };
+  private hindFootPos: Vec2 = { x: 0, y: 0 };
+  private hindFootTarget: Vec2 = { x: 0, y: 0 };
+  private hindFootAlpha = 0;
+  private petHeadEnergy = 0;
+  private petBodyEnergy = 0;
+
   // 貓爪
   private leftPaw: PawState;
   private rightPaw: PawState;
@@ -323,6 +341,7 @@ export class KuroCatEngine {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
+    this.interaction.begin(performance.now());
 
     for (const k of KEYBOARD_KEYS_65) {
       this.keyAnims.set(k.id, { pressed: false, pressAmount: 0, lastHitAt: -10000 });
@@ -441,6 +460,8 @@ export class KuroCatEngine {
     const now = performance.now();
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
+    const keyPoint = this.getKeyWorldCenter(spec);
+    this.interaction.keyDown(vk, spec, now, keyPoint.x / this.logicalW, keyPoint.y / this.logicalH);
 
     const anim = this.keyAnims.get(spec.id);
     if (anim) {
@@ -564,6 +585,7 @@ export class KuroCatEngine {
   }
 
   public onKeyUp(vk: number): void {
+    this.interaction.keyUp(vk);
     this.dafeiyu.onKeyUp(vk);
     if (this.privacyMode) return;
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
@@ -575,6 +597,7 @@ export class KuroCatEngine {
   public onGlobalMouseMove(nx: number, ny: number): void {
     const now = performance.now();
     this.lastMouseNX = nx;
+    this.interaction.mouseMove(nx, ny, now, this.logicalW, this.logicalH);
     this.mouseTargetOffsetX = (nx - 0.5) * (this.catBreed === 'dafeiyu' ? 14 : 28);
     this.mouseTargetOffsetY = (ny - 0.5) * (this.catBreed === 'dafeiyu' ? 11 : 20);
     this.lastMouseMoveAt = now;
@@ -640,6 +663,7 @@ export class KuroCatEngine {
 
   public onMouseDown(button: string): void {
     const now = performance.now();
+    this.interaction.mouseClick(now);
     if (button === 'left') {
       this.mouseLeftDown = true;
       this.mouseLeftPress = 1;
@@ -669,6 +693,7 @@ export class KuroCatEngine {
 
   public onMouseWheel(): void {
     const now = performance.now();
+    this.interaction.mouseClick(now);
     this.mouseScrollFlash = 1;
     this.lastMouseMoveAt = now;
     this.dafeiyu.resetLeftHandForMouse();
@@ -687,7 +712,13 @@ export class KuroCatEngine {
       if (this.lastPetCursorX !== null && this.lastPetCursorY !== null) {
         const dist = Math.hypot(px - this.lastPetCursorX, py - this.lastPetCursorY);
         if (dist > 1.5 && dist < 80) {
-          this.petEnergy = Math.min(1, this.petEnergy + dist * 0.011);
+          const now = performance.now();
+          const energy = dist * 0.011;
+          this.petEnergy = Math.min(1, this.petEnergy + energy);
+          const headY = this.spinePoint(0.35, 0).y;
+          if (py < headY + 12) this.petHeadEnergy = Math.min(1, this.petHeadEnergy + energy * 1.25);
+          else this.petBodyEnergy = Math.min(1, this.petBodyEnergy + energy);
+          this.interaction.pet(now);
         }
       }
       this.lastPetCursorX = px;
