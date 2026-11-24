@@ -986,8 +986,15 @@ jobs:
                     throw Error(skin.id+'/'+layout+'/'+state+': 身體與鍵盤間距過窄或過大 '+hindToKeyboard);
                   }
                   const pawOverlap=left.y+10.5-keyboardTop;
-                  if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y){
-                    throw Error(skin.id+'/'+layout+'/'+state+': 前腳必須貼到鍵盤後緣，並被稍微遮住');
+                  if(state==='sleep'){
+                    const head=engine.spinePoint(.24,0);
+                    if(engine.sleepPose<.98 || base.y-head.y<95 || base.y-head.y>105 ||
+                      Math.abs(right.x-left.x-29)>1 || left.y-base.y>4 ||
+                      left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2){
+                      throw Error(skin.id+'/'+layout+': 睡眠必須伏低頭胸並將雙爪收在頭部下方');
+                    }
+                  }else if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y || engine.sleepPose!==0){
+                    throw Error(skin.id+'/'+layout+'/'+state+': 非睡眠前腳必須維持原本鍵盤遮擋及坐姿');
                   }
                   const {w,h}=engine.getLogicalSize();
                   const fit=Math.min(canvas.width*0.86/w,canvas.height*0.86/h);
@@ -1003,12 +1010,22 @@ jobs:
                   };
                   // 原尺寸小後腳掌露出身體下緣；前爪上半段清楚可見，
                   // 腳尖下半段會由前景的鍵盤遮擋。
-                  const paws=[
-                    [left.x,left.y-10],[right.x,right.y-10],
-                    [base.x-58,base.y+6],[base.x+57,base.y+6],
-                  ];
+                  const paws=state==='sleep'
+                    ? [[left.x,left.y],[right.x,right.y],[left.x,left.y+7],[right.x,right.y+7]]
+                    : [[left.x,left.y-10],[right.x,right.y-10],[base.x-58,base.y+6],[base.x+57,base.y+6]];
                   if(!paws.every(([x,y])=>visible(x,y))){
                     throw Error(skin.id+'/'+layout+'/'+state+': 前後腳掌未完整呈現在正確圖層');
+                  }
+                  if(state==='sleep'){
+                    const initial=engine.sleepPose;
+                    engine.onKeyDown(0x41,false);
+                    engine.update(1/60,performance.now()+16);
+                    if(engine.sleepPose>=initial || engine.sleepPose<.5 || !engine.keyAnims.get('a').pressed){
+                      throw Error(skin.id+'/'+layout+': 睡眠喚醒須平滑且不吞按鍵');
+                    }
+                    engine.onKeyUp(0x41);
+                    for(let i=0;i<60;i++)engine.update(1/60,performance.now()+32+i*1000/60);
+                    if(engine.sleepPose!==0)throw Error(skin.id+'/'+layout+': 喚醒後未回到原本骨架');
                   }
                   result.push(skin.id+'/'+layout+'/'+state);
                 }
@@ -1017,7 +1034,7 @@ jobs:
             return result;
           });
           if(idlePoseChecks.length!==60)throw Error('靜態四肢與遮擋驗收需涵蓋 60 種情境');
-          console.log('恢復原版後腳與前景鍵盤遮擋：'+idlePoseChecks.length+' 種情境通過');
+          console.log('待機／撫摸／隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
           // 六款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');

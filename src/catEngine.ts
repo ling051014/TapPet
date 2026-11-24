@@ -285,6 +285,7 @@ export class KuroCatEngine {
   // 跨鍵鼠操作共用的行為狀態；不影響現有鍵盤及滑鼠繪製。
   private huntIntensity = 0;
   private sleepiness = 0;
+  private sleepPose = 0;
   private headYaw = 0;
   private headPitch = 0;
   private heldKeys: InteractionKeys = { left: null, right: null, hind: null };
@@ -480,7 +481,7 @@ export class KuroCatEngine {
       }
     }
 
-    const frames = state === 'sleep' ? 120 : state === 'idle' ? 20 : 25;
+    const frames = state === 'sleep' ? 180 : state === 'idle' ? 20 : 25;
     for (let i = 0; i < frames; i++) {
       this.update(1 / 60, now + i * (1000 / 60));
     }
@@ -500,10 +501,36 @@ export class KuroCatEngine {
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
-    return {
+    const awake = {
       x: this.catCenterX + leanX,
       y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
     };
+    if (this.sleepPose === 0) return awake;
+    // 頭部維持原尺寸，胸腹伏低、臀部往右收圓；所有毛色與五官繼續依同一骨架定位。
+    const q = Math.max(0, Math.min(1, (t - 0.38) / 0.62));
+    const headY = this.catBaseY - 100;
+    const neckY = headY + (0.38 - 0.24) * this.catHeight;
+    const sleepX = t <= 0.38 ? -18 : -18 * (1 - q) + 30 * Math.sin(q * Math.PI);
+    const sleepY = t <= 0.38
+      ? headY + (t - 0.24) * this.catHeight
+      : this.catBaseY - (this.catBaseY - neckY) * Math.pow(1 - q, 1.16);
+    return {
+      x: awake.x + (this.catCenterX + sleepX - awake.x) * this.sleepPose,
+      y: awake.y + (sleepY + breath * (1 - q) * 0.75 - awake.y) * this.sleepPose,
+    };
+  }
+
+  private getPoseHalfWidth(t: number, normal: number): number {
+    if (this.sleepPose === 0 || t <= 0.38) return normal;
+    const shape = [
+      { t: 0.38, hw: 52 }, { t: 0.47, hw: 63 }, { t: 0.57, hw: 76 },
+      { t: 0.68, hw: 84 }, { t: 0.79, hw: 85 }, { t: 0.90, hw: 78 },
+      { t: 0.97, hw: 62 }, { t: 1.00, hw: 44 },
+    ];
+    const i = Math.max(1, shape.findIndex(p => p.t >= t));
+    const a = shape[i - 1], b = shape[i];
+    const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+    return normal + (a.hw + (b.hw - a.hw) * f - normal) * this.sleepPose;
   }
 
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
@@ -1048,7 +1075,7 @@ export class KuroCatEngine {
     const desiredHeadTilt =
       this.typingSway * 0.18 +
       this.typingHunch * (this.strikeRock * 0.065 - 0.02) +
-      this.spineLean * 0.085 + this.headYaw * (0.11 + this.huntIntensity * 0.05);
+      this.spineLean * 0.085 + this.headYaw * (0.11 + this.huntIntensity * 0.05) + this.sleepPose * 0.13;
     this.headTilt += (desiredHeadTilt - this.headTilt) * (1 - Math.exp(-12 * dt));
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 0.65));
@@ -1066,6 +1093,12 @@ export class KuroCatEngine {
     );
     this.huntIntensity = behavior.hunting;
     this.sleepiness = behavior.sleepiness;
+    // 沿用原入睡時序；喚醒時平滑回復骨架，輸入事件不延遲。
+    const sleepT = Math.max(0, Math.min(1, (this.sleepiness - 0.14) / 0.72));
+    const sleepTarget = sleepT * sleepT * (3 - 2 * sleepT);
+    this.sleepPose += (sleepTarget - this.sleepPose) * (1 - Math.exp(-(sleepTarget < this.sleepPose ? 18 : 7) * dt));
+    if (this.sleepPose < 0.001 && sleepTarget === 0) this.sleepPose = 0;
+    if (this.sleepPose > 0.999 && sleepTarget === 1) this.sleepPose = 1;
     this.headYaw = behavior.headYaw;
     this.headPitch = behavior.headPitch;
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
@@ -1228,7 +1261,7 @@ export class KuroCatEngine {
     for (const foot of feet) {
       if (foot.alpha < 0.025) continue;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, foot.alpha));
+      ctx.globalAlpha = Math.max(0, Math.min(1, foot.alpha)) * (1 - this.sleepPose);
       ctx.beginPath();
       ctx.ellipse(foot.x, foot.y, foot.rx, foot.ry, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1249,7 +1282,11 @@ export class KuroCatEngine {
     const base = this.spinePoint(1, breath);
     // 讓原本的前腳掌完整露在鍵盤後緣上方，避免下半圈全被鍵盤蓋掉。
     const pawDrop = this.keyboardLayout === '108' ? 23 : 19;
-    return { x: base.x + (side === 'left' ? -24 : 24), y: base.y + pawDrop };
+    const sign = side === 'left' ? -1 : 1;
+    return {
+      x: base.x + sign * 24 + (-18 + sign * 14.5 - sign * 24) * this.sleepPose,
+      y: base.y + pawDrop + (2.5 - pawDrop) * this.sleepPose,
+    };
   }
 
   /**
@@ -1260,7 +1297,63 @@ export class KuroCatEngine {
    * 待機前腳與扁圓腳掌是同一塊完整輪廓，沒有腳掌陰影或方形截斷。
    * 身體內既有的四條前腿線條保留，不在身體外額外加線。
    */
+  private drawSleepTuckedPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
+    const w = this.sleepPose;
+    const base = this.spinePoint(1, breath);
+    const top = this.spinePoint(0.66, breath);
+    const mid = this.spinePoint(0.84, breath);
+    const sign = paw.side === 'left' ? -1 : 1;
+    const tip = this.getRestingFrontPawPos(paw.side, breath);
+    const skin = this.customSkin;
+    const ragdoll = this.catBreed === 'ragdoll';
+    const armColor = skin?.armColor ?? (ragdoll ? '#f9f6ef' : '#141314');
+    const pawColor = skin?.pawColor ?? (ragdoll ? '#fcfaf4' : '#141314');
+    const blend = (a: number, b: number) => a + (b - a) * w;
+    // 一個連續輪廓從自然放下的前腳變成蜷起腳掌，不額外疊加橢圓。
+    const rootOuterX = blend(base.x + sign * 35, base.x - 18 + sign * 29);
+    const rootInnerX = blend(base.x + sign * 9.5, base.x - 18 + sign * 3);
+    const rootY = blend(base.y - 1, base.y - 24);
+    const bendY = blend(base.y + 10, base.y - 11);
+    const oldOuter = base.x + sign * 35 + (base.x + sign * 35 - (mid.x + sign * 41)) * 11 / Math.max(8, base.y - 1 - mid.y);
+    const oldInner = base.x + sign * 9.5 + (base.x + sign * 9.5 - (top.x + sign * 6.5)) * 11 / Math.max(8, base.y - 11 - top.y);
+    const bendOuterX = blend(oldOuter, tip.x + sign * 16);
+    const bendInnerX = blend(oldInner, tip.x - sign * 11);
+    const outer = tip.x + sign * 13.5, inner = tip.x - sign * 13.5;
+    const toeY = tip.y + 10.5;
+    const trace = () => {
+      ctx.beginPath();
+      ctx.moveTo(rootOuterX, rootY);
+      ctx.quadraticCurveTo(bendOuterX, bendY, outer, tip.y - 2);
+      ctx.bezierCurveTo(outer, tip.y + 5, tip.x + sign * 8, toeY, tip.x, toeY);
+      ctx.bezierCurveTo(tip.x - sign * 8, toeY, inner, tip.y + 5, inner, tip.y - 2);
+      ctx.quadraticCurveTo(bendInnerX, bendY, rootInnerX, rootY + 3 * w);
+    };
+    ctx.save();
+    const coat = ctx.createLinearGradient(0, rootY, 0, toeY);
+    coat.addColorStop(0, armColor);
+    coat.addColorStop(0.42, armColor);
+    coat.addColorStop(0.90, pawColor);
+    coat.addColorStop(1, pawColor);
+    trace();
+    ctx.closePath();
+    ctx.fillStyle = coat;
+    ctx.fill();
+    // 沿連續曲線描出雙爪，不在胸口根部加上橫線。
+    ctx.globalAlpha *= w;
+    ctx.strokeStyle = skin?.legLineColor ?? (ragdoll ? 'rgba(93,81,72,0.72)' : 'rgba(210,212,216,0.72)');
+    ctx.lineWidth = 1.55;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    trace();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
+    if (this.sleepPose > 0) {
+      this.drawSleepTuckedPaw(ctx, paw, breath);
+      return;
+    }
     const base = this.spinePoint(1, breath);
     const top = this.spinePoint(0.66, breath);
     const mid = this.spinePoint(0.84, breath);
@@ -1584,7 +1677,8 @@ export class KuroCatEngine {
       ctx.scale(uniformScale, uniformScale);
     }
 
-    const breath = Math.sin(this.elapsed * 2.1) * 1.0;
+    const breath = Math.sin(this.elapsed * 2.1) * (1 - this.sleepPose) +
+      Math.sin(this.elapsed * 1.25) * 0.75 * this.sleepPose;
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
     this.drawTail(ctx);
@@ -1620,14 +1714,17 @@ export class KuroCatEngine {
     const gentleDrift = Math.sin(this.elapsed * Math.max(0.35, tailSpeed)) * (1.4 + this.huntIntensity * 2.5);
     const hipRight = this.spinePoint(0.84, 0);
 
-    const startX = hipRight.x + 56;
+    const w = this.sleepPose;
+    const mix = (a: number, b: number) => a + (b - a) * w;
+    const startX = hipRight.x + mix(56, 43);
     const startY = hipRight.y - 2;
-    const cp1X = startX + 34;
-    const cp1Y = startY + 4 + gentleDrift * 0.25;
-    const cp2X = startX + 38;
-    const cp2Y = startY - 34 + gentleDrift * 0.45;
-    const endX = startX + 70 + gentleDrift * 0.35;
-    const endY = startY - 35 + gentleDrift;
+    // 尾巴沿臀部自然收進身體後方，維持原本的毛色及環紋。
+    const cp1X = startX + mix(34, 22);
+    const cp1Y = startY + mix(4, 6) + gentleDrift * 0.25 * (1 - w);
+    const cp2X = startX + mix(38, 6);
+    const cp2Y = startY + mix(-34, 26) + gentleDrift * 0.45 * (1 - w);
+    const endX = startX + mix(70, -43) + gentleDrift * 0.35 * (1 - w);
+    const endY = startY + mix(-35, 17) + gentleDrift * (1 - w);
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -1782,7 +1879,7 @@ export class KuroCatEngine {
     for (const slice of BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = slice.hw * widen;
+      const hw = this.getPoseHalfWidth(slice.t, slice.hw * widen);
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -1920,7 +2017,7 @@ export class KuroCatEngine {
         flankGrad.addColorStop(1.0, 'rgba(190, 178, 164, 0.0)');
         ctx.fillStyle = flankGrad;
         ctx.beginPath();
-        ctx.ellipse(midTorso.x + purrShift + sgn * 60, midTorso.y + 8, 52, 84, sgn * -0.14, 0, Math.PI * 2);
+        ctx.ellipse(midTorso.x + purrShift + sgn * (60 + 8 * this.sleepPose), midTorso.y + 8, 52, 84 * (1 - 0.48 * this.sleepPose), sgn * -0.14, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -2002,7 +2099,7 @@ export class KuroCatEngine {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
-      ctx.rotate(sideSign * (0.08 + twitch));
+      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.07));
 
       const earPath = () => {
         ctx.beginPath();
@@ -2984,6 +3081,9 @@ export class KuroCatEngine {
     if (layer === 'resting' && paw.idleWeight > 0.05) {
       ctx.save();
       ctx.globalAlpha = paw.idleWeight;
+      ctx.save();
+      // 伏睡時胸口長線收起，短圓腳掌依同一前腳路徑銜接。
+      ctx.globalAlpha *= 1 - this.sleepPose;
       const topSp = this.spinePoint(0.66, breath);
       const midSp = this.spinePoint(0.84, breath);
       const botSp = this.spinePoint(1.0, breath);
@@ -3035,6 +3135,7 @@ export class KuroCatEngine {
         ctx.lineTo(innerBotX, botSp.y - 1);
         ctx.stroke();
       }
+      ctx.restore();
       this.drawRestingFrontPaw(ctx, paw, breath);
       ctx.restore();
     }
@@ -3209,7 +3310,7 @@ export class KuroCatEngine {
     for (const slice of BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = slice.hw * widen;
+      const hw = this.getPoseHalfWidth(slice.t, slice.hw * widen);
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -3318,7 +3419,7 @@ export class KuroCatEngine {
         ctx.shadowColor = s.flankColor;
         ctx.shadowBlur = 10;
         ctx.beginPath();
-        ctx.ellipse(midTorso.x + purrShift + sgn * 62, midTorso.y + 6, 48, 82, sgn * -0.14, 0, Math.PI * 2);
+        ctx.ellipse(midTorso.x + purrShift + sgn * (62 + 8 * this.sleepPose), midTorso.y + 6, 48, 82 * (1 - 0.48 * this.sleepPose), sgn * -0.14, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -3327,7 +3428,7 @@ export class KuroCatEngine {
     if (s.bellyBibColor) {
       ctx.fillStyle = s.bellyBibColor;
       ctx.beginPath();
-      ctx.ellipse(chestSp.x + purrShift, chestSp.y + 38, 36, 62, 0, 0, Math.PI * 2);
+      ctx.ellipse(chestSp.x + purrShift, chestSp.y + 38 - 18 * this.sleepPose, 36, 62 * (1 - 0.55 * this.sleepPose), 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -3350,7 +3451,7 @@ export class KuroCatEngine {
             const progress = Math.min(1, Math.max(0,
               (stripe.t - left.t) / Math.max(0.001, right.t - left.t),
             ));
-            const halfWidth = (left.hw + (right.hw - left.hw) * progress) * bellySwell;
+            const halfWidth = this.getPoseHalfWidth(stripe.t, (left.hw + (right.hw - left.hw) * progress) * bellySwell);
             const from = { x: sp.x + purrShift + sign * (halfWidth - 4), y: sp.y };
             const to = { x: from.x - sign * stripe.reach, y: from.y + stripe.drop };
             // 控制點都落在起點到終點之間；不允許形成 U/C 形彎鉤。
@@ -3386,13 +3487,13 @@ export class KuroCatEngine {
       ctx.shadowColor = orangePatch;
       ctx.fillStyle = orangePatch;
       ctx.beginPath();
-      ctx.ellipse(midTorso.x + purrShift - 54, midTorso.y + 10, 38, 52, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(midTorso.x + purrShift - 54, midTorso.y + 10, 38, 52 * (1 - 0.42 * this.sleepPose), -0.2, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.shadowColor = darkPatch;
       ctx.fillStyle = darkPatch;
       ctx.beginPath();
-      ctx.ellipse(midTorso.x + purrShift + 56, midTorso.y - 4, 36, 56, 0.18, 0, Math.PI * 2);
+      ctx.ellipse(midTorso.x + purrShift + 56, midTorso.y - 4, 36, 56 * (1 - 0.42 * this.sleepPose), 0.18, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -3406,9 +3507,9 @@ export class KuroCatEngine {
       ctx.beginPath();
       ctx.ellipse(
         midTorso.x + purrShift + spot.x * 65,
-        midTorso.y + spot.y * 65,
+        midTorso.y + spot.y * 65 * (1 - 0.48 * this.sleepPose),
         Math.max(2, spot.rx),
-        Math.max(2, spot.ry),
+        Math.max(2, spot.ry * (1 - 0.40 * this.sleepPose)),
         spot.rotation || 0,
         0,
         Math.PI * 2,
@@ -3571,7 +3672,7 @@ export class KuroCatEngine {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
-      ctx.rotate(sideSign * (0.08 + twitch));
+      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.07));
 
       const earPath = () => {
         ctx.beginPath();
