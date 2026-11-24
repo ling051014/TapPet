@@ -55,8 +55,6 @@ export function keyboardLegendColor(hex:string):string{
 }
 
 /** 滑鼠與鍵盤使用同一份四色設定；石墨白保留原經典白鼠外觀。 */
-export type MouseAction='left'|'right'|'middle'|'wheel';
-export const MOUSE_ACTION_LABELS:Record<MouseAction,string>={left:'左鍵',right:'右鍵',middle:'中鍵',wheel:'滾輪'};
 export function mixKeyboardColor(a:string,b:string,t:number):string{
   const av=parseInt(a.slice(1),16),bv=parseInt(b.slice(1),16);
   return '#'+[16,8,0].map(s=>Math.round(((av>>s)&255)*(1-t)+((bv>>s)&255)*t).toString(16).padStart(2,'0')).join('');

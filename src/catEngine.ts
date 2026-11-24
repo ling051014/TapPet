@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, MOUSE_ACTION_LABELS, type MouseAction, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -278,16 +278,6 @@ export class KuroCatEngine {
   private mouseMiddlePress = 0;
   private mouseScrollFlash = 0;
   private lastMouseMoveAt = -10000;
-  private mouseBadges: Array<{
-    id: number;
-    label: string;
-    color: string;
-    x: number;
-    y: number;
-    createdAt: number;
-    lifetime: number;
-  }> = [];
-
   // 游標追蹤、即時眼球追視與 2.5D 頭部轉向
   private cursorRelX = 0.5;
   private cursorRelY = 0.5;
@@ -453,7 +443,7 @@ export class KuroCatEngine {
     for (let i = 0; i < count; i++) this.update(dt / count, now - dt * 1000 * (count - i - 1) / count);
     this.render();
     const busy = this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
-      this.mouseMiddleDown || this.bubbles.length > 0 || this.mouseBadges.length > 0 ||
+      this.mouseMiddleDown || this.bubbles.length > 0 ||
       this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
     const interval = frameIntervalMs(now - this.lastRenderActivity, this.sleepPose > 0.98, busy, this.performanceMode);
@@ -908,34 +898,6 @@ export class KuroCatEngine {
     this.leftPaw.lastActiveAt = now;
   }
 
-  private spawnMouseBadge(button:MouseAction,now:number):void{
-    if(!this.showKeyBubbles||this.privacyMode)return;
-    const colors=mouseTheme(this.keyboardColors);
-    const label=MOUSE_ACTION_LABELS[button];
-    const color=button==='wheel'?colors.middle:colors[button];
-    // 滾輪持續轉動時刷新同一氣泡，而不是堆疊大量重複文字。
-    if(button==='wheel'&&this.mouseBadges.at(-1)?.label===label){
-      this.mouseBadges[this.mouseBadges.length-1].createdAt=now;
-      return;
-    }
-    const mx = this.mouseBaseX + this.mouseOffsetX;
-    const my = this.mouseBaseY + this.mouseOffsetY;
-    const buttonPoint = this.projectMouseSurfacePoint(button === 'left' ? 9 : button === 'right' ? -9 : 0, 0.52);
-
-    if (this.mouseBadges.length >= 2) {
-      this.mouseBadges.shift();
-    }
-    this.mouseBadges.push({
-      id: this.nextBubbleId++,
-      label,
-      color,
-      x: Math.max(24, mx + buttonPoint.x),
-      y: my - 26,
-      createdAt: now,
-      lifetime: 560,
-    });
-  }
-
   public onMouseDown(button: string): void {
     const now = performance.now();
     this.interaction.mouseClick(now);
@@ -943,15 +905,12 @@ export class KuroCatEngine {
     if (button === 'left') {
       this.mouseLeftDown = true;
       this.mouseLeftPress = 1;
-      this.spawnMouseBadge('left', now);
     } else if (button === 'right') {
       this.mouseRightDown = true;
       this.mouseRightPress = 1;
-      this.spawnMouseBadge('right', now);
     } else if (button === 'middle') {
       this.mouseMiddleDown = true;
       this.mouseMiddlePress = 1;
-      this.spawnMouseBadge('middle', now);
     }
 
     this.lastMouseMoveAt = now;
@@ -972,7 +931,6 @@ export class KuroCatEngine {
     this.interaction.mouseClick(now);
     this.wakeRender();
     this.mouseScrollFlash = 1;
-    this.spawnMouseBadge('wheel',now);
     this.lastMouseMoveAt = now;
     this.leftPaw.mode = 'mouse';
     this.leftPaw.lastActiveAt = now;
@@ -1204,7 +1162,6 @@ export class KuroCatEngine {
       this.mouseMiddlePress = Math.max(0, this.mouseMiddlePress - dt * 5.8);
     }
     this.mouseScrollFlash = Math.max(0, this.mouseScrollFlash - dt * 4.5);
-    this.mouseBadges = this.mouseBadges.filter((b) => now - b.createdAt < b.lifetime);
     // 撫摸產生的微光粒子只保留短暫的動畫狀態，不寫入任何儲存空間。
     for (const light of this.petSparkles) {
       light.age += dt;
@@ -1855,10 +1812,9 @@ export class KuroCatEngine {
     this.drawSleepMarks(ctx);
     this.drawPetSparkles(ctx);
 
-    // 第 5 圖層：彈跳的 3D 鍵帽氣泡與滑鼠按鍵標示
+    // 第 5 圖層：彈跳的鍵帽氣泡
     if (this.showKeyBubbles && !this.privacyMode) {
       this.drawKeyBubbles(ctx);
-      this.drawMouseBadges(ctx);
     }
 
     ctx.restore();
@@ -3452,57 +3408,6 @@ export class KuroCatEngine {
         ctx.textBaseline = 'middle';
         ctx.fillText(b.label, 0, -0.5);
       }
-
-      ctx.restore();
-    }
-  }
-
-  private drawMouseBadges(ctx: CanvasRenderingContext2D): void {
-    const now = performance.now();
-    for (let i = 0; i < this.mouseBadges.length; i++) {
-      const b = this.mouseBadges[i];
-      const t = Math.min(1, (now - b.createdAt) / b.lifetime);
-      let scale = 1;
-      if (t < 0.14) {
-        scale = 0.65 + Math.sin((t / 0.14) * Math.PI * 0.65) * 0.42;
-      } else if (t > 0.72) {
-        scale = 1 - ((t - 0.72) / 0.28) * 0.12;
-      }
-      const alpha = t < 0.68 ? 1 : Math.max(0, 1 - (t - 0.68) / 0.32);
-      const liftY = t * 14 + (this.mouseBadges.length - 1 - i) * 18;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(b.x, b.y - liftY);
-      ctx.scale(scale, scale);
-
-      ctx.font='700 10px "Microsoft JhengHei UI", "Segoe UI", system-ui, sans-serif';
-      const boxW=Math.max(34,Math.ceil(ctx.measureText(b.label).width)+12);
-      const boxH = 19;
-      const bx = -boxW / 2;
-      const by = -boxH / 2;
-
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
-
-      ctx.fillStyle = '#22242a';
-      this.roundRect(ctx, bx, by + 1.6, boxW, boxH, 5);
-      ctx.fill();
-
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = b.color;
-      ctx.strokeStyle = 'rgba(20, 22, 28, 0.45)';
-      ctx.lineWidth = 1.0;
-      this.roundRect(ctx, bx, by, boxW, boxH - 1.0, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = '700 10px "Microsoft JhengHei UI", "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = keyboardLegendColor(b.color);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.label, 0, -0.3);
 
       ctx.restore();
     }

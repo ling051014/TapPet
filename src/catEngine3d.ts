@@ -1,4 +1,4 @@
-import {MOUSE_ACTION_LABELS, type MouseAction, type KeyboardColors} from './keyboardColors';
+import type {KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
@@ -1853,7 +1853,6 @@ export class KuroCatEngine3D {
     if (btn === 'left') this.leftMouseDown = true;
     if (btn === 'right') this.rightMouseDown = true;
     if (btn === 'middle') { this.middleMouseDown = true; this.desk.pulseScrollWheel(); }
-    if(btn==='left'||btn==='right'||btn==='middle')this.spawnMousePopup(btn);
     this.sSquash.kick(0.24);
   }
 
@@ -1868,7 +1867,6 @@ export class KuroCatEngine3D {
     this.lastMouse = this.elapsed;
     this.paws.L.lastActive = this.elapsed;
     this.desk.pulseScrollWheel();
-    this.spawnMousePopup('wheel');
   }
 
   public onPointerMove(
@@ -1994,20 +1992,6 @@ export class KuroCatEngine3D {
       this.spawnKeyPopup(keyId, bubbleLabel, 1);
     }
     // Held-key state owns release; no delayed timer can release a newly held key.
-  }
-
-  private spawnMousePopup(action:MouseAction):void{
-    if(!this.showKeyBubbles||this.privacyMode)return;
-    const keyId='mouse:'+action;
-    if(action==='wheel'&&this.popups.some(p=>p.keyId===keyId&&this.elapsed-p.t0<.25))return;
-    const {tex,aspect}=getPopupTexture(MOUSE_ACTION_LABELS[action]);
-    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
-    const baseH=.22,baseW=baseH*aspect;
-    sprite.scale.set(baseW,baseH,1);sprite.renderOrder=40;
-    sprite.position.copy(this.desk.mouseTopWorld(this.tmpV2));sprite.position.y+=.15;
-    this.scene.add(sprite);
-    this.popups.push({keyId,sprite,baseW,baseH,t0:this.elapsed,upAt:this.elapsed,side:1});
-    if(this.popups.length>5){const old=this.popups.shift()!;this.scene.remove(old.sprite);old.sprite.material.dispose();}
   }
 
   private spawnKeyPopup(keyId: string, label: string, side: -1 | 1): void {

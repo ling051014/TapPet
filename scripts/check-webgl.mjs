@@ -67,7 +67,7 @@ try {
     for(const id of ['q','left','down','up','right'])if(keyboardCapColor(rgb,id)!==rgb.key)throw Error('非 WASD 鍵帽不得套用強調色：'+id);
     if(normalizeKeyboardColors({...rgb,accent:rgb.key}).accent!==rgb.accent)throw Error('RGB 鍵帽色遷移錯誤');
     // 實際滑鼠材質隨七款主題及自訂色切換，石墨白保留既有白鼠。
-    const {KEYBOARD_PRESETS,mouseTheme,MOUSE_ACTION_LABELS}=await import('/kurocat/src/previewExport.ts');
+    const {KEYBOARD_PRESETS,mouseTheme}=await import('/kurocat/src/previewExport.ts');
     const appearance=new Set();
     for(const {id,colors} of KEYBOARD_PRESETS){
       host.setKeyboardColors(colors);
@@ -88,22 +88,34 @@ try {
     const initialRgb=e.desk.mouseRgbMat.color.getHexString(),initialOpacity=e.desk.mouseRgbMat.opacity,initialWheel=e.desk.wheelMat.color.getHexString();
     shots['mouse-rgb-3d']=render(84);
     if(e.desk.mouseRgbMat.color.getHexString()===initialRgb||e.desk.mouseRgbMat.opacity<=initialOpacity||e.desk.wheelMat.color.getHexString()===initialWheel)throw Error('滑鼠下裙或滾輪沒有實際呼吸動畫');
-    if(Object.values(MOUSE_ACTION_LABELS).join(',')!=='左鍵,右鍵,中鍵,滾輪')throw Error('滑鼠氣泡文字錯誤');
+    // 滑鼠只以立體按壓、按下色與滾輪回饋呈現；鍵盤氣泡仍保留。
     e.clearHeldInputs();
-    for(const action of ['left','right','middle']){host.onMouseDown(action);host.onMouseUp(action);}
-    host.onMouseWheel();
-    if(['left','right','middle','wheel'].some(a=>!e.popups.some(p=>p.keyId==='mouse:'+a)))throw Error('3D 滑鼠氣泡缺漏');
-    e.clearHeldInputs();
-    original.mouseBadges.length=0;
-    original.onMouseDown('left');original.onMouseUp('left');
-    if(original.mouseBadges.at(-1)?.label!=='左鍵')throw Error('2D 左鍵氣泡錯誤');
-    original.onMouseDown('right');original.onMouseUp('right');
-    if(original.mouseBadges.at(-1)?.label!=='右鍵')throw Error('2D 右鍵氣泡錯誤');
-    original.onMouseDown('middle');original.onMouseUp('middle');
-    if(original.mouseBadges.at(-1)?.label!=='中鍵')throw Error('2D 中鍵氣泡錯誤');
-    original.onMouseWheel();
-    if(original.mouseBadges.at(-1)?.label!=='滾輪')throw Error('2D 滾輪氣泡錯誤');
     original.clearHeldInputs();
+    host.onMouseDown('left');render(2);
+    if(!e.leftMouseDown||e.desk.leftBtnMat.opacity<=0)throw Error('3D 左鍵按壓回饋消失');
+    host.onMouseUp('left');
+    host.onMouseDown('right');render(2);
+    if(!e.rightMouseDown||e.desk.rightBtnMat.opacity<=0)throw Error('3D 右鍵按壓回饋消失');
+    host.onMouseUp('right');
+    host.onMouseDown('middle');
+    if(!e.middleMouseDown||e.desk.wheelGlow<=0)throw Error('3D 中鍵回饋消失');
+    host.onMouseUp('middle');host.onMouseWheel();
+    if(e.desk.wheelGlow<=0||e.popups.length!==0)throw Error('3D 滾輪回饋消失或滑鼠仍產生氣泡');
+    original.onMouseDown('left');
+    if(!original.mouseLeftDown||original.mouseLeftPress!==1)throw Error('2D 左鍵回饋消失');
+    original.onMouseUp('left');original.onMouseDown('right');
+    if(!original.mouseRightDown||original.mouseRightPress!==1)throw Error('2D 右鍵回饋消失');
+    original.onMouseUp('right');original.onMouseDown('middle');
+    if(!original.mouseMiddleDown||original.mouseMiddlePress!==1)throw Error('2D 中鍵回饋消失');
+    original.onMouseUp('middle');original.onMouseWheel();
+    if(original.mouseScrollFlash!==1||original.bubbles.length!==0||'mouseBadges' in original)throw Error('2D 滾輪回饋消失或滑鼠仍產生氣泡');
+    e.clearHeldInputs();original.clearHeldInputs();
+    host.onKeyDown(0x41,false,false);
+    if(!e.popups.length)throw Error('3D 鍵盤氣泡遭誤刪');
+    host.onKeyUp(0x41);e.clearHeldInputs();
+    original.onKeyDown(0x41,false,false);
+    if(!original.bubbles.length)throw Error('2D 鍵盤氣泡遭誤刪');
+    original.onKeyUp(0x41);original.clearHeldInputs();
     for(const layout of ['laptop','108']){
       host.setKeyboardConfig(layout,'viewer');
       e.update(1/60);
