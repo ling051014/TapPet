@@ -59,7 +59,7 @@ pub struct KeyboardColors {
     pub shell: String, pub key: String, pub accent: String, pub pressed: String,
 }
 impl Default for KeyboardColors {
-    fn default() -> Self { Self { shell:"#24262c".into(),key:"#f8f8f5".into(),accent:"#f4a524".into(),pressed:"#5694e8".into() } }
+    fn default() -> Self { Self { shell:"#353041".into(),key:"#f5efff".into(),accent:"#aa8fd5".into(),pressed:"#edc45e".into() } }
 }
 impl KeyboardColors {
     fn normalize(&mut self) {
@@ -85,6 +85,14 @@ impl KeyboardColors {
                 self.pressed = next.into();
                 break;
             }
+        }
+        // 舊蜜桃色票完整吻合時，遷移至新版莓粉色；其餘自訂色不變。
+        if self.shell == "#3d302e" && self.key == "#fff3ec"
+            && self.accent == "#e79a7c" && self.pressed == "#62b5bf" {
+            self.shell="#52333c".into();
+            self.key="#ffe2d6".into();
+            self.accent="#d36691".into();
+            self.pressed="#54c5bd".into();
         }
     }
 }
@@ -419,11 +427,11 @@ mod keyboard_color_tests {
     }
     #[test] fn keyboard_colors_default_and_normalize(){
         let mut s:AppSettings=serde_json::from_value(serde_json::to_value(AppSettings::default()).unwrap()).unwrap();
-        assert_eq!(s.keyboard_colors.shell,"#24262c");
+        assert_eq!(s.keyboard_colors.shell,"#353041");
         s.keyboard_colors.key="#AABBCC".into();s.keyboard_colors.shell="invalid".into();normalize_render_settings(&mut s);
-        assert_eq!(s.keyboard_colors.key,"#aabbcc");assert_eq!(s.keyboard_colors.shell,"#24262c");
+        assert_eq!(s.keyboard_colors.key,"#aabbcc");assert_eq!(s.keyboard_colors.shell,"#353041");
         let mut old=serde_json::to_value(&s).unwrap();old.as_object_mut().unwrap().remove("keyboardColors");
-        let restored:AppSettings=serde_json::from_value(old).unwrap();assert_eq!(restored.keyboard_colors.key,"#f8f8f5");
+        let restored:AppSettings=serde_json::from_value(old).unwrap();assert_eq!(restored.keyboard_colors.key,"#f5efff");
     }
 }
 
