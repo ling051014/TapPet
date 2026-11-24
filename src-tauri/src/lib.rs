@@ -8,6 +8,8 @@ mod privacy;
 mod tray;
 mod updater;
 mod obs;
+mod displays;
+mod game_detect;
 
 use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
 use config::{
@@ -59,8 +61,8 @@ fn resize_window_anchored_bottom_right(
     if let (Some(pos), Some(sz)) = (old_pos, old_size) {
         let new_pw = (new_w * sf).round() as i32;
         let new_ph = (new_h * sf).round() as i32;
-        let new_x = (pos.x + sz.width as i32 - new_pw).max(0);
-        let new_y = (pos.y + sz.height as i32 - new_ph).max(0);
+        let new_x = pos.x + sz.width as i32 - new_pw;
+        let new_y = pos.y + sz.height as i32 - new_ph;
         if new_x != pos.x || new_y != pos.y {
             let _ = win.set_position(PhysicalPosition::new(new_x, new_y));
         }
@@ -138,9 +140,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch.keyboard_layout = normalize_keyboard_layout(&patch.keyboard_layout);
     patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
 
-    let (prev_autostart, prev_scale, prev_layout) = {
+    let (prev_autostart, prev_scale, prev_layout, prev_pin) = {
         let s = state.settings.lock().unwrap();
-        (s.autostart, s.scale, s.keyboard_layout.clone())
+        (s.autostart, s.scale, s.keyboard_layout.clone(),s.display_pin.clone())
     };
     if patch.autostart != prev_autostart {
         let _ = set_windows_autostart(patch.autostart);
@@ -160,6 +162,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
                 patch.x = Some(nx);
                 patch.y = Some(ny);
             }
+        }
+        if size_changed || patch.display_pin != prev_pin {
+            if let Some(pin)=patch.display_pin.as_deref(){if let Some((x,y))=displays::place(&win,pin){patch.x=Some(x);patch.y=Some(y);}}
         }
     }
 
@@ -218,7 +223,9 @@ fn save_window_pos(app: AppHandle, state: State<'_, AppState>) {
             let mut s = state.settings.lock().unwrap();
             s.x = Some(pos.x);
             s.y = Some(pos.y);
+            s.display_pin=None;
             save_settings(&s);
+            let _=app.emit("kuro-settings",s.clone());
         }
     }
 }
@@ -233,6 +240,12 @@ fn create_desktop_shortcut() -> Result<String, String> {
     config::create_desktop_shortcut()
 }
 
+#[tauri::command]
+fn list_displays(app:AppHandle)->Vec<displays::DisplayChoice>{
+    app.get_webview_window("main").map(|w|displays::list(&w)).unwrap_or_default()
+}
+#[tauri::command]
+fn get_game_active()->bool{game_detect::is_game_active()}
 #[tauri::command]
 fn get_obs_source_url() -> Result<String,String> { obs::source_url() }
 
@@ -1097,6 +1110,10 @@ pub fn run() {
             for (native,event) in [("kuro-settings","settings"),("kuro-cats","cats"),("kuro-cursor","cursor")] {
                 handle.listen(native,move|ev|obs::broadcast(event,ev.payload()));
             }
+            if let (Some(pin),Some(win))=(s.display_pin.as_deref(),handle.get_webview_window("main")){let _=displays::place(&win,pin);}
+            displays::watch(handle.clone());
+            game_detect::start_game_detection_watcher(handle.clone(),settings_for_setup.clone(),paused_for_setup.clone());
+            handle.listen("kuro-game-active", |ev| { if let Ok(data)=serde_json::from_str::<serde_json::Value>(ev.payload()){obs::broadcast("game",if data.get("active").and_then(|v|v.as_bool())==Some(true){"true"}else{"false"});} });
             tray::setup_tray(&handle, &s)?;
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
@@ -1159,6 +1176,8 @@ pub fn run() {
             get_cats,
             get_mcp_config,
             get_obs_source_url,
+            list_displays,
+            get_game_active,
             get_app_version,
             update_settings,
             set_menu_open,

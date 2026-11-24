@@ -105,7 +105,7 @@ fn respond(stream:&mut TcpStream,status:&str,mime:&str,body:&[u8]){
 }
 fn snapshot(app:&AppHandle)->String{
     let settings=app.state::<AppState>().settings.lock().unwrap().clone();
-    json!({"settings":settings,"cats":all_cats(),"privacy":PRIVACY.load(Ordering::SeqCst)}).to_string()
+    json!({"settings":settings,"cats":all_cats(),"privacy":PRIVACY.load(Ordering::SeqCst),"gameActive":crate::game_detect::is_game_active()}).to_string()
 }
 fn serve(mut stream:TcpStream,app:&AppHandle,shared:&Arc<Shared>){
     let _=stream.set_read_timeout(Some(Duration::from_secs(3)));

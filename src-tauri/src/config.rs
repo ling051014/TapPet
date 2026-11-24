@@ -98,6 +98,10 @@ pub struct AppSettings {
     pub tail_key_ids: Vec<String>,
     #[serde(default)]
     pub obs_enabled: bool,
+    #[serde(default)]
+    pub headphone_auto: bool,
+    #[serde(default)]
+    pub display_pin: Option<String>,
 }
 
 fn default_render_mode() -> String { "2d".into() }
@@ -114,6 +118,7 @@ pub fn normalize_render_settings(s: &mut AppSettings) {
     if !matches!(s.tail_key_mode.as_str(),"smart"|"edge"|"custom"|"off") { s.tail_key_mode = default_tail_key_mode(); }
     s.tail_key_ids = s.tail_key_ids.iter().map(|v|v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty() && v.len()<=32 && v.chars().all(|c| c.is_ascii_alphanumeric() || c=='-' || c=='_')).take(108).collect();
     s.tail_key_ids.sort(); s.tail_key_ids.dedup();
+    if s.display_pin.as_ref().is_some_and(|v|v.len()>512||v.is_empty()) {s.display_pin=None;}
 }
 
 impl Default for AppSettings {
@@ -135,7 +140,7 @@ impl Default for AppSettings {
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
-            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false,
+            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
         }
     }
 }

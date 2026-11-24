@@ -35,6 +35,8 @@ interface AppSettings {
   tailKeyMode: TailKeyMode;
   tailKeyIds: string[];
   obsEnabled: boolean;
+  headphoneAuto: boolean;
+  displayPin: string|null;
 }
 
 type InputEvent =
@@ -83,6 +85,7 @@ let sliderDragging = false;
 let altOverride = false;
 let lastKnownLockState: boolean | null = null;
 
+let gameActive=false;
 let settings: AppSettings = {
   x: null,
   y: null,
@@ -100,7 +103,7 @@ let settings: AppSettings = {
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
-  collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'], obsEnabled:false,
+  collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'], obsEnabled:false, headphoneAuto:false, displayPin:null,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -158,6 +161,12 @@ function syncMenuUI(): void {
   setCheck('chk-autostart', settings.autostart);
   setCheck('chk-mcp', settings.mcpEnabled);
   setCheck('chk-obs',settings.obsEnabled);
+  void invoke<{id:string;label:string}[]>('list_displays').then(displays=>{
+    const el=document.getElementById('display-pin') as HTMLSelectElement|null;if(!el)return;
+    const options=[new Option('自由擺放',''),...displays.map(d=>new Option(d.label,d.id))];
+    if(settings.displayPin&&!displays.some(d=>d.id===settings.displayPin))options.push(new Option('原螢幕未連接（暫用主螢幕）',settings.displayPin));
+    el.replaceChildren(...options);el.value=settings.displayPin||'';
+  }).catch(()=>{});
 
   if (!sliderDragging) {
     updateScaleSliderVisual(settings.scale);
@@ -199,7 +208,7 @@ function syncMenuUI(): void {
   engine.setPerformanceMode(settings.performanceMode || 'auto');
   engine.setSleepDelay(settings.sleepDelaySeconds ?? 28);
   engine.setCollar(settings.collarColor || 'none');
-  engine.setHeadphones(Boolean(settings.headphones));
+  engine.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
   engine.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || ['space','enter']);
   const desired = settings.renderMode === '3d' ? '3d' : '2d';
   const status = document.getElementById('render-mode-status');
@@ -214,7 +223,7 @@ function syncMenuUI(): void {
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
     const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
     if(!el)continue;
-    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':settings.collarColor||'none','tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':String(Boolean(settings.headphones)) }[id];
+    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':settings.collarColor||'none','tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)) }[id];
     if(v!==undefined&&document.activeElement!==el) el.value=v;
   }
 }
@@ -428,6 +437,8 @@ async function triggerManualUpdateCheck(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   engine.start();
+  gameActive=await invoke<boolean>('get_game_active').catch(()=>false);
+  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
 
   // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
   if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
@@ -607,7 +618,8 @@ async function bootstrap(): Promise<void> {
       case 'performance-mode': void applySettingsPatch({performanceMode:el.value==='smooth'?'smooth':'auto'});break;
       case 'sleep-delay': void applySettingsPatch({sleepDelaySeconds:Number(el.value)});break;
       case 'collar-color': void applySettingsPatch({collarColor:el.value as CollarColorId});break;
-      case 'headphones': void applySettingsPatch({headphones:el.value==='true'});break;
+      case 'headphones': void applySettingsPatch({headphones:el.value==='true',headphoneAuto:el.value==='auto'});break;
+      case 'display-pin': void applySettingsPatch({displayPin:el.value||null});break;
       case 'tail-key-mode': void applySettingsPatch({tailKeyMode:el.value as TailKeyMode});break;
       case 'tail-key-ids': void applySettingsPatch({tailKeyIds:el.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)});break;
     }
