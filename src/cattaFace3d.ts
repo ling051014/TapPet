@@ -38,6 +38,26 @@ function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>
   }
   pos.needsUpdate=true;
 }
+// 參照 2.5D 嘴角：一條雙二次弧線貼在實際頭部表面，不用三塊橢圓拼接。
+function makeMouthLine(mat:THREE.MeshBasicMaterial){
+  const segments=32,geo=new THREE.BufferGeometry(),idx:number[]=[];
+  const pos=new THREE.BufferAttribute(new Float32Array((segments+1)*2*3),3);
+  geo.setAttribute('position',pos);
+  for(let i=0;i<segments;i++)idx.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);
+  geo.setIndex(idx);
+  for(let i=0;i<=segments;i++){
+    const t=i/segments,x=(t-.5)*.155;
+    const u=t<.5?t*2:(1-t)*2;
+    const y=-.275-.045*4*u*(1-u);
+    const w=.006*Math.min(1,Math.sin(Math.PI*t)*5);
+    for(let j=0;j<2;j++){const yy=y+(j===0?-w:w);
+      const z=HEAD_R[2]*Math.sqrt(Math.max(0,1-(x/HEAD_R[0])**2-(yy/HEAD_R[1])**2));
+      onHead(x,yy,z,.009,pos,i*2+j);
+    }
+  }
+  geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,mat);mesh.renderOrder=5;return mesh;
+}
 export class CattaFace3D{
   readonly root=new THREE.Group();
   private readonly M={lid:onFace('#101010',3),blush:onFace('#f08f9c',2),shut:onFace('#8b8f86',1),eye:onFace('#b9d36b',1),pupil:onFace('#0b0b0b',2),rim:onFace('#fffdf8',2),mouth:onFace('#572e38',3),nose:onFace('#ee8e9e',3),lip:onFace('#5c524c',3),stripe:onFace('#101010',1),mask:onFace('#7b4f34',1)};
@@ -45,7 +65,8 @@ export class CattaFace3D{
   readonly tongue=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:'#f08a98'}));
   readonly mouth=makePatch(this.M.mouth,4);
   readonly nose=makePatch(this.M.nose,5);
-  readonly lips=[makePatch(this.M.lip,5),makePatch(this.M.lip,5),makePatch(this.M.lip,5)];
+  readonly lips=makeMouthLine(this.M.lip);
+  private hasMouthLine=true;
   private readonly stripes=[-.2,0,.2].map(x=>({x,mesh:makePatch(this.M.stripe,3)}));
   private readonly mask=makePatch(this.M.mask,1);
   private eyeRim=false;
@@ -54,11 +75,8 @@ export class CattaFace3D{
     this.root.scale.copy(CATTA_HEAD_SCALE);parent.add(this.root);
     for(const e of this.eyes)this.root.add(e.rim,e.iris,e.pupil,e.lid,e.blush);
     for(const s of this.stripes)this.root.add(s.mesh);
-    this.root.add(this.mask,this.mouth,this.nose,...this.lips,this.tongue);
-    fillPatch(this.nose,0,-.13,.055,.035,0,.012);
-    fillPatch(this.lips[0],0,-.19,.009,.055,0,.013);
-    fillPatch(this.lips[1],-.045,-.245,.051,.009,-.15,.013,-.015);
-    fillPatch(this.lips[2],.045,-.245,.051,.009,.15,.013,-.015);
+    this.root.add(this.mask,this.mouth,this.nose,this.lips,this.tongue);
+    fillPatch(this.nose,0,-.205,.041,.024,0,.009);
     this.tongue.position.set(.02,-.36,.6);this.tongue.scale.set(.06,.085,.04);
     this.tongue.visible=this.mouth.visible=this.mask.visible=false;
     this.stripes.forEach(s=>s.mesh.visible=false);
@@ -66,7 +84,10 @@ export class CattaFace3D{
   }
   setPalette(p:FurPalette3D){
     this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(p.squintLine);
-    this.M.nose.color.set(p.nose??'#34343b');this.M.lip.color.set(p.mouth??'#62636c');
+    this.nose.visible=p.nose!==null;this.hasMouthLine=p.mouth!==null;
+    if(p.nose)this.M.nose.color.set(p.nose);
+    if(p.mouth)this.M.lip.color.set(p.mouth);
+    this.lips.visible=this.hasMouthLine&&!this.mouth.visible;
     this.M.shut.color.set(p.isDarkFur?p.eyeTop:p.lid);this.M.stripe.color.set(p.dark);this.M.mask.color.set(p.point);
     this.eyeRim=p.eyeCatchlight&&!p.isDarkFur&&p.id!=='siamese';
     this.mask.visible=false; // 重點色由頭部 shader 繪製，不疊純色橢圓。
@@ -102,14 +123,13 @@ export class CattaFace3D{
     const lickPhase=(1+Math.sin(t*1000/140))*.5;
     const open=lick?.32+.24*lickPhase:yawn;
     this.mouth.visible=open>.04&&!privateMode;
-    this.lips[0].visible=true;
-    this.lips[1].visible=this.lips[2].visible=!this.mouth.visible;
-    if(this.mouth.visible)fillPatch(this.mouth,0,-.27-.035*open,.045+.07*open,.018+.105*open,0,.018);
+    this.lips.visible=this.hasMouthLine&&!this.mouth.visible;
+    if(this.mouth.visible)fillPatch(this.mouth,0,-.29-.035*open,.028+.065*open,.009+.095*open,0,.012);
     if(this.tongue.visible){
-      const y=-.30-.105*lickPhase;
+      const y=-.32-.08*lickPhase;
       const z=HEAD_R[2]*Math.sqrt(Math.max(0,1-(y/HEAD_R[1])**2));
       this.tongue.position.set(0,y,z+.035);
-      this.tongue.scale.set(.043,.045+.04*lickPhase,.036);
+      this.tongue.scale.set(.035,.038+.03*lickPhase,.026);
     }
   }
 }

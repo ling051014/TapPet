@@ -1,3 +1,4 @@
+// 修正不透明前爪與 3D 雙弧嘴角後重新擷取全狀態。
 // 角色毛色與連續前掌更新：重新生成兩種渲染模式全狀態預覽。
 import {chromium} from 'playwright';
 import {mkdirSync,writeFileSync} from 'node:fs';

@@ -1438,13 +1438,6 @@ export class KuroCatEngine {
    * 待機前腳與扁圓腳掌是同一塊完整輪廓，沒有腳掌陰影或方形截斷。
    * 身體內既有的四條前腿線條保留，不在身體外額外加線。
    */
-  private transparentFur(color: string, opacity = 0): string {
-    const h = color.trim();
-    if (/^#[0-9a-f]{6}$/i.test(h)) return h + Math.round(255 * opacity).toString(16).padStart(2, '0');
-    if (/^#[0-9a-f]{3}$/i.test(h)) return '#' + [...h.slice(1)].map(c => c+c).join('') + Math.round(255 * opacity).toString(16).padStart(2, '0');
-    return opacity >= 1 ? color : 'rgba(0,0,0,0)';
-  }
-
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
     // 同一雙前腳使用同一條連續曲線，由自然坐姿逐漸收成伏睡，不切換獨立圖形。
     const w = this.sleepPose;
@@ -1490,8 +1483,7 @@ export class KuroCatEngine {
     ctx.save();
     const coat = ctx.createLinearGradient(0, rootOuterY, 0, toeY);
     // 根部保留原胸毛，前臂逐步顯露，手套色從腕部延伸到腳掌。
-    const chestColor = skin?.bellyBibColor ?? armColor;
-    coat.addColorStop(0, this.transparentFur(chestColor, 1-w));
+    coat.addColorStop(0, armColor);
     coat.addColorStop(0.22, armColor);
     coat.addColorStop(mix(PAW_COAT_BLEND.start,.57),armColor);
     coat.addColorStop(mix(PAW_COAT_BLEND.end,.78),pawColor);
@@ -3117,7 +3109,7 @@ export class KuroCatEngine {
     if (isRagdoll) {
       // 從白色胸前自然延伸的奶油白色布偶貓手套前臂
       const armGrad = ctx.createLinearGradient(sx, sy, px, py);
-      armGrad.addColorStop(0.0, this.transparentFur('#f5f1e8'));
+      armGrad.addColorStop(0.0, '#f5f1e8');
       armGrad.addColorStop(0.28, '#f5f1e8');
       armGrad.addColorStop(0.5, '#f9f6ef');
       armGrad.addColorStop(1.0, '#fcfaf4');
@@ -3213,7 +3205,7 @@ export class KuroCatEngine {
    */
   private drawBentCurledArm(ctx: CanvasRenderingContext2D, paw: PawState, breath: number, alpha: number): void {
     const sh = this.getLiveShoulder(paw, breath);
-    const cp = this.getLiveCurledPawPos(paw, breath);
+    const cp = paw.pos;
     const sign = paw.side === 'left' ? -1 : 1;
     // 手肘自然稍微向外、向下彎曲，再讓前臂向內上方收起
     const elbowX = sh.x + sign * 8;
@@ -3284,9 +3276,12 @@ export class KuroCatEngine {
     breath: number,
     layer: 'resting' | 'active',
   ): void {
-    if (layer === 'resting' && paw.idleWeight > 0.05) {
+    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
+    const resting = paw.idleWeight >= Math.max(paw.curlWeight, activeArmWeight);
+    const curled = !resting && paw.curlWeight >= activeArmWeight;
+    if (layer === 'resting' && resting) {
       ctx.save();
-      ctx.globalAlpha = paw.idleWeight;
+      ctx.globalAlpha = 1;
       ctx.save();
       // 伏睡時胸口長線收起，短圓腳掌依同一前腳路徑銜接。
       ctx.globalAlpha *= 1 - this.sleepPose;
@@ -3347,13 +3342,12 @@ export class KuroCatEngine {
     }
 
     // 2）胸前連續彎曲的關節式手臂（對照影片 8.3、10.6、23.2、26.2 秒）
-    if (layer === 'active' && paw.curlWeight > 0.05) {
-      this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight);
+    if (layer === 'active' && curled) {
+      this.drawBentCurledArm(ctx, paw, breath, 1);
     }
 
     // 3）柔軟圓潤的敲鍵或握鼠手臂
-    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
-    if (layer === 'active' && activeArmWeight > 0.05) {
+    if (layer === 'active' && !resting && !curled) {
       // 前腳維持原本肩膀的定位；不可把前臂改接到下腹或後腳。
       const sh = this.getLiveShoulder(paw, breath);
       const px = paw.pos.x;
@@ -3364,7 +3358,7 @@ export class KuroCatEngine {
       const py = paw.pos.y + mouseClickDrop;
 
       ctx.save();
-      ctx.globalAlpha = Math.min(1, activeArmWeight * 1.2);
+      ctx.globalAlpha = 1;
 
       // 每隻前爪只畫一條目前姿勢的連續前臂，不再額外重畫殘影手臂。
       // 原本的 smear 疊線會讓移動時出現多餘的輪廓與錯位色塊。
@@ -4081,7 +4075,7 @@ export class KuroCatEngine {
     // 不額外覆蓋白色橢圓，不畫陰影，也不產生平切的截斷線。
     const coat = ctx.createLinearGradient(sx, sy, px, py);
     // 只在肩膀內側融合原本的身體色，不改中段 armColor 或前掌色。
-    coat.addColorStop(0, this.transparentFur(s.armColor));
+    coat.addColorStop(0, s.armColor);
     coat.addColorStop(0.28, s.armColor);
     coat.addColorStop(PAW_COAT_BLEND.start, s.armColor);
     coat.addColorStop(PAW_COAT_BLEND.end, s.pawColor);
@@ -4159,7 +4153,7 @@ export class KuroCatEngine {
     alpha: number,
   ): void {
     const sh = this.getLiveShoulder(paw, breath);
-    const cp = this.getLiveCurledPawPos(paw, breath);
+    const cp = paw.pos;
     const sign = paw.side === 'left' ? -1 : 1;
     const elbowX = sh.x + sign * 8;
     const elbowY = cp.y + 8;
@@ -4170,7 +4164,7 @@ export class KuroCatEngine {
     ctx.lineJoin = 'round';
 
     const armCoat=ctx.createLinearGradient(sh.x,sh.y,cp.x,cp.y);
-    armCoat.addColorStop(0,this.transparentFur(s.armColor));
+    armCoat.addColorStop(0,s.armColor);
     armCoat.addColorStop(.28,s.armColor);armCoat.addColorStop(PAW_COAT_BLEND.start,s.armColor);armCoat.addColorStop(PAW_COAT_BLEND.end,s.pawColor);armCoat.addColorStop(1,s.pawColor);
     ctx.strokeStyle = armCoat;
     ctx.lineWidth = 20;

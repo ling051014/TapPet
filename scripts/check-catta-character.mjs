@@ -32,7 +32,8 @@ try{
    shots['catta-turn']=frame(1);
     host.addOrbitDelta(400,0);if(e.orbitAzimuthTarget<360)throw Error('環視仍受舊角度限制');host.resetOrbit();
    e.clearHeldInputs();e.wake();e.idleAct={kind:'lick',t0:e.elapsed,dur:3.2,side:1};shots['catta-lick']=frame(60);
-   if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
+   if(e.cattaFace.lips.visible)throw Error('舔爪時不應疊加靜態嘴線');
+    if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
    if(e.cattaFace.tongue.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
