@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -1127,8 +1127,23 @@ export class KuroCatEngine {
     const base = { tl: basePoint(footprint.tl), tr: basePoint(footprint.tr), br: basePoint(footprint.br), bl: basePoint(footprint.bl) };
     // 鍵帽的斜邊和頂面有實際高度；先建立三維頂面才投影，保持和底座相同的消失點。
     const top = { tl: upper(inset, 0.20), tr: upper(1 - inset, 0.20), br: upper(1 - inset, 0.82), bl: upper(inset, 0.82) };
+    // 在底面與頂面的原始三維角點之間切出指定高度的截面，再經過同一部相機投影。
+    // 不用螢幕上的頂面輪廓描邊，也不在桌面平面貼一張 RGB 圖。
+    const wallSection=(t:number):KeyboardQuad=>{
+      const pz=camera.wallHeight+this.keycapRise(press)*t;
+      const corner=(a:Vec2,u:number,v:number):Vec2=>{
+        const p=lerp(a,point(u,v),t);
+        return this.projectDeskPoint(p.x,p.y,pz,camera);
+      };
+      return {
+        tl:corner(footprint.tl,inset,.20),
+        tr:corner(footprint.tr,1-inset,.20),
+        br:corner(footprint.br,1-inset,.82),
+        bl:corner(footprint.bl,inset,.82),
+      };
+    };
     return {
-      base, top, center: upper(0.5, 0.51),
+      base, top, wallSection, center: upper(0.5, 0.51),
       width: Math.min(top.tr.x - top.tl.x, top.br.x - top.bl.x),
       height: top.bl.y - top.tl.y,
     };
@@ -2840,16 +2855,18 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  /** RGB 細光帶貼合每顆鍵帽的四邊；不填底板、不使用擴散陰影，不染印刷字元。 */
-  private drawKeycapRgbRim(ctx:CanvasRenderingContext2D,top:KeyboardQuad,color:string,level:number):void{
+  /** 發光材質是鍵帽斜側壁中下段的四邊環帶，而非頂面描邊。
+   *  2D 相機從前上方觀看，後側被不透明鍵帽遮住；依原有側壁繪製順序呈現可見側。
+   */
+  private drawKeycapRgbSidewall(ctx:CanvasRenderingContext2D,lower:KeyboardQuad,upper:KeyboardQuad,color:string,level:number):void{
     ctx.save();
-    this.roundedPolygon(ctx,[top.tl,top.tr,top.br,top.bl],.6);
-    // 只保留鍵帽內側的細邊，避免相鄰鍵帽的光帶相互連成整片。
-    ctx.clip();
-    ctx.globalAlpha=.25+.75*level;ctx.strokeStyle=color;
-    ctx.lineWidth=1.8;ctx.lineJoin='round';
-    this.roundedPolygon(ctx,[top.tl,top.tr,top.br,top.bl],.6);
-    ctx.stroke();ctx.restore();
+    ctx.globalAlpha=.25+.75*level;
+    ctx.fillStyle=color;
+    for(const [a,b] of [['tl','bl'],['tr','br'],['bl','br']] as const){
+      this.roundedPolygon(ctx,[upper[a],upper[b],lower[b],lower[a]],.14);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawKeyboard(ctx: CanvasRenderingContext2D): void {
@@ -2922,12 +2939,11 @@ export class KuroCatEngine {
 
       const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.id);
       const sideColor=shadeKeyboardColor(topColor,.80);
-      const legendFace=this.drawRaisedKeycap(ctx,quad,topColor,sideColor,press);
-      if(breathing){
-        const {top}=this.getKeycapGeometry(quad,press);
-        const color=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
-        this.drawKeycapRgbRim(ctx,top,color,breath);
-      }
+      const rgbWall=breathing?{
+        color:keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed),
+        level:breath,
+      }:undefined;
+      const legendFace=this.drawRaisedKeycap(ctx,quad,topColor,sideColor,press,rgbWall);
 
       // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。
       const legend=key.id==='space'?'':key.id==='esc'?'Esc':key.label;
@@ -4305,8 +4321,9 @@ export class KuroCatEngine {
     topColor: string,
     sideColor: string,
     press: number,
+    rgbWall?: {color:string;level:number},
   ): { x: number; y: number; width: number; height: number } {
-    return this.drawOriginalRaisedKeycap(ctx, base, topColor, sideColor, press);
+    return this.drawOriginalRaisedKeycap(ctx, base, topColor, sideColor, press,rgbWall);
   }
 
   private drawOriginalRaisedKeycap(
@@ -4315,8 +4332,9 @@ export class KuroCatEngine {
     topColor: string,
     sideColor: string,
     press: number,
+    rgbWall?: {color:string;level:number},
   ): { x: number; y: number; width: number; height: number } {
-    const { base, top, center, width, height } = this.getKeycapGeometry(footprint, press);
+    const { base, top, wallSection, center, width, height } = this.getKeycapGeometry(footprint, press);
     // 接觸陰影留在鍵盤平面；鍵帽頂面透過垂直投影獨立抬高。
     this.roundedPolygon(ctx, [base.tl, base.tr, base.br, base.bl], 0.8);
     ctx.fillStyle = 'rgba(30, 32, 37, 0.24)';
@@ -4347,6 +4365,9 @@ export class KuroCatEngine {
     ctx.strokeStyle = 'rgba(23,27,32,0.34)';
     ctx.lineWidth = 0.55;
     ctx.stroke();
+
+    // 先完成側壁燈帶，最後才覆蓋不透明頂面，避免光帶因透視投影跑到鍵帽表面。
+    if(rgbWall)this.drawKeycapRgbSidewall(ctx,wallSection(KEYCAP_RGB_WALL_LOW),wallSection(KEYCAP_RGB_WALL_HIGH),rgbWall.color,rgbWall.level);
 
     this.roundedPolygon(ctx, [top.tl, top.tr, top.br, top.bl], 0.82);
     ctx.fillStyle = topColor;

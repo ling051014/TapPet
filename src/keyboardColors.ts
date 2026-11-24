@@ -34,6 +34,9 @@ export function isKeyboardBreathing(colors:KeyboardColors):boolean{
 export function keyboardBreathingLevel(seconds:number):number{
   return .3+.7*(1-Math.cos(seconds*2*Math.PI/2.8))*.5;
 }
+// RGB 燈帶高度：從鍵帽底部往上量，只佔實際斜側壁中下段，不在頂面或底板。
+export const KEYCAP_RGB_WALL_LOW=.18;
+export const KEYCAP_RGB_WALL_HIGH=.46;
 export function keyboardRainbowColor(column:number,seconds:number):string{
   return 'hsl('+(((column*360+seconds*360/8.4)%360+360)%360).toFixed(2)+', 96%, 61%)';
 }

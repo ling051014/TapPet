@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -233,15 +233,16 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-// 真正的四邊細框，中央完全挖空；不再在鍵盤底板鋪放發光平面。
-function makeKeycapRgbRim():THREE.ShapeGeometry{
-  const outer=.399,inner=.363;
-  const shape=new THREE.Shape();
-  shape.moveTo(-outer,-outer);shape.lineTo(outer,-outer);shape.lineTo(outer,outer);shape.lineTo(-outer,outer);shape.closePath();
-  const hole=new THREE.Path();
-  hole.moveTo(-inner,-inner);hole.lineTo(-inner,inner);hole.lineTo(inner,inner);hole.lineTo(inner,-inner);hole.closePath();
-  shape.holes.push(hole);
-  return new THREE.ShapeGeometry(shape);
+// 與原本四面梯形鍵帽共用相同截面及斜度；四個側壁的窄環帶，沒有頂蓋、底蓋或水平面。
+const KEYCAP_TOP_RATIO=.80;
+function makeKeycapRgbSidewall():THREE.CylinderGeometry{
+  const low=KEYCAP_RGB_WALL_LOW,high=KEYCAP_RGB_WALL_HIGH;
+  // 微小外移避免與原側壁重合閃爍，仍緊貼鍵帽而非擴張成底板光暈。
+  const radius=(height:number)=>Math.SQRT1_2*(1-(1-KEYCAP_TOP_RATIO)*height)+.002;
+  const geo=new THREE.CylinderGeometry(radius(high),radius(low),high-low,4,1,true);
+  geo.rotateY(Math.PI/4);
+  geo.translate(0,(low+high)/2,0);
+  return geo;
 }
 
 function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.CanvasTexture {
@@ -336,7 +337,7 @@ export class KeyboardAndMouse3D {
   private privacyMat: THREE.MeshBasicMaterial | null = null;
 
   constructor(scene: THREE.Scene) {
-    this.capGeo = new THREE.CylinderGeometry(Math.SQRT1_2 * 0.80, Math.SQRT1_2, 1, 4, 1);
+    this.capGeo = new THREE.CylinderGeometry(Math.SQRT1_2 * KEYCAP_TOP_RATIO, Math.SQRT1_2, 1, 4, 1);
     this.capGeo.rotateY(Math.PI / 4);
     this.capGeo.translate(0, 0.5, 0);
 
@@ -621,14 +622,12 @@ export class KeyboardAndMouse3D {
       {
         breatheGlowMat=new THREE.MeshBasicMaterial({
           color:this.keyboardColors.accent,transparent:true,
-          opacity:0,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,
+          opacity:0,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
         });
-        breatheGlowMesh=new THREE.Mesh(makeKeycapRgbRim(),breatheGlowMat);
-        breatheGlowMesh.rotation.x=-Math.PI/2;
-        breatheGlowMesh.position.set(0,this.capH+.0007,0);
-        breatheGlowMesh.scale.set(cap.scale.x,cap.scale.z,1);
+        breatheGlowMesh=new THREE.Mesh(makeKeycapRgbSidewall(),breatheGlowMat);
+        breatheGlowMesh.scale.copy(cap.scale);
         breatheGlowMesh.visible=false;
-        // 光帶跟隨鍵帽本體的按壓高度，不會留在底座。
+        // 同一個 holder、同一份鍵帽縮放，側壁光帶隨鍵帽下沉，頂面保留不變。
         holder.add(breatheGlowMesh);
       }
       this.boardGroup.add(holder);

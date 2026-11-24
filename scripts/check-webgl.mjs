@@ -60,7 +60,7 @@ try {
     host.onKeyUp(0x57);
     render(45);
     if(accentKey.topMat.map!==accentKey.idleMap)throw Error('放開後未恢復強調色');
-    // 驗證實際 2D / 3D 全鍵 RGB 四邊光帶，不允許再以底板發光平面代替。
+    // 驗證 RGB 只在實際斜側壁高度，不接受底板平面或鍵帽頂面光框。
     const rgb={shell:'#17212b',key:'#2b3948',accent:'#2b3948',pressed:'#7045a0'};
     host.setKeyboardColors(rgb);
     for(const layout of ['laptop','108']){
@@ -70,22 +70,54 @@ try {
       if(keys.length!==(layout==='108'?108:99))throw Error('RGB 鍵數不正確');
       for(const k of keys){
         const rim=k.breatheGlowMesh;
-        if(!rim?.visible||rim.parent!==k.holder||rim.geometry.type!=='ShapeGeometry'||rim.geometry.parameters.shapes.holes.length!==1||rim.position.y<=0)throw Error('RGB 不是隨鍵帽移動的挖空四邊框 '+k.spec.id);
-        if(k.topMat.color.getHexString()!=='ffffff')throw Error('RGB 污染字元貼圖');
+        const cap=k.holder.children[0];
+        if(!rim?.visible||rim.parent!==k.holder||rim.geometry.type!=='CylinderGeometry'||
+          !rim.geometry.parameters.openEnded||rim.geometry.parameters.radialSegments!==4||
+          !rim.scale.equals(cap.scale)||rim.position.y!==0||rim.rotation.x!==0)
+          throw Error('RGB 不在四面鍵帽側壁 '+k.spec.id);
+        rim.geometry.computeBoundingBox();
+        const box=rim.geometry.boundingBox;
+        if(Math.abs(box.min.y-.18)>.001||Math.abs(box.max.y-.46)>.001||
+          rim.geometry.parameters.radiusTop>=rim.geometry.parameters.radiusBottom)
+          throw Error('RGB 高度或梯形側壁斜度錯誤 '+k.spec.id);
+        // 四面幾何沒有水平面，且未修改含字元的頂面貼圖。
+        const normals=rim.geometry.attributes.normal;
+        for(let i=0;i<normals.count;i++)if(Math.abs(normals.getY(i))>.5)throw Error('RGB 包含頂面或底面');
+        if(k.topMat.color.getHexString()!=='ffffff'||k.topMat.map!==k.idleMap)throw Error('RGB 污染字元貼圖');
       }
       if(new Set(keys.map(k=>k.breatheGlowMat.color.getHexString())).size<8)throw Error('RGB 彩虹色相不足');
-      shots['rgb-rim-3d-'+layout]=render(84);
+      shots['rgb-sidewall-3d-'+layout]=render(84);
       original.setKeyboardConfig(layout,'viewer');original.setKeyboardColors(rgb);
-      const oldRim=original.drawKeycapRgbRim.bind(original);
-      const rims=[];
-      original.drawKeycapRgbRim=(context,top,color,level)=>{rims.push({top,color,level});oldRim(context,top,color,level);};
+      const oldWall=original.drawKeycapRgbSidewall.bind(original);
+      const walls=[];
+      original.drawKeycapRgbSidewall=(context,lower,upper,color,level)=>{walls.push({lower,upper,color,level});oldWall(context,lower,upper,color,level);};
       ctx.clearRect(0,0,c.width,c.height);original.elapsed=0;original.drawKeyboard(ctx);
-      if(rims.length!==keys.length||new Set(rims.map(r=>r.color)).size<8)throw Error('2D RGB 未涵蓋所有鍵帽');
-      const low=rims[0].level;rims.length=0;original.elapsed=1.4;
+      if(walls.length!==keys.length||new Set(walls.map(r=>r.color)).size<8)throw Error('2D RGB 未涵蓋所有鍵帽');
+      const low=walls[0].level;walls.length=0;original.elapsed=1.4;
       ctx.clearRect(0,0,c.width,c.height);original.drawKeyboard(ctx);
-      if(rims.length!==keys.length||rims[0].level<=low)throw Error('2D RGB 未呼吸');
-      shots['rgb-rim-2d-'+layout]=c.toDataURL('image/png');
-      original.drawKeycapRgbRim=oldRim;
+      if(walls.length!==keys.length||walls[0].level<=low)throw Error('2D RGB 未呼吸');
+      shots['rgb-sidewall-2d-'+layout]=c.toDataURL('image/png');
+      original.drawKeycapRgbSidewall=oldWall;
+      // 直接用正式鍵帽渲染器，比較有／無側壁燈的實際像素：頂面不變、側壁有變、外部底板不變。
+      const key=keys.find(k=>k.spec.id==='space').spec;
+      const footprint=original.getKeyFootprint(key);
+      const cap=original.getKeycapGeometry(footprint,0);
+      const lo=cap.wallSection(.18),hi=cap.wallSection(.46);
+      const sampleBand={x:(lo.bl.x+lo.br.x+hi.bl.x+hi.br.x)/4,y:(lo.bl.y+lo.br.y+hi.bl.y+hi.br.y)/4};
+      const testCanvas=document.createElement('canvas');testCanvas.width=800;testCanvas.height=480;
+      const testCtx=testCanvas.getContext('2d');
+      const read=(p)=>[...testCtx.getImageData(Math.round(400+p.x*3),Math.round(240+p.y*3),1,1).data];
+      const draw=(wall)=>{
+        testCtx.setTransform(1,0,0,1,0,0);testCtx.fillStyle='#17212b';testCtx.fillRect(0,0,800,480);
+        testCtx.setTransform(3,0,0,3,400,240);
+        original.drawRaisedKeycap(testCtx,footprint,rgb.key,'#232e3a',0,wall);
+        return {top:read(cap.center),side:read(sampleBand),outside:[...testCtx.getImageData(1,1,1,1).data]};
+      };
+      const off=draw(undefined),on=draw({color:'#ff4080',level:1});
+      if(off.top.join()!==on.top.join()||off.outside.join()!==on.outside.join())
+        throw Error('2D RGB 污染鍵帽頂面或底板 '+layout);
+      if(off.side.join()===on.side.join())throw Error('2D RGB 沒有實際照亮斜側壁 '+layout);
+      shots['rgb-sidewall-single-key-'+layout]=testCanvas.toDataURL('image/png');
     }
     host.setKeyboardConfig('laptop','cat');host.setKeyboardColors({});
     if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
