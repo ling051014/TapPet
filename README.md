@@ -61,7 +61,7 @@
 - [直接下載免安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip)：解壓縮後執行 `KuroCat-TW.exe`。
 - [直接下載安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip)：解壓縮後執行 `KuroCat-TW-x64-setup.exe`。
 
-需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。首次公開建置成功前上述網址尚無檔案。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
+需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。下載網址已公開，無須經過 GitHub API 或 Actions。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
 
 桌寵右鍵選單可切換 3D 渲染、效能模式及按鍵氣泡文字（自動／英文／注音）。
 

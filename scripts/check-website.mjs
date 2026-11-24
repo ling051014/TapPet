@@ -9,11 +9,9 @@ try {
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark',reducedMotion:'no-preference'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    // 模擬發布端點，驗證公開下載按鈕；測試不依賴 GitHub 速率限制或建置時間。
-    await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev', route=>route.fulfill({json:{draft:false,assets:[
-      {name:'KuroCat-TW-windows-x64-app.zip',state:'uploaded'},
-      {name:'KuroCat-TW-windows-x64-installer.zip',state:'uploaded'}
-    ]}}));
+    // 公開 ZIP 已存在：即使 GitHub API 被擋，下載按鈕仍可使用。
+    let releaseRequests=0;
+    await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
     await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
@@ -80,7 +78,10 @@ try {
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     const devDownload=page.locator('#windows-dev-app');
-    await page.waitForFunction(()=>document.querySelector('#windows-dev-app').hasAttribute('href'));
+    assert.equal(releaseRequests,0,'下載不應依賴 GitHub API');
+    assert.equal(await devDownload.getAttribute('aria-disabled'),null);
+    assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
+    assert.equal(await devDownload.getAttribute('download'),'KuroCat-TW-windows-x64-app.zip');
     assert(await devDownload.isVisible());
     assert.equal(await devDownload.getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip');
     assert.equal(await page.locator('#windows-dev-installer').getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip');

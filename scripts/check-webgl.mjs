@@ -98,7 +98,6 @@ try {
     writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
   }
   // 驗證正式官網圖鑑確實由新版 3D 引擎輸出圖片，而非另一套示意圖。
-  await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>route.fulfill({status:404,body:'{}'}));
   await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
   await page.locator('#gallery-mode-filter').selectOption('3d');
   await page.locator('#gallery-skin-filter').selectOption('black');

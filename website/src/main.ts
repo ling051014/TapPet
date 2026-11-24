@@ -6,7 +6,6 @@ import { BUILTIN_WEB_CATS } from './builtinCats';
 import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
-import { initWindowsDownloads } from './windowsDownloads';
 
 function initPlayground(): void {
   const canvas = document.getElementById('kurocat-canvas') as HTMLCanvasElement | null;
@@ -449,4 +448,3 @@ initPlayground();
 initStateGallery();
 initMcp();
 initSelectionMotion();
-initWindowsDownloads();

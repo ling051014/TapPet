@@ -284,8 +284,6 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .dev-package code { font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
 .dev-package p { font-size: 12px; color: var(--muted); margin: 0; }
 .dev-direct-link { margin-top: 5px; justify-self: start; min-height: 36px; }
-.dev-direct-link[aria-disabled="true"] { opacity: .55; cursor: not-allowed; pointer-events: none; }
-.dev-direct-link[aria-disabled="true"]:hover { filter: none; }
 .appearance3d-card { padding: 8px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); min-width: 0; }
 .appearance3d-card h3 { margin: 0 0 6px; padding: 2px 3px; font-size: 13px; font-weight: 650; }
 .appearance3d-card button { position: relative; display: grid; place-items: center; width: 100%; height: clamp(140px,15vw,176px); padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--stage-light); color: #565867; font-size: 11px; }
