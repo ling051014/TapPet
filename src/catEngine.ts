@@ -15,6 +15,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
+import {clampRenderScale,renderLayout,renderViewport,deskProjection,projectDesk,sharedRenderFrame} from './renderFrame';
 import { isTailKey, type TailKeyMode } from './tailKeys';
 
 export const LOGICAL_W = 420;
@@ -149,7 +150,7 @@ export class KuroCatEngine {
 
   public setRenderScale(scale: number): void {
     this.wakeRender();
-    this.renderScale = Math.max(0.2, Math.min(1.5, scale));
+    this.renderScale=clampRenderScale(scale);
   }
 
   public getLogicalSize(): { w: number; h: number } {
@@ -157,32 +158,21 @@ export class KuroCatEngine {
   }
 
   private syncLayoutPositions(): void {
+    const m=renderLayout(this.keyboardLayout);
+    this.logicalW=m.width;this.logicalH=m.height;
+    this.kbCenterX=m.kbX;this.kbCenterY=m.kbY;this.kbWidth=m.kbW;this.kbHeight=m.kbH;this.kbTiltRad=0;
     if (this.keyboardLayout === '108') {
-      this.logicalW = 540;
-      this.logicalH = 456;
       this.catCenterX = 278;
       // 原坐姿不變，鍵盤略往前移，留給靜止前爪自然放置的空間。
       this.catTopY = 66;
       this.catBaseY = 292;
-      this.kbCenterX = 290;
-      this.kbCenterY = 374;
-      this.kbWidth = 398;
-      this.kbHeight = 96;
-      this.kbTiltRad = 0;
       this.mouseBaseX = 46;
       this.mouseBaseY = 360;
     } else {
-      this.logicalW = 420;
-      this.logicalH = 440;
       this.catCenterX = 217;
       // 保留 420×440 桌寵尺寸，筆電鍵盤採較寬的六排緊湊配列。
       this.catTopY = 76;
       this.catBaseY = 302;
-      this.kbCenterX = 241;
-      this.kbCenterY = 370;
-      this.kbWidth = 306;
-      this.kbHeight = 90;
-      this.kbTiltRad = 0;
       this.mouseBaseX = 42;
       this.mouseBaseY = 358;
     }
@@ -414,8 +404,7 @@ export class KuroCatEngine {
 
   public resize(): void {
     const dpr = Math.max(window.devicePixelRatio || 1, 1);
-    const cssW = Math.max(1, this.embedded ? (this.canvas.clientWidth || 420) : window.innerWidth);
-    const cssH = Math.max(1, this.embedded ? (this.canvas.clientHeight || 440) : window.innerHeight);
+    const {w:cssW,h:cssH}=renderViewport(this.canvas,this.embedded);
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
   }
@@ -997,27 +986,11 @@ export class KuroCatEngine {
   // 同一台透視相機：X 是桌面左右，D 是朝向觀眾的桌面深度，Z 是離桌面的高度。
   // 黑色外殼、灰色底板、白色鍵帽和滑鼠全部使用這個三維座標系，不再各畫一個梯形。
   private getDeskCamera() {
-    const pitch = 27 * Math.PI / 180;
-    const sin = Math.sin(pitch);
-    const cos = Math.cos(pitch);
-    const focal = 820;
-    const halfDepth = this.keyboardLayout === '108' ? 69 : 63;
-    const wallHeight = this.keyboardLayout === '108' ? 8 : 6;
-    // 維持原本的鍵盤前緣寬度與靠貓咪的後緣位置。
-    const nearScale = focal / (focal - halfDepth * cos - wallHeight * sin);
-    const halfWidth = (this.kbWidth * 1.035 / 2 + 4) / nearScale;
-    const farScale = focal / (focal + halfDepth * cos - wallHeight * sin);
-    const rearY = -this.kbHeight / 2 - 3;
-    const originY = rearY - (-halfDepth * sin - wallHeight * cos) * farScale;
-    return { sin, cos, focal, halfDepth, halfWidth, wallHeight, originY };
+    return deskProjection(this.keyboardLayout,this.kbWidth,this.kbHeight);
   }
 
-  private projectDeskPoint(x: number, depth: number, height: number, camera = this.getDeskCamera()): Vec2 {
-    const k = camera.focal / (camera.focal - depth * camera.cos - height * camera.sin);
-    return {
-      x: x * k,
-      y: camera.originY + (depth * camera.sin - height * camera.cos) * k,
-    };
+  private projectDeskPoint(x:number,depth:number,height:number,camera=this.getDeskCamera()):Vec2{
+    return projectDesk(x,depth,height,camera);
   }
 
   private keyboardRectangle(insetX: number, insetDepth: number, height: number): KeyboardQuad {
@@ -1776,6 +1749,11 @@ export class KuroCatEngine {
 
   // ---- 高擬真比例繪製 ----
 
+  private getRenderFrame(){
+    const {w}=renderViewport(this.canvas,this.embedded);
+    return sharedRenderFrame(this.keyboardLayout,this.canvas.width,this.canvas.height,this.embedded,this.renderScale,this.canvas.width/w);
+  }
+
   private render(): void {
     const ctx = this.ctx;
     const cw = this.canvas.width;
@@ -1783,28 +1761,9 @@ export class KuroCatEngine {
     ctx.clearRect(0, 0, cw, ch);
 
     ctx.save();
-    if (this.embedded) {
-      const baseFit = Math.min((cw * 0.86) / this.logicalW, (ch * 0.86) / this.logicalH);
-      const effectiveMul = this.renderScale <= 1.0 ? this.renderScale : 1.0 + (this.renderScale - 1.0) * 0.30;
-      const uniformScale = baseFit * effectiveMul;
-      const drawW = this.logicalW * uniformScale;
-      const drawH = this.logicalH * uniformScale;
-      const offsetX = (cw - drawW) * 0.5;
-      const offsetY = (ch - drawH) * 0.52;
-      ctx.translate(offsetX, offsetY);
-      ctx.scale(uniformScale, uniformScale);
-    } else {
-      const cssW = Math.max(1, window.innerWidth);
-      const dpr = cw / cssW;
-      const fitScale = Math.min(cw / this.logicalW, ch / this.logicalH);
-      const uniformScale = Math.min(fitScale, this.renderScale * dpr);
-      const drawW = this.logicalW * uniformScale;
-      const drawH = this.logicalH * uniformScale;
-      const offsetX = cw - drawW;
-      const offsetY = ch - drawH;
-      ctx.translate(offsetX, offsetY);
-      ctx.scale(uniformScale, uniformScale);
-    }
+    const frame=this.getRenderFrame();
+    ctx.translate(frame.offsetX,frame.offsetY);
+    ctx.scale(frame.scale,frame.scale);
 
     const breath = Math.sin(this.elapsed * 2.1) * (1 - this.sleepPose) +
       Math.sin(this.elapsed * 1.25) * 0.75 * this.sleepPose;

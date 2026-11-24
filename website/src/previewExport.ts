@@ -1,5 +1,6 @@
 import { KuroCatEngine } from '../../src/catEngine';
-import { PREVIEW_STATES } from '../../src/previewStates';
+import { PREVIEW_STATES,PREVIEW_STATES_3D } from '../../src/previewStates';
+import type {KuroCatEngine3D} from '../../src/catEngine3d';
 import { BUILTIN_WEB_CATS } from './builtinCats';
 
 // 供 Chromium 回歸驗證重用實際桌寵與鍵位投影邏輯。
@@ -86,3 +87,37 @@ export function exportPreviewSheet(skinId: string): {
 export { RendererHost } from '../../src/rendererHost';
 
 export { KEYBOARD_PRESETS, KEYBOARD_COLOR_FIELDS, keyboardCapColor, normalizeKeyboardColors, mouseTheme } from '../../src/keyboardColors';
+
+/** README 專用 3D 真實引擎 JPG；所有品種共用一個離屏 WebGL context。 */
+let sheet3d:KuroCatEngine3D|null=null;
+export async function exportPreviewSheet3D(skinId:string){
+  const skin=BUILTIN_WEB_CATS.find(cat=>cat.id===skinId);
+  if(!skin)throw new Error('找不到桌寵外觀：'+skinId);
+  const states=PREVIEW_STATES_3D,rows=Math.ceil(states.length/COLS);
+  const sheet=document.createElement('canvas');sheet.width=CELL_W*COLS;sheet.height=CELL_H*rows;
+  const ctx=sheet.getContext('2d',{alpha:false});if(!ctx)throw new Error('無法建立 3D 圖鑑畫布');
+  ctx.fillStyle=BACKGROUND;ctx.fillRect(0,0,sheet.width,sheet.height);
+  if(!sheet3d){
+    const {KuroCatEngine3D}=await import('../../src/catEngine3d');
+    const pose=document.createElement('canvas');
+    pose.style.cssText='position:fixed;left:-9999px;top:0;width:420px;height:440px;pointer-events:none';
+    document.body.append(pose);sheet3d=new KuroCatEngine3D(pose,{embedded:true});
+  }
+  for(const [index,state] of states.entries()){
+    const x=(index%COLS)*CELL_W,y=Math.floor(index/COLS)*CELL_H;
+    const data=sheet3d.captureStatePreview(skin,state.id,'image/png');
+    const img=new Image();img.src=data;await img.decode();
+    const destH=378,destW=destH*420/440;
+    ctx.drawImage(img,x+(CELL_W-destW)/2,y+38,destW,destH);
+    const label=(index+1)+'. '+state.name;
+    ctx.font='700 18px "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle='#ffffff';ctx.fillRect(x+10,y+10,Math.min(CELL_W-20,Math.ceil(ctx.measureText(label).width)+26),31);
+    ctx.fillStyle='#24292b';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(label,x+22,y+26);
+  }
+  ctx.fillStyle=SEPARATOR;
+  for(let x=CELL_W;x<sheet.width;x+=CELL_W)ctx.fillRect(x-1,0,2,sheet.height);
+  for(let y=CELL_H;y<sheet.height;y+=CELL_H)ctx.fillRect(0,y-1,sheet.width,2);
+  const dataUrl=sheet.toDataURL('image/jpeg',.93);
+  if(!dataUrl.startsWith('data:image/jpeg;base64,'))throw new Error('3D JPEG 產生失敗');
+  return {dataUrl,width:sheet.width,height:sheet.height,count:states.length};
+}

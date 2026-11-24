@@ -23,3 +23,12 @@ export const PREVIEW_STATES = [
 ] as const;
 
 export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];
+
+/** 3D 實際支援的額外動作，與 2.5D 共用既有狀態 ID。 */
+export const PREVIEW_STATES_3D=[
+  ...PREVIEW_STATES.map(s=>({...s,detail:s.id==='hunt'?'捕獵追視與耳朵反應':s.id==='pet-head'?'閉眼與呼嚕姿勢':s.id==='pet-back'?'瞇眼與身體反應':s.id==='sleep'?'低頭、收爪、閉眼、收尾與 Z':s.detail})),
+  {id:'stretch',name:'伸懶腰',detail:'身體與前爪伸展'},
+  {id:'lick',name:'舔爪',detail:'低頭抬爪與舌頭動作'},
+  {id:'yawn',name:'打哈欠',detail:'抬頭閉眼與張嘴動作'},
+] as const;
+export type PreviewState3DId=typeof PREVIEW_STATES_3D[number]['id'];

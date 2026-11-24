@@ -1,9 +1,11 @@
 import type {KeyboardColors} from './keyboardColors';
+import {clampRenderScale,renderViewport,sharedRenderFrame} from './renderFrame';
 import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
 import {CattaFace3D} from './cattaFace3d';
 import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
+import type {PreviewState3DId} from './previewStates';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
@@ -511,6 +513,10 @@ export class KuroCatEngine3D {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly calibrationCamera=new THREE.PerspectiveCamera(22,1,.1,100);
+  private viewW=1;
+  private viewH=1;
+  private cameraFitKey='';
   private readonly desk: KeyboardAndMouse3D;
   private readonly furSystem = new FurShaderSystem();
 
@@ -679,7 +685,8 @@ export class KuroCatEngine3D {
   private renderScale = 1.0;
   private tailKeyMode: TailKeyMode = 'off';
   public bubbleInputMode: BubbleInputMode = 'auto';
-  private readonly behavior = new InteractionBehavior();
+  private behavior = new InteractionBehavior();
+  private snapshotCapturing=false;
   private readonly strokeGate = new PetStrokeGate();
   private readonly tailHeld = new Map<number, string>();
   private readonly keyHeld = new Map<number, string>();
@@ -1303,12 +1310,11 @@ export class KuroCatEngine3D {
   // ---- Public API ----
 
   public resize(): void {
-    const parent = this.canvas.parentElement;
-    const w = Math.max(1, parent ? parent.clientWidth : this.canvas.clientWidth || 640);
-    const h = Math.max(1, parent ? parent.clientHeight : this.canvas.clientHeight || 420);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    const {w,h}=renderViewport(this.canvas,this.embedded);
+    this.renderer.setSize(w,h,false);
+    this.viewW=w;this.viewH=h;this.camera.aspect=w/h;
+    this.cameraFitKey='';
+    this.updateCameraFrame(this.sOrbitAz.x*Math.PI/180,this.sOrbitEl.x*Math.PI/180);
   }
 
   public start(): void {
@@ -1407,18 +1413,83 @@ export class KuroCatEngine3D {
     }
   }
 
-  /** 官網使用同一個離屏 WebGL 引擎逐款產生外觀圖；不啟動全域事件或動畫迴圈。 */
-  public captureAppearancePreview(skin: CatSkinConfig): string {
-    this.setCatSkin(skin);
-    this.setKeyboardConfig('laptop', 'cat');
-    this.resize();
-    // 這個方法只供獨立預覽實例使用；保持待機，避免隨機動作影響外觀對照。
-    this.idleAct = null;
-    this.nextIdleAct = Number.POSITIVE_INFINITY;
-    this.nextBlink = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 8; i++) this.update(1 / 60);
-    this.renderer.render(this.scene, this.camera);
-    return this.canvas.toDataURL('image/png');
+  /** 只供不啟動動畫迴圈的獨立預覽引擎使用。 */
+  public captureAppearancePreview(skin:CatSkinConfig):string{
+    return this.captureStatePreview(skin,'idle','image/png');
+  }
+
+  public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
+    if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
+    this.snapshotCapturing=true;
+    try{
+      this.setKeyboardConfig('laptop','cat');
+      if(this.currentSkin!==skin)this.setCatSkin(skin);
+      this.clearHeldInputs();
+      this.behavior=new InteractionBehavior();this.behavior.begin(0);
+      this.privacyMode=false;this.privacyClose=0;
+      this.tailKeyMode='off';this.tailKeyIdSet.clear();
+      Object.assign(this.tailTap,{keyId:null,t0:-100,dur:.17,from:0,down:false,landAt:-100,reach:0,hover:.12});
+      this.tailTap.tip.set(0,0,0);
+      for(const fx of this.fxList.splice(0)){this.scene.remove(fx.sprite);fx.sprite.material.dispose();}
+      this.angerSprite.visible=false;
+      this.elapsed=0;this.lastInput=0;this.lastKey=this.lastMouse=-100;
+      this.lastMouseNX=this.lastMouseNY=this.lastCursorRelX=this.lastCursorRelY=.5;
+      this.cursorNdc.set(0,0);this.cursorActiveAt=-100;
+      this.pointerSamples=[];this.lastSampleX=this.lastSampleY=null;this.lastSampleT=-100;
+      this.petting=false;this.petHead=true;this.petUntil=-100;this.petX=this.rub=this.squintAmt=0;
+      this.asleep=false;this.sleepAmt=0;this.wakeAt=-100;this.nextZ=0;
+      this.strokes=[];this.excite=this.tailPhase=this.annoy=0;this.lastPoke=-100;
+      this.isCross=false;this.crossSince=-100;this.crossHuffDir=-1;
+      this.thumpPhase=this.thumpLift=this.thumpLash=0;this.lastSlam=this.curiousUntil=-100;
+      this.idleAct=null;this.stretchWeight=0;this.nextIdleAct=this.nextBlink=Infinity;
+      this.orbitAzimuthTarget=0;this.orbitElevTarget=24.5;this.sOrbitAz.set(0);this.sOrbitEl.set(24.5);
+      for(const spring of [this.sShift,this.sHunch,this.sSquash,this.sYaw,this.sRoll,this.sGazeX,this.sGazeY,this.sEars,this.sCross,this.sCurious,this.sDeskHop,this.sHeadset])spring.set(0);
+      this.sPitch.set(-.04);this.headsetOn=false;this.setCollar('none');
+      this.bend={x:0,z:0,squash:0,bellySwell:0};this.headRot={pitch:-.04,yaw:0,roll:0};
+      this.hindMoving=false;this.hindRest.visible=true;this.hindPaw.visible=false;this.hindLimb.fill.mesh.visible=false;
+      for(const paw of [this.paws.L,this.paws.R]){
+        paw.pos.set(paw.side*.28,.34,.62);paw.from.copy(paw.pos);paw.last.copy(paw.pos);
+        paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);
+        paw.keyId=null;paw.down=false;paw.t0=paw.lastActive=-100;paw.tuckWeight=1;
+      }
+      this.desk.resetPreviewPose();
+      this.showKeyBubbles=true;this.bubbleInputMode='english';this.resize();
+      const advance=(n:number)=>{for(let i=0;i<n;i++)this.update(1/60,i===n-1);};
+      advance(30);
+      const press=(...keys:number[])=>keys.forEach(vk=>this.onKeyDown(vk,false,false));
+      const move=(x:number,y:number)=>{this.onWindowCursor(x,y,false);this.onGlobalMouseMove(x,y);};
+      let frames=25;
+      switch(state){
+        case 'idle':frames=1;break;
+        case 'look-up':this.onWindowCursor(.16,.16,false);break;
+        case 'look-down':this.onWindowCursor(.85,.80,false);break;
+        case 'typing':press(0x4b,0x55);break;
+        case 'three-keys':press(0x4c,0x44,0x41);break;
+        case 'tail-key':this.setTailKeyConfig('custom',['enter']);press(0x0d);break;
+        case 'combo':press(0x41,0x44);this.onMouseDown('left');break;
+        case 'hunt':move(.13,.32);advance(2);move(.88,.24);this.triggerCuriousDemo(3.6);break;
+        case 'mouse-left':move(.40,.53);this.onMouseDown('left');break;
+        case 'mouse-right':move(.40,.53);this.onMouseDown('right');break;
+        case 'mouse-middle':move(.40,.53);this.onMouseDown('middle');frames=8;break;
+        case 'mouse-wheel':move(.40,.53);this.onMouseWheel();frames=8;break;
+        case 'pet-head':
+        case 'pet-back':{
+          const y=state==='pet-head'?.28:.61;
+          // 用相同撫摸狀態機；模擬指標往返，保留每張圖的有效撫摸時間。
+          for(const x of [.43,.48,.43,.48]){this.onWindowCursor(x,y,true);advance(2);}
+          this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
+          this.behavior.pet(this.elapsed*1000);frames=16;break;
+        }
+        case 'sleep':this.triggerSleepDemo();frames=180;break;
+        case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
+        case 'stretch':this.idleAct={kind:'stretch',t0:this.elapsed,dur:2.4,side:1};frames=65;break;
+        case 'lick':this.idleAct={kind:'lick',t0:this.elapsed,dur:3.2,side:1};frames=60;break;
+        case 'yawn':this.idleAct={kind:'yawn',t0:this.elapsed,dur:1.9,side:1};frames=52;break;
+        default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
+      }
+      advance(frames);this.renderer.render(this.scene,this.camera);
+      return this.canvas.toDataURL(mime,.86);
+    }finally{this.snapshotCapturing=false;}
   }
 
   public setRenderStyle(style: RenderStyle3D): void {
@@ -1476,7 +1547,8 @@ export class KuroCatEngine3D {
   }
 
   public setRenderScale(scale: number): void {
-    this.renderScale = clamp(scale, 0.2, 2.0);
+    this.renderScale=clampRenderScale(scale);
+    this.cameraFitKey='';
     this.wake();
   }
 
@@ -1906,25 +1978,48 @@ export class KuroCatEngine3D {
     }
   }
 
+  /**
+   * 3D 中立視角對齊 2.5D 鍵盤前緣的實際像素寬、水平中心與底部。
+   * 只校準相機投影，不縮放個別角色、鍵帽或肢體，不影響碰撞及實體按鍵落點。
+   * 環視沿用同一個縮放及平移，不因角度而突然變焦。只有尺寸／配列改變時重新校準。
+   */
+  private updateCameraFrame(az:number,el:number):void{
+    const layout=this.desk.getLayoutId(),w=this.viewW,h=this.viewH;
+    const dist=layout==='108'?9.7:8.7;
+    const key=[layout,w,h,this.embedded,this.renderScale].join(':');
+    if(key!==this.cameraFitKey){
+      const target=sharedRenderFrame(layout,w,h,this.embedded,this.renderScale);
+      const c=this.calibrationCamera,neutralEl=24.5*Math.PI/180;
+      c.aspect=w/h;c.zoom=1;
+      c.position.set(this.camAnchor.x,this.camAnchor.y+Math.sin(neutralEl)*dist,this.camAnchor.z+Math.cos(neutralEl)*dist);
+      c.lookAt(this.camAnchor);c.updateMatrixWorld(true);c.updateProjectionMatrix();
+      const ref=this.desk.getBoardFrontReference();
+      const left=ref.left.project(c),right=ref.right.project(c),bottom=ref.bottom.project(c);
+      const projectedWidth=Math.max(.00001,(right.x-left.x)*w/2);
+      this.camera.zoom=target.keyboardWidth/projectedWidth;
+      this.camera.aspect=w/h;
+      this.camera.updateProjectionMatrix();
+      const dx=2*target.keyboardCenterX/w-1-(left.x+right.x)*.5*this.camera.zoom;
+      const dy=1-2*target.keyboardBottomY/h-bottom.y*this.camera.zoom;
+      // Perspective projection 的第 8、9 項為主點偏移；同步反矩陣供 Raycaster 使用。
+      this.camera.projectionMatrix.elements[8]-=dx;
+      this.camera.projectionMatrix.elements[9]-=dy;
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+      this.cameraFitKey=key;
+    }
+    this.camera.position.set(this.camAnchor.x+Math.sin(az)*Math.cos(el)*dist,
+      this.camAnchor.y+Math.sin(el)*dist,this.camAnchor.z+Math.cos(az)*Math.cos(el)*dist);
+    this.camera.lookAt(this.camAnchor);this.camera.updateMatrixWorld(true);
+  }
+
   private update(dt:number,updateGeometry=true):void {
     this.elapsed += dt;
     const t = this.elapsed;
 
-    // 1) Camera smooth 360° turntable framing (auto-fits square desktop, 108-key, mobile & wide web with zero clipping!)
-    const az = (this.sOrbitAz.step(this.orbitAzimuthTarget, dt) * Math.PI) / 180;
-    const el = (this.sOrbitEl.step(this.orbitElevTarget, dt) * Math.PI) / 180;
-    const is108 = this.desk.getLayoutId() === '108';
-    const baseDist = is108 ? 9.7 : 8.7;
-    const reqHalfW = is108 ? 1.98 : 1.75;
-    const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
-    const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
-    const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);
-    this.camera.position.set(
-      this.camAnchor.x + Math.sin(az) * Math.cos(el) * dist,
-      this.camAnchor.y + Math.sin(el) * dist,
-      this.camAnchor.z + Math.cos(az) * Math.cos(el) * dist,
-    );
-    this.camera.lookAt(this.camAnchor);
+    // 1) 共享尺寸與定位，維持原有 360° 環視彈簧。
+    const az=this.sOrbitAz.step(this.orbitAzimuthTarget,dt)*Math.PI/180;
+    const el=this.sOrbitEl.step(this.orbitElevTarget,dt)*Math.PI/180;
+    this.updateCameraFrame(az,el);
 
     // 2) Emotional state machine
     this.strokes = this.strokes.filter((s) => t - s < 1.0);
@@ -2188,9 +2283,9 @@ export class KuroCatEngine3D {
     blinkClose = Math.max(blinkClose, stretch * 0.82);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?.92:0,licking?1:0,yawn>.25?yawn:0);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,licking?1:0,yawn>.25?yawn:0);
     this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry);
-    catAudio.setPurrIntensity(petActive?.85:0);
+    if(!this.snapshotCapturing)catAudio.setPurrIntensity(petActive?.85:0);
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
     let targetThumpLift = 0;

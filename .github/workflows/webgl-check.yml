@@ -8,6 +8,7 @@ on:
       - 'package*.json'
       - 'vite*.ts'
       - 'scripts/check-webgl.mjs'
+      - 'scripts/check-shared-render-frame.mjs'
       - 'scripts/check-render-performance.mjs'
       - 'scripts/check-catta-character.mjs'
       - '.github/workflows/webgl-check.yml'
@@ -36,6 +37,7 @@ jobs:
             if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
             sleep 1
           done
+          node scripts/check-shared-render-frame.mjs
           node scripts/check-render-performance.mjs
           node scripts/check-catta-character.mjs
           node scripts/check-webgl.mjs
@@ -45,5 +47,5 @@ jobs:
           name: kurocat-webgl-preview
           path: |
             webgl-preview/*.png
-            webgl-preview/performance.json
+            webgl-preview/*.json
           if-no-files-found: warn

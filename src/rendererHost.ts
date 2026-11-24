@@ -1,4 +1,5 @@
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
+import {clampRenderScale} from './renderFrame';
 import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
@@ -140,7 +141,7 @@ export class RendererHost {
     this.original.setKeyboardConfig(this.layout,orientation);
     this.three?.setKeyboardConfig(this.layout,orientation);
   }
-  setRenderScale(scale:number):void { this.scale=scale; this.original.setRenderScale(scale);this.three?.setRenderScale(scale); }
+  setRenderScale(scale:number):void {this.scale=clampRenderScale(scale);this.original.setRenderScale(this.scale);this.three?.setRenderScale(this.scale);}
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }

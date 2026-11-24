@@ -1,0 +1,105 @@
+name: Generate README state previews
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/generate-readme-previews.mjs'
+      - '.github/workflows/readme-previews.yml'
+permissions:
+  contents: write
+concurrency:
+  group: readme-previews-main
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build:web
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Render and validate all 16 JPG sheets
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 --strictPort > /tmp/kurocat-readme-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/generate-readme-previews.mjs "$RUNNER_TEMP/kurocat-readme-previews"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: readme-state-previews
+          path: ${{ runner.temp }}/kurocat-readme-previews/
+          if-no-files-found: warn
+      - name: Commit verified JPG files to main with bot identity
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- src website/src/builtinCats.ts website/src/previewExport.ts package.json package-lock.json scripts/generate-readme-previews.mjs assets; then
+              echo "Render inputs or images changed; refusing to publish stale previews."
+              exit 1
+            fi
+            git switch --detach origin/main
+            cp "$RUNNER_TEMP"/kurocat-readme-previews/preview_*.jpg assets/
+            python - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text(encoding="utf-8")
+          start, end = "<!-- previews-3d:start -->", "<!-- previews-3d:end -->"
+          old = "README 的 3D 圖片將在 [預覽圖生成驗證](https://github.com/ling051014/KuroCat-TW/actions/workflows/readme-previews.yml) 成功產出並確認後加入，不使用示意圖或空白佔位圖。"
+          block = """<!-- previews-3d:start -->
+
+          ### 3D 立體全狀態預覽
+
+          | 經典小黑貓 | 暖奶茶布偶貓 |
+          | :---: | :---: |
+          | ![小黑貓 3D](assets/preview_black_3d.jpg) | ![布偶貓 3D](assets/preview_ragdoll_3d.jpg) |
+
+          | 大橘貓 | 三花貓 |
+          | :---: | :---: |
+          | ![大橘貓 3D](assets/preview_orange_3d.jpg) | ![三花貓 3D](assets/preview_calico_3d.jpg) |
+
+          | 乳牛貓 | 暹羅貓 |
+          | :---: | :---: |
+          | ![乳牛貓 3D](assets/preview_tuxedo_3d.jpg) | ![暹羅貓 3D](assets/preview_siamese_3d.jpg) |
+
+          | 美短（銀虎斑加白） | 橘白貓 |
+          | :---: | :---: |
+          | ![美短 3D](assets/preview_shorthair_3d.jpg) | ![橘白貓 3D](assets/preview_orange_white_3d.jpg) |
+
+          <!-- previews-3d:end -->"""
+          if start in s and end in s:
+              a=s.index(start);b=s.index(end,a)+len(end);s=s[:a]+block+s[b:]
+          elif old in s:
+              s=s.replace(old,"兩種模式的預覽採用相同畫布與顯示尺寸基準。\n\n"+block,1)
+          else:
+              raise SystemExit("README insertion point changed; refusing to overwrite")
+          p.write_text(s,encoding="utf-8")
+          PY
+            git add README.md assets/preview_*.jpg
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "docs: refresh verified 2.5D and 3D cat state preview sheets"
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1

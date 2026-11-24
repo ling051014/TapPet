@@ -334,6 +334,7 @@ export class KeyboardAndMouse3D {
   private boardH = KEYBOARD_CHASSIS_HEIGHT;
   private capH = 0.056;
   private boardWidth = 2.4;
+  private boardDepth=.9;
 
   // Cordless 3D KuroCat Mini Mouse
   private readonly mouseShape = new THREE.Group();
@@ -627,7 +628,7 @@ export class KeyboardAndMouse3D {
     const CAP = U * 0.87;
     const W = layout.totalUnits * U + 0.14;
     const D = layout.totalRows * U + 0.14;
-    this.boardWidth = W;
+    this.boardWidth=W;this.boardDepth=D;
     // 底座減薄 48.2%，鍵帽高度及按壓行程保持不變。
     this.boardH=KEYBOARD_CHASSIS_HEIGHT;
     this.capH = is108 ? 0.048 : 0.042;
@@ -840,8 +841,20 @@ export class KeyboardAndMouse3D {
     return this.orientation;
   }
 
-  public getBoardWidth(): number {
-    return this.boardWidth;
+  public getBoardWidth(): number { return this.boardWidth; }
+
+  public getBoardFrontReference(){
+    this.boardGroup.updateMatrix();
+    const w=this.boardWidth*.5,z=this.boardDepth*.5,y=this.boardH;
+    const point=(x:number,y:number)=>new THREE.Vector3(x,y,z).applyMatrix4(this.boardGroup.matrix);
+    return {left:point(-w,y),right:point(w,y),bottom:point(0,0)};
+  }
+
+  public resetPreviewPose():void{
+    for(const k of this.keys.values()){k.down=false;k.depth=k.glow=0;k.batchDepth=NaN;}
+    this.mouseTarget.set(0,0,0);this.mouseOffset.set(0,0,0);
+    this.mouseFollow.x.set(0,0,0);this.mouseFollow.v.set(0,0,0);
+    this.leftPress=this.rightPress=this.wheelGlow=0;this.breathingElapsed=0;
   }
 
   public resolveKey(vk: number): KeyEntry3D | null {

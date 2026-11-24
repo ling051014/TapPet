@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 
 mkdirSync('website-preview',{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   for(const [name,width,height] of [['desktop',1440,960],['mobile',390,844]]){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark',reducedMotion:'no-preference'});
@@ -178,6 +178,30 @@ try {
     await page.locator('#gallery-state-filter').selectOption('idle');
     await page.locator('#gallery-skin-filter').selectOption('all');
     assert.equal(await page.locator('.state-shot:visible').count(),8);
+    await page.locator('#gallery-skin-filter').selectOption('black');
+    await page.locator('#gallery-mode-filter').selectOption('3d');
+    assert.equal(await page.locator('#state-gallery-grid').getAttribute('data-mode'),'3d');
+    assert(await page.locator('#gallery-state-filter').isVisible());
+    assert.equal((await page.locator('#gallery-state-filter option').count())-1,stateCount+3);
+    assert.equal(await page.locator('.state-shot').count(),8*(stateCount+3));
+    await page.locator('#gallery-state-filter').selectOption('yawn');
+    const yawn=page.locator('.state-shot:visible[data-state-id="yawn"]');
+    assert.equal(await yawn.count(),1);
+    await yawn.scrollIntoViewIfNeeded();
+    await yawn.locator('.state-shot-trigger:not([disabled])').waitFor({timeout:60000});
+    await yawn.locator('button').click();assert(await page.locator('.state-preview-dialog').isVisible());
+    assert.match(await page.locator('.state-dialog-title').innerText(),/打哈欠.*3D/);
+    await page.keyboard.press('Escape');
+    const original3d=await yawn.locator('img').getAttribute('src');
+    assert(original3d?.startsWith('data:image/'));
+    await page.locator('#gallery-mode-filter').selectOption('2d');
+    assert.equal(await page.locator('#gallery-state-filter').inputValue(),'idle');
+    assert.equal(await page.locator('.state-shot').count(),8*stateCount);
+    await page.locator('#gallery-mode-filter').selectOption('3d');
+    await page.locator('#gallery-state-filter').selectOption('yawn');
+    assert.equal(await yawn.locator('img').getAttribute('src'),original3d);
+    await page.locator('#gallery-mode-filter').selectOption('2d');
+    await page.locator('#gallery-skin-filter').selectOption('all');
     await page.locator('#faq details summary').first().click();
     assert(await page.locator('#faq details').first().getAttribute('open')!==null);
     assert.equal(await page.locator('a[href*="workbuddy.host"],a[href*="qianyiai"],a[href*="chanke17"]').count(),0);
