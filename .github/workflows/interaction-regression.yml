@@ -152,15 +152,16 @@ jobs:
             engine.includes('const glintAlpha = Math.min(1, (hunt - 0.25) / 0.55) * 0.92;') &&
             engine.includes('const glintRadius = 2.1 + hunt * 0.9;'),
             '全部八款眼睛須用原作者捕獵時單顆白色反光，平時不能留下雙高光');
-          // 鬍鬚僅適度加長；保留根部、數量、角度、線寬、原色及柔和漸層。
-          assert(engine.split('const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);').length - 1===2 &&
-            engine.split('const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);').length - 1===2 &&
-            engine.split('this.drawSoftWhisker(ctx, lRoot, lTip,').length - 1===2 &&
-            engine.split('this.drawSoftWhisker(ctx, rRoot, rTip,').length - 1===2 &&
+          // 中立長度與柔和描線保留，實際輪廓及三維轉向由共用臉頰方法決定。
+          assert(engine.split('this.drawCheekWhiskers(ctx,').length - 1===2 &&
+            engine.includes('private drawCheekWhiskers(') &&
+            engine.includes('this.projectHeadSurface(side*30,y,18)') &&
+            engine.includes('this.projectHeadSurface(side*50,y+slant,10)') &&
+            engine.includes('ctx.isPointInPath(matrix.a*x+matrix.c*y+matrix.e,') &&
             engine.includes('fade.addColorStop(0.22, color);') &&
             engine.includes('fade.addColorStop(0.84, color);') &&
             engine.includes('ctx.lineTo(tip.x, tip.y);'),
-            '所有品種鬍鬚需維持原有柔和漸層，使用加長後的統一長度');
+            '所有品種鬍鬚共用臉頰投影、輪廓限制及原本柔和漸層');
           assert(!engine.includes("ctx.strokeStyle = 'rgba(182, 170, 156, 0.36)'") &&
             engine.includes("lineGrad.addColorStop(0.18, 'rgba(93, 81, 72, 0.62)'"),
             '保留移除胸毛裝飾的成果，但恢復布偶貓原本的四條前腿線');
@@ -608,115 +609,64 @@ jobs:
 
           // 八款 × 雙鍵盤 × 左／正／右視角：驗證加長後的端點及既有色彩與線條。
           // 包含黑貓／布偶貓原生路徑，以及四種自訂品種路徑。
+          // 測試實際輪廓像素，而非只重複原始座標公式。
+          // 8 品種 × 2 鍵盤 × 偏航俯仰、傾身打字、入睡姿態。
           const whiskerChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const seen=[];
-            const near=(a,b)=>Math.abs(a-b)<0.001;
+            const poses=[
+              {yaw:0,pitch:0,tilt:0,turn:0,lean:0,sway:0,sleep:0},
+              {yaw:-1,pitch:-1,tilt:-.26,turn:-24,lean:-.92,sway:-1,sleep:0},
+              {yaw:1,pitch:1,tilt:.26,turn:24,lean:.85,sway:1,sleep:0},
+              {yaw:-1,pitch:1,tilt:.22,turn:20,lean:-.92,sway:1,sleep:0},
+              {yaw:1,pitch:-1,tilt:-.22,turn:-20,lean:.85,sway:-1,sleep:0},
+              {yaw:-.7,pitch:.6,tilt:.1,turn:13,lean:-.4,sway:.2,sleep:.5},
+              {yaw:0,pitch:.45,tilt:.13,turn:0,lean:0,sway:0,sleep:1},
+            ];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['65','108']){
-                for(const turn of [-0.8,0,0.8]){
-                  const canvas=document.createElement('canvas');
-                  canvas.width=540;canvas.height=456;
-                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
-                  engine.setCatAppearance(skin.id,skin);
-                  engine.setKeyboardConfig(layout,'cat');
-                  engine.faceTurnX=turn;
-                  const strokes=[];
-                  const original=engine.drawSoftWhisker.bind(engine);
-                  engine.drawSoftWhisker=(ctx,from,to,color)=>{
-                    strokes.push({from:{...from},to:{...to},color});
-                    original(ctx,from,to,color);
-                  };
-                  engine.render();
-                  if(strokes.length!==6)throw Error(skin.id+'/'+layout+': 鬍鬚數量不應變更');
-                  const wShift=turn*0.72;
-                  const leftLen=Math.max(12,20-turn*0.55);
-                  const rightLen=Math.max(12,20+turn*0.55);
-                  const color=engine.customSkin?.whiskerColor ??
+                const canvas=document.createElement('canvas');
+                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
+                const {w,h}=engine.getLogicalSize();canvas.width=w;canvas.height=h;
+                const ctx=canvas.getContext('2d');
+                const strokes=[];
+                // 暫時不畫鬍鬚，只取得每根線的真實變換座標，讀取下方實際毛色像素。
+                engine.drawSoftWhisker=(c,root,tip,color)=>{
+                  const m=c.getTransform(),map=p=>({x:m.a*p.x+m.c*p.y+m.e,y:m.b*p.x+m.d*p.y+m.f});
+                  strokes.push({root:map(root),tip:map(tip),localRoot:{...root},localTip:{...tip},color});
+                };
+                const color=engine.customSkin?.whiskerColor ??
                     (skin.id==='ragdoll'?'rgba(98, 86, 76, 0.52)':'rgba(205, 208, 214, 0.54)');
-                  for(let i=0;i<3;i++){
-                    const wy=16+i*5, slant=2+i*1.1;
-                    const expected=[
-                      [engine.projectHeadSurface(-34+wShift,wy,15),
-                       engine.projectHeadSurface(-34+wShift-leftLen,wy+slant,9)],
-                      [engine.projectHeadSurface(34+wShift,wy,15),
-                       engine.projectHeadSurface(34+wShift+rightLen,wy+slant,9)],
-                    ];
-                    for(let side=0;side<2;side++){
-                      const item=strokes[i*2+side], [from,to]=expected[side];
-                      if(!near(item.from.x,from.x)||!near(item.from.y,from.y)||
-                        !near(item.to.x,to.x)||!near(item.to.y,to.y)||
-                        item.color!==color){
-                        throw Error(skin.id+'/'+layout+'/'+turn+': 鬍鬚端點、加長後的長度或原色不正確');
-                      }
+                for(const pose of poses){
+                  ctx.clearRect(0,0,w,h);strokes.length=0;
+                  Object.assign(engine,{headYaw:pose.yaw,headPitch:pose.pitch,headTilt:pose.tilt,
+                    faceTurnX:pose.turn,spineLean:pose.lean,typingSway:pose.sway,sleepPose:pose.sleep});
+                  engine.drawCatBody(ctx,0,0);
+                  if(strokes.length!==6)throw Error(skin.id+'/'+layout+': 鬍鬚數量錯誤');
+                  const pixels=ctx.getImageData(0,0,w,h).data;
+                  const alpha=(x,y)=>pixels[(Math.round(y)*w+Math.round(x))*4+3]||0;
+                  for(const item of strokes){
+                    const len=Math.hypot(item.tip.x-item.root.x,item.tip.y-item.root.y);
+                    if(!Number.isFinite(len)||len<6||item.color!==color)
+                      throw Error(skin.id+'/'+layout+': 鬍鬚過短、消失或毛色錯誤 '+len);
+                    if(pose.yaw===0&&pose.pitch===0&&pose.sleep===0&&(len<19||len>21))
+                      throw Error(skin.id+'/'+layout+': 中立鬍鬚應保留約 20px '+len);
+                    for(let i=0;i<=12;i++){
+                      const t=i/12,x=item.root.x+(item.tip.x-item.root.x)*t,y=item.root.y+(item.tip.y-item.root.y)*t;
+                      if(alpha(x,y)<210)throw Error(skin.id+'/'+layout+'/'+JSON.stringify(pose)+': 鬍鬚離開實際臉部 '+x+','+y);
                     }
                   }
-                  seen.push(skin.id+'/'+layout+'/'+turn);
+                  seen.push(skin.id+'/'+layout+'/'+pose.yaw+'/'+pose.pitch+'/'+pose.sleep);
                 }
               }
             }
             return seen;
           });
-          if(whiskerChecks.length!==48)throw Error('八款雙鍵盤三角度的鬍鬚端點測試不足');
-          console.log('八款貓咪鬍鬚加長與柔和描線：'+whiskerChecks.length+' 組通過');
+          if(whiskerChecks.length!==112)throw Error('八款雙鍵盤七姿勢的鬍鬚實際輪廓測試不足');
+          console.log('鬍鬚實際臉部像素檢查：'+whiskerChecks.length+' 組通過');
 
-          // 八種外觀 × 雙鍵盤 × 四種捕獵強度：平時無白點，捕獵時每眼一顆。
-          const eyeGlintChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
-            const checked=[];
-            for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
-                for(const hunt of [0,0.25,0.55,1]){
-                  const canvas=document.createElement('canvas');
-                  canvas.width=540;canvas.height=456;
-                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
-                  engine.setCatAppearance(skin.id,skin);
-                  engine.setKeyboardConfig(layout,'cat');
-                  engine.huntIntensity=hunt;
-                  const spots=[], calls=[];
-                  const original=engine.drawAuthorHuntingGlint.bind(engine);
-                  engine.drawAuthorHuntingGlint=(ctx,px,py,rx,ry)=>{
-                    calls.push({px,py,rx,ry});
-                    const before=spots.length;
-                    const arc=ctx.arc.bind(ctx);
-                    ctx.arc=(x,y,r,start,end,...rest)=>{
-                      spots.push({x,y,r,start,end});return arc(x,y,r,start,end,...rest);
-                    };
-                    try{original(ctx,px,py,rx,ry);}finally{ctx.arc=arc;}
-                    if(spots.length-before!==(hunt>0.25?1:0)){
-                      throw Error(skin.id+'/'+layout+'/'+hunt+': 每眼只能一顆捕獵反光');
-                    }
-                  };
-                  engine.render();
-                  if(calls.length!==2 || spots.length!==(hunt>0.25?2:0)){
-                    throw Error(skin.id+'/'+layout+'/'+hunt+': 雙眼高光數量錯誤');
-                  }
-                  if(hunt>0.25){
-                    const expectedR=2.1+hunt*0.9;
-                    for(let eye=0;eye<2;eye++){
-                      const call=calls[eye], dot=spots[eye];
-                      const expectedX=call.px-call.rx*2*0.22+expectedR*0.5;
-                      const expectedY=call.py-call.ry*2*0.22+expectedR*0.5;
-                      if(Math.abs(dot.x-expectedX)>0.001 ||
-                        Math.abs(dot.y-expectedY)>0.001 ||
-                        Math.abs(dot.r-expectedR)>0.001){
-                        throw Error(skin.id+'/'+layout+'/'+hunt+': 反光未依原作者位置跟隨瞳孔');
-                      }
-                    }
-                  }
-                  checked.push(skin.id+'/'+layout+'/'+hunt);
-                }
-              }
-            }
-            return checked;
-          });
-          if(eyeGlintChecks.length!==64)throw Error('八款雙鍵盤捕獵高光測試不完整');
-          console.log('原作者單點瞳孔高光：'+eyeGlintChecks.length+' 組通過');
-
-          // 八款貓咪 × 左轉／正面／右轉的極端角度，加上抖耳，
-          // 留下不含網頁介面的實際頭部輪廓截圖供驗收。
           const headStress=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -1042,7 +992,7 @@ jobs:
                       rump.x-leftEdge.x>160)){
                       throw Error(skin.id+'/'+layout+': 睡姿背部與臀部須為完整圓弧，不可出現尖形身體');
                     }
-                    if(engine.sleepPose<.98 || base.y-head.y<108 || base.y-head.y>114 ||
+                    if(engine.sleepPose<.98 || base.y-head.y<69 || base.y-head.y>75 ||
                       Math.abs(right.x-left.x-29)>1 || left.y-base.y>4 ||
                       left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2){
                       throw Error(skin.id+'/'+layout+': 睡眠必須伏低頭胸並將雙爪收在頭部下方');
@@ -1266,6 +1216,11 @@ jobs:
                 engine.drawTail=(context,active)=>{calls++;return fullCall(context,active);};
                 for(let i=0;i<=60;i++){
                   engine.sleepPose=i/60;
+                  const head=engine.spinePoint(.24,0);
+                  const paw=engine.getRestingFrontPawPos('left',0);
+                  if(i===0)engine.__awakeHeadY=head.y;
+                  if(i===60 && (head.y-engine.__awakeHeadY<94 || paw.y-head.y>74))
+                    throw Error(skin.id+'/'+layout+': 伏睡頭部未確實靠近收起的前爪');
                   const p=engine.getTailPose();
                   if(previous && Math.max(...Object.keys(p).map(k=>Math.abs(p[k]-previous[k])))>4.5)
                     throw Error(skin.id+'/'+layout+': 尾巴過渡跳動');

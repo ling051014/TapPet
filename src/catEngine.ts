@@ -584,11 +584,11 @@ export class KuroCatEngine {
   // 右側從臉頰順勢接上隆起的背與圓臀。兩邊的取樣高度刻意不同。
   private getSleepBodyEdge(t: number, side: -1 | 1, breath: number): Vec2 {
     const shape = [
-      { t: 0.38, left: [-78, -78], right: [48, -89] },
-      { t: 0.47, left: [-82, -61], right: [64, -79] },
-      { t: 0.57, left: [-85, -42], right: [79, -64] },
-      { t: 0.68, left: [-85, -24], right: [88, -46] },
-      { t: 0.79, left: [-77, -8],  right: [91, -26] },
+      { t: 0.38, left: [-76, -41], right: [46, -54] },
+      { t: 0.47, left: [-82, -28], right: [64, -73] },
+      { t: 0.57, left: [-85, -16], right: [79, -64] },
+      { t: 0.68, left: [-85, -7],  right: [88, -46] },
+      { t: 0.79, left: [-77, -2],  right: [91, -26] },
       { t: 0.90, left: [-63, 1],   right: [81, -8] },
       { t: 0.97, left: [-49, 3],   right: [59, 2] },
       { t: 1.00, left: [-42, 1],   right: [42, 1] },
@@ -609,9 +609,10 @@ export class KuroCatEngine {
     if (this.sleepPose === 0 || t === 1) return awake;
     let x: number, y: number;
     if (t <= 0.38) {
-      // 耳朵、五官與原來的臉部花紋保留原尺寸及相對座標。
+      // 伏睡時臉貼近蜷起的前爪，不能留下直立的長胸口。
+      // 保留頭部尺寸與耳朵／五官／花紋相對座標；臀背在右側自然隆起。
       x = this.catCenterX - 18;
-      y = this.catBaseY - 111 + (t - 0.24) * this.catHeight + breath * 0.75;
+      y = this.catBaseY - 72 + (t - 0.24) * this.catHeight + breath * 0.75;
     } else {
       const l = this.getSleepBodyEdge(t, -1, breath);
       const r = this.getSleepBodyEdge(t, 1, breath);
@@ -2286,22 +2287,10 @@ export class KuroCatEngine {
       this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e', 'rgba(72, 77, 92, 0.80)');
     }
 
-    // 5）鬍鬚採用前臂輪廓的柔和漸層；長度、左右起終點和原線寬完全不變。
+    // 鬍鬚只隨頭部曲面轉向，不再額外疊加視線造成的水平位移。
     const whiskerColor = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
     ctx.lineWidth = isRagdoll ? 1.15 : 1.05;
-    ctx.lineCap = 'round';
-    const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);
-    const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);
-    for (let i = 0; i < 3; i++) {
-      const wy = 16 + i * 5.0;
-      const slant = 2.0 + i * 1.1;
-      const lRoot = this.projectHeadSurface(-34 + wShift, wy, 15);
-      const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
-      const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
-      const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
-      this.drawSoftWhisker(ctx, lRoot, lTip, whiskerColor);
-      this.drawSoftWhisker(ctx, rRoot, rTip, whiskerColor);
-    }
+    this.drawCheekWhiskers(ctx, whiskerColor, traceBodyPath, hcx, hcy);
 
     // 6）富有表情的眼睛（黑貓為檸檬黃綠色；布偶貓為明亮藍寶石色）
     this.drawEyes(ctx, wShift, -1);
@@ -2348,6 +2337,72 @@ export class KuroCatEngine {
     ctx.moveTo(from.x, from.y);
     ctx.bezierCurveTo(control1.x, control1.y, control2.x, control2.y, to.x, to.y);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * 固定在臉頰的六根鬍鬚，共用頭部偏航／俯仰投影。
+   * 先依當前真實輪廓收束線段，再繪製完整漸層；不以硬裁切製造斷尾。
+   * 根部不使用 faceTurnX，避免游標追視與身體傾斜重複推移鬍鬚。
+   */
+  private drawCheekWhiskers(
+    ctx: CanvasRenderingContext2D, color: string, traceBodyPath: () => void,
+    headX: number, headY: number,
+  ): void {
+    // traceBodyPath 接受的是身體座標。以同一畫布變換重建實際輪廓，
+    // 再回到目前頭部局部座標；Canvas 路徑會保留已轉換的座標。
+    ctx.save();
+    ctx.rotate(-this.headTilt);
+    ctx.translate(-headX, -headY);
+    traceBodyPath();
+    ctx.restore();
+    const matrix = ctx.getTransform();
+    const margin = 1.6;
+    const inside = (p: Vec2): boolean => {
+      // 鬍鬚不能向下延伸到頸部或睡姿的臀部。
+      if (p.y > 31 - margin) return false;
+      for (const [dx,dy] of [[0,0],[-margin,0],[margin,0],[0,-margin],[0,margin]]) {
+        const x=p.x+dx,y=p.y+dy;
+        if (!ctx.isPointInPath(matrix.a*x+matrix.c*y+matrix.e,
+          matrix.b*x+matrix.d*y+matrix.f)) return false;
+      }
+      return true;
+    };
+    const mix = (a:Vec2,b:Vec2,t:number):Vec2 =>
+      ({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+    // 從輪廓內的根部往預定尖端找可用長度；連續二分，不會忽然跳換鬍鬚。
+    const fit = (a:Vec2,b:Vec2):Vec2 => {
+      let low=0,high=1;
+      for(let i=1;i<=8;i++){
+        const t=i/8;
+        if(inside(mix(a,b,t))){low=t;continue;}
+        high=t;
+        for(let j=0;j<10;j++){
+          const mid=(low+high)/2;
+          if(inside(mix(a,b,mid)))low=mid;else high=mid;
+        }
+        return mix(a,b,low);
+      }
+      return b;
+    };
+    const segments: {root:Vec2;tip:Vec2}[]=[];
+    // 中立時維持加長後的 20px，轉頭時只縮短可能越界的那一段。
+    for(let row=0;row<3;row++){
+      const y=14+row*4.5;
+      const slant=2+row*1.1;
+      for(const side of [-1,1]){
+        const anchor=this.projectHeadSurface(side*30,y,18);
+        const inner=this.projectHeadSurface(side*12,y-4,18);
+        const root=inside(anchor)?anchor:fit(inner,anchor);
+        const desired=this.projectHeadSurface(side*50,y+slant,10);
+        const tip=fit(root,desired);
+        segments.push({root,tip});
+      }
+    }
+    // 極端動作的最後一道保護；正常情況整根線及漸層都已在輪廓內。
+    ctx.save();
+    ctx.clip();
+    for(const {root,tip} of segments)this.drawSoftWhisker(ctx,root,tip,color);
     ctx.restore();
   }
 
@@ -3543,8 +3598,8 @@ export class KuroCatEngine {
       const awakeChest = this.awakeSpinePoint(0.56, breath);
       // 白胸隨前爪收在頭下，不把胸前花紋移到屁股上。
       ctx.ellipse(awakeChest.x + (this.catCenterX - 18 - awakeChest.x) * w + purrShift,
-        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 43) * w,
-        36 - 5 * w, 62 - 16 * w, 0, 0, Math.PI * 2);
+        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 21) * w,
+        36 - 5 * w, 62 - 38 * w, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -3889,21 +3944,9 @@ export class KuroCatEngine {
     // 鼻子、嘴巴與眼球／鬍鬚共用 2.5D 頭部投影。
     this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor);
 
-    // 自訂外觀也使用相同的前臂式柔和線條，只取各品種原本的 whiskerColor。
+    // 各品種使用同一臉頰投影及輪廓限制，只保留自己的鬍鬚顏色、線寬。
     ctx.lineWidth = 1.1;
-    ctx.lineCap = 'round';
-    const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);
-    const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);
-    for (let i = 0; i < 3; i++) {
-      const wy = 16 + i * 5.0;
-      const slant = 2.0 + i * 1.1;
-      const lRoot = this.projectHeadSurface(-34 + wShift, wy, 15);
-      const lTip = this.projectHeadSurface(-34 + wShift - leftLen, wy + slant, 9);
-      const rRoot = this.projectHeadSurface(34 + wShift, wy, 15);
-      const rTip = this.projectHeadSurface(34 + wShift + rightLen, wy + slant, 9);
-      this.drawSoftWhisker(ctx, lRoot, lTip, s.whiskerColor);
-      this.drawSoftWhisker(ctx, rRoot, rTip, s.whiskerColor);
-    }
+    this.drawCheekWhiskers(ctx, s.whiskerColor, traceBodyPath, hcx, hcy);
 
     this.drawCustomEyes(ctx, s, wShift, -1);
 

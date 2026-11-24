@@ -5,8 +5,8 @@
  */
 export const PREVIEW_STATES = [
   { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
-  { id: 'look-up', name: '左上追視', detail: '頭部、耳朵與眼睛視差' },
-  { id: 'look-down', name: '右下追視', detail: '頭部、耳朵與眼睛視差' },
+  { id: 'look-up', name: '左上追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
+  { id: 'look-down', name: '右下追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
   { id: 'typing', name: '打字', detail: '前爪敲擊、身體節奏及鍵帽' },
   { id: 'three-keys', name: '三鍵齊按', detail: '雙前爪與第三隻後腳分工' },
   { id: 'tail-key', name: '尾巴按鍵', detail: '自訂尾巴鍵位；保留雙前爪及第三隻後腳分工' },
@@ -18,7 +18,7 @@ export const PREVIEW_STATES = [
   { id: 'mouse-wheel', name: '滑鼠滾輪', detail: '滾輪觸發回饋' },
   { id: 'pet-head', name: '摸頭', detail: '閉眼、呼嚕及微光' },
   { id: 'pet-back', name: '摸背', detail: '半瞇眼及微光' },
-  { id: 'sleep', name: '閒置睡眠', detail: '身體與雙爪平滑收攏、同一尾巴沿臀側蜷起、閉眼及浮動 Z' },
+  { id: 'sleep', name: '閒置睡眠', detail: '低頭靠近收起的雙爪、臀背自然隆起、閉眼及浮動 Z' },
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
 ] as const;
 
