@@ -1,18 +1,24 @@
-export interface KeyboardColors { shell:string; key:string; modifier:string; accent:string; pressed:string; }
-export const KEYBOARD_COLOR_FIELDS = [['shell','底座'],['key','一般鍵帽'],['modifier','功能鍵帽'],['accent','強調鍵帽'],['pressed','按下色']] as const;
-export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({shell:'#24262c',key:'#f8f8f5',modifier:'#efefeb',accent:'#f4a524',pressed:'#d2f244'});
+export interface KeyboardColors { shell:string; key:string; accent:string; pressed:string; }
+export const KEYBOARD_COLOR_FIELDS = [['shell','底座顏色'],['key','鍵帽顏色'],['accent','強調色'],['pressed','按下色']] as const;
 export const KEYBOARD_PRESETS:readonly {id:string;name:string;colors:KeyboardColors}[]=[
-{id:'graphite',name:'石墨白',colors:{...DEFAULT_KEYBOARD_COLORS}},
-{id:'cream',name:'奶油',colors:{shell:'#30302c',key:'#fffcf5',modifier:'#e8dfd0',accent:'#df884d',pressed:'#f6b478'}},
-{id:'mint',name:'薄荷',colors:{shell:'#293934',key:'#f0faf4',modifier:'#cee6d9',accent:'#66b99a',pressed:'#a0e1c9'}},
-{id:'lavender',name:'薰衣草',colors:{shell:'#353041',key:'#f5efff',modifier:'#ded3ef',accent:'#aa8fd5',pressed:'#c9b9f1'}},
-{id:'peach',name:'蜜桃',colors:{shell:'#3d302e',key:'#fff3ec',modifier:'#f2d7ca',accent:'#e79a7c',pressed:'#ffc2a2'}},
-{id:'sky',name:'晴空',colors:{shell:'#2b3846',key:'#f0f8ff',modifier:'#cfdff0',accent:'#76abd7',pressed:'#a8d5fa'}},
-{id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',modifier:'#303239',accent:'#b492ec',pressed:'#9bdfd2'}},
+  {id:'graphite',name:'石墨白',colors:{shell:'#24262c',key:'#f8f8f5',accent:'#f4a524',pressed:'#5694e8'}},
+  {id:'cream',name:'奶油',colors:{shell:'#30302c',key:'#fffcf5',accent:'#df884d',pressed:'#70a9c2'}},
+  {id:'mint',name:'薄荷',colors:{shell:'#293934',key:'#f0faf4',accent:'#66b99a',pressed:'#e88b91'}},
+  {id:'lavender',name:'薰衣草',colors:{shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#edc45e'}},
+  {id:'peach',name:'蜜桃',colors:{shell:'#3d302e',key:'#fff3ec',accent:'#e79a7c',pressed:'#62b5bf'}},
+  {id:'sky',name:'晴空',colors:{shell:'#2b3846',key:'#f0f8ff',accent:'#76abd7',pressed:'#eea15c'}},
+  {id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',accent:'#b492ec',pressed:'#c5df69'}}
 ];
+export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({...KEYBOARD_PRESETS[0].colors});
+// 相同實體鍵位於兩種配列使用同一配色規則。
+const ACCENT_IDS=new Set(['w','a','s','d','left','down','up','right']);
+export function isKeyboardAccentKey(id:string):boolean{return ACCENT_IDS.has(id);}
+const legacyPressed=[{"shell":"#24262c","key":"#f8f8f5","accent":"#f4a524","pressed":"#d2f244","next":"#5694e8"},{"shell":"#30302c","key":"#fffcf5","accent":"#df884d","pressed":"#f6b478","next":"#70a9c2"},{"shell":"#293934","key":"#f0faf4","accent":"#66b99a","pressed":"#a0e1c9","next":"#e88b91"},{"shell":"#353041","key":"#f5efff","accent":"#aa8fd5","pressed":"#c9b9f1","next":"#edc45e"},{"shell":"#3d302e","key":"#fff3ec","accent":"#e79a7c","pressed":"#ffc2a2","next":"#62b5bf"},{"shell":"#2b3846","key":"#f0f8ff","accent":"#76abd7","pressed":"#a8d5fa","next":"#eea15c"},{"shell":"#17181d","key":"#41434b","accent":"#b492ec","pressed":"#9bdfd2","next":"#c5df69"}];
 export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):KeyboardColors{
   const next={...DEFAULT_KEYBOARD_COLORS};
   for(const [field] of KEYBOARD_COLOR_FIELDS){const raw=value?.[field];if(typeof raw==='string'&&/^#[0-9a-f]{6}$/i.test(raw.trim()))next[field]=raw.trim().toLowerCase();}
+  const legacy=legacyPressed.find(p=>p.shell===next.shell&&p.key===next.key&&p.accent===next.accent&&p.pressed===next.pressed);
+  if(legacy)next.pressed=legacy.next;
   return next;
 }
 export function keyboardColorsEqual(a:KeyboardColors,b:KeyboardColors):boolean{return KEYBOARD_COLOR_FIELDS.every(([key])=>a[key]===b[key]);}
@@ -20,7 +26,7 @@ export function shadeKeyboardColor(hex:string,factor:number):string{
   const v=Number.parseInt(hex.slice(1),16);
   return '#'+[v>>16&255,v>>8&255,v&255].map(n=>Math.round(Math.max(0,Math.min(255,n*factor))).toString(16).padStart(2,'0')).join('');
 }
-export function keyboardCapColor(colors:KeyboardColors,accent?:string):string{return accent==='orange'?colors.accent:accent==='mod'?colors.modifier:colors.key;}
+export function keyboardCapColor(colors:KeyboardColors,id:string):string{return isKeyboardAccentKey(id)?colors.accent:colors.key;}
 export function keyboardLegendColor(hex:string):string{
   const v=Number.parseInt(hex.slice(1),16);
   return ((v>>16&255)*.299+(v>>8&255)*.587+(v&255)*.114)>145?'#23262d':'#ffffff';

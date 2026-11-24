@@ -2905,7 +2905,7 @@ export class KuroCatEngine {
       const press = anim ? anim.pressAmount : 0;
       const quad = this.getKeyFootprint(key);
 
-      const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.accent);
+      const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.id);
       const sideColor=shadeKeyboardColor(topColor,.80);
 
       // 鍵帽的頂面與側壁均以投影後的四個頂點繪製。

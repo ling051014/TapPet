@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -172,6 +172,8 @@ interface KeyEntry3D {
   down: boolean;
   depth: number;
   glow: number;
+  idleMap: THREE.CanvasTexture;
+  pressedMap: THREE.CanvasTexture;
 }
 
 const legendTextureCache = new Map<string, THREE.CanvasTexture>();
@@ -197,7 +199,9 @@ function makeKeyLegendTexture(label: string, color: string, rotated180: boolean)
     g.translate(64, 64);
     if (rotated180) g.rotate(Math.PI);
     const fontSize = label.length >= 4 ? 32 : label.length === 3 ? 38 : label.length === 2 ? 46 : 56;
-    g.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+    g.font = `600 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+    const measured=g.measureText(label).width;
+    g.font=`600 ${fontSize*Math.min(1,92/Math.max(1,measured))}px "Segoe UI", system-ui, sans-serif`;
     g.fillStyle = keyboardLegendColor(color);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -284,7 +288,7 @@ export class KeyboardAndMouse3D {
   private chassis:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]=[];
   private keyHitColor=new THREE.Color(this.keyboardColors.pressed);
   private readonly sideBaseMat = new THREE.MeshBasicMaterial({ color: '#dad7cd' });
-  private readonly sideModMat = new THREE.MeshBasicMaterial({ color: '#c4c0b4' });
+  private readonly sidePressedMat = new THREE.MeshBasicMaterial({ color: '#5694e8' });
   private readonly sideOrangeMat = new THREE.MeshBasicMaterial({ color: '#c4741a' });
   private readonly capBottomMat = new THREE.MeshBasicMaterial({ color: '#1b1c20' });
   private readonly shadowTex = makeSoftShadowTexture();
@@ -497,10 +501,13 @@ export class KeyboardAndMouse3D {
   private applyKeyboardColors(replaceTextures:boolean):void{
     const colors=this.keyboardColors;
     this.chassis.forEach((mesh,i)=>mesh.material.color.set([colors.shell,shadeKeyboardColor(colors.shell,1.16),shadeKeyboardColor(colors.shell,.86)][i]));
-    this.sideBaseMat.color.set(shadeKeyboardColor(colors.key,.8));this.sideModMat.color.set(shadeKeyboardColor(colors.modifier,.8));this.sideOrangeMat.color.set(shadeKeyboardColor(colors.accent,.8));this.capBottomMat.color.set(shadeKeyboardColor(colors.shell,.68));this.keyHitColor.set(colors.pressed);
+    this.sideBaseMat.color.set(shadeKeyboardColor(colors.key,.8));this.sidePressedMat.color.set(shadeKeyboardColor(colors.pressed,.8));this.sideOrangeMat.color.set(shadeKeyboardColor(colors.accent,.8));this.capBottomMat.color.set(shadeKeyboardColor(colors.shell,.68));this.keyHitColor.set(colors.pressed);
     if(replaceTextures)for(const k of this.keys.values()){
       const label=k.spec.id==='space'?'':k.spec.id==='esc'?'Esc':k.spec.label;
-      const old=k.topMat.map;k.topMat.map=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.accent),this.orientation==='cat');k.topMat.needsUpdate=true;old?.dispose();
+      k.idleMap.dispose();k.pressedMap.dispose();
+      k.idleMap=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.id),this.orientation==='cat');
+      k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat');
+      k.topMat.map=k.down?k.pressedMap:k.idleMap;k.topMat.needsUpdate=true;
     }
   }
   public setStyle(style: '3d' | '2d'): void {
@@ -513,7 +520,7 @@ export class KeyboardAndMouse3D {
   public rebuildBoard(layoutId: KeyboardLayoutId, orientation: KeyboardOrientation): void {
     this.layoutId = layoutId;
     this.orientation = orientation;
-    for(const key of this.keys.values()){key.topMat.map?.dispose();key.topMat.dispose();}
+    for(const key of this.keys.values()){key.idleMap.dispose();key.pressedMap.dispose();key.topMat.dispose();}
     this.keys.clear();for(const mesh of this.chassis){mesh.geometry.dispose();mesh.material.dispose();}this.chassis=[];
     while (this.boardGroup.children.length > 0) {
       this.boardGroup.remove(this.boardGroup.children[0]);
@@ -558,7 +565,6 @@ export class KeyboardAndMouse3D {
 
     const baseColors = {
       base: new THREE.Color('#ffffff'),
-      mod: new THREE.Color('#ffffff'),
       orange: new THREE.Color('#ffffff'),
     };
 
@@ -573,13 +579,14 @@ export class KeyboardAndMouse3D {
 
       const x = (screenU - layout.totalUnits * 0.5) * U;
       const z = (screenR - layout.totalRows * 0.5) * U;
-      const accent = spec.accent === 'orange' ? 'orange' : spec.accent === 'mod' ? 'mod' : 'base';
+      const accent = isKeyboardAccentKey(spec.id) ? 'orange' : 'base';
 
       const legendText = spec.id === 'space' ? '' : spec.id === 'esc' ? 'Esc' : spec.label;
-      const tex = makeKeyLegendTexture(legendText, keyboardCapColor(this.keyboardColors,spec.accent), isCatFacing);
+      const tex = makeKeyLegendTexture(legendText, keyboardCapColor(this.keyboardColors,spec.id), isCatFacing);
+      const pressedMap = makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing);
       const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone() });
       const sideMat =
-        accent === 'orange' ? this.sideOrangeMat : accent === 'mod' ? this.sideModMat : this.sideBaseMat;
+        accent === 'orange' ? this.sideOrangeMat : this.sideBaseMat;
 
       const cap = new THREE.Mesh(this.capGeo, [sideMat, topMat, this.capBottomMat]);
       cap.scale.set(
@@ -602,7 +609,7 @@ export class KeyboardAndMouse3D {
         z,
         down: false,
         depth: 0,
-        glow: 0,
+        glow: 0, idleMap:tex, pressedMap,
       });
     }
 
@@ -711,7 +718,12 @@ export class KeyboardAndMouse3D {
       k.depth += (targetDepth - k.depth) * approach(k.down ? 62 : 24, dt);
       k.glow += ((k.down ? 1 : 0) - k.glow) * approach(k.down ? 44 : 6.5, dt);
       k.holder.position.y = this.boardH + 0.008 - k.depth;
-      k.topMat.color.copy(k.baseColor).lerp(this.keyHitColor, k.glow * 0.90);
+      // Replace the actual surface color instead of multiplying the old tinted texture.
+      const active=k.down||k.glow>.14;
+      const map=active?k.pressedMap:k.idleMap;
+      if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
+      const cap=k.holder.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material[]>;
+      cap.material[0]=active?this.sidePressedMat:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat:this.sideBaseMat;
     }
 
     if (this.privacyPlate && this.privacyMat) {

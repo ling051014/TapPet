@@ -30,6 +30,7 @@ const CODE_TO_VK: Record<string, number> = {
   BracketLeft: 0xdb,
   BracketRight: 0xdd,
   Backslash: 0xdc,
+  IntlBackslash: 0xe2,
   CapsLock: 0x14,
   KeyA: 0x41,
   KeyS: 0x53,

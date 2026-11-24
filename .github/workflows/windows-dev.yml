@@ -11,6 +11,9 @@ on:
       - 'package*.json'
       - 'vite.config.ts'
       - 'tsconfig.json'
+      - 'scripts/verify-windows-startup.ps1'
+      - 'scripts/prepare-brand-icon.mjs'
+      - 'scripts/sync-tray-icon.mjs'
       - '.github/workflows/windows-dev.yml'
   workflow_dispatch:
 
@@ -45,22 +48,15 @@ jobs:
         run: npm run tauri -- build --bundles nsis
       - name: Verify packaged EXE starts and opens its real settings window
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $binary = (Resolve-Path 'src-tauri/target/release/KuroCat-TW.exe').Path
-          $env:KUROCAT_STARTUP_SMOKE_DIR = Join-Path $env:RUNNER_TEMP "kurocat-startup-$env:GITHUB_RUN_ID"
-          New-Item -ItemType Directory -Force $env:KUROCAT_STARTUP_SMOKE_DIR | Out-Null
-          $log = Join-Path $env:KUROCAT_STARTUP_SMOKE_DIR 'startup.log'
-          $p = Start-Process -FilePath $binary -PassThru
-          try {
-            $ready = $false
-            $deadline = (Get-Date).AddSeconds(60)
-            while ((Get-Date) -lt $deadline) {
-              $p.Refresh()
-              if ($p.HasExited) { throw "Packaged EXE exited during startup: $($p.ExitCode)" }
-              if (Test-Path $log) {
-                $content = Get-Content $log -Raw
-                if ($content -match '(?m)^main-ready\s*
+        run: ./scripts/verify-windows-startup.ps1
+      - name: Upload startup diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-startup-diagnostic
+          path: ${{ runner.temp }}/kurocat-startup-${{ github.run_id }}/startup.log
+          if-no-files-found: ignore
+      - name: Stage downloadable development preview
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
