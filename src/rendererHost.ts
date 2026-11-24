@@ -1,3 +1,4 @@
+import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
@@ -19,6 +20,7 @@ export class RendererHost {
   private active: RenderMode = '2d';
   private running = false;
   private skin: CatSkinConfig = DEFAULT_BUILTIN_CATS[0];
+  private keyboardColors=normalizeKeyboardColors();
   private layout: KeyboardLayoutId = '65';
   private orientation: KeyboardOrientation = 'cat';
   private scale = 1;
@@ -91,6 +93,7 @@ export class RendererHost {
         this.original.stop();
         engine.setCatSkin(this.skin);
         engine.setKeyboardConfig(this.layout,this.orientation);
+        engine.setKeyboardColors(this.keyboardColors);
         engine.setRenderScale(this.scale);
         engine.setPerformanceMode(this.performance);
         engine.setSleepDelay(this.sleepDelay);
@@ -129,6 +132,7 @@ export class RendererHost {
     this.original.setCatAppearance(id,skin);
     this.three?.setCatSkin(this.skin);
   }
+  setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.original.setKeyboardColors(this.keyboardColors);this.three?.setKeyboardColors(this.keyboardColors);}
   setKeyboardConfig(layout:KeyboardLayoutId,orientation:KeyboardOrientation):void {
     this.layout=layout; this.orientation=orientation;
     this.original.setKeyboardConfig(layout,orientation);

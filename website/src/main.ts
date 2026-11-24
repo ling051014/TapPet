@@ -1,3 +1,5 @@
+import {catAvatar} from '../../src/catAvatar';
+import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
 import { catAudio } from '../../src/audio';
@@ -32,6 +34,7 @@ function initPlayground(): void {
   engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);
   engine.setKeyboardConfig(currentLayout, currentOrient);
   engine.start();
+  const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors));
   updateStatusPill();
 
   document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(btn=>{
@@ -55,7 +58,7 @@ function initPlayground(): void {
       btn.className = `skin-btn${skin.id === currentSkinId ? ' active' : ''}`;
       btn.dataset.skinId = skin.id;
       btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
-      btn.textContent = `${skin.emoji || '🐱'} ${skin.name}`;
+      const name=document.createElement('span');name.textContent=skin.name;btn.append(catAvatar(skin),name);
       btn.addEventListener('click', () => {
         currentSkinId = skin.id;
         engine.setCatAppearance(skin.id, skin);

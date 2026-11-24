@@ -29,6 +29,10 @@ try {
       return e.renderer.domElement.toDataURL('image/png');
     };
     const shots={};
+    host.setKeyboardColors({shell:'#123456',key:'#abcdef',pressed:'#d9a4ec'});
+    if(e.desk.chassis[0].material.color.getHexString()!=='123456')throw Error('3D 自訂底座未套用');
+    if(e.desk.keyHitColor.getHexString()!=='d9a4ec')throw Error('3D 按下色未套用');
+    shots['custom-keyboard']=render();host.setKeyboardColors({});
     if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);

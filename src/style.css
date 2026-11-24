@@ -141,11 +141,12 @@ body {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 5px;
-  max-height: 132px;
+  max-height: 168px;
   overflow-y: auto;
 }
 
 .breed-pill {
+  display:flex;align-items:center;gap:6px;text-align:left;min-width:0;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.05);
   color: #e5e7eb;
@@ -416,3 +417,17 @@ body {
     transform: translate(-50%, 0) scale(1);
   }
 }
+
+.keyboard-colors { display:grid;gap:7px;min-width:0; }
+.keyboard-preset { width:100%;min-width:0; }
+.keyboard-color-swatches { display:grid;grid-template-columns:repeat(5,1fr);gap:3px;height:13px; }
+.keyboard-color-swatches span { border:1px solid rgba(127,127,127,.35);border-radius:4px; }
+.keyboard-custom-colors { font-size:11px; }
+.keyboard-custom-colors summary { cursor:pointer; }
+.keyboard-color-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-top:6px; }
+.keyboard-color-field { display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0; }
+.keyboard-color-field input { width:28px;height:23px;padding:1px;border:1px solid rgba(127,127,127,.35);border-radius:5px;background:transparent;cursor:pointer; }
+.keyboard-color-actions { display:flex;gap:6px;margin-top:8px; }
+.keyboard-color-actions button { flex:1; }
+.breed-pill .cat-choice-avatar { flex:0 0 30px;width:30px;height:30px;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.08); }
+.breed-pill span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }

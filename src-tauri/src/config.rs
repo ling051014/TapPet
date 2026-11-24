@@ -58,6 +58,26 @@ pub fn normalize_keyboard_orientation(raw: &str) -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeyboardColors {
+    pub shell: String, pub key: String, pub modifier: String, pub accent: String, pub pressed: String,
+}
+impl Default for KeyboardColors {
+    fn default() -> Self { Self { shell:"#24262c".into(),key:"#f8f8f5".into(),modifier:"#efefeb".into(),accent:"#f4a524".into(),pressed:"#d2f244".into() } }
+}
+impl KeyboardColors {
+    fn normalize(&mut self) {
+        fn color(value:&mut String,fallback:String) {
+            let trimmed=value.trim();
+            if trimmed.len()==7 && trimmed.starts_with('#') && trimmed.as_bytes()[1..].iter().all(|b|b.is_ascii_hexdigit()) { *value=trimmed.to_ascii_lowercase(); }
+            else { *value=fallback; }
+        }
+        let d=Self::default();
+        color(&mut self.shell,d.shell);color(&mut self.key,d.key);color(&mut self.modifier,d.modifier);color(&mut self.accent,d.accent);color(&mut self.pressed,d.pressed);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub x: Option<i32>,
@@ -80,6 +100,8 @@ pub struct AppSettings {
     pub keyboard_layout: String,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
+    #[serde(default)]
+    pub keyboard_colors: KeyboardColors,
     #[serde(default = "default_privacy_password_guard")]
     pub privacy_password_guard: bool,
     #[serde(default = "default_render_mode")]
@@ -111,6 +133,7 @@ fn default_collar_color() -> String { "none".into() }
 fn default_tail_key_mode() -> String { "off".into() }
 fn default_tail_key_ids() -> Vec<String> { vec!["space".into(),"enter".into()] }
 pub fn normalize_render_settings(s: &mut AppSettings) {
+    s.keyboard_colors.normalize();
     if s.render_mode != "3d" { s.render_mode = default_render_mode(); }
     if s.performance_mode != "smooth" { s.performance_mode = default_performance_mode(); }
     if s.sleep_delay_seconds != 0 { s.sleep_delay_seconds = s.sleep_delay_seconds.clamp(10,600); }
@@ -138,6 +161,7 @@ impl Default for AppSettings {
             mcp_port: default_mcp_port(),
             keyboard_layout: default_keyboard_layout(),
             keyboard_orientation: default_keyboard_orientation(),
+            keyboard_colors: KeyboardColors::default(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
             collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
@@ -359,4 +383,17 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 #[cfg(not(windows))]
 pub fn create_desktop_shortcut() -> Result<String, String> {
     Ok("Desktop shortcut is managed via Applications on this OS".to_string())
+}
+
+#[cfg(test)]
+mod keyboard_color_tests {
+    use super::*;
+    #[test] fn keyboard_colors_default_and_normalize(){
+        let mut s:AppSettings=serde_json::from_value(serde_json::to_value(AppSettings::default()).unwrap()).unwrap();
+        assert_eq!(s.keyboard_colors.shell,"#24262c");
+        s.keyboard_colors.key="#AABBCC".into();s.keyboard_colors.shell="invalid".into();normalize_render_settings(&mut s);
+        assert_eq!(s.keyboard_colors.key,"#aabbcc");assert_eq!(s.keyboard_colors.shell,"#24262c");
+        let mut old=serde_json::to_value(&s).unwrap();old.as_object_mut().unwrap().remove("keyboardColors");
+        let restored:AppSettings=serde_json::from_value(old).unwrap();assert_eq!(restored.keyboard_colors.key,"#f8f8f5");
+    }
 }

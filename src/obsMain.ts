@@ -1,3 +1,4 @@
+import type {KeyboardColors} from './keyboardColors';
 import { RendererHost } from './rendererHost';
 import { catAudio } from './audio';
 import type { CatSkinConfig } from './catSkins';
@@ -7,7 +8,7 @@ import type { CollarColorId } from './catEngine3d';
 import type { TailKeyMode } from './tailKeys';
 import type { RenderPerformance } from './motion';
 
-type Settings={catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+type Settings={keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
@@ -17,6 +18,7 @@ function apply(){
   const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
   if(skin)host.setCatAppearance(skin.id,skin);
   host.setKeyboardConfig(settings.keyboardLayout||'65',settings.keyboardOrientation||'cat');
+  host.setKeyboardColors(settings.keyboardColors||{});
   host.showKeyBubbles=settings.showKeyBubbles!==false;
   host.bubbleInputMode=settings.bubbleInputMode||'auto';
   host.setPerformanceMode(settings.performanceMode||'auto');

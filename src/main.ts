@@ -1,3 +1,6 @@
+import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
+import {mountKeyboardColorControls} from './keyboardColorControls';
+import {catAvatar} from './catAvatar';
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -26,6 +29,7 @@ interface AppSettings {
   mcpPort: number;
   keyboardLayout: KeyboardLayoutId;
   keyboardOrientation: KeyboardOrientation;
+  keyboardColors: KeyboardColors;
   privacyPasswordGuard: boolean;
   renderMode: RenderMode;
   performanceMode: RenderPerformance;
@@ -101,6 +105,7 @@ let settings: AppSettings = {
   mcpPort: 27420,
   keyboardLayout: '65',
   keyboardOrientation: 'cat',
+  keyboardColors: normalizeKeyboardColors(),
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
   collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'], obsEnabled:false, headphoneAuto:false, displayPin:null,
@@ -119,6 +124,7 @@ const btnToastInstallEl = document.getElementById('btn-toast-install') as HTMLBu
 const btnToastOpenEl = document.getElementById('btn-toast-open') as HTMLButtonElement;
 const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButtonElement;
 const engine = new RendererHost(canvas);
+const keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors});});
 
 function renderBreedPills(): void {
   if (!breedPillsEl) return;
@@ -127,8 +133,7 @@ function renderBreedPills(): void {
     const btn = document.createElement('button');
     btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
-    const emoji = cat.emoji ? `${cat.emoji} ` : '🐱 ';
-    btn.textContent = `${emoji}${cat.name}`;
+    btn.type='button';const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(cat),name);btn.setAttribute('aria-pressed',String(cat.id===settings.catBreed));
     const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
@@ -203,6 +208,7 @@ function syncMenuUI(): void {
   engine.showKeyBubbles = settings.showKeyBubbles;
   engine.setCatAppearance(activeCat?.id || 'black', activeCat);
   engine.setKeyboardConfig(kbLayout, kbOrient);
+  const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine.setKeyboardColors(keyboardColors);keyboardColorControls.sync(keyboardColors);
   if (!sliderDragging) {
     engine.setRenderScale(settings.scale);
   }
@@ -617,7 +623,7 @@ async function bootstrap(): Promise<void> {
     openContextMenu(e.clientX, e.clientY);
   });
 
-  window.addEventListener('blur', () => closeContextMenu());
+  window.addEventListener('blur', () => {if(!keyboardColorControls.isPicking())closeContextMenu();});
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeContextMenu();
   });

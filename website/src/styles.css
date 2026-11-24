@@ -420,3 +420,21 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
   .mini-pill:active,.seg-btn:active,.platform-tab:active,.skin-btn:active,.chip-btn:active,.scale-val-btn:active,
   .copy-trigger:active,.btn-primary:active,.btn-outline:active,.theme-toggle:active,.nav-github:active,.prompt-chip:active { transform: none; }
 }
+
+.keyboard-colors { display:grid;gap:7px;min-width:0; }
+.keyboard-preset { width:100%;min-width:0; }
+.keyboard-color-swatches { display:grid;grid-template-columns:repeat(5,1fr);gap:3px;height:13px; }
+.keyboard-color-swatches span { border:1px solid rgba(127,127,127,.35);border-radius:4px; }
+.keyboard-custom-colors { font-size:11px; }
+.keyboard-custom-colors summary { cursor:pointer; }
+.keyboard-color-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-top:6px; }
+.keyboard-color-field { display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0; }
+.keyboard-color-field input { width:28px;height:23px;padding:1px;border:1px solid rgba(127,127,127,.35);border-radius:5px;background:transparent;cursor:pointer; }
+.keyboard-color-actions { display:flex;gap:6px;margin-top:8px; }
+.keyboard-color-actions button { flex:1; }
+
+#web-keyboard-colors { flex:1 1 220px;max-width:420px; }
+#web-keyboard-colors .keyboard-preset { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px; }
+#web-keyboard-colors .keyboard-color-actions button { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:5px 8px; }
+.skin-btn { display:inline-flex;align-items:center;gap:5px; }
+.skin-btn .cat-choice-avatar { width:30px;height:30px;object-fit:contain;border-radius:50%;background:var(--stage-light); }

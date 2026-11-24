@@ -1,3 +1,4 @@
+import type {KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
@@ -1610,6 +1611,7 @@ export class KuroCatEngine3D {
     }
   }
 
+  public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.desk.setKeyboardColors(colors);}
   public setKeyboardConfig(layout: KeyboardLayoutId, orient: KeyboardOrientation): void {
     if (this.desk.getLayoutId() === layout && this.desk.getOrientation() === orient) return;
     this.clearHeldInputs();

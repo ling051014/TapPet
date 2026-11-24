@@ -1,3 +1,4 @@
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_65,
@@ -198,6 +199,17 @@ export class KuroCatEngine {
     this.syncLayoutPositions();
   }
 
+  private keyboardColors=normalizeKeyboardColors();
+  public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
+  /** 從正式 2D 畫法裁切頭像，而不是使用 emoji 或另一套插畫。 */
+  public captureHeadAvatar():string{
+    const portrait=document.createElement('canvas');portrait.width=192;portrait.height=192;
+    const ctx=portrait.getContext('2d')!;const head=this.spinePoint(.24,0);
+    ctx.scale(192/148,192/148);ctx.translate(74-head.x,67-head.y);
+    this.drawCatBody(ctx,0,0);ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='destination-in';
+    const mask=ctx.createLinearGradient(0,0,0,192);mask.addColorStop(0,'#fff');mask.addColorStop(.72,'#fff');mask.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=mask;ctx.fillRect(0,0,192,192);
+    return portrait.toDataURL('image/png');
+  }
   public setKeyboardConfig(layout: KeyboardLayoutId, orientation: KeyboardOrientation): void {
     const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : '65';
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
@@ -2829,42 +2841,43 @@ export class KuroCatEngine {
     const top = this.keyboardRectangle(0, 0, camera.wallHeight);
     const bottom = this.keyboardRectangle(0, 0, 0);
     const plate = this.keyboardRectangle(2.8, 2.8, camera.wallHeight);
-    // 所有外殼邊線都從同一個 3D 長方體投影，灰色底板是真實的等距內縮。
+    // 底座與內縮底板同色系；白色僅保留在鍵帽，不再出現淺灰底板。
+    const colors=this.keyboardColors;
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
     ctx.shadowBlur = 9;
     ctx.shadowOffsetY = 4;
     this.roundedPolygon(ctx, [bottom.tl, bottom.tr, bottom.br, bottom.bl], 3);
-    ctx.fillStyle = '#191a1e';
+    ctx.fillStyle = shadeKeyboardColor(colors.shell,.66);
     ctx.fill();
     ctx.restore();
 
     const wall = ctx.createLinearGradient(0, top.bl.y, 0, bottom.bl.y);
-    wall.addColorStop(0, '#50525b');
-    wall.addColorStop(0.28, '#42444d');
-    wall.addColorStop(1, '#292b31');
+    wall.addColorStop(0, shadeKeyboardColor(colors.shell,1.15));
+    wall.addColorStop(.28, colors.shell);
+    wall.addColorStop(1, shadeKeyboardColor(colors.shell,.68));
     this.roundedPolygon(ctx, [top.bl, top.br, bottom.br, bottom.bl], 1.8);
     ctx.fillStyle = wall;
     ctx.fill();
-    ctx.strokeStyle = '#24262c';
+    ctx.strokeStyle = shadeKeyboardColor(colors.shell,.72);
     ctx.lineWidth = 0.75;
     ctx.stroke();
 
     this.roundedPolygon(ctx, [top.tl, top.tr, top.br, top.bl], 3.0);
-    ctx.fillStyle = '#24262c';
+    ctx.fillStyle = colors.shell;
     ctx.fill();
-    ctx.strokeStyle = '#363840';
+    ctx.strokeStyle = shadeKeyboardColor(colors.shell,1.18);
     ctx.lineWidth = 0.85;
     ctx.stroke();
     this.roundedPolygon(ctx, [plate.tl, plate.tr, plate.br, plate.bl], 1.8);
-    ctx.fillStyle = '#d4d6d1';
+    ctx.fillStyle = shadeKeyboardColor(colors.shell,.86);
     ctx.fill();
 
     // 前側的水平高光緊貼外殼頂面前緣，和白色鍵帽排列保持同一透視。
     ctx.beginPath();
     ctx.moveTo(top.bl.x + 2.8, top.bl.y);
     ctx.lineTo(top.br.x - 2.8, top.br.y);
-    ctx.strokeStyle = 'rgba(255,255,255,0.23)';
+    ctx.strokeStyle = shadeKeyboardColor(colors.shell,1.22);
     ctx.lineWidth = 0.65;
     ctx.stroke();
 
@@ -2882,26 +2895,8 @@ export class KuroCatEngine {
       const press = anim ? anim.pressAmount : 0;
       const quad = this.getKeyFootprint(key);
 
-      let topColor = '#f8f8f5';
-      let sideColor = '#d0d2cc';
-      if (press > 0.14) {
-        topColor = this.customSkin
-          ? this.customSkin.accentColor
-            : this.catBreed === 'ragdoll'
-              ? '#7ac7ff'
-              : '#d2f244';
-        sideColor = this.customSkin
-          ? this.customSkin.accentSideColor
-            : this.catBreed === 'ragdoll'
-              ? '#4690d8'
-              : '#8cb014';
-      } else if (key.accent === 'orange') {
-        topColor = '#f4a524';
-        sideColor = '#c27a10';
-      } else if (key.accent === 'mod') {
-        topColor = '#efefeb';
-        sideColor = '#c7c9c3';
-      }
+      const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.accent);
+      const sideColor=shadeKeyboardColor(topColor,.80);
 
       // 鍵帽的頂面與側壁均以投影後的四個頂點繪製。
       const legendFace = this.drawRaisedKeycap(ctx, quad, topColor, sideColor, press);
@@ -2939,11 +2934,7 @@ export class KuroCatEngine {
           legendFace.height / Math.max(inkHeight || fontSize, 1),
         );
         ctx.font = `700 ${fittedSize}px ${fontFamily}`;
-        ctx.fillStyle = press > 0.14
-          ? '#111214'
-          : key.accent === 'orange'
-            ? '#ffffff'
-            : '#2c2f36';
+        ctx.fillStyle = keyboardLegendColor(topColor);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(legend, 0, 0);

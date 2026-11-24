@@ -1,3 +1,4 @@
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -175,16 +176,13 @@ interface KeyEntry3D {
 
 const legendTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function makeKeyLegendTexture(label: string, accent: 'base' | 'mod' | 'orange', rotated180: boolean): THREE.CanvasTexture {
-  const key = `${label}|${accent}|${rotated180 ? 1 : 0}`;
-  const cached = legendTextureCache.get(key);
-  if (cached) return cached;
+function makeKeyLegendTexture(label: string, color: string, rotated180: boolean): THREE.CanvasTexture {
 
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d')!;
-  g.fillStyle = accent === 'orange' ? '#f59b2e' : accent === 'mod' ? '#e6e4db' : '#f9f8f3';
+  g.fillStyle = color;
   g.fillRect(0, 0, 128, 128);
 
   // Sculpted concave PBT keycap sheen
@@ -200,7 +198,7 @@ function makeKeyLegendTexture(label: string, accent: 'base' | 'mod' | 'orange', 
     if (rotated180) g.rotate(Math.PI);
     const fontSize = label.length >= 4 ? 32 : label.length === 3 ? 38 : label.length === 2 ? 46 : 56;
     g.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
-    g.fillStyle = accent === 'orange' ? '#ffffff' : '#2b2d34';
+    g.fillStyle = keyboardLegendColor(color);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(label, 0, 2);
@@ -210,7 +208,6 @@ function makeKeyLegendTexture(label: string, accent: 'base' | 'mod' | 'orange', 
   const tex = new THREE.CanvasTexture(c);
   tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
-  legendTextureCache.set(key, tex);
   return tex;
 }
 
@@ -283,6 +280,9 @@ export class KeyboardAndMouse3D {
   public readonly deskGroup = new THREE.Group();
 
   private readonly capGeo: THREE.CylinderGeometry;
+  private keyboardColors=normalizeKeyboardColors();
+  private chassis:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]=[];
+  private keyHitColor=new THREE.Color(this.keyboardColors.pressed);
   private readonly sideBaseMat = new THREE.MeshBasicMaterial({ color: '#dad7cd' });
   private readonly sideModMat = new THREE.MeshBasicMaterial({ color: '#c4c0b4' });
   private readonly sideOrangeMat = new THREE.MeshBasicMaterial({ color: '#c4741a' });
@@ -490,6 +490,19 @@ export class KeyboardAndMouse3D {
     this.rightBtnMat.color.set(rightHex);
   }
 
+  public setKeyboardColors(value:Partial<KeyboardColors>):void{
+    const next=normalizeKeyboardColors(value);if(keyboardColorsEqual(this.keyboardColors,next))return;
+    this.keyboardColors=next;this.applyKeyboardColors(true);
+  }
+  private applyKeyboardColors(replaceTextures:boolean):void{
+    const colors=this.keyboardColors;
+    this.chassis.forEach((mesh,i)=>mesh.material.color.set([colors.shell,shadeKeyboardColor(colors.shell,1.16),shadeKeyboardColor(colors.shell,.86)][i]));
+    this.sideBaseMat.color.set(shadeKeyboardColor(colors.key,.8));this.sideModMat.color.set(shadeKeyboardColor(colors.modifier,.8));this.sideOrangeMat.color.set(shadeKeyboardColor(colors.accent,.8));this.capBottomMat.color.set(shadeKeyboardColor(colors.shell,.68));this.keyHitColor.set(colors.pressed);
+    if(replaceTextures)for(const k of this.keys.values()){
+      const label=k.spec.id==='space'?'':k.spec.id==='esc'?'Esc':k.spec.label;
+      const old=k.topMat.map;k.topMat.map=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.accent),this.orientation==='cat');k.topMat.needsUpdate=true;old?.dispose();
+    }
+  }
   public setStyle(style: '3d' | '2d'): void {
     const is3D = style === '3d';
     this.mouseBodyMat.vertexColors = is3D;
@@ -500,8 +513,8 @@ export class KeyboardAndMouse3D {
   public rebuildBoard(layoutId: KeyboardLayoutId, orientation: KeyboardOrientation): void {
     this.layoutId = layoutId;
     this.orientation = orientation;
-    this.keys.clear();
-
+    for(const key of this.keys.values()){key.topMat.map?.dispose();key.topMat.dispose();}
+    this.keys.clear();for(const mesh of this.chassis){mesh.geometry.dispose();mesh.material.dispose();}this.chassis=[];
     while (this.boardGroup.children.length > 0) {
       this.boardGroup.remove(this.boardGroup.children[0]);
     }
@@ -541,6 +554,7 @@ export class KeyboardAndMouse3D {
     const topBezel = makeRoundedSlab(W - 0.014, D - 0.014, 0.014, 0.060, '#2c2f38', this.boardH - 0.008);
     const plate = makeRoundedSlab(W - 0.062, D - 0.062, 0.008, 0.044, '#181a20', this.boardH + 0.004);
     this.boardGroup.add(kbShadow, baseChassis, topBezel, plate);
+    this.chassis=[baseChassis,topBezel,plate];
 
     const baseColors = {
       base: new THREE.Color('#ffffff'),
@@ -562,7 +576,7 @@ export class KeyboardAndMouse3D {
       const accent = spec.accent === 'orange' ? 'orange' : spec.accent === 'mod' ? 'mod' : 'base';
 
       const legendText = spec.id === 'space' ? '' : spec.id === 'esc' ? 'Esc' : spec.label;
-      const tex = makeKeyLegendTexture(legendText, accent, isCatFacing);
+      const tex = makeKeyLegendTexture(legendText, keyboardCapColor(this.keyboardColors,spec.accent), isCatFacing);
       const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone() });
       const sideMat =
         accent === 'orange' ? this.sideOrangeMat : accent === 'mod' ? this.sideModMat : this.sideBaseMat;
@@ -621,6 +635,7 @@ export class KeyboardAndMouse3D {
     this.privacyPlate.renderOrder = 30;
     this.privacyPlate.visible = false;
     this.boardGroup.add(this.privacyPlate);
+    this.applyKeyboardColors(false);
   }
 
   public getLayoutId(): KeyboardLayoutId {
@@ -696,7 +711,7 @@ export class KeyboardAndMouse3D {
       k.depth += (targetDepth - k.depth) * approach(k.down ? 62 : 24, dt);
       k.glow += ((k.down ? 1 : 0) - k.glow) * approach(k.down ? 44 : 6.5, dt);
       k.holder.position.y = this.boardH + 0.008 - k.depth;
-      k.topMat.color.copy(k.baseColor).lerp(this.hitColor, k.glow * 0.90);
+      k.topMat.color.copy(k.baseColor).lerp(this.keyHitColor, k.glow * 0.90);
     }
 
     if (this.privacyPlate && this.privacyMat) {

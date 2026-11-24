@@ -15,6 +15,16 @@ try {
     await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
+    await page.waitForFunction(()=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(i=>i.complete&&i.naturalWidth===192));
+    assert.equal(await page.locator('#web-keyboard-colors .keyboard-preset option').count(),8);
+    await page.locator('#web-keyboard-colors .keyboard-preset').selectOption('mint');
+    assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color="shell"]').inputValue(),'#557f75');
+    await page.locator('#web-keyboard-colors .keyboard-custom-colors summary').click();
+    await page.locator('#web-keyboard-colors [data-keyboard-color="shell"]').fill('#123456');
+    await page.locator('#web-keyboard-colors [data-keyboard-apply]').click();
+    assert.equal(await page.locator('#web-keyboard-colors .keyboard-preset').inputValue(),'custom');
+    await page.locator('#web-keyboard-colors .keyboard-preset').selectOption('graphite');
+    await page.locator('#web-keyboard-colors .keyboard-custom-colors summary').click();
     assert.equal(await page.locator('.state-skin-row').count(),8);
     const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
     assert(stateCount>1);
