@@ -96,6 +96,8 @@ pub struct AppSettings {
     pub tail_key_mode: String,
     #[serde(default = "default_tail_key_ids")]
     pub tail_key_ids: Vec<String>,
+    #[serde(default)]
+    pub obs_enabled: bool,
 }
 
 fn default_render_mode() -> String { "2d".into() }
@@ -133,7 +135,7 @@ impl Default for AppSettings {
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
-            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(),
+            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false,
         }
     }
 }

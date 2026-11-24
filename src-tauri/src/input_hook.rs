@@ -93,6 +93,7 @@ static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub fn set_password_privacy_active(active: bool) {
     PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
+    crate::obs::set_privacy(active);
 }
 #[cfg(windows)]
 static WIN_HOOK_TID: AtomicU32 = AtomicU32::new(0);
@@ -341,7 +342,7 @@ pub fn start_global_hooks(app: AppHandle) {
         let btn_index = |btn: &str| match btn {
             "left" => Some(0usize), "right" => Some(1), "middle" => Some(2), _ => None
         };
-        let emit = |ev: InputEvent| { let _ = app.emit("kuro-input", ev); };
+        let emit = |ev: InputEvent| { crate::obs::broadcast_input(&ev); let _ = app.emit("kuro-input", ev); };
         loop {
             let msg = match rx.recv_timeout(Duration::from_millis(150)) {
                 Ok(m) => Some(m),

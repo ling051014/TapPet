@@ -1,0 +1,52 @@
+import { RendererHost } from './rendererHost';
+import { catAudio } from './audio';
+import type { CatSkinConfig } from './catSkins';
+import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
+import type { KeyboardOrientation } from './catEngine';
+import type { CollarColorId } from './catEngine3d';
+import type { TailKeyMode } from './tailKeys';
+import type { RenderPerformance } from './motion';
+
+type Settings={catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
+const status=document.getElementById('obs-status')!;
+const host=new RendererHost(canvas,{embedded:true});
+let settings:Settings={},cats:CatSkinConfig[]=[],privateMode=true;
+catAudio.setEnabled(false);host.setPrivacyMode(true);host.start();
+function apply(){
+  const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
+  if(skin)host.setCatAppearance(skin.id,skin);
+  host.setKeyboardConfig(settings.keyboardLayout||'65',settings.keyboardOrientation||'cat');
+  host.showKeyBubbles=settings.showKeyBubbles!==false;
+  host.bubbleInputMode=settings.bubbleInputMode||'auto';
+  host.setPerformanceMode(settings.performanceMode||'auto');
+  host.setSleepDelay(settings.sleepDelaySeconds??28);
+  host.setCollar(settings.collarColor||'none');host.setHeadphones(Boolean(settings.headphones));
+  host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
+  void host.setRenderMode(settings.renderMode==='3d'?'3d':'2d');
+}
+const token=new URLSearchParams(location.search).get('token');
+if(!token){status.textContent='請從 KuroCat-TW 複製 OBS 來源網址';}
+else{
+  const es=new EventSource('/obs/events?token='+encodeURIComponent(token));
+  es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);host.setPrivacyMode(privateMode);apply();status.textContent='';});
+  es.addEventListener('settings',e=>{settings=JSON.parse((e as MessageEvent).data);apply();});
+  es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
+  es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
+  es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
+  es.addEventListener('input',e=>{
+    const p=JSON.parse((e as MessageEvent).data);
+    switch(p.kind){
+      case 'keyDown':if(!privateMode)host.onKeyDown(p.vk,p.repeat,p.imeZhuyin??null);break;
+      case 'keyUp':if(!privateMode)host.onKeyUp(p.vk);break;
+      case 'mouseDown':host.onMouseDown(p.button);break;
+      case 'mouseUp':host.onMouseUp(p.button);break;
+      case 'mouseWheel':host.onMouseWheel();break;
+      case 'mouseMove':host.onGlobalMouseMove(p.nx,p.ny);break;
+      case 'privacyTyping':host.onPrivacyTyping();break;
+      case 'resetInputs':host.clearHeldInputs();break;
+    }
+  });
+  es.onerror=()=>{privateMode=true;host.clearHeldInputs();host.setPrivacyMode(true);status.textContent='OBS 來源已中斷，重新連線中';};
+  window.addEventListener('beforeunload',()=>{es.close();host.stop();});
+}

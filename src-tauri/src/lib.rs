@@ -7,6 +7,7 @@ mod mcp;
 mod privacy;
 mod tray;
 mod updater;
+mod obs;
 
 use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
 use config::{
@@ -17,7 +18,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, State};
+use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, PhysicalPosition, Size, State};
 
 pub const BASE_WIDTH: f64 = 420.0;
 pub const BASE_HEIGHT: f64 = 440.0;
@@ -133,6 +134,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     }
     patch.bubble_input_mode = config::normalize_bubble_input_mode(&patch.bubble_input_mode);
     config::normalize_render_settings(&mut patch);
+    if let Err(e) = obs::sync(&app,patch.obs_enabled) { eprintln!("{e}"); patch.obs_enabled=false; }
     patch.keyboard_layout = normalize_keyboard_layout(&patch.keyboard_layout);
     patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
 
@@ -232,6 +234,9 @@ fn create_desktop_shortcut() -> Result<String, String> {
 }
 
 #[tauri::command]
+fn get_obs_source_url() -> Result<String,String> { obs::source_url() }
+
+#[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -254,7 +259,8 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
 }
 
 pub fn reload_and_emit_all(app: &AppHandle) {
-    let disk_settings = load_settings();
+    let mut disk_settings = load_settings();
+    if let Err(e)=obs::sync(app,disk_settings.obs_enabled){eprintln!("{e}");disk_settings.obs_enabled=false;}
     let cats = all_cats();
     let state = app.state::<AppState>();
 
@@ -1085,6 +1091,12 @@ pub fn run() {
                 }
             }
 
+            if let Err(e)=obs::sync(&handle,s.obs_enabled){
+                eprintln!("{e}"); let mut config=settings_for_setup.lock().unwrap();config.obs_enabled=false;save_settings(&config);
+            }
+            for (native,event) in [("kuro-settings","settings"),("kuro-cats","cats"),("kuro-cursor","cursor")] {
+                handle.listen(native,move|ev|obs::broadcast(event,ev.payload()));
+            }
             tray::setup_tray(&handle, &s)?;
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
@@ -1146,6 +1158,7 @@ pub fn run() {
             get_settings,
             get_cats,
             get_mcp_config,
+            get_obs_source_url,
             get_app_version,
             update_settings,
             set_menu_open,

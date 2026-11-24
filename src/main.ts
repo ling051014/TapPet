@@ -34,6 +34,7 @@ interface AppSettings {
   headphones: boolean;
   tailKeyMode: TailKeyMode;
   tailKeyIds: string[];
+  obsEnabled: boolean;
 }
 
 type InputEvent =
@@ -99,7 +100,7 @@ let settings: AppSettings = {
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
-  collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'],
+  collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'], obsEnabled:false,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -156,6 +157,7 @@ function syncMenuUI(): void {
   setCheck('chk-top', settings.alwaysOnTop);
   setCheck('chk-autostart', settings.autostart);
   setCheck('chk-mcp', settings.mcpEnabled);
+  setCheck('chk-obs',settings.obsEnabled);
 
   if (!sliderDragging) {
     updateScaleSliderVisual(settings.scale);
@@ -672,6 +674,11 @@ async function bootstrap(): Promise<void> {
       case 'toggle-autostart':
         void applySettingsPatch({ autostart: !settings.autostart });
         break;
+      case 'toggle-obs':
+        void applySettingsPatch({obsEnabled:!settings.obsEnabled});break;
+      case 'copy-obs': {
+        void (async()=>{const hint=document.getElementById('obs-hint');try{const url=await invoke<string>('get_obs_source_url');if(navigator.clipboard)await navigator.clipboard.writeText(url);else {const el=document.createElement('textarea');el.value=url;document.body.appendChild(el);el.select();document.execCommand('copy');el.remove();}if(hint)hint.textContent='✓ 已複製';}catch(e){if(hint)hint.textContent=String(e);}})();break;
+      }
       case 'toggle-mcp':
         void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
         break;

@@ -1792,6 +1792,7 @@ dependencies = [
 name = "kuro-cat-pet"
 version = "4.7.0"
 dependencies = [
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "tauri",
