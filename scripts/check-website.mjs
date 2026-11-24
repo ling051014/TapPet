@@ -6,7 +6,7 @@ mkdirSync('website-preview',{recursive:true});
 const browser=await chromium.launch({headless:true});
 try {
   for(const [name,width,height] of [['desktop',1440,960],['mobile',390,844]]){
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark'});
+    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark',reducedMotion:'no-preference'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
@@ -31,6 +31,30 @@ try {
       for(let i=3;i<pixels.length;i+=4)if(pixels[i]>100)return true;
       return false;
     });
+    const checkThumb=async selector=>{
+      await page.waitForFunction(selector=>{
+        const group=document.querySelector(selector);
+        const active=group?.querySelector('button.active');
+        const thumb=group?.querySelector('.selection-thumb');
+        if(!group||!active||!thumb||group.dataset.selectionReady!=='true')return false;
+        const a=active.getBoundingClientRect(),b=thumb.getBoundingClientRect();
+        return Math.abs(a.left-b.left)<1.5&&Math.abs(a.top-b.top)<1.5&&
+          Math.abs(a.width-b.width)<1.5&&Math.abs(a.height-b.height)<1.5;
+      },selector);
+    };
+    assert.equal(await page.locator('.selection-thumb').count(),6);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.selection-thumb')).every(t=>t.parentElement.dataset.selectionMotion==='true'));
+    for(const selector of ['.backdrop-pills','.seg-control:has([data-layout])','.seg-control:has([data-orient])','.seg-control:has([data-web-render-mode])','.seg-control:has([data-web-bubble-mode])','.platform-tabs'])await checkThumb(selector);
+    const colors=()=>page.locator('.seg-control:has([data-layout])').evaluate(group=>{
+      const thumb=group.querySelector('.selection-thumb');
+      return {track:getComputedStyle(group).backgroundColor,thumb:getComputedStyle(thumb).backgroundColor,
+        active:getComputedStyle(group.querySelector('button.active')).color,idle:getComputedStyle(group.querySelector('button:not(.active)')).color,
+        duration:parseFloat(getComputedStyle(thumb).transitionDuration)};
+    });
+    const light=await colors();
+    assert.notEqual(light.track,light.thumb);
+    assert.notEqual(light.active,light.idle);
+    assert(light.duration>0,'一般模式需有滑動過渡');
     await page.screenshot({path:'website-preview/'+name+'-light.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 橫向溢出');
     if(name==='desktop'){
@@ -40,25 +64,57 @@ try {
     const toggle=page.locator('#theme-toggle');
     await toggle.click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.seg-control .selection-thumb')).backgroundColor==='rgb(201, 187, 239)');
+    const dark=await colors();
+    assert.notEqual(dark.track,dark.thumb);
+    assert.notEqual(dark.active,dark.idle);
+    assert.notEqual(light.thumb,dark.thumb);
     await page.screenshot({path:'website-preview/'+name+'-dark.png'});
     await page.reload({waitUntil:'domcontentloaded'});
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     await page.locator('#tab-macos').click();
+    await checkThumb('.platform-tabs');
     assert.equal(await page.locator('#tab-macos').getAttribute('aria-selected'),'true');
     assert(await page.locator('#panel-macos').isVisible());
     assert(!(await page.locator('#panel-windows').isVisible()));
     await page.locator('#tab-macos').press('ArrowLeft');
     assert(await page.locator('#panel-windows').isVisible());
+    await checkThumb('.platform-tabs');
+    const layoutGroup=page.locator('.seg-control:has([data-layout])');
+    await checkThumb('.seg-control:has([data-layout])');
+    // 記錄真實 CSS transitionrun，而不是僅檢查樣式字串。
+    await layoutGroup.locator('.selection-thumb').evaluate(thumb=>{
+      thumb.addEventListener('transitionrun',event=>{
+        if(event.propertyName==='transform')thumb.dataset.slid='true';
+      });
+    });
     await page.locator('[data-layout="108"]').click();
+    await page.waitForFunction(()=>document.querySelector('.seg-control:has([data-layout]) .selection-thumb').dataset.slid==='true');
+    await checkThumb('.seg-control:has([data-layout])');
     assert.match(await page.locator('#stage-status-pill').innerText(),/108/);
     await page.locator('[data-web-bubble-mode="zhuyin"]').click();
+    await checkThumb('.seg-control:has([data-web-bubble-mode])');
     assert.equal(await page.locator('[data-web-bubble-mode="zhuyin"]').getAttribute('aria-pressed'),'true');
     await page.locator('#skin-pills .skin-btn').last().click();
     assert.equal(await page.locator('#skin-pills .skin-btn').last().getAttribute('aria-pressed'),'true');
     await page.locator('[data-backdrop="dark"]').click();
     assert.match(await page.locator('#canvas-viewport').getAttribute('class'),/backdrop-dark/);
+    await checkThumb('.backdrop-pills');
+    const bubbles=page.locator('#btn-bubbles');
+    await bubbles.click();
+    assert.equal(await bubbles.getAttribute('aria-pressed'),'false');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#btn-bubbles')).backgroundColor==='rgb(255, 255, 255)');
+    await bubbles.click();
+    assert.equal(await bubbles.getAttribute('aria-pressed'),'true');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#btn-bubbles')).backgroundColor==='rgb(228, 243, 235)');
+    await page.locator('#trial-controls').screenshot({path:'website-preview/'+name+'-controls.png'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal((await colors()).duration,0);
+    await page.locator('[data-layout="65"]').click();
+    await checkThumb('.seg-control:has([data-layout])');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#gallery-state-filter').scrollIntoViewIfNeeded();
     await page.locator('.state-shot:visible .state-shot-trigger:not([disabled])').first().waitFor();
     assert.equal(await page.locator('.state-shot.ready[hidden]').count(),0,'未選取的狀態不應先產生');

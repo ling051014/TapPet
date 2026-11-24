@@ -5,6 +5,7 @@ import type { KeyboardLayoutId } from '../../src/keyboardLayout';
 import { BUILTIN_WEB_CATS } from './builtinCats';
 import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
+import { initSelectionMotion } from './selectionMotion';
 
 function initPlayground(): void {
   const canvas = document.getElementById('kurocat-canvas') as HTMLCanvasElement | null;
@@ -446,3 +447,4 @@ initSiteControls();
 initPlayground();
 initStateGallery();
 initMcp();
+initSelectionMotion();
