@@ -74,7 +74,13 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+    const devDownload=page.locator('#windows-dev-download');
+    assert(await devDownload.isVisible());
+    assert.equal(await devDownload.getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml');
+    assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
+    assert.match(await page.locator('#panel-windows').innerText(),/kurocat-tw-windows-x64-app/);
     await page.locator('#tab-macos').click();
+    assert(!(await devDownload.isVisible()));
     await checkThumb('.platform-tabs');
     assert.equal(await page.locator('#tab-macos').getAttribute('aria-selected'),'true');
     assert(await page.locator('#panel-macos').isVisible());
@@ -105,6 +111,8 @@ try {
     const bubbles=page.locator('#btn-bubbles');
     await bubbles.click();
     assert.equal(await bubbles.getAttribute('aria-pressed'),'false');
+    // 點擊後游標還在按鈕上時使用 hover 色，移開後才應回到關閉底色。
+    await page.mouse.move(1,1);
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('#btn-bubbles')).backgroundColor==='rgb(255, 255, 255)');
     await bubbles.click();
     assert.equal(await bubbles.getAttribute('aria-pressed'),'true');

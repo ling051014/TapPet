@@ -52,7 +52,7 @@
             <a class="btn-primary" href="#trial-controls">開始試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a class="btn-outline" href="#download">取得桌寵</a>
           </div>
-          <p class="hero-note">開源個人專案 · 正式安裝檔尚未發布</p>
+          <p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p>
         </div>
         <div class="playground-card hero-preview">
           <div class="playground-bar">
@@ -137,19 +137,28 @@
     </section>
 
     <section class="section-block" id="download">
-      <div class="section-header"><div><p class="eyebrow">GET KUROCAT-TW</p><h2>取得 KuroCat-TW</h2></div><p class="section-sub">目前為開發中版本，正式安裝檔發布後將在這裡提供。</p></div>
+      <div class="section-header"><div><p class="eyebrow">GET KUROCAT-TW</p><h2>取得 KuroCat-TW</h2></div><p class="section-sub">Windows 開發測試版透過 GitHub Actions 提供；正式版尚未發布。</p></div>
       <div class="download-card">
         <div class="platform-tabs" role="tablist" aria-label="選擇作業系統">
           <button id="tab-windows" class="platform-tab active" type="button" data-platform="windows" role="tab" aria-selected="true" aria-controls="panel-windows"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg> <span>Windows</span></button>
           <button id="tab-macos" class="platform-tab" type="button" data-platform="macos" role="tab" aria-selected="false" aria-controls="panel-macos" tabindex="-1"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg> <span>macOS</span></button>
         </div>
         <div class="platform-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
-          <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg></div><div class="panel-info"><h3>Windows 桌面版</h3><p>原生鍵鼠監聽、系統匣與桌面視窗功能。實機、安裝與更新流程仍待完整驗收。</p></div><span class="availability-label"><span class="status-dot"></span> 尚未正式發布</span>
+          <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg></div><div class="panel-info"><h3>Windows 桌面版</h3><p>Windows 10／11 x64 · 原生鍵鼠監聽、注音氣泡、系統匣與透明桌寵。</p></div><span class="availability-label"><span class="status-dot"></span> 開發測試版</span>
+          <div class="dev-download">
+            <div class="dev-download-heading"><h4>Windows 開發版下載</h4><a id="windows-dev-download" class="btn-primary" href="https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml" target="_blank" rel="noopener">前往下載 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></div>
+            <p class="dev-download-note">登入 GitHub，選擇最近一次成功的建置（綠色勾勾），在頁面底部 Artifacts 下載 ZIP。若尚無成功紀錄，代表安裝檔還未產生。</p>
+            <div class="dev-package-grid">
+              <div class="dev-package"><strong>免安裝版</strong><code>kurocat-tw-windows-x64-app</code><p>解壓縮後執行 KuroCat-TW.exe。</p></div>
+              <div class="dev-package"><strong>安裝版</strong><code>kurocat-tw-windows-x64-installer</code><p>解壓縮後執行 KuroCat-TW-x64-setup.exe。</p></div>
+            </div>
+            <p class="dev-download-note">需 Microsoft Edge WebView2 Runtime。建置產物保留 30 天，尚未完成桌面實機驗收。</p>
+          </div>
         </div>
         <div class="platform-panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" hidden>
           <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg></div><div class="panel-info"><h3>macOS 桌面版</h3><p>桌面與輸入監聽功能仍在驗證，正式系統需求及權限說明將隨版本公布。</p></div><span class="availability-label"><span class="status-dot"></span> 尚未正式發布</span>
         </div>
-        <div class="download-footer"><span>目前可從原始碼建置開發版。</span><div class="download-links"><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">建置說明 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/releases" target="_blank" rel="noopener">版本紀錄 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></div></div>
+        <div class="download-footer"><span>也可從原始碼自行建置；正式發行版另行發布。</span><div class="download-links"><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">建置說明 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/releases" target="_blank" rel="noopener">版本紀錄 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></div></div>
       </div>
     </section>
 
@@ -182,16 +191,16 @@
     </section>
 
     <section class="section-block" id="guide">
-      <div class="section-header"><div><p class="eyebrow">GETTING STARTED</p><h2>使用指南</h2></div><p class="section-sub">先使用網頁試玩或本機開發環境，正式安裝步驟將隨發行版補上。</p></div>
+      <div class="section-header"><div><p class="eyebrow">GETTING STARTED</p><h2>使用指南</h2></div><p class="section-sub">網頁試玩、Windows 開發版下載，或從原始碼自行建置。</p></div>
       <div class="guide-grid">
         <article class="feature"><h3>網頁試玩</h3><p>切換外觀、渲染模式及鍵盤配置。輸入文字或操作滑鼠時，自動展示會停止。</p><a class="inline-link" href="#playground">前往試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
-        <article class="feature"><h3>本機開發版</h3><p>使用 Node.js 22、Rust 與對應平台的建置工具，從本專案原始碼執行。</p><a class="inline-link" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">查看建置步驟 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></article>
+        <article class="feature"><h3>Windows 桌面開發版</h3><p>下載免安裝版或安裝版，不需 Node.js 或 Rust。也可依 GitHub README 自行建置。</p><a class="inline-link" href="#download">查看下載方式 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></article>
       </div>
     </section>
 
     <section class="section-block faq-section" id="faq">
       <div class="section-header"><div><p class="eyebrow">FAQ</p><h2>常見問題</h2></div><p class="section-sub">關於目前的開發版本、網頁試玩與桌面功能。</p></div>
-      <div class="faq-list"><details><summary>目前可以下載桌面程式嗎？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>目前仍在開發，尚未發布正式安裝檔。可以先在本頁試玩，或依 GitHub README 的步驟從原始碼建置。</p></div></details>
+      <div class="faq-list"><details><summary>目前可以下載桌面程式嗎？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>正式版尚未發布。Windows 開發測試版可從本頁<a href="#download">下載區</a>前往 GitHub Actions，登入後下載最近一次成功建置的 Artifacts；若還沒有成功紀錄，便尚無可下載檔案。macOS 目前仍可從原始碼建置。</p></div></details>
         <details><summary>網頁試玩和桌面版有什麼不同？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>網頁只會回應目前瀏覽器內的操作，不能監聽其他程式的全域鍵鼠輸入。桌面版另外提供原生鍵鼠監聽、系統匣、視窗設定、MCP 和 OBS。</p></div></details>
         <details><summary>如何切換注音氣泡？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>試玩區可直接選擇「注音氣泡」。桌面版提供自動偵測、英文與注音三種選項；實際輸入法相容性仍需驗證。</p></div></details>
         <details><summary>為什麼無法啟用 3D？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>3D 使用 WebGL。若瀏覽器或顯示晶片不支援相關功能，試玩會回到 2D，並顯示提示。</p></div></details>
