@@ -3,11 +3,11 @@ export const KEYBOARD_COLOR_FIELDS = [['shell','底座'],['key','一般鍵帽'],
 export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({shell:'#24262c',key:'#f8f8f5',modifier:'#efefeb',accent:'#f4a524',pressed:'#d2f244'});
 export const KEYBOARD_PRESETS:readonly {id:string;name:string;colors:KeyboardColors}[]=[
 {id:'graphite',name:'石墨白',colors:{...DEFAULT_KEYBOARD_COLORS}},
-{id:'cream',name:'奶油',colors:{shell:'#a18e75',key:'#fffaf0',modifier:'#e4d5c1',accent:'#c48255',pressed:'#edbc83'}},
-{id:'mint',name:'薄荷',colors:{shell:'#557f75',key:'#f3fbf6',modifier:'#cde8dc',accent:'#81c3ad',pressed:'#46aa94'}},
-{id:'lavender',name:'薰衣草',colors:{shell:'#6f638a',key:'#f8f4fd',modifier:'#dfd5ef',accent:'#bba6df',pressed:'#a589df'}},
-{id:'peach',name:'蜜桃',colors:{shell:'#ae776f',key:'#fff5ed',modifier:'#f6d8cf',accent:'#eaa49a',pressed:'#e58983'}},
-{id:'sky',name:'晴空',colors:{shell:'#526e91',key:'#f1f8ff',modifier:'#cfe2f2',accent:'#8bb7e4',pressed:'#65b7f0'}},
+{id:'cream',name:'奶油',colors:{shell:'#30302c',key:'#fffcf5',modifier:'#e8dfd0',accent:'#df884d',pressed:'#f6b478'}},
+{id:'mint',name:'薄荷',colors:{shell:'#293934',key:'#f0faf4',modifier:'#cee6d9',accent:'#66b99a',pressed:'#a0e1c9'}},
+{id:'lavender',name:'薰衣草',colors:{shell:'#353041',key:'#f5efff',modifier:'#ded3ef',accent:'#aa8fd5',pressed:'#c9b9f1'}},
+{id:'peach',name:'蜜桃',colors:{shell:'#3d302e',key:'#fff3ec',modifier:'#f2d7ca',accent:'#e79a7c',pressed:'#ffc2a2'}},
+{id:'sky',name:'晴空',colors:{shell:'#2b3846',key:'#f0f8ff',modifier:'#cfdff0',accent:'#76abd7',pressed:'#a8d5fa'}},
 {id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',modifier:'#303239',accent:'#b492ec',pressed:'#9bdfd2'}},
 ];
 export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):KeyboardColors{

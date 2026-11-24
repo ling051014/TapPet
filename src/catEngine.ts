@@ -201,6 +201,14 @@ export class KuroCatEngine {
 
   private keyboardColors=normalizeKeyboardColors();
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
+  /** 以實際 2D 鍵盤繪圖產生配色縮圖。 */
+  public captureKeyboardPreview(colors:Partial<KeyboardColors>):string{
+    this.setKeyboardConfig('65','viewer');this.setKeyboardColors(colors);
+    const image=document.createElement('canvas');image.width=320;image.height=128;
+    const ctx=image.getContext('2d')!;
+    ctx.translate(image.width/2-this.kbCenterX,image.height/2-this.kbCenterY);
+    this.drawKeyboard(ctx);return image.toDataURL('image/png');
+  }
   /** 從正式 2D 畫法裁切頭像，而不是使用 emoji 或另一套插畫。 */
   public captureHeadAvatar():string{
     const portrait=document.createElement('canvas');portrait.width=192;portrait.height=192;
@@ -2901,44 +2909,31 @@ export class KuroCatEngine {
       // 鍵帽的頂面與側壁均以投影後的四個頂點繪製。
       const legendFace = this.drawRaisedKeycap(ctx, quad, topColor, sideColor, press);
 
-      // 鍵帽文字：面向貓咪時旋轉 180°，面向觀眾時維持正向
-      const legend = key.id === 'space' ? '' : key.id === 'esc' ? 'Esc' : key.label;
-      if (legend) {
-        const isWideWord = legend.length >= 3;
-        const fontSize = is108
-          ? isWideWord
-            ? 5.0
-            : legend.length === 2
-              ? 5.8
-              : 7.2
-          : isWideWord
-            ? 5.6
-            : legend.length === 2
-              ? 6.4
-              : 7.8;
-        ctx.save();
-        ctx.translate(legendFace.x, legendFace.y);
-        if (isCatFacing) {
-          ctx.rotate(Math.PI);
+      // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。
+      const legend=key.id==='space'?'':key.id==='esc'?'Esc':key.label;
+      if(legend){
+        const face=this.getKeycapGeometry(quad,press).top;
+        const cx=legendFace.x,cy=legendFace.y;
+        const ux={x:(face.tr.x-face.tl.x+face.br.x-face.bl.x)/2,y:(face.tr.y-face.tl.y+face.br.y-face.bl.y)/2};
+        const vy={x:(face.bl.x-face.tl.x+face.br.x-face.tr.x)/2,y:(face.bl.y-face.tl.y+face.br.y-face.tr.y)/2};
+        const width=Math.hypot(ux.x,ux.y),height=Math.hypot(vy.x,vy.y);
+        if(width>0.5&&height>0.5){
+          ctx.save();
+          this.roundedPolygon(ctx,[face.tl,face.tr,face.br,face.bl],.5);ctx.clip();
+          ctx.translate(cx,cy);
+          // 將等寬字形沿實際平面的前後方向壓扁，保持字體不超出鍵帽頂面。
+          const depthScale=Math.min(.72,height/Math.max(1,width)*1.85);
+          ctx.transform(ux.x/width,ux.y/width,vy.x/height*depthScale,vy.y/height*depthScale,0,0);
+          if(isCatFacing)ctx.rotate(Math.PI);
+          const size=is108?5.0:5.5;
+          ctx.font=`600 ${size}px "Segoe UI", system-ui, sans-serif`;
+          const metrics=ctx.measureText(legend);
+          const inkHeight=metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent;
+          const fitted=size*Math.min(1,width*.68/Math.max(1,metrics.width),height*.62/Math.max(1,inkHeight*depthScale));
+          ctx.font=`600 ${fitted}px "Segoe UI", system-ui, sans-serif`;
+          ctx.fillStyle=keyboardLegendColor(topColor);ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillText(legend,0,0);ctx.restore();
         }
-        // 立體鍵帽的上表面比原本的平面按鍵更小
-        // 依頂面範圍縮放文字，避免符號越界至側壁
-        const fontFamily = '"Segoe UI", system-ui, sans-serif';
-        ctx.font = `700 ${fontSize}px ${fontFamily}`;
-        const metrics = ctx.measureText(legend);
-        const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-        // 字體上限略縮小，避免新的透視頂面讓原本字母顯得過大。
-        const fittedSize = fontSize * Math.min(
-          0.86,
-          legendFace.width / Math.max(metrics.width, 1),
-          legendFace.height / Math.max(inkHeight || fontSize, 1),
-        );
-        ctx.font = `700 ${fittedSize}px ${fontFamily}`;
-        ctx.fillStyle = keyboardLegendColor(topColor);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(legend, 0, 0);
-        ctx.restore();
       }
     }
 

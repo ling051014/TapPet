@@ -141,8 +141,8 @@ body {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 5px;
-  max-height: 168px;
-  overflow-y: auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .breed-pill {
@@ -433,3 +433,55 @@ body {
 .breed-pill span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 
 .menu-build-version { font-size:10px; color:#a9aebc; padding:0 10px 4px; letter-spacing:.15px; }
+
+/* 桌寵右鍵只保留兩項；完整設定在獨立原生視窗。 */
+.quick-menu{position:fixed;z-index:10000;min-width:154px;padding:4px;background:#fdfbf8;border:1px solid #e4ded7;border-radius:10px;box-shadow:0 7px 22px #28201428;color:#393331;}
+.quick-menu.hidden{display:none;}
+.quick-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;background:transparent;color:inherit;border:0;border-radius:6px;text-align:left;font:500 12px "Microsoft JhengHei UI",system-ui;cursor:pointer;}
+.quick-menu button:hover{background:#f0ebe5}.quick-menu button:last-child{color:#a94d4d}.quick-menu svg{width:15px;height:15px;flex:none}
+body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Segoe UI Variable Text","Microsoft JhengHei UI",system-ui,sans-serif;}
+.settings-window #pet-canvas,.settings-window #quick-menu{display:none!important}
+.settings-window .context-menu{
+  --paper:#fffefa;--ink:#302e2b;--muted:#827a73;--line:#e5e0d8;--accent:#9078bc;--selected:#f2edf9;
+  position:relative;inset:auto!important;width:100%;min-width:0;max-height:100vh;height:100vh;padding:16px;background:#f7f5f1;color:var(--ink);
+  border:0;border-radius:0;box-shadow:none;backdrop-filter:none;overflow:auto;
+}
+.settings-header{display:flex;justify-content:space-between;align-items:center;margin:0 0 14px}
+.settings-title{display:flex;align-items:center;gap:10px}
+.settings-title img{display:block;border-radius:10px}
+.settings-window .menu-header{font-size:17px;font-weight:700;color:var(--ink);border:0;padding:0;margin:0;letter-spacing:0}
+.settings-window .menu-build-version{font-size:11px;color:var(--muted);padding:3px 0 0}
+.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:4px;background:#eae6e0;border-radius:12px;margin-bottom:14px}
+.settings-tabs button{border:0;min-height:31px;border-radius:8px;background:transparent;color:var(--muted);font:600 12px "Microsoft JhengHei UI",system-ui;cursor:pointer}
+.settings-tabs button.active{background:var(--paper);color:var(--ink);box-shadow:0 1px 4px #2e201215}
+.settings-pane[hidden]{display:none!important}
+.settings-window .menu-scale-row{padding:0;margin-bottom:14px;gap:8px}
+.settings-window .menu-scale-label{font-size:12px;font-weight:650;color:var(--ink)}
+.settings-window .menu-sep{background:var(--line);margin:9px 0}
+.settings-window .breed-pills,.keyboard-choice-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;max-height:none;overflow:visible}
+.settings-window .breed-pill,.keyboard-choice{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:4px;padding:6px 3px;border-radius:10px;border:1px solid var(--line,#e5e0d8);background:var(--paper,#fffefa);color:var(--ink,#302e2b);cursor:pointer;transition:background-color .15s,border-color .15s;white-space:normal;text-align:center}
+.settings-window .breed-pill .cat-choice-avatar{width:46px;height:46px;flex:0 0 46px;background:transparent;object-fit:contain;border-radius:0}
+.settings-window .breed-pill span,.keyboard-choice span{font-size:11px;line-height:1.3;font-weight:600;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.settings-window .breed-pill.active,.keyboard-choice.active{background:var(--selected,#f2edf9);border-color:var(--accent,#9078bc);box-shadow:inset 0 0 0 1px var(--accent,#9078bc);color:var(--ink,#302e2b)}
+.settings-window .breed-pill:hover,.keyboard-choice:hover{border-color:#b6a5c6}
+.keyboard-choice-preview{display:block;width:100%;height:33px;object-fit:contain}
+.keyboard-custom-colors{color:var(--muted,#827a73);font-size:12px}
+.keyboard-custom-colors summary{font-weight:600}
+.keyboard-custom-preview{display:block;width:min(240px,100%);height:auto;margin:8px auto}
+.settings-window .keyboard-color-fields{gap:8px}
+.settings-window .menu-item{color:var(--ink);padding:8px 4px;font-size:12px}
+.settings-window .menu-item:hover{background:#ece8e2}
+.settings-window .menu-check{width:26px;height:16px;position:relative;background:#d7d1cb;border-radius:20px;color:transparent!important;font-size:0;flex:none}
+.settings-window .menu-check:before{content:"";position:absolute;width:12px;height:12px;top:2px;left:2px;border-radius:50%;background:white;transition:transform .16s}
+.settings-window .menu-check:not(:empty){background:#9078bc}.settings-window .menu-check:not(:empty):before{transform:translateX(10px)}
+.settings-window .kb-pill,.settings-window .scale-pill{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 4px;font:500 12px "Microsoft JhengHei UI",system-ui}
+.settings-window .kb-pill.active,.settings-window .scale-pill.active{background:var(--selected);border-color:var(--accent);font-weight:650}
+.settings-window select,.settings-window input[type=number],.settings-window input[type=text]{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:30px;max-width:100%;outline:0;user-select:text;-webkit-user-select:text}
+.settings-window select:focus,.settings-window input[type=number]:focus,.settings-window input[type=text]:focus{border-color:var(--accent)}
+.settings-window .menu-scale-row>label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.settings-window .menu-scale-row>label select{max-width:64%;min-width:104px}
+.settings-window .keyboard-color-field input{border:1px solid var(--line);width:35px;height:26px;background:var(--paper)}
+.settings-window .scale-value-btn,.settings-window .menu-hint{background:#eee9f4;color:#68597e}
+.settings-window .ime-auto-status,.settings-window .scale-ticks{color:var(--muted)}
+.settings-window .scale-slider{background:linear-gradient(to right,var(--accent) var(--pct,61.5%),#e5e0da var(--pct,61.5%))}
+.settings-window .scale-slider::-webkit-slider-thumb{background:var(--accent);border:2px solid var(--paper);box-shadow:0 0 0 1px var(--accent)}

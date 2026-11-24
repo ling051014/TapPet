@@ -440,3 +440,13 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .skin-btn .cat-choice-avatar { width:30px;height:30px;object-fit:contain;border-radius:50%;background:var(--stage-light); }
 
 #windows-published-version { overflow-wrap:anywhere; }
+
+#web-keyboard-colors{max-width:none}
+#web-keyboard-colors .keyboard-choice-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#web-keyboard-colors .keyboard-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:6px 4px;background:var(--surface);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:11px;cursor:pointer}
+#web-keyboard-colors .keyboard-choice.active{background:var(--control-skin-bg);border-color:var(--control-skin-border);box-shadow:inset 0 0 0 1px var(--control-skin-border)}
+#web-keyboard-colors .keyboard-choice-preview{width:100%;height:30px;object-fit:contain}
+#web-keyboard-colors .keyboard-custom-preview{display:block;width:min(100%,220px);margin:8px auto}
+.skin-pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.skin-pills .skin-btn{flex-direction:column;justify-content:center;gap:3px;border-radius:10px;min-width:0;white-space:normal;text-align:center;padding:5px;font-size:11px}
+.skin-pills .skin-btn .cat-choice-avatar{width:37px;height:37px;object-fit:contain;background:transparent}

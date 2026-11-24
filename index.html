@@ -15,76 +15,27 @@
       <button class="update-toast-close" id="btn-toast-close" type="button" title="稍後提醒">×</button>
     </div>
 
+    <div id="quick-menu" class="quick-menu hidden" role="menu">
+      <button type="button" id="open-settings" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.5-2 .9L5 5l-2 3.5 2 1.8v3.4l-2 1.8L5 19l2.4-1.4 2 .9L10 21h4l.6-2.5 2-.9L19 19l2-3.5-2-1.8v-3.4l2-1.8L19 5l-2.4 1.4-2-.9L14 3z"/></svg>開啟設定視窗</button>
+      <button type="button" id="quick-quit" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v9M6 5a9 9 0 1 0 12 0"/></svg>結束桌面寵物</button>
+    </div>
     <div id="context-menu" class="context-menu hidden">
-      <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat-TW</div>
-      <div class="menu-build-version" id="menu-build-version"></div>
+      <header class="settings-header"><div class="settings-title"><img id="settings-brand" alt="" width="36" height="36"><div><div class="menu-header" id="menu-header">KuroCat-TW</div><div class="menu-build-version" id="menu-build-version"></div></div></div></header>
+      <nav class="settings-tabs" aria-label="設定分類"><button class="active" type="button" data-settings-tab="appearance" aria-pressed="true">外觀</button><button type="button" data-settings-tab="interaction" aria-pressed="false">互動</button><button type="button" data-settings-tab="system" aria-pressed="false">系統</button></nav>
+      <section id="settings-appearance" class="settings-pane">
       <div class="menu-scale-row">
-        <span class="menu-scale-label">角色外觀（支援 MCP 自訂）</span>
+        <span class="menu-scale-label">貓咪外觀</span>
         <div class="breed-pills" id="breed-pills">
           <!-- 由正式引擎產生貓咪頭像與品種 -->
         </div>
       </div>
       <div class="menu-sep"></div>
       <div class="menu-scale-row"><span class="menu-scale-label">鍵盤配色</span><div id="keyboard-colors" class="keyboard-colors"></div></div>
-      <div class="menu-sep"></div>
       <div class="menu-scale-row">
         <span class="menu-scale-label">渲染模式</span>
         <div class="kb-pills"><button class="kb-pill active" data-render-mode="2d" type="button">2D 手繪</button><button class="kb-pill" data-render-mode="3d" type="button">3D 立體</button></div>
         <small id="render-mode-status" role="status"></small>
-        <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
-        <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
-        <label>3D 項圈 <select id="collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option></select></label>
-        <label>3D 耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
-        <label>固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label>
-        <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧</option><option value="edge">邊緣</option><option value="custom">自訂</option></select></label>
-        <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="space, enter" style="width:110px"></label>
       </div>
-      <div class="menu-sep"></div>
-      <button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
-        <span>輸密碼自動閉眼防偷窺</span>
-        <span class="menu-check" id="chk-privacy">✓</span>
-      </button>
-      <button class="menu-item" data-action="toggle-bubbles">
-        <span>懸浮按鍵氣泡</span>
-        <span class="menu-check" id="chk-bubbles">✓</span>
-      </button>
-      <div class="menu-scale-row">
-        <span class="menu-scale-label">按鍵氣泡文字</span>
-        <div class="kb-pills bubble-mode-pills" role="group" aria-label="按鍵氣泡輸入法模式">
-          <button class="kb-pill active" data-bubble-mode="auto" type="button" aria-pressed="true" title="Windows 自動判斷作用中輸入法與工作列中／英模式；不讀取輸入內容">自動偵測</button>
-          <button class="kb-pill" data-bubble-mode="english" type="button" aria-pressed="false">英文</button>
-          <button class="kb-pill" data-bubble-mode="zhuyin" type="button" aria-pressed="false" title="台灣標準大千式注音鍵位">注音</button>
-        </div>
-        <small id="ime-auto-status" class="ime-auto-status">尚未偵測</small>
-      </div>
-      <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖">
-        <span>鎖定滑鼠穿透（Alt 解鎖）</span>
-        <span class="menu-check" id="chk-lock"></span>
-      </button>
-      <button class="menu-item" data-action="toggle-sound">
-        <span>摸頭呼嚕聲</span>
-        <span class="menu-check" id="chk-sound">✓</span>
-      </button>
-      <button class="menu-item" data-action="toggle-top">
-        <span>始終置頂顯示</span>
-        <span class="menu-check" id="chk-top">✓</span>
-      </button>
-      <button class="menu-item" data-action="toggle-autostart">
-        <span>開機自動啟動</span>
-        <span class="menu-check" id="chk-autostart"></span>
-      </button>
-      <div class="menu-sep"></div>
-      <button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
-      <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
-      <button class="menu-item" data-action="toggle-mcp">
-        <span>開啟 MCP 擴充功能</span>
-        <span class="menu-check" id="chk-mcp">✓</span>
-      </button>
-      <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
-        <span>複製 MCP 設定</span>
-        <span class="menu-hint" id="mcp-copy-hint">AI 捏貓</span>
-      </button>
-      <div class="menu-sep"></div>
       <div class="menu-scale-row">
         <span class="menu-scale-label">鍵盤配列與方向</span>
         <div class="kb-pills">
@@ -118,6 +69,65 @@
           </div>
         </div>
       </div>
+      </section>
+      <section id="settings-interaction" class="settings-pane" hidden>
+      <div class="menu-scale-row">
+        <span class="menu-scale-label">互動與配件</span>
+        <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
+        <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
+        <label>3D 項圈 <select id="collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option></select></label>
+        <label>3D 耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
+         <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧</option><option value="edge">邊緣</option><option value="custom">自訂</option></select></label>
+        <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="space, enter" style="width:110px"></label>
+      </div>
+      <div class="menu-sep"></div>
+      <button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
+        <span>輸密碼自動閉眼防偷窺</span>
+        <span class="menu-check" id="chk-privacy">✓</span>
+      </button>
+      <button class="menu-item" data-action="toggle-bubbles">
+        <span>懸浮按鍵氣泡</span>
+        <span class="menu-check" id="chk-bubbles">✓</span>
+      </button>
+      <div class="menu-scale-row">
+        <span class="menu-scale-label">按鍵氣泡文字</span>
+        <div class="kb-pills bubble-mode-pills" role="group" aria-label="按鍵氣泡輸入法模式">
+          <button class="kb-pill active" data-bubble-mode="auto" type="button" aria-pressed="true" title="Windows 自動判斷作用中輸入法與工作列中／英模式；不讀取輸入內容">自動偵測</button>
+          <button class="kb-pill" data-bubble-mode="english" type="button" aria-pressed="false">英文</button>
+          <button class="kb-pill" data-bubble-mode="zhuyin" type="button" aria-pressed="false" title="台灣標準大千式注音鍵位">注音</button>
+        </div>
+        <small id="ime-auto-status" class="ime-auto-status">尚未偵測</small>
+      </div>
+      <button class="menu-item" data-action="toggle-sound">
+        <span>摸頭呼嚕聲</span><span class="menu-check" id="chk-sound">✓</span>
+      </button>
+      </section>
+      <section id="settings-system" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">桌面與啟動</span><label>固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label></div>
+      <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖">
+        <span>鎖定滑鼠穿透（Alt 解鎖）</span>
+        <span class="menu-check" id="chk-lock"></span>
+      </button>
+       <button class="menu-item" data-action="toggle-top">
+        <span>始終置頂顯示</span>
+        <span class="menu-check" id="chk-top">✓</span>
+      </button>
+      <button class="menu-item" data-action="toggle-autostart">
+        <span>開機自動啟動</span>
+        <span class="menu-check" id="chk-autostart"></span>
+      </button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
+      <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
+      <button class="menu-item" data-action="toggle-mcp">
+        <span>開啟 MCP 擴充功能</span>
+        <span class="menu-check" id="chk-mcp">✓</span>
+      </button>
+      <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
+        <span>複製 MCP 設定</span>
+        <span class="menu-hint" id="mcp-copy-hint">AI 捏貓</span>
+      </button>
+      <div class="menu-sep"></div>
       <div class="menu-sep"></div>
       <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
         <span>建立桌面圖示</span>
@@ -130,9 +140,7 @@
         <span>檢查更新</span>
         <span class="menu-hint" id="update-hint">開發中</span>
       </button>
-      <button class="menu-item danger" data-action="quit">
-        <span>結束 KuroCat-TW</span>
-      </button>
+      </section>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

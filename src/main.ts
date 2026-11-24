@@ -1,3 +1,4 @@
+import brandLogo from '../website/public/assets/kurocat-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {mountKeyboardColorControls} from './keyboardColorControls';
 import {catAvatar} from './catAvatar';
@@ -114,6 +115,9 @@ let settings: AppSettings = {
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
 
+const isSettingsWindow = getCurrentWindow().label === 'settings';
+document.body.classList.toggle('settings-window',isSettingsWindow);
+const quickMenu = document.getElementById('quick-menu') as HTMLDivElement;
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 const menuEl = document.getElementById('context-menu') as HTMLDivElement;
 const breedPillsEl = document.getElementById('breed-pills') as HTMLDivElement;
@@ -125,18 +129,24 @@ const btnToastInstallEl = document.getElementById('btn-toast-install') as HTMLBu
 const btnToastOpenEl = document.getElementById('btn-toast-open') as HTMLButtonElement;
 const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButtonElement;
 const engine = new RendererHost(canvas);
-const keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors});});
+const keyboardColorControls=isSettingsWindow?mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors});}):null;
+if(isSettingsWindow){menuEl.classList.remove('hidden');(document.getElementById('settings-brand') as HTMLImageElement).src=brandLogo;}
+function selectSettingsTab(tab:string):void{
+  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]')){
+    const active=b.dataset.settingsTab===tab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+  }
+  for(const p of document.querySelectorAll<HTMLElement>('.settings-pane'))p.hidden=p.id!=='settings-'+tab;
+}
 
 function renderBreedPills(): void {
-  if (!breedPillsEl) return;
+  if (!isSettingsWindow || !breedPillsEl) return;
   breedPillsEl.innerHTML = '';
   for (const cat of catList) {
     const btn = document.createElement('button');
     btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
     btn.type='button';const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(cat),name);btn.setAttribute('aria-pressed',String(cat.id===settings.catBreed));
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
-    btn.style.setProperty('--pill-accent', accent);
+    btn.title=cat.name;
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);
   }
@@ -203,16 +213,14 @@ function syncMenuUI(): void {
   if(buildLabel)buildLabel.textContent=buildCommit?`v${appVersion} · ${buildCommit}`:`v${appVersion} · 本機建置`;
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
-    const emoji = activeCat.emoji || '🐱';
-    headerEl.textContent = `${emoji} KuroCat-TW ${activeCat.name}`;
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.textContent = 'KuroCat-TW';
   }
 
   engine.showKeyBubbles = settings.showKeyBubbles;
   engine.setCatAppearance(activeCat?.id || 'black', activeCat);
   engine.setKeyboardConfig(kbLayout, kbOrient);
-  const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine.setKeyboardColors(keyboardColors);keyboardColorControls.sync(keyboardColors);
-  if (!sliderDragging) {
+  const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine.setKeyboardColors(keyboardColors);keyboardColorControls?.sync(keyboardColors);
+  if (!sliderDragging || !isSettingsWindow) {
     engine.setRenderScale(settings.scale);
   }
   catAudio.setEnabled(settings.soundEnabled);
@@ -230,7 +238,7 @@ function syncMenuUI(): void {
     }
     if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2D';
   };
-  void engine.setRenderMode(desired).then(syncRender);
+  if(isSettingsWindow)syncRender(desired);else void engine.setRenderMode(desired).then(syncRender);
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
     const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
     if(!el)continue;
@@ -239,23 +247,18 @@ function syncMenuUI(): void {
   }
 }
 
-function closeContextMenu(): void {
-  if (!menuEl.classList.contains('hidden')) {
-    menuEl.classList.add('hidden');
-    void invoke('set_menu_open', { open: false });
+function closeContextMenu():void{
+  if(isSettingsWindow)return;
+  if(!quickMenu.classList.contains('hidden')){
+    quickMenu.classList.add('hidden');void invoke('set_menu_open',{open:false});
   }
 }
-
-function openContextMenu(clientX: number, clientY: number): void {
-  syncMenuUI();
-  menuEl.classList.remove('hidden');
-  void invoke('set_menu_open', { open: true });
-
-  const rect = menuEl.getBoundingClientRect();
-  const maxX = Math.max(8, window.innerWidth - rect.width - 8);
-  const maxY = Math.max(8, window.innerHeight - rect.height - 8);
-  menuEl.style.left = `${Math.max(8, Math.min(clientX, maxX))}px`;
-  menuEl.style.top = `${Math.max(8, Math.min(clientY, maxY))}px`;
+function openContextMenu(clientX:number,clientY:number):void{
+  if(isSettingsWindow)return;
+  quickMenu.classList.remove('hidden');void invoke('set_menu_open',{open:true});
+  const rect=quickMenu.getBoundingClientRect();
+  quickMenu.style.left=Math.max(4,Math.min(clientX,window.innerWidth-rect.width-4))+'px';
+  quickMenu.style.top=Math.max(4,Math.min(clientY,window.innerHeight-rect.height-4))+'px';
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -327,7 +330,7 @@ function hideUpdateToast(): void {
   }
   if (!updateToastEl.classList.contains('hidden')) {
     updateToastEl.classList.add('hidden');
-    void invoke('set_update_banner_open', { open: false });
+    if(!isSettingsWindow)void invoke('set_update_banner_open', { open: false });
   }
 }
 
@@ -344,7 +347,7 @@ function showUpdateToast(
   btnToastInstallEl.disabled = Boolean(options.busy);
   btnToastOpenEl.classList.toggle('hidden', !options.showOpen);
   updateToastEl.classList.remove('hidden');
-  void invoke('set_update_banner_open', { open: true });
+  if(!isSettingsWindow)void invoke('set_update_banner_open', { open: true });
 
   if (options.autoHideMs && options.autoHideMs > 0) {
     toastAutoHideTimer = window.setTimeout(() => {
@@ -447,7 +450,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
-  engine.start();
+  if(!isSettingsWindow)engine.start();
   gameActive=await invoke<boolean>('get_game_active').catch(()=>false);
   await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
 
@@ -509,6 +512,7 @@ async function bootstrap(): Promise<void> {
       const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
       updateScaleSliderVisual(nextScale);
       engine.setRenderScale(nextScale);
+      // 設定視窗本身不渲染桌寵，使用 change 事件持久化並同步主視窗。
     });
     const commitSliderScale = () => {
       sliderDragging = false;
@@ -553,6 +557,12 @@ async function bootstrap(): Promise<void> {
 
   await listen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
+    if(isSettingsWindow){
+      const status=document.getElementById('ime-auto-status');
+      if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文／非注音':'尚未辨識目前輸入法';
+      if(status&&p.kind==='resetInputs')status.textContent='尚未偵測';
+      return;
+    }
     switch (p.kind) {
       case 'keyDown':
         if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine.privacyMode) {
@@ -594,6 +604,7 @@ async function bootstrap(): Promise<void> {
   });
 
   await listen<WindowCursorInfo>('kuro-cursor', (ev) => {
+    if(isSettingsWindow)return;
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
     engine.onWindowCursor(c.relX, c.relY, c.overCat);
@@ -626,9 +637,14 @@ async function bootstrap(): Promise<void> {
     openContextMenu(e.clientX, e.clientY);
   });
 
-  window.addEventListener('blur', () => {if(!keyboardColorControls.isPicking())closeContextMenu();});
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeContextMenu();
+  document.getElementById('open-settings')?.addEventListener('click',()=>{
+    closeContextMenu();void invoke('open_settings_window').catch(err=>showUpdateToast(String(err),{autoHideMs:4000}));
+  });
+  document.getElementById('quick-quit')?.addEventListener('click',()=>{closeContextMenu();void invoke('quit_app');});
+  for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]'))btn.addEventListener('click',()=>selectSettingsTab(btn.dataset.settingsTab||'appearance'));
+  window.addEventListener('blur',()=>{if(!isSettingsWindow)closeContextMenu();});
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){if(isSettingsWindow)void getCurrentWindow().hide();else closeContextMenu();}
   });
 
   menuEl.addEventListener('change', e=>{

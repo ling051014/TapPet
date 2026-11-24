@@ -179,6 +179,30 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch
 }
 
+/// 獨立設定視窗放在桌寵左側，左側不足時放右側；不改變桌寵的位置或縮放。
+pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
+    let win=app.get_webview_window("settings").ok_or("設定視窗不存在")?;
+    if win.is_visible().unwrap_or(false) { win.set_focus().map_err(|e|e.to_string())?; return Ok(()); }
+    if let Some(pet)=app.get_webview_window("main") {
+        if let (Ok(p),Ok(ps),Ok(ws),Ok(Some(m)))=(pet.outer_position(),pet.outer_size(),win.outer_size(),pet.current_monitor()) {
+            let a=m.work_area();
+            let gap=(16.0*m.scale_factor()).round() as i32;
+            let left=a.position.x;let top=a.position.y;
+            let right=left+a.size.width as i32;let bottom=top+a.size.height as i32;
+            let ww=ws.width as i32;let wh=ws.height as i32;
+            let left_x=p.x-ww-gap;let right_x=p.x+ps.width as i32+gap;
+            let x=if left_x>=left {left_x} else if right_x+ww<=right {right_x} else {left+gap};
+            let y=p.y.max(top).min((bottom-wh).max(top));
+            let _=win.set_position(PhysicalPosition::new(x.max(left).min((right-ww).max(left)),y));
+        }
+    }
+    win.show().map_err(|e|e.to_string())?;
+    win.set_focus().map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+fn open_settings_window(app: AppHandle) -> Result<(), String> { show_settings_window(&app) }
+
 #[tauri::command]
 fn set_menu_open(state: State<'_, AppState>, open: bool) {
     state.menu_open.store(open, Ordering::Relaxed);
@@ -1173,6 +1197,13 @@ pub fn run() {
 
             Ok(())
         })
+        .on_window_event(|win,event|{
+            if win.label()=="settings" {
+                if let tauri::WindowEvent::CloseRequested {api,..}=event {
+                    api.prevent_close();let _=win.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_settings,
             get_cats,
@@ -1182,6 +1213,7 @@ pub fn run() {
             get_game_active,
             get_app_version,
             update_settings,
+            open_settings_window,
             set_menu_open,
             set_dragging,
             set_update_banner_open,

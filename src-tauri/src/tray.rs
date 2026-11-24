@@ -19,6 +19,7 @@ fn default_tray_tooltip() -> &'static str {
 }
 
 pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
+    let open_settings=MenuItem::with_id(app,"open_settings","開啟設定視窗",true,None::<&str>)?;
     let toggle_show = MenuItem::with_id(app, "toggle_show", "顯示 / 隱藏小黑貓", true, None::<&str>)?;
     let pause_guard = CheckMenuItem::with_id(
         app,
@@ -208,6 +209,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
+            &open_settings,
             &toggle_show,
             &pause_guard,
             &restart_as_admin,
@@ -234,6 +236,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
+            &open_settings,
             &toggle_show,
             &pause_guard,
             &sep1,
@@ -259,6 +262,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
+            &open_settings,
             &toggle_show,
             &pause_guard,
             &sep1,
@@ -327,6 +331,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         .on_menu_event(move |app, event| {
             let state = app.state::<AppState>();
             match event.id().as_ref() {
+                "open_settings" => { let _=crate::show_settings_window(app); }
                 "toggle_show" => {
                     let on_top = state.settings.lock().unwrap().always_on_top;
                     if state.paused_guard.load(std::sync::atomic::Ordering::SeqCst) {

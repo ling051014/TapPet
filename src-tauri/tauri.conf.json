@@ -26,6 +26,23 @@
         "skipTaskbar": true,
         "focus": false,
         "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required"
+      },
+      {
+        "label": "settings",
+        "title": "KuroCat-TW · 設定",
+        "url": "index.html",
+        "width": 440,
+        "height": 690,
+        "minWidth": 370,
+        "minHeight": 460,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false,
+        "shadow": true,
+        "alwaysOnTop": false,
+        "skipTaskbar": false,
+        "visible": false,
+        "focus": false
       }
     ],
     "security": {
