@@ -148,7 +148,10 @@ try {
     await page.locator('#trial-controls').screenshot({path:'website-preview/'+name+'-controls.png'});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal((await colors()).duration,0);
-    await page.locator('[data-layout="65"]').click();
+    await page.locator('[data-layout="laptop"]').click();
+    assert.equal(await page.locator('[data-layout="laptop"]').innerText(),'筆電鍵盤');
+    assert.equal(await page.locator('[data-layout="108"]').innerText(),'全108鍵');
+    assert.match(await page.locator('#stage-status-pill').innerText(),/筆電鍵盤/);
     await checkThumb('.seg-control:has([data-layout])');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#gallery-state-filter').scrollIntoViewIfNeeded();

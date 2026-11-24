@@ -38,7 +38,7 @@ try {
       let n=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]===r&&pixels[i+1]===g&&pixels[i+2]===b&&pixels[i+3]===255)n++;
       return n;
     };
-    original.setKeyboardConfig('65','cat');original.setKeyboardColors({});original.drawKeyboard(ctx);
+    original.setKeyboardConfig('laptop','cat');original.setKeyboardColors({});original.drawKeyboard(ctx);
     if(countColor(212,214,209)>0)throw Error('2D 舊淺灰底板仍存在');
     if(countColor(31,33,38)<10)throw Error('2D 深色底板沒有實際渲染');
     shots['2d-keyboard-default']=c.toDataURL('image/png');

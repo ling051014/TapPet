@@ -290,13 +290,13 @@ jobs:
           b.keyDown(83,s,t+10,0.49,0.72);
           b.keyDown(68,d,t+20,0.53,0.72);
           assert.equal(b.snapshot().pressedKeys,3);
-          const triple=b.chooseKeys(false,'cat','65');
+          const triple=b.chooseKeys(false,'cat','laptop');
           assert(triple.left && triple.right && triple.hind, '三鍵按住時雙爪與後腳均須分配');
           assert.equal(new Set([triple.left.id,triple.right.id,triple.hind.id]).size,3);
           b.keyUp(83);
           assert.equal(b.snapshot().pressedKeys,2);
-          assert.equal(b.chooseKeys(false,'cat','65').hind,null,'剩下兩鍵時，後腳應收回');
-          const combo=b.chooseKeys(true,'cat','65');
+          assert.equal(b.chooseKeys(false,'cat','laptop').hind,null,'剩下兩鍵時，後腳應收回');
+          const combo=b.chooseKeys(true,'cat','laptop');
           assert.equal(combo.left,null,'滑鼠操作時左爪應空出握滑鼠');
           assert(combo.right && combo.hind,'滑鼠加兩鍵時，右爪與後腳需要分工');
           b.reset();
@@ -395,7 +395,7 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const orange=BUILTIN_WEB_CATS.find(x=>x.id==='orange-tabby');
             const results=[];
-            for(const layout of ['65','108']){
+            for(const layout of ['laptop','108']){
               const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
               const e=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
               e.setCatAppearance(orange.id,orange);e.setKeyboardConfig(layout,'cat');
@@ -466,7 +466,7 @@ jobs:
               if(ZHUYIN_STANDARD_KEYS[vk]!==symbol)throw Error('注音對照錯誤 '+vk);
             }
             const results=[];
-            for(const layout of ['65','108']){
+            for(const layout of ['laptop','108']){
               const canvas=document.createElement('canvas');
               canvas.width=540;canvas.height=456;
               const e=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
@@ -489,7 +489,7 @@ jobs:
                 if(vk===0x20){
                   if(!bubble.isSpace)throw Error('注音不得修改空白鍵形狀');
                 }else if(vk===0x60){
-                  const numpadExpected=layout==='108'?'Num0':'0';
+                  const numpadExpected='Num0';
                   if(bubble.label!==numpadExpected)throw Error('注音模式不可更改數字鍵盤原鍵名');
                 }else if(bubble.label!==wanted){
                   throw Error(layout+'/'+mode+'/'+vk+': 顯示 '+bubble.label+'，預期 '+wanted);
@@ -567,7 +567,7 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS.filter(x=>x.id!=='black'&&x.id!=='ragdoll')){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
@@ -632,7 +632,7 @@ jobs:
               {yaw:0,pitch:.45,tilt:.055,turn:0,lean:0,sway:0,sleep:1},
             ];
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
@@ -695,7 +695,7 @@ jobs:
                 canvas.width=420;canvas.height=440;
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);
-                engine.setKeyboardConfig('65','cat');
+                engine.setKeyboardConfig('laptop','cat');
                 engine.headYaw=pose.yaw;
                 engine.headTilt=pose.tilt;
                 engine.earTwitchLeft=0.65;
@@ -756,7 +756,7 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const results=[];
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 for(const state of ['three-keys','combo']){
                   const canvas=document.createElement('canvas');
                   canvas.style.width=(layout==='108'?540:420)+'px';
@@ -834,7 +834,7 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const checked=[];
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
                 const ctx=canvas.getContext('2d');
@@ -969,7 +969,7 @@ jobs:
             const targetStates=['idle','pet-head','pet-back','sleep','privacy'];
             const result=[];
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 for(const state of targetStates){
                   const canvas=document.createElement('canvas');
                   canvas.style.width=(layout==='108'?540:420)+'px';
@@ -1058,7 +1058,7 @@ jobs:
             const near=(a,b)=>Math.abs(a-b)<.02;
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
@@ -1167,11 +1167,52 @@ jobs:
             writeFileSync('assets/preview_'+cats[i][1]+'.jpg',jpg);
             console.log(cats[i][0]+': '+sheet.count+' 個狀態、'+sheet.width+'×'+sheet.height+'、'+jpg.length+' bytes');
           }
+          // 實際鍵位驗收：兩種配列均不合併實體按鍵，檢查重疊與落點。
+          const laptopChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
+            if(normalizeKeyboardLayoutId('65')!=='laptop'||normalizeKeyboardLayoutId('108')!=='108')throw Error('鍵盤遷移錯誤');
+            const laptop=getKeyboardLayout('laptop'),full=getKeyboardLayout('108');
+            if(laptop.keys.length!==101||full.keys.length!==108)throw Error('鍵數不正確');
+            const expected=[[0x1b,'esc'],[0xc0,'grave'],[0x31,'1'],[0x60,'np_0'],[0x61,'np_1'],[0x6d,'np_sub'],[0xbd,'minus'],[0x0d,'enter'],[0x10d,'np_ent'],[0x08,'bs'],[0x2e,'del'],[0x24,'home'],[0x23,'end'],[0x21,'pgup'],[0x22,'pgdn'],[0x2d,'ins'],[0xa3,'rctrl'],[0xa5,'ralt'],[0x25,'left'],[0x26,'up'],[0x27,'right'],[0x28,'down']];
+            for(let i=0;i<12;i++)expected.push([0x70+i,'f'+(i+1)]);
+            for(const id of ['laptop','108']){
+              const def=getKeyboardLayout(id),ids=new Set(),codes=new Map();
+              for(const key of def.keys){
+                const y=key.rowY??key.row,h=key.rowSpan??1;
+                if(ids.has(key.id)||key.uStart<0||y<0||key.uStart+key.uWidth>def.totalUnits+1e-6||y+h>def.totalRows+1e-6)throw Error(id+' 鍵位越界或重複 '+key.id);
+                ids.add(key.id);
+                for(const vk of key.vkCodes){if(codes.has(vk))throw Error(id+' 鍵碼重複 '+key.id+'/'+codes.get(vk));codes.set(vk,key.id);}
+                for(const other of def.keys){
+                  if(other.id===key.id)continue;
+                  const oy=other.rowY??other.row,oh=other.rowSpan??1;
+                  if(Math.min(key.uStart+key.uWidth,other.uStart+other.uWidth)-Math.max(key.uStart,other.uStart)>1e-6&&Math.min(y+h,oy+oh)-Math.max(y,oy)>1e-6)throw Error(id+' 鍵帽重疊 '+key.id+'/'+other.id);
+                }
+              }
+              for(const [vk,keyId] of expected)if(resolveKeyByVk(vk,id)?.id!==keyId)throw Error(id+' 鍵碼錯誤 '+vk);
+              const cv=document.createElement('canvas');cv.width=540;cv.height=456;
+              const engine=new KuroCatEngine(cv,{embedded:true,snapshot:true});
+              if(engine.keyboardLayout!=='laptop')throw Error('預設不是筆電鍵盤');
+              for(const orientation of ['cat','viewer']){
+                engine.setKeyboardConfig(id,orientation);
+                for(const [vk,keyId] of expected){
+                  engine.clearHeldInputs();engine.bubbles.length=0;engine.onKeyDown(vk,false,false);
+                  const target=engine.getKeyWorldCenter(resolveKeyByVk(vk,id));
+                  if(!engine.keyAnims.get(keyId)?.pressed||!Number.isFinite(target.x)||!Number.isFinite(target.y))throw Error(id+'/'+orientation+' 按鍵未落在實際鍵帽 '+keyId);
+                  const bubble=engine.bubbles.at(-1);
+                  if(!bubble||Math.abs(bubble.x-target.x)>.15)throw Error(id+'/'+orientation+' 氣泡未對準 '+keyId);
+                  engine.onKeyUp(vk);
+                }
+              }
+            }
+            return {laptop:laptop.keys.length,full:full.keys.length};
+          });
+          console.log('筆電鍵盤／全108鍵驗收：'+JSON.stringify(laptopChecks));
+
           // 回歸測試：新鍵帽氣泡的 X 必須與鍵位投影一致，之後按鍵不能推走舊氣泡。
           const bubbleResults=await page.evaluate(async()=>{
             const {KuroCatEngine,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
             const tests=[];
-            for(const layout of ['65','108']){
+            for(const layout of ['laptop','108']){
               for(const orientation of ['cat','viewer']){
                 const canvas=document.createElement('canvas');
                 canvas.style.width='540px';
@@ -1217,7 +1258,7 @@ jobs:
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
             const cases=[],sheets={};
             for(const skin of BUILTIN_WEB_CATS){
-              for(const layout of ['65','108']){
+              for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
@@ -1272,7 +1313,7 @@ jobs:
                   throw Error(skin.id+'/'+layout+': 睡眠尾巴仍被臀部遮住');
                 if(bodyCtx.getImageData(Math.round(p.startX),Math.round(p.startY),1,1).data[3]<180)
                   throw Error(skin.id+'/'+layout+': 尾巴根部離開臀部');
-                if(layout==='65')sheets[skin.id]=sheet.toDataURL('image/png');
+                if(layout==='laptop')sheets[skin.id]=sheet.toDataURL('image/png');
                 cases.push(skin.id+'/'+layout);
               }
             }
