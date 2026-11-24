@@ -42,8 +42,8 @@ pub enum InputEvent {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum KeySource {
-    Primary = 0, // Windows 使用 WH_KEYBOARD_LL；macOS 使用 CGEventTap
-    Hid = 1,     // macOS 使用 IOHIDManager，可處理 Karabiner 虛擬 HID 鍵盤及安全輸入
+    Primary = 0, // Windows 低階 Hook 備援；macOS CGEventTap
+    Hid = 1,     // Windows Raw Input；macOS IOHIDManager
 }
 
 enum RawHookMsg {
@@ -58,6 +58,8 @@ enum RawHookMsg {
         source: KeySource,
     },
     PrivateActivity,
+    #[cfg(windows)]
+    ResetDevices,
     MouseDown(&'static str),
     MouseUp(&'static str),
     MouseWheel(i16),
@@ -71,6 +73,7 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 
 // 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
+    if HOOKS_PAUSED.load(Ordering::SeqCst) { return; }
     if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
         match event {
             RawHookMsg::KeyDown { vk, .. } => {
@@ -99,6 +102,10 @@ pub fn set_password_privacy_active(active: bool) {
 static WIN_HOOK_TID: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
 const WM_KURO_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP 訊息偏移量 +7
+#[cfg(windows)]
+static RAW_KEYBOARD_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static RAW_MOUSE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -316,6 +323,13 @@ pub fn start_global_hooks(app: AppHandle) {
             if paused { continue; }
             if let Some(msg) = msg {
                 match msg {
+                    #[cfg(windows)]
+                    RawHookMsg::ResetDevices => {
+                        published.fill(false); mouse_down.fill(false);
+                        dedup=KeyDeduplicator::new();
+                        ALT_HELD.store(false,Ordering::Relaxed);
+                        emit(InputEvent::ResetInputs);
+                    }
                     RawHookMsg::PrivateActivity => {
                         if private && last_private_pulse.elapsed() >= Duration::from_millis(45) {
                             last_private_pulse = Instant::now();
@@ -380,13 +394,17 @@ pub fn start_global_hooks(app: AppHandle) {
             if last_reconcile.elapsed() >= Duration::from_millis(350) {
                 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState,VK_LBUTTON,VK_RBUTTON,VK_MBUTTON};
                 last_reconcile = Instant::now();
-                // 低階滑鼠 Hook 使用實體按鍵，GetAsyncKeyState 同樣讀取實體按鍵。
+                // Raw Input 自身回報 make/break；不能使用前景權限相關的 GetAsyncKeyState
+                // 覆寫仍按住的硬體按鍵（例如遊戲焦點或系統管理員視窗）。
+                if !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
                 for (i,(vk,name)) in [(VK_LBUTTON,"left"),(VK_RBUTTON,"right"),(VK_MBUTTON,"middle")].iter().enumerate() {
                     if mouse_down[i] && unsafe { GetAsyncKeyState(*vk as i32) as u16 & 0x8000 == 0 } {
                         mouse_down[i] = false;
                         emit(InputEvent::MouseUp { button: name.to_string() });
                     }
                 }
+                }
+                if !RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) {
                 for vk in 1..published.len() {
                     if !dedup.logical_pressed[vk] && !published[vk] { continue; }
                     let os_vk = if vk == 0x10D { 0x0D } else if vk < 256 { vk as i32 } else { continue; };
@@ -399,6 +417,7 @@ pub fn start_global_hooks(app: AppHandle) {
                             emit(InputEvent::KeyUp { vk: vk as u32, scan: 0 });
                         }
                     }
+                }
                 }
             }
             #[cfg(not(windows))]
@@ -453,7 +472,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
         CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
-    if code >= 0 {
+    if code >= 0 && !HOOKS_PAUSED.load(Ordering::SeqCst) && !RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) {
         let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
         let msg = wparam as u32;
         // 區分數字鍵盤 Enter（具有 LLKHF_EXTENDED=0x01 的 VK_RETURN）與主鍵盤 Enter，供 108 鍵配置使用
@@ -492,7 +511,7 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: usize, lparam: isiz
         WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
     };
 
-    if code >= 0 {
+    if code >= 0 && !HOOKS_PAUSED.load(Ordering::SeqCst) && !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
         let ms = &*(lparam as *const MSLLHOOKSTRUCT);
         let msg = wparam as u32;
         if let Some(tx) = HOOK_TX.get() {
@@ -532,64 +551,222 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: usize, lparam: isiz
     CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
 }
 
+// Raw Input 的 VKey 為實體按鍵代碼；延伸旗標保留左右修飾鍵及數字 Enter。
+// 不呼叫 ToUnicode、不讀取焦點文字、不修改作業系統的鍵鼠輸入。
+#[cfg(windows)]
+fn raw_keyboard_vk(vk:u16,scan:u16,flags:u16)->Option<u32>{
+    if vk==0 || vk==0xff || scan==0xff { return None; }
+    let extended=flags & 2 != 0;
+    Some(match vk {
+        0x10 => if scan==0x36 {0xa1} else {0xa0},
+        0x11 => if extended {0xa3} else {0xa2},
+        0x12 => if extended {0xa5} else {0xa4},
+        0x0d if extended => 0x10d,
+        _ => vk as u32,
+    })
+}
+
+#[cfg(windows)]
+fn raw_registration(hwnd:windows_sys::Win32::Foundation::HWND,usage:u16,enabled:bool)->bool{
+    use windows_sys::Win32::UI::Input::{
+        RegisterRawInputDevices,RAWINPUTDEVICE,RIDEV_INPUTSINK,RIDEV_DEVNOTIFY,RIDEV_REMOVE,
+    };
+    if enabled && hwnd.is_null() {return false;}
+    let device=RAWINPUTDEVICE{
+        usUsagePage:1,usUsage:usage,
+        dwFlags:if enabled {RIDEV_INPUTSINK|RIDEV_DEVNOTIFY} else {RIDEV_REMOVE},
+        hwndTarget:if enabled {hwnd} else {std::ptr::null_mut()},
+    };
+    unsafe {RegisterRawInputDevices(&device,1,std::mem::size_of::<RAWINPUTDEVICE>() as u32)!=0}
+}
+
+#[cfg(windows)]
+fn registered_raw_target(hwnd:windows_sys::Win32::Foundation::HWND,usage:u16)->bool{
+    use windows_sys::Win32::UI::Input::{GetRegisteredRawInputDevices,RAWINPUTDEVICE,RIDEV_INPUTSINK};
+    if hwnd.is_null(){return false;}
+    unsafe{
+        let cb=std::mem::size_of::<RAWINPUTDEVICE>() as u32;
+        let mut count=0;
+        let first=GetRegisteredRawInputDevices(std::ptr::null_mut(),&mut count,cb);
+        if first==u32::MAX||count==0||count>128{return false;}
+        let mut list=vec![std::mem::zeroed::<RAWINPUTDEVICE>();count as usize];
+        let n=GetRegisteredRawInputDevices(list.as_mut_ptr(),&mut count,cb);
+        n!=u32::MAX&&list.iter().take(n as usize).any(|d|
+            d.usUsagePage==1&&d.usUsage==usage&&d.hwndTarget==hwnd&&d.dwFlags&RIDEV_INPUTSINK!=0)
+    }
+}
+
+#[cfg(windows)]
+fn raw_window()->windows_sys::Win32::Foundation::HWND{
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW,RegisterClassW,WNDCLASSW,HWND_MESSAGE};
+    let class:Vec<u16>="KuroCatTwRawInputReceiver".encode_utf16().chain(Some(0)).collect();
+    unsafe{
+        let hmod=GetModuleHandleW(std::ptr::null());
+        let mut wc:WNDCLASSW=std::mem::zeroed();
+        wc.lpfnWndProc=Some(raw_input_window_proc);
+        wc.hInstance=hmod;
+        wc.lpszClassName=class.as_ptr();
+        let _=RegisterClassW(&wc); // 類別可重用；CreateWindowExW 會驗證其有效性。
+        CreateWindowExW(0,class.as_ptr(),class.as_ptr(),0,0,0,0,0,
+            HWND_MESSAGE,std::ptr::null_mut(),hmod,std::ptr::null())
+    }
+}
+
+#[cfg(windows)]
+thread_local!{
+    // 遊戲鎖定游標時，只計算供桌寵動畫使用的虛擬位置；不移動真實游標。
+    static RAW_CURSOR: std::cell::Cell<Option<(i32,i32,i32,i32)>>=const{std::cell::Cell::new(None)};
+    static RAW_MOUSE_EMIT: std::cell::Cell<Option<Instant>>=const{std::cell::Cell::new(None)};
+}
+
+#[cfg(windows)]
+fn raw_mouse_motion(dx:i32,dy:i32,relative:bool,tx:&mpsc::Sender<RawHookMsg>){
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos,GetSystemMetrics,SM_XVIRTUALSCREEN,SM_YVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CYVIRTUALSCREEN,
+    };
+    if dx==0&&dy==0{return;}
+    unsafe{
+        let mut point:POINT=std::mem::zeroed();
+        if GetCursorPos(&mut point)==0{return;}
+        let (x,y)=RAW_CURSOR.with(|slot|{
+            let (mut x,mut y)=(point.x,point.y);
+            if relative{
+                if let Some((last_x,last_y,vx,vy))=slot.get(){
+                    if last_x==point.x&&last_y==point.y{
+                        let left=GetSystemMetrics(SM_XVIRTUALSCREEN);
+                        let top=GetSystemMetrics(SM_YVIRTUALSCREEN);
+                        let right=left.saturating_add(GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1)-1);
+                        let bottom=top.saturating_add(GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1)-1);
+                        x=vx.saturating_add(dx).clamp(left,right);
+                        y=vy.saturating_add(dy).clamp(top,bottom);
+                    }
+                }
+            }
+            slot.set(Some((point.x,point.y,x,y)));
+            (x,y)
+        });
+        // 高回報率滑鼠的原始位移仍持續累計，只有動畫事件節流；不讓數千筆移動堵住按鍵。
+        let now=Instant::now();
+        let send=RAW_MOUSE_EMIT.with(|slot|{
+            if slot.get().is_some_and(|last|now.duration_since(last)<Duration::from_millis(8)){false}
+            else{slot.set(Some(now));true}
+        });
+        if send{let _=tx.send(RawHookMsg::MouseMove{x,y});}
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn raw_input_window_proc(
+    hwnd:windows_sys::Win32::Foundation::HWND,msg:u32,wparam:usize,lparam:isize
+)->isize{
+    use windows_sys::Win32::UI::Input::{
+        GetRawInputData,RAWINPUT,RAWINPUTHEADER,RAWKEYBOARD,RAWMOUSE,RID_INPUT,RIM_TYPEKEYBOARD,RIM_TYPEMOUSE,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW,WM_INPUT,WM_INPUT_DEVICE_CHANGE};
+    if !HOOKS_PAUSED.load(Ordering::SeqCst){
+        if let Some(tx)=HOOK_TX.get(){
+            if msg==WM_INPUT_DEVICE_CHANGE {
+                RAW_CURSOR.with(|p|p.set(None));
+                let _=tx.send(RawHookMsg::ResetDevices);
+            }else if msg==WM_INPUT{
+                // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
+                let mut input:RAWINPUT=std::mem::zeroed();
+                let header=std::mem::size_of::<RAWINPUTHEADER>() as u32;
+                let mut size=std::mem::size_of::<RAWINPUT>() as u32;
+                let bytes=GetRawInputData(lparam as _,RID_INPUT,(&mut input as *mut RAWINPUT).cast(),&mut size,header);
+                if bytes!=u32::MAX && bytes>=header && bytes<=std::mem::size_of::<RAWINPUT>() as u32{
+                    if input.header.dwType==RIM_TYPEKEYBOARD && RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire)
+                        && bytes>=header+std::mem::size_of::<RAWKEYBOARD>() as u32{
+                        let key=input.data.keyboard;
+                        if let Some(vk)=raw_keyboard_vk(key.VKey,key.MakeCode,key.Flags){
+                            let event=if key.Flags&1!=0{
+                                RawHookMsg::KeyUp{vk,scan:key.MakeCode as u32,source:KeySource::Hid}
+                            }else{
+                                RawHookMsg::KeyDown{vk,scan:key.MakeCode as u32,source:KeySource::Hid}
+                            };
+                            // 與原 Hook 共用隱私閘門、注音模式及按鍵派送器。
+                            send_key_event(tx,event);
+                        }
+                    }else if input.header.dwType==RIM_TYPEMOUSE && RAW_MOUSE_ACTIVE.load(Ordering::Acquire)
+                        && bytes>=header+std::mem::size_of::<RAWMOUSE>() as u32{
+                        let mouse=input.data.mouse;
+                        let buttons=mouse.Anonymous.Anonymous;
+                        let flags=buttons.usButtonFlags;
+                        for (down,up,name) in [(1,2,"left"),(4,8,"right"),(16,32,"middle")]{
+                            if flags&down!=0{let _=tx.send(RawHookMsg::MouseDown(name));}
+                            if flags&up!=0{let _=tx.send(RawHookMsg::MouseUp(name));}
+                        }
+                        if flags&1024!=0{let _=tx.send(RawHookMsg::MouseWheel(buttons.usButtonData as i16));}
+                        raw_mouse_motion(mouse.lLastX,mouse.lLastY,mouse.usFlags&1==0,tx);
+                    }
+                }
+            }
+        }
+    }
+    // 系統依 WM_INPUT 規範完成清理；不攔截、不重送至遊戲。
+    DefWindowProcW(hwnd,msg,wparam,lparam)
+}
+
 #[cfg(windows)]
 fn run_windows_hook_loop() {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetMessageW, PeekMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG, PM_NOREMOVE,
-        WH_KEYBOARD_LL, WH_MOUSE_LL,
+        GetMessageW,PeekMessageW,DispatchMessageW,DestroyWindow,SetWindowsHookExW,UnhookWindowsHookEx,
+        HHOOK,MSG,PM_NOREMOVE,WH_KEYBOARD_LL,WH_MOUSE_LL,
     };
-
-    unsafe {
-        // 在發布 WIN_HOOK_TID 前，確保執行緒訊息佇列已建立
-        let mut init_msg: MSG = std::mem::zeroed();
-        PeekMessageW(&mut init_msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-        WIN_HOOK_TID.store(GetCurrentThreadId(), Ordering::SeqCst);
-
-        let hmod = GetModuleHandleW(std::ptr::null());
-        let mut kb_hook = if HOOKS_PAUSED.load(Ordering::SeqCst) {
-            std::ptr::null_mut()
-        } else {
-            SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), hmod, 0)
-        };
-        let mut ms_hook = if HOOKS_PAUSED.load(Ordering::SeqCst) {
-            std::ptr::null_mut()
-        } else {
-            SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), hmod, 0)
-        };
-
-        let mut msg: MSG = std::mem::zeroed();
-        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-            if msg.message == WM_KURO_PAUSE_TOGGLE {
-                let pause = msg.wParam != 0;
-                if pause {
-                    if !kb_hook.is_null() {
-                        UnhookWindowsHookEx(kb_hook);
-                        kb_hook = std::ptr::null_mut();
-                    }
-                    if !ms_hook.is_null() {
-                        UnhookWindowsHookEx(ms_hook);
-                        ms_hook = std::ptr::null_mut();
-                    }
-                } else {
-                    if kb_hook.is_null() {
-                        kb_hook =
-                            SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), hmod, 0);
-                    }
-                    if ms_hook.is_null() {
-                        ms_hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), hmod, 0);
-                    }
+    unsafe{
+        let mut init_msg:MSG=std::mem::zeroed();
+        PeekMessageW(&mut init_msg,std::ptr::null_mut(),0,0,PM_NOREMOVE);
+        let hwnd=raw_window();
+        WIN_HOOK_TID.store(GetCurrentThreadId(),Ordering::SeqCst);
+        let hmod=GetModuleHandleW(std::ptr::null());
+        let mut kb_hook:HHOOK=std::ptr::null_mut();
+        let mut ms_hook:HHOOK=std::ptr::null_mut();
+        // 每種裝置只使用一條輸入管道。Raw Input 註冊不成功才回退至原本 Hook。
+        let mut configure=|paused:bool|{
+            if paused {
+                if RAW_KEYBOARD_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,6,false);}
+                if RAW_MOUSE_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,2,false);}
+                if !kb_hook.is_null(){UnhookWindowsHookEx(kb_hook);kb_hook=std::ptr::null_mut();}
+                if !ms_hook.is_null(){UnhookWindowsHookEx(ms_hook);ms_hook=std::ptr::null_mut();}
+                RAW_CURSOR.with(|p|p.set(None));
+            }else{
+                let raw_keyboard=raw_registration(hwnd,6,true)&&registered_raw_target(hwnd,6);
+                let raw_mouse=raw_registration(hwnd,2,true)&&registered_raw_target(hwnd,2);
+                RAW_KEYBOARD_ACTIVE.store(raw_keyboard,Ordering::Release);
+                RAW_MOUSE_ACTIVE.store(raw_mouse,Ordering::Release);
+                if raw_keyboard{
+                    if !kb_hook.is_null(){UnhookWindowsHookEx(kb_hook);kb_hook=std::ptr::null_mut();}
+                }else if kb_hook.is_null(){
+                    kb_hook=SetWindowsHookExW(WH_KEYBOARD_LL,Some(keyboard_hook_proc),hmod,0);
                 }
+                if raw_mouse{
+                    if !ms_hook.is_null(){UnhookWindowsHookEx(ms_hook);ms_hook=std::ptr::null_mut();}
+                }else if ms_hook.is_null(){
+                    ms_hook=SetWindowsHookExW(WH_MOUSE_LL,Some(mouse_hook_proc),hmod,0);
+                }
+                // 只記錄註冊狀態，絕不記錄鍵碼、輸入文字或滑鼠軌跡。
+                crate::startup_note(if raw_keyboard {"input-raw-keyboard-ready"} else if !kb_hook.is_null() {"input-keyboard-hook-fallback"} else {"input-keyboard-unavailable"});
+                crate::startup_note(if raw_mouse {"input-raw-mouse-ready"} else if !ms_hook.is_null() {"input-mouse-hook-fallback"} else {"input-mouse-unavailable"});
+                if raw_keyboard&&raw_mouse{crate::startup_note("input-raw-registration-verified");}
+                if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
+            }
+        };
+        configure(HOOKS_PAUSED.load(Ordering::SeqCst));
+        let mut msg:MSG=std::mem::zeroed();
+        while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{
+            if msg.message==WM_KURO_PAUSE_TOGGLE{
+                configure(HOOKS_PAUSED.load(Ordering::SeqCst));
+            }else{
+                DispatchMessageW(&msg);
             }
         }
-
-        if !kb_hook.is_null() {
-            UnhookWindowsHookEx(kb_hook);
-        }
-        if !ms_hook.is_null() {
-            UnhookWindowsHookEx(ms_hook);
-        }
+        configure(true);
+        WIN_HOOK_TID.store(0,Ordering::SeqCst);
+        if !hwnd.is_null(){DestroyWindow(hwnd);}
     }
 }
 
@@ -1530,6 +1707,35 @@ pub mod macos_hook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn raw_keyboard_maps_physical_keys_and_extended_modifiers(){
+        assert_eq!(raw_keyboard_vk(0x57,0x11,0),Some(0x57));
+        assert_eq!(raw_keyboard_vk(0x10,0x2a,0),Some(0xa0));
+        assert_eq!(raw_keyboard_vk(0x10,0x36,1),Some(0xa1));
+        assert_eq!(raw_keyboard_vk(0x11,0x1d,2),Some(0xa3));
+        assert_eq!(raw_keyboard_vk(0x12,0x38,2),Some(0xa5));
+        assert_eq!(raw_keyboard_vk(0x0d,0x1c,2),Some(0x10d));
+        assert_eq!(raw_keyboard_vk(0x0d,0x1c,0),Some(0x0d));
+        assert_eq!(raw_keyboard_vk(0xff,0,0),None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn registers_background_keyboard_and_mouse_with_native_windows_api(){
+        use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
+        let hwnd=raw_window();
+        assert!(!hwnd.is_null(),"無法建立 Raw Input 接收窗");
+        let keyboard=raw_registration(hwnd,6,true);
+        let mouse=raw_registration(hwnd,2,true);
+        let verified=registered_raw_target(hwnd,6)&&registered_raw_target(hwnd,2);
+        let removed_keyboard=raw_registration(hwnd,6,false);
+        let removed_mouse=raw_registration(hwnd,2,false);
+        let cleared=!registered_raw_target(hwnd,6)&&!registered_raw_target(hwnd,2);
+        unsafe{DestroyWindow(hwnd);}
+        assert!(keyboard&&mouse&&verified&&removed_keyboard&&removed_mouse&&cleared,"背景鍵鼠註冊或解除註冊失敗");
+    }
 
     #[test]
     fn hid_usage_maps_letters_digits_modifiers_and_numpad() {

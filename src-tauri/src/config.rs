@@ -94,8 +94,10 @@ impl KeyboardColors {
             self.accent="#d36691".into();
             self.pressed="#54c5bd".into();
         }
-        if self.shell=="#17212b" && self.key=="#2b3948" && self.accent=="#56e0dc" && self.pressed=="#ffba7e" {
-            self.accent="#2b3948".into(); self.pressed="#7045a0".into();
+        if self.shell=="#17212b" && self.key=="#2b3948" &&
+            ((self.accent=="#56e0dc" && self.pressed=="#ffba7e")||
+             (self.accent=="#2b3948" && self.pressed=="#7045a0")) {
+            self.accent="#347c91".into(); self.pressed="#7045a0".into();
         }
     }
 }

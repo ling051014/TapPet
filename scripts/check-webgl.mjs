@@ -61,7 +61,10 @@ try {
     render(45);
     if(accentKey.topMat.map!==accentKey.idleMap)throw Error('放開後未恢復強調色');
     // 驗證 RGB 只在實際斜側壁高度，不接受底板平面或鍵帽頂面光框。
-    const rgb={shell:'#17212b',key:'#2b3948',accent:'#2b3948',pressed:'#7045a0'};
+    const rgb={shell:'#17212b',key:'#2b3948',accent:'#347c91',pressed:'#7045a0'};
+    const {keyboardCapColor,normalizeKeyboardColors}=await import('/kurocat/src/previewExport.ts');
+    for(const id of ['w','a','s','d'])if(keyboardCapColor(rgb,id)!==rgb.accent||rgb.accent===rgb.key)throw Error('RGB WASD 缺少獨立鍵帽色');
+    if(keyboardCapColor(rgb,'q')!==rgb.key||normalizeKeyboardColors({...rgb,accent:rgb.key}).accent!==rgb.accent)throw Error('RGB 鍵帽色或遷移錯誤');
     host.setKeyboardColors(rgb);
     for(const layout of ['laptop','108']){
       host.setKeyboardConfig(layout,'viewer');

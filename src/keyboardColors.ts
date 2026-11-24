@@ -7,7 +7,7 @@ export const KEYBOARD_PRESETS:readonly {id:string;name:string;colors:KeyboardCol
   {id:'peach',name:'蜜桃',colors:{shell:'#52333c',key:'#ffe2d6',accent:'#d36691',pressed:'#54c5bd'}},
   {id:'sky',name:'晴空',colors:{shell:'#2b3846',key:'#f0f8ff',accent:'#76abd7',pressed:'#eea15c'}},
   {id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',accent:'#b492ec',pressed:'#c5df69'}},
-  {id:'breathe',name:'彩虹呼吸燈',colors:{shell:'#17212b',key:'#2b3948',accent:'#2b3948',pressed:'#7045a0'}}
+  {id:'breathe',name:'彩虹呼吸燈',colors:{shell:'#17212b',key:'#2b3948',accent:'#347c91',pressed:'#7045a0'}}
 ];
 export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({...KEYBOARD_PRESETS.find(p=>p.id==='lavender')!.colors});
 // 相同實體鍵位於兩種配列使用同一配色規則。
@@ -22,7 +22,11 @@ export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):Key
   // 只遷移舊蜜桃完整預設，其他自訂色不受影響。
   if(next.shell==='#3d302e'&&next.key==='#fff3ec'&&next.accent==='#e79a7c'&&next.pressed==='#62b5bf')
     return {...KEYBOARD_PRESETS.find(p=>p.id==='peach')!.colors};
-  if(next.shell==='#17212b'&&next.key==='#2b3948'&&next.accent==='#56e0dc'&&next.pressed==='#ffba7e')return {...KEYBOARD_PRESETS.find(p=>p.id==='breathe')!.colors};
+  // 只更新兩個完整舊版 RGB 預設；讓 WASD 與方向鍵恢復獨立鍵帽色。
+  if(next.shell==='#17212b'&&next.key==='#2b3948'&&(
+    (next.accent==='#56e0dc'&&next.pressed==='#ffba7e')||
+    (next.accent==='#2b3948'&&next.pressed==='#7045a0')
+  ))return {...KEYBOARD_PRESETS.find(p=>p.id==='breathe')!.colors};
   return next;
 }
 export function keyboardColorsEqual(a:KeyboardColors,b:KeyboardColors):boolean{return KEYBOARD_COLOR_FIELDS.every(([key])=>a[key]===b[key]);}

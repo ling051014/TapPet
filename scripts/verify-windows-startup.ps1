@@ -12,7 +12,7 @@ try {
         if ($p.HasExited) { throw "Packaged EXE exited during startup: $($p.ExitCode)" }
         if (Test-Path $log) {
             $lines = @(Get-Content $log)
-            if ($lines -contains 'main-ready' -and $lines -contains 'settings-ready') {
+            if ($lines -contains 'main-ready' -and $lines -contains 'settings-ready' -and $lines -contains 'input-raw-registration-verified') {
                 $ready = $true
                 break
             }
@@ -20,8 +20,8 @@ try {
         }
         Start-Sleep -Milliseconds 500
     }
-    if (-not $ready) { throw 'EXE did not render both the pet and settings window' }
-    Write-Host 'Packaged EXE: pet rendering and independent settings window passed'
+    if (-not $ready) { throw 'EXE did not render both windows and verify background Raw Input registration' }
+    Write-Host 'Packaged EXE: pet rendering, independent settings window and background Raw Input registration passed'
 } finally {
     if (Test-Path $log) { Get-Content $log }
     $p.Refresh()

@@ -1206,7 +1206,12 @@ pub fn run() {
     let banner_for_setup = update_banner_open.clone();
     let paused_for_setup = paused_guard.clone();
 
-    tauri::Builder::default()
+    let builder=tauri::Builder::default();
+    // Tao 的 DeviceEvent 未被本程式使用。Windows 同一進程的 Raw Input 每種裝置只允許一個接收窗，
+    // 先停用 Tao 的裝置註冊，再由獨立原生輸入執行緒接收，不干擾 WebView 的一般鍵鼠事件。
+    #[cfg(windows)]
+    let builder=builder.device_event_filter(tauri::DeviceEventFilter::Always);
+    builder
         .manage(AppState {
             settings: settings_arc,
             menu_open,

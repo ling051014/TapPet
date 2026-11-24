@@ -12,7 +12,7 @@ fn default_tray_tooltip() -> &'static str {
     #[cfg(windows)]
     {
         if crate::win_is_elevated() {
-            return "KuroCat-TW（管理員 · 遊戲模式就緒）";
+            return "KuroCat-TW（系統管理員執行中）";
         }
     }
     "KuroCat-TW"
@@ -33,9 +33,9 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let restart_as_admin = {
         let elevated = crate::win_is_elevated();
         let label = if elevated {
-            "✓ 已管理員執行（遊戲鍵鼠就緒）"
+            "✓ 已以系統管理員身分執行"
         } else {
-            "以管理員身份重啟（捕獲遊戲鍵鼠）"
+            "以系統管理員身分重啟（遊戲相容性）"
         };
         MenuItem::with_id(app, "restart_as_admin", label, !elevated, None::<&str>)?
     };

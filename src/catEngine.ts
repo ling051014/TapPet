@@ -4367,7 +4367,21 @@ export class KuroCatEngine {
     ctx.stroke();
 
     // 先完成側壁燈帶，最後才覆蓋不透明頂面，避免光帶因透視投影跑到鍵帽表面。
-    if(rgbWall)this.drawKeycapRgbSidewall(ctx,wallSection(KEYCAP_RGB_WALL_LOW),wallSection(KEYCAP_RGB_WALL_HIGH),rgbWall.color,rgbWall.level);
+    if(rgbWall){
+      // 排除頂面的投影區域。側壁的遠側投影有時會與頂面重疊，
+      // 即使後續覆蓋頂面，原本半透明的高光仍可能造成像素混色。
+      ctx.save();
+      const points=[base.tl,base.tr,base.br,base.bl,top.tl,top.tr,top.br,top.bl];
+      const left=Math.min(...points.map(p=>p.x))-2,right=Math.max(...points.map(p=>p.x))+2;
+      const upper=Math.min(...points.map(p=>p.y))-2,lower=Math.max(...points.map(p=>p.y))+2;
+      ctx.beginPath();
+      ctx.rect(left,upper,right-left,lower-upper);
+      ctx.moveTo(top.tl.x,top.tl.y);ctx.lineTo(top.tr.x,top.tr.y);
+      ctx.lineTo(top.br.x,top.br.y);ctx.lineTo(top.bl.x,top.bl.y);ctx.closePath();
+      ctx.clip('evenodd');
+      this.drawKeycapRgbSidewall(ctx,wallSection(KEYCAP_RGB_WALL_LOW),wallSection(KEYCAP_RGB_WALL_HIGH),rgbWall.color,rgbWall.level);
+      ctx.restore();
+    }
 
     this.roundedPolygon(ctx, [top.tl, top.tr, top.br, top.bl], 0.82);
     ctx.fillStyle = topColor;
