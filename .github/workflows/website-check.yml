@@ -1,0 +1,43 @@
+name: Verify KuroCat-TW Website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'vite.web.config.ts'
+      - 'package*.json'
+      - 'scripts/check-website.mjs'
+      - '.github/workflows/website-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Verify desktop and mobile website
+        run: |
+          npx vite preview --config vite.web.config.ts --host 127.0.0.1 --port 5173 --strictPort > /tmp/kurocat-website.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/check-website.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kurocat-website-preview
+          path: website-preview/*.png
+          if-no-files-found: warn

@@ -53,12 +53,15 @@ function initPlayground(): void {
       btn.type = 'button';
       btn.className = `skin-btn${skin.id === currentSkinId ? ' active' : ''}`;
       btn.dataset.skinId = skin.id;
+      btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
       btn.textContent = `${skin.emoji || '🐱'} ${skin.name}`;
       btn.addEventListener('click', () => {
         currentSkinId = skin.id;
         engine.setCatAppearance(skin.id, skin);
         skinHost.querySelectorAll('.skin-btn').forEach((el) => {
-          el.classList.toggle('active', (el as HTMLElement).dataset.skinId === skin.id);
+          const selected = (el as HTMLElement).dataset.skinId === skin.id;
+          el.classList.toggle('active', selected);
+          el.setAttribute('aria-pressed', String(selected));
         });
       });
       skinHost.appendChild(btn);
@@ -70,7 +73,9 @@ function initPlayground(): void {
     currentLayout = layout;
     engine.setKeyboardConfig(currentLayout, currentOrient);
     document.querySelectorAll('[data-layout]').forEach((el) => {
-      el.classList.toggle('active', (el as HTMLElement).dataset.layout === layout);
+      const selected = (el as HTMLElement).dataset.layout === layout;
+      el.classList.toggle('active', selected);
+      el.setAttribute('aria-pressed', String(selected));
     });
     updateStatusPill();
   };
@@ -79,7 +84,9 @@ function initPlayground(): void {
     currentOrient = orient;
     engine.setKeyboardConfig(currentLayout, currentOrient);
     document.querySelectorAll('[data-orient]').forEach((el) => {
-      el.classList.toggle('active', (el as HTMLElement).dataset.orient === orient);
+      const selected = (el as HTMLElement).dataset.orient === orient;
+      el.classList.toggle('active', selected);
+      el.setAttribute('aria-pressed', String(selected));
     });
     updateStatusPill();
   };
@@ -127,7 +134,9 @@ function initPlayground(): void {
       viewport.classList.toggle('backdrop-light', mode === 'light');
       viewport.classList.toggle('backdrop-dark', mode === 'dark');
       document.querySelectorAll('[data-backdrop]').forEach((b) => {
-        b.classList.toggle('active', (b as HTMLElement).dataset.backdrop === mode);
+        const selected = (b as HTMLElement).dataset.backdrop === mode;
+        b.classList.toggle('active', selected);
+        b.setAttribute('aria-pressed', String(selected));
       });
     });
   });
@@ -138,6 +147,7 @@ function initPlayground(): void {
     btnBubbles.addEventListener('click', () => {
       engine.showKeyBubbles = !engine.showKeyBubbles;
       btnBubbles.classList.toggle('active', engine.showKeyBubbles);
+      btnBubbles.setAttribute('aria-pressed', String(engine.showKeyBubbles));
     });
   }
 
@@ -148,6 +158,7 @@ function initPlayground(): void {
       purrEnabled = !purrEnabled;
       catAudio.setEnabled(purrEnabled);
       btnPurr.classList.toggle('active', purrEnabled);
+      btnPurr.setAttribute('aria-pressed', String(purrEnabled));
     });
   }
 
@@ -161,6 +172,7 @@ function initPlayground(): void {
     engine.setPrivacyMode(active);
     if (btnPrivacy) {
       btnPrivacy.classList.toggle('active', active);
+      btnPrivacy.setAttribute('aria-pressed', String(active));
       btnPrivacy.textContent = active ? '🙈 密碼防窺中' : '🔒 密碼防窺';
     }
   };
@@ -229,6 +241,7 @@ function initPlayground(): void {
     }
     if (btnAutoDemo) {
       btnAutoDemo.classList.remove('active');
+      btnAutoDemo.setAttribute('aria-pressed', 'false');
       btnAutoDemo.textContent = '▶ 自動展示';
     }
   };
@@ -252,6 +265,7 @@ function initPlayground(): void {
     autoDemoRunning = true;
     if (btnAutoDemo) {
       btnAutoDemo.classList.add('active');
+      btnAutoDemo.setAttribute('aria-pressed', 'true');
       btnAutoDemo.textContent = '⏸ 停止展示';
     }
     autoDemoTimer = window.setTimeout(runDemoTick, 240);
@@ -283,7 +297,9 @@ function initPlayground(): void {
   // 實體鍵盤即時互動
   window.addEventListener('keydown', (e) => {
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Space/Enter on a focused website control should activate the control, not simulate a key.
+    if ((e.key === ' ' || e.key === 'Enter') && (e.target as HTMLElement | null)?.closest('button, a, summary')) return;
     if (engine.privacyMode) {
       if (autoDemoRunning) stopAutoDemo();
       engine.onPrivacyTyping();
@@ -355,8 +371,9 @@ function initPlayground(): void {
     engine.onMouseWheel();
   }, { passive: true });
 
-  // 載入時開始輕柔的即時示範
-  startAutoDemo();
+  // 尊重使用者的減少動態偏好，仍可手動啟動示範。
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) stopAutoDemo();
+  else startAutoDemo();
 }
 
 function initMcp(): void {
@@ -377,6 +394,55 @@ function initMcp(): void {
     });
   });
 }
+function initSiteControls(): void {
+  const root = document.documentElement;
+  const toggle = document.getElementById('theme-toggle');
+  const applyTheme = (theme: 'dark' | 'light') => {
+    root.dataset.theme = theme;
+    const label = theme === 'dark' ? '切換淺色主題' : '切換深色主題';
+    toggle?.setAttribute('aria-label', label);
+    toggle?.setAttribute('title', label);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#13141a' : '#f5f4f8');
+  };
+  let initial: 'dark' | 'light' = 'dark';
+  try { if (localStorage.getItem('kurocat-tw-site-theme') === 'light') initial = 'light'; } catch { /* 不影響試玩 */ }
+  applyTheme(initial);
+  toggle?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem('kurocat-tw-site-theme', next); } catch { /* 僅本次有效 */ }
+  });
+
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.platform-tab')];
+  const selectTab = (tab: HTMLButtonElement, focus = false) => {
+    tabs.forEach(t => {
+      const selected = t === tab;
+      t.classList.toggle('active', selected);
+      t.setAttribute('aria-selected', String(selected));
+      t.tabIndex = selected ? 0 : -1;
+      const panel = document.getElementById(t.getAttribute('aria-controls') || '');
+      if (panel) panel.hidden = !selected;
+    });
+    if (focus) tab.focus();
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', event => {
+      let next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+      selectTab(tabs[next], true);
+    });
+  });
+  if (tabs.length) selectTab(tabs[0]);
+}
+
+initSiteControls();
 initPlayground();
 initStateGallery();
 initMcp();

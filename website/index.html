@@ -3,61 +3,84 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#13141a">
   <title>KuroCat-TW｜L1nG</title>
-  <meta name="description" content="由 L1nG 維護的繁體中文互動式貓咪桌寵，支援 2D、3D、台灣注音鍵盤及八款外觀。目前為開發中版本。">
+  <meta name="description" content="KuroCat-TW 是由 L1nG 維護的繁體中文互動式貓咪桌寵，支援 2D、3D、台灣注音鍵盤及八款外觀。目前開發中。">
   <meta property="og:title" content="KuroCat-TW｜互動式貓咪桌寵">
-  <meta property="og:description" content="陪你一起打字、使用滑鼠，也會在桌面上休息的貓咪。">
+  <meta property="og:description" content="陪你打字，也陪你發呆。">
   <meta property="og:type" content="website">
   <link rel="icon" href="/kurocat/assets/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/kurocat/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
-  <header class="global-nav"><div class="nav-inner">
-    <a class="brand-current" href="#top"><img src="/kurocat/assets/kurocat-icon.png" alt="" width="32" height="32"><span>KuroCat-TW</span><span class="brand-byline">by L1nG</span></a>
-    <nav class="nav-links" aria-label="主要導覽"><a href="#playground">試玩</a><a href="#state-gallery">貓咪</a><a href="#features">功能</a><a href="#download">取得</a><a href="https://github.com/ling051014/KuroCat-TW" target="_blank" rel="noopener">GitHub ↗</a></nav>
-  </div></header>
+  <a class="skip-link" href="#top">跳至主要內容</a>
+  <header class="global-nav">
+    <div class="nav-inner">
+      <a class="brand-current" href="#top">
+        <img src="/kurocat/assets/kurocat-icon.png" alt="" width="36" height="36">
+        <span class="brand-text"><strong>KuroCat-TW</strong><small>by L1nG</small></span>
+      </a>
+      <nav class="nav-links" aria-label="主要導覽">
+        <a href="#playground">試玩</a><a href="#features">功能</a><a href="#state-gallery">貓咪圖鑑</a><a href="#download">下載</a><a href="#faq">常見問題</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切換淺色主題" title="切換淺色主題"><span class="theme-sun"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><span class="theme-moon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></span></button>
+        <a class="nav-github" href="https://github.com/ling051014/KuroCat-TW" target="_blank" rel="noopener">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
+      </div>
+    </div>
+  </header>
   <main id="top">
-    <section class="intro" aria-labelledby="intro-title">
-      <div><p class="eyebrow">L1nG / DESKTOP COMPANION</p><h1 id="intro-title">KuroCat-TW</h1><p class="intro-lead">陪你打字，也陪你發呆。</p><p class="intro-desc">為繁體中文與台灣輸入習慣設計的互動式貓咪桌寵。從日常鍵鼠操作到撫摸、捕獵與睡眠，讓桌面多一隻有自己節奏的貓咪。</p><div class="hero-actions"><a class="btn-primary" href="#playground">開始試玩</a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW" target="_blank" rel="noopener">查看原始碼 ↗</a></div></div>
-      <aside class="project-note"><span class="development-label"><i></i> 開發中</span><img class="intro-icon" src="/kurocat/assets/kurocat-icon.png" alt="KuroCat-TW 應用程式圖示" width="112" height="112"><div class="project-meta"><span>2D / 3D</span><span>八款貓咪</span><span>台灣注音</span></div><p>目前尚未發布正式安裝檔，可先透過網頁體驗互動。</p></aside>
-    </section>
-    <section class="section-block" id="playground">
-      <div class="section-header"><p class="eyebrow">01 / PLAYGROUND</p><h2>和貓咪互動</h2><p class="section-sub">切換貓咪、渲染模式與鍵盤配置，直接在這個頁面試試看。</p></div>
-      <div class="playground-card">
-        <div class="playground-bar">
-          <div class="playground-bar-left">
-            
-            <span class="playground-title">互動預覽</span>
+    <section class="hero-section" id="playground" aria-labelledby="intro-title">
+      <div class="hero-grid">
+        <div class="intro-copy">
+          <div class="project-status"><span class="status-dot"></span> 開發中 <span class="status-divider"></span> L1nG Projects</div>
+          <p class="product-name">KuroCat-TW</p>
+          <h1 id="intro-title">陪你打字，<br>也陪你發呆。</h1>
+          <p class="intro-desc">一隻為台灣輸入習慣設計的桌面貓咪。跟著你的鍵鼠活動，回應你的撫摸，也會在安靜的時候睡著。</p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#trial-controls">開始試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a class="btn-outline" href="#download">取得桌寵</a>
           </div>
-          <div class="backdrop-pills" role="group" aria-label="預覽桌布背景">
-            <button class="mini-pill" data-backdrop="dark" type="button">深色桌布</button>
-            <button class="mini-pill active" data-backdrop="light" type="button">淺色桌布</button>
-          </div>
+          <p class="hero-note">開源個人專案 · 正式安裝檔尚未發布</p>
         </div>
-
+        <div class="playground-card hero-preview">
+          <div class="playground-bar">
+            <div class="playground-bar-left"><span class="status-dot"></span><span class="playground-title">即時互動</span></div>
+            <div class="backdrop-pills" role="group" aria-label="預覽背景">
+              <button class="mini-pill" data-backdrop="dark" type="button" aria-pressed="false">深色背景</button>
+              <button class="mini-pill active" data-backdrop="light" type="button" aria-pressed="true">淺色背景</button>
+            </div>
+          </div>
         <div class="canvas-viewport backdrop-light" id="canvas-viewport">
           <canvas id="kurocat-canvas" aria-label="KuroCat-TW 即時互動畫布"></canvas>
           <div class="stage-hint" id="stage-hint">
-            <span>⌨️ 敲鍵盤</span>
-            <span>🖱️ 點左/右鍵</span>
-            <span>🤚 來回摸貓頭</span>
+            <span>鍵盤輸入</span>
+            <span>滑鼠操作</span>
+            <span>來回撫摸</span>
           </div>
           <div class="stage-status-pill" id="stage-status-pill">65% 緊湊 · 面向貓咪</div>
         </div>
 
+
+          <div class="preview-footer"><span>實際渲染引擎</span><a href="#trial-controls">調整試玩設定 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></a></div>
+        </div>
+      </div>
+      <div class="playground-card controls-card" id="trial-controls">
+        <div class="controls-heading"><div><h2>試玩設定</h2><p>選擇外觀與操作方式，直接體驗上方的貓咪。</p></div><span class="subtle-label"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg> 網頁預覽</span></div>
         <div class="playground-dock">
-          <!-- 第 1 列：八種內建貓咪外觀 -->
+          
           <div class="dock-row">
             <span class="dock-label">貓咪外觀</span>
             <div class="skin-pills" id="skin-pills" role="group" aria-label="選擇貓咪外觀"></div>
           </div>
 
-          <!-- 第 2 列：鍵盤配置、方向與操作按鈕 -->
+          
           <div class="dock-row dock-row-split">
+            <span class="dock-label">互動設定</span>
             <div class="seg-group">
               <div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div><small id="web-render-status" role="status"></small>
-              <div class="seg-control" role="group" aria-label="鍵盤配列">
+              <div class="seg-control" role="group" aria-label="鍵盤配置">
                 <button class="seg-btn active" data-layout="65" type="button">65% 緊湊</button>
                 <button class="seg-btn" data-layout="108" type="button">108 全尺寸</button>
               </div>
@@ -72,57 +95,105 @@
             </div>
 
             <div class="action-group">
-              <button class="chip-btn active" id="btn-auto-demo" type="button" title="自動展示打字與滑鼠點選">▶ 自動展示</button>
+              <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="自動展示打字與滑鼠點選">▶ 自動展示</button>
               <button class="chip-btn" id="btn-mouse-demo" type="button" title="展示獨立左/右鍵點選">🖱️ 左右鍵</button>
-              <button class="chip-btn active" id="btn-bubbles" type="button" title="開關懸浮按鍵氣泡">💬 氣泡</button>
-              <button class="chip-btn active" id="btn-purr" type="button" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
+              <button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button>
+              <button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
             </div>
           </div>
 
-          <!-- 第 3 列：密碼隱私互動測試 -->
+          
           <div class="dock-row privacy-row">
             <span class="dock-label">密碼測試</span>
-            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="點此輸入密碼：貓咪自動閉眼並隱藏按鍵…" aria-label="密碼防窺展示輸入框" />
-            <button class="chip-btn" id="btn-privacy-demo" type="button" title="手動切換密碼防窺展示">🔒 密碼防窺</button>
+            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="輸入任意測試文字，觀察貓咪的防窺反應" aria-label="密碼防窺測試輸入框" />
+            <button class="chip-btn" id="btn-privacy-demo" type="button" aria-pressed="false" title="手動切換密碼防窺展示">🔒 密碼防窺</button>
           </div>
 
-          <!-- 第 4 列：20%～150% 無段式縮放滑桿 -->
+          
           <div class="dock-row scale-row">
             <span class="dock-label">顯示尺寸</span>
             <input id="web-scale-slider" class="scale-slider" type="range" min="20" max="150" step="1" value="100" aria-label="縮放比例 20% 到 150%" />
             <button class="scale-val-btn" id="web-scale-val" type="button" title="點選重置為 100%">100%</button>
           </div>
         </div>
-      </div>
 
+      </div>
+      <div class="project-stats" aria-label="專案特色">
+        <div><strong>8</strong><span>款貓咪外觀</span></div>
+        <div><strong>2D / 3D</strong><span>雙渲染模式</span></div>
+        <div><strong>65 / 108</strong><span>鍵盤配置</span></div>
+        <div><strong>MIT</strong><span>開源授權</span></div>
+      </div>
     </section>
+
+    <section class="section-block" id="download">
+      <div class="section-header"><div><p class="eyebrow">GET KUROCAT-TW</p><h2>取得 KuroCat-TW</h2></div><p class="section-sub">目前為開發中版本，正式安裝檔發布後將在這裡提供。</p></div>
+      <div class="download-card">
+        <div class="platform-tabs" role="tablist" aria-label="選擇作業系統">
+          <button id="tab-windows" class="platform-tab active" type="button" data-platform="windows" role="tab" aria-selected="true" aria-controls="panel-windows"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg> <span>Windows</span></button>
+          <button id="tab-macos" class="platform-tab" type="button" data-platform="macos" role="tab" aria-selected="false" aria-controls="panel-macos" tabindex="-1"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg> <span>macOS</span></button>
+        </div>
+        <div class="platform-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
+          <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg></div><div class="panel-info"><h3>Windows 桌面版</h3><p>原生鍵鼠監聽、系統匣與桌面視窗功能。實機、安裝與更新流程仍待完整驗收。</p></div><span class="availability-label"><span class="status-dot"></span> 尚未正式發布</span>
+        </div>
+        <div class="platform-panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" hidden>
+          <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg></div><div class="panel-info"><h3>macOS 桌面版</h3><p>桌面與輸入監聽功能仍在驗證，正式系統需求及權限說明將隨版本公布。</p></div><span class="availability-label"><span class="status-dot"></span> 尚未正式發布</span>
+        </div>
+        <div class="download-footer"><span>目前可從原始碼建置開發版。</span><div class="download-links"><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">建置說明 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/releases" target="_blank" rel="noopener">版本紀錄 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></div></div>
+      </div>
+    </section>
+
+    <section class="section-block" id="features">
+      <div class="section-header"><div><p class="eyebrow">FEATURES</p><h2>不只是桌面裝飾</h2></div><p class="section-sub">以下功能已接入開發版本，互動及視覺效果持續調整中。</p></div>
+      <div class="feature-grid">
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01M7 15.5h10"/></svg></span><span class="feature-index">01</span></div><h3>鍵鼠同步</h3><p>65% 與 108 鍵盤、兩種使用方向、滑鼠三鍵與滾輪。前後腳依照鍵位分工。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></span><span class="feature-index">02</span></div><h3>2.5D 追視</h3><p>頭部、耳朵及五官隨游標轉向；快速移動時觸發捕獵反應。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 9v9M3 8l9 5 9-5"/></svg></span><span class="feature-index">03</span></div><h3>2D 與 3D</h3><p>在手繪及立體風格間切換。3D 模式另有項圈、鈴鐺與耳機。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8 11h8M8 14h5"/></svg></span><span class="feature-index">04</span></div><h3>注音按鍵氣泡</h3><p>支援台灣大千式注音鍵位。桌面提供自動辨識，網頁提供手動切換。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></span><span class="feature-index">05</span></div><h3>日常互動</h3><p>摸頭、摸背、呼嚕、眨眼及閒置睡眠，讓貓咪回應不同的操作。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><span class="feature-index">06</span></div><h3>桌面自訂</h3><p>可調尺寸、置頂、滑鼠穿透、開機啟動、固定螢幕與睡眠時間。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 3v6c0 4.4-3.3 7.6-8 9-4.7-1.4-8-4.6-8-9V6l8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><span class="feature-index">07</span></div><h3>密碼防窺</h3><p>支援受辨識的密碼欄位，隱藏按鍵內容；桌面相容性仍在驗證。</p></article>
+        <article class="feature"><div class="feature-top"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg></span><span class="feature-index">08</span></div><h3>OBS 透明來源</h3><p>可選擇同步桌寵的外觀與互動至 OBS 的瀏覽器來源，預設關閉。</p></article>
+      </div>
+    </section>
+
     <section class="section-block state-gallery-section" id="state-gallery">
-      <div class="section-header"><p class="eyebrow">02 / CAT COLLECTION</p><h2>八款貓咪</h2><p class="section-sub">以實際 2D 引擎呈現各種互動狀態，可篩選動作或點選圖片放大。</p></div>
+      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">八款外觀、完整互動狀態。使用真實 2D 引擎即時產生圖片，可篩選動作並放大查看。</p></div>
       <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="預覽狀態篩選"></div>
       <div class="state-gallery-grid" id="state-gallery-grid" aria-label="八款貓咪全狀態預覽"></div>
     </section>
-    <section class="section-block" id="features">
-      <div class="section-header"><p class="eyebrow">03 / FEATURES</p><h2>桌寵功能</h2><p class="section-sub">以下功能已接入開發版本，仍會持續調整互動及視覺細節。</p></div>
-      <div class="feature-grid">
-        <article class="feature"><span class="feature-index">01</span><h3>鍵鼠同步</h3><p>65% 與 108 鍵盤、兩種使用方向、滑鼠三鍵和滾輪。前後腳依照鍵位分工。</p></article>
-        <article class="feature"><span class="feature-index">02</span><h3>注音輸入</h3><p>支援台灣大千式注音按鍵氣泡；桌面可自動偵測或手動切換，網頁提供手動切換。</p></article>
-        <article class="feature"><span class="feature-index">03</span><h3>2D / 3D</h3><p>手繪及立體兩種渲染模式。3D 另外支援項圈、鈴鐺與耳機配件。</p></article>
-        <article class="feature"><span class="feature-index">04</span><h3>日常反應</h3><p>游標追視、捕獵、摸頭與摸背、呼嚕、閒置睡眠及喚醒。</p></article>
-        <article class="feature"><span class="feature-index">05</span><h3>桌面與隱私</h3><p>調整尺寸、置頂、滑鼠穿透、固定螢幕及密碼防窺。桌面實機相容性仍待驗證。</p></article>
-        <article class="feature"><span class="feature-index">06</span><h3>OBS 透明來源</h3><p>可選擇啟用本機透明瀏覽器來源，將貓咪放入錄影或直播畫面。</p></article>
+
+    <section class="section-block" id="mcp">
+      <div class="section-header"><div><p class="eyebrow">CUSTOMIZATION</p><h2>打造自己的貓咪</h2></div><p class="section-sub">透過桌面版 MCP 與支援 MCP 的 AI 用戶端，自訂你的桌寵外觀。</p></div>
+      <div class="mcp-grid">
+        <article class="feature customization"><span class="feature-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><h3>自訂外觀</h3><p>毛色、花紋、瞳色、耳朵、尾巴與斑點等參數可透過工具調整。</p><button type="button" class="prompt-chip" data-prompt="請使用 KuroCat-TW 的 MCP 工具新增一隻銀灰色虎斑貓，保留白色腳掌，並切換至這款外觀。"><span>新增一隻銀灰色虎斑貓</span><em>複製提示詞</em></button></article>
+        <div class="code-window"><div class="window-bar"><strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg> 本機 HTTP</strong><span>MCP</span></div><pre class="code-content" id="mcp-code"></pre><div class="window-footer"><span>需啟用桌面版 MCP</span><button type="button" class="copy-trigger" id="copy-mcp-btn">複製設定</button></div></div>
       </div>
     </section>
-    <section class="section-block" id="mcp">
-      <div class="section-header"><p class="eyebrow">04 / CUSTOMIZATION</p><h2>打造自己的貓咪</h2><p class="section-sub">桌面版提供 MCP，可透過支援 MCP 的 AI 用戶端修改外觀。請從桌寵選單複製實際的連線設定。</p></div>
-      <div class="mcp-grid"><article class="feature"><h3>自訂外觀</h3><p>毛色、花紋、瞳色、耳朵、尾巴及斑點等參數皆可調整。</p><button type="button" class="prompt-chip" data-prompt="請使用 KuroCat-TW 的 MCP 工具新增一隻銀灰色虎斑貓，保留白色腳掌，並切換至這款外觀。"><span>新增一隻銀灰色虎斑貓</span><em>複製提示詞</em></button></article><div class="code-window"><div class="window-bar"><strong>本機 HTTP</strong><span>MCP</span></div><pre class="code-content" id="mcp-code"></pre><div class="window-footer"><span>需啟用桌面版 MCP</span><button type="button" class="copy-trigger" id="copy-mcp-btn">複製設定</button></div></div></div>
+
+    <section class="section-block" id="guide">
+      <div class="section-header"><div><p class="eyebrow">GETTING STARTED</p><h2>使用指南</h2></div><p class="section-sub">先使用網頁試玩或本機開發環境，正式安裝步驟將隨發行版補上。</p></div>
+      <div class="guide-grid">
+        <article class="feature"><h3>網頁試玩</h3><p>切換外觀、渲染模式及鍵盤配置。輸入文字或操作滑鼠時，自動展示會停止。</p><a class="inline-link" href="#playground">前往試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
+        <article class="feature"><h3>本機開發版</h3><p>使用 Node.js 22、Rust 與對應平台的建置工具，從本專案原始碼執行。</p><a class="inline-link" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">查看建置步驟 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></article>
+      </div>
     </section>
-    <section class="section-block" id="download">
-      <div class="section-header"><p class="eyebrow">05 / DEVELOPMENT</p><h2>取得 KuroCat-TW</h2><p class="section-sub">目前尚未發布正式安裝檔。Windows 與 macOS 桌面實機、遊戲及 OBS 相容性仍在驗證。</p></div>
-      <div class="download-grid"><article class="feature"><h3>桌面應用程式</h3><p>正式版本發布後將提供於本專案的 Releases。</p><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/releases" target="_blank" rel="noopener">查看版本紀錄 ↗</a></article><article class="feature"><h3>原始碼與本機建置</h3><p>目前可從 GitHub 取得原始碼，依 README 的步驟執行本機開發版。</p><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW#readme" target="_blank" rel="noopener">建置說明 ↗</a></article></div>
-      <p class="development-links"><a href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/DEVELOPMENT_STATUS.md">開發進度</a><a href="https://github.com/ling051014/KuroCat-TW/issues">問題回報</a><a href="https://github.com/ling051014/KuroCat-TW/actions">自動化驗證</a></p>
+
+    <section class="section-block faq-section" id="faq">
+      <div class="section-header"><div><p class="eyebrow">FAQ</p><h2>常見問題</h2></div><p class="section-sub">關於目前的開發版本、網頁試玩與桌面功能。</p></div>
+      <div class="faq-list"><details><summary>目前可以下載桌面程式嗎？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>目前仍在開發，尚未發布正式安裝檔。可以先在本頁試玩，或依 GitHub README 的步驟從原始碼建置。</p></div></details>
+        <details><summary>網頁試玩和桌面版有什麼不同？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>網頁只會回應目前瀏覽器內的操作，不能監聽其他程式的全域鍵鼠輸入。桌面版另外提供原生鍵鼠監聽、系統匣、視窗設定、MCP 和 OBS。</p></div></details>
+        <details><summary>如何切換注音氣泡？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>試玩區可直接選擇「注音氣泡」。桌面版提供自動偵測、英文與注音三種選項；實際輸入法相容性仍需驗證。</p></div></details>
+        <details><summary>為什麼無法啟用 3D？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>3D 使用 WebGL。若瀏覽器或顯示晶片不支援相關功能，試玩會回到 2D，並顯示提示。</p></div></details>
+        <details><summary>如何設定 OBS？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>桌面版啟用 OBS 透明來源後，從選單複製本機來源網址，貼到 OBS 的瀏覽器來源；可先使用 540 × 456 的尺寸。網址包含存取權杖，請勿公開分享。</p></div></details>
+        <details><summary>遇到問題可以在哪裡回報？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>請透過 <a href="https://github.com/ling051014/KuroCat-TW/issues" target="_blank" rel="noopener">GitHub Issues</a> 回報，並提供作業系統、渲染模式、貓咪外觀、鍵盤配置及重現步驟。</p></div></details></div>
+    </section>
+    <section class="final-section">
+      <div><h2>持續開發，慢慢把貓咪養好。</h2><p>KuroCat-TW 是由 L1nG 維護的個人開源專案，更新時間不固定。</p></div>
+      <div class="final-actions"><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/DEVELOPMENT_STATUS.md">開發進度</a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/issues">回報問題</a></div>
     </section>
   </main>
-  <footer><div><strong>KuroCat-TW</strong><span>由 L1nG 維護 · MIT</span></div><nav aria-label="專案資訊"><a href="https://github.com/ling051014/KuroCat-TW">GitHub</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/LICENSE">授權</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/THIRD_PARTY_NOTICES.md">第三方授權</a></nav></footer>
+  <footer class="site-footer"><div><strong>KuroCat-TW</strong><span>© 2026 L1nG · MIT License</span></div><nav aria-label="專案資訊"><a href="https://github.com/ling051014/KuroCat-TW">GitHub</a><a href="https://github.com/ling051014/KuroCat-TW/actions">自動化驗證</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/LICENSE">授權</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/THIRD_PARTY_NOTICES.md">第三方授權</a></nav></footer>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
