@@ -87,6 +87,13 @@ jobs:
           assert.equal(engine.split('this.getHeadEarAnchor(sideSign)').length - 1, 2,
             '兩套耳朵繪製方式必須共用頭部偏航變形');
           // 原生與自訂貓咪身體填色仍為封閉路徑，只有上緣描線不連接兩耳。
+          assert.equal(engine.split('this.getBodyContour(breath, purrShift)').length-1,2,
+            '所有品種必須共用完整的清醒至伏睡輪廓');
+          const ragdollTail=engine.slice(engine.indexOf("if (this.catBreed === 'ragdoll') {",engine.indexOf('private drawTail(')),engine.indexOf('private drawCatBody('));
+          assert(!ragdollTail.includes('ctx.ellipse(endX + 1, endY') &&
+            !ragdollTail.includes('ctx.moveTo(startX + 4, startY - 4)') &&
+            ragdollTail.includes('ctx.strokeStyle = tailGrad;'),
+            '布偶尾巴僅保留同一路徑的柔和漸層與圓端，禁止額外高光線和尾尖色塊');
           assert.equal(engine.split('const traceBodyPath = (includeCrown = true) => {').length-1,2,
             '兩套身體繪製器必須共用可省略頭頂橫線的輪廓路徑');
           assert(engine.split('traceBodyPath(false);').length-1===2 &&
@@ -650,7 +657,7 @@ jobs:
                   for(const item of strokes){
                     const len=Math.hypot(item.tip.x-item.root.x,item.tip.y-item.root.y);
                     if(!Number.isFinite(len)||len<6||item.color!==color)
-                      throw Error(skin.id+'/'+layout+': 鬍鬚過短、消失或毛色錯誤 '+len);
+                      throw Error(skin.id+'/'+layout+'/'+JSON.stringify(pose)+': 鬍鬚過短、消失或毛色錯誤 '+len);
                     if(pose.yaw===0&&pose.pitch===0&&pose.sleep===0&&(len<19||len>21))
                       throw Error(skin.id+'/'+layout+': 中立鬍鬚應保留約 20px '+len);
                     for(let i=0;i<=12;i++){
@@ -983,13 +990,16 @@ jobs:
                   const pawOverlap=left.y+10.5-keyboardTop;
                   if(state==='sleep'){
                     const head=engine.spinePoint(.24,0);
-                    const shoulder=engine.getSleepBodyEdge(.47,1,0);
-                    const rump=engine.getSleepBodyEdge(.79,1,0);
+                    const shoulder=engine.getSleepBodyEdge(.38,1,0);
+                    const rump=engine.getSleepBodyEdge(.57,1,0);
                     const lower=engine.getSleepBodyEdge(.97,1,0);
                     const leftEdge=engine.getSleepBodyEdge(.57,-1,0);
+                    const {leftPts,rightPts}=engine.getBodyContour(0,0);
+                    // 右頰到臀部不可先下凹再往上反折；左胸須一路自然收進前爪。
+                    const ascendingY=pts=>pts.slice(1,9).every((p,i)=>p.y>=pts[i].y-.001);
                     if(!(shoulder.x<rump.x && lower.x<rump.x &&
                       shoulder.y<rump.y && lower.y>rump.y &&
-                      rump.x-leftEdge.x>160)){
+                      rump.x-leftEdge.x>160 && ascendingY(leftPts) && ascendingY(rightPts))){
                       throw Error(skin.id+'/'+layout+': 睡姿背部與臀部須為完整圓弧，不可出現尖形身體');
                     }
                     if(engine.sleepPose<.98 || base.y-head.y<69 || base.y-head.y>75 ||

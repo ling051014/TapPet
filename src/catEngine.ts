@@ -580,18 +580,21 @@ export class KuroCatEngine {
     };
   }
 
-  // 伏睡是專用的輪廓，不是把站坐骨架壓扁：左側是臉頰和胸口，
-  // 右側從臉頰順勢接上隆起的背與圓臀。兩邊的取樣高度刻意不同。
+  // 伏睡的整體輪廓包含頭頰與軀幹，不把已降低的頭再與另一個頸部輪廓混合。
+  // 右側從耳根附近向背部、臀部自然延伸；左頰沿胸口連到前爪。
   private getSleepBodyEdge(t: number, side: -1 | 1, breath: number): Vec2 {
     const shape = [
-      { t: 0.38, left: [-76, -41], right: [46, -54] },
-      { t: 0.47, left: [-82, -28], right: [64, -73] },
-      { t: 0.57, left: [-85, -16], right: [79, -64] },
-      { t: 0.68, left: [-85, -7],  right: [88, -46] },
-      { t: 0.79, left: [-77, -2],  right: [91, -26] },
-      { t: 0.90, left: [-63, 1],   right: [81, -8] },
-      { t: 0.97, left: [-49, 3],   right: [59, 2] },
-      { t: 1.00, left: [-42, 1],   right: [42, 1] },
+      { t: 0.12, left: [-63, -105], right: [34, -93] },
+      { t: 0.21, left: [-73, -86],  right: [46, -85] },
+      { t: 0.30, left: [-79, -66],  right: [61, -76] },
+      { t: 0.38, left: [-82, -45],  right: [76, -62] },
+      { t: 0.47, left: [-83, -26],  right: [88, -44] },
+      { t: 0.57, left: [-81, -12],  right: [95, -25] },
+      { t: 0.68, left: [-71, -3],   right: [94, -10] },
+      { t: 0.79, left: [-58, 1],    right: [83, 0] },
+      { t: 0.90, left: [-48, 3],    right: [65, 3] },
+      { t: 0.97, left: [-43, 3],    right: [53, 3] },
+      { t: 1.00, left: [-42, 1],    right: [42, 1] },
     ];
     const i = Math.max(1, shape.findIndex(p => p.t >= t));
     const a = shape[i - 1], b = shape[i];
@@ -626,9 +629,39 @@ export class KuroCatEngine {
   }
 
   private blendSleepContour(t: number, side: -1 | 1, awake: Vec2, breath: number): Vec2 {
-    if (this.sleepPose === 0 || t < 0.38) return awake;
+    if (this.sleepPose === 0) return awake;
     const sleep = this.getSleepBodyEdge(t, side, breath);
     return { x: awake.x + (sleep.x - awake.x) * this.sleepPose, y: awake.y + (sleep.y - awake.y) * this.sleepPose };
+  }
+
+  /**
+   * 全部品種共用同一條輪廓。先完成清醒姿態的頭部投影，再一次性混合至
+   * 完整伏睡輪廓；避免頭頰與頸部各自變形，在入睡時產生凹陷或折角。
+   */
+  private getBodyContour(breath: number, purrShift: number): { leftPts: Vec2[]; rightPts: Vec2[] } {
+    const leftPts: Vec2[] = [];
+    const rightPts: Vec2[] = [];
+    const bellySwell = 1 + this.typingHunch * 0.04;
+    const awakeHead = this.awakeSpinePoint(0.24, breath);
+    const hcx = awakeHead.x + purrShift;
+    const hcy = awakeHead.y;
+    for (const slice of BODY_SLICES) {
+      const sp = this.awakeSpinePoint(slice.t, breath);
+      const hw = slice.hw * (slice.t > 0.45 ? bellySwell : 1);
+      for (const side of [-1, 1] as const) {
+        let pt: Vec2 = { x: sp.x + purrShift + side * hw, y: sp.y };
+        if (slice.t <= 0.38) {
+          const tiltW = slice.t <= 0.30 ? 1 : (0.42 - slice.t) / 0.12;
+          const ang = this.headTilt * tiltW;
+          const cosA = Math.cos(ang), sinA = Math.sin(ang);
+          const relY = sp.y - hcy;
+          const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11) + this.headYaw * 4;
+          pt = { x: hcx + relX * cosA - relY * sinA, y: hcy + relX * sinA + relY * cosA };
+        }
+        (side < 0 ? leftPts : rightPts).push(this.blendSleepContour(slice.t, side, pt, breath));
+      }
+    }
+    return { leftPts, rightPts };
   }
 
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
@@ -1931,19 +1964,7 @@ export class KuroCatEngine {
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
-      // 蓬鬆的暖可可灰褐色尾巴末端
-      ctx.fillStyle = '#584b40';
-      ctx.beginPath();
-      ctx.ellipse(endX + 1, endY, 12.2, 10.6, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 沿著尾巴上緣增加柔和的暖奶油色光澤
-      ctx.strokeStyle = 'rgba(246, 240, 232, 0.26)';
-      ctx.lineWidth = 5.0;
-      ctx.beginPath();
-      ctx.moveTo(startX + 4, startY - 4);
-      ctx.bezierCurveTo(cp1X - 2, cp1Y - 4, cp2X - 3, cp2Y - 4, endX - 3, endY - 4);
-      ctx.stroke();
+      // 同一條圓端漸層尾巴自然收尾，不再疊加硬質高光線或獨立尾尖色塊。
     } else {
       ctx.shadowColor = 'rgba(18, 17, 18, 0.45)';
       ctx.shadowBlur = 1.6;
@@ -1967,49 +1988,10 @@ export class KuroCatEngine {
     const catBlack = '#141314';
     const inkOutline = '#5d5148';
 
-    // 計算可彎曲脊椎與頭部傾斜後的左右輪廓量測點
-    const leftPts: Vec2[] = [];
-    const rightPts: Vec2[] = [];
-    const bellySwell = 1 + this.typingHunch * 0.04;
+    const { leftPts, rightPts } = this.getBodyContour(breath, purrShift);
     const headCenter = this.spinePoint(0.24, breath);
     const hcx = headCenter.x + purrShift;
     const hcy = headCenter.y;
-
-    for (const slice of BODY_SLICES) {
-      const sp = this.spinePoint(slice.t, breath);
-      const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = slice.hw * widen;
-
-      if (slice.t <= 0.38) {
-        const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
-        const ang = this.headTilt * tiltW;
-        const cosA = Math.cos(ang);
-        const sinA = Math.sin(ang);
-        const relY = sp.y - hcy;
-        const lx0 = sp.x + purrShift - hw - hcx;
-        const rx0 = sp.x + purrShift + hw - hcx;
-        // 依偏航角縮放頭部輪廓，保留原本身體及毛色。
-        const headScale = 1 - Math.abs(this.headYaw) * 0.11;
-        const yawShift = this.headYaw * 4;
-        leftPts.push({
-          x: hcx + (lx0 * headScale + yawShift) * cosA - relY * sinA,
-          y: hcy + (lx0 * headScale + yawShift) * sinA + relY * cosA,
-        });
-        rightPts.push({
-          x: hcx + (rx0 * headScale + yawShift) * cosA - relY * sinA,
-          y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA,
-        });
-      } else {
-        const upright = this.awakeSpinePoint(slice.t, breath);
-        leftPts.push({ x: upright.x + purrShift - hw, y: upright.y });
-        rightPts.push({ x: upright.x + purrShift + hw, y: upright.y });
-      }
-      if (this.sleepPose > 0 && slice.t >= 0.38) {
-        const i = leftPts.length - 1;
-        leftPts[i] = this.blendSleepContour(slice.t, -1, leftPts[i], breath);
-        rightPts[i] = this.blendSleepContour(slice.t, 1, rightPts[i], breath);
-      }
-    }
 
     const crownRelY = this.spinePoint(0.11, breath).y - hcy;
     const crownPt = {
@@ -2370,33 +2352,45 @@ export class KuroCatEngine {
     };
     const mix = (a:Vec2,b:Vec2,t:number):Vec2 =>
       ({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
-    // 從輪廓內的根部往預定尖端找可用長度；連續二分，不會忽然跳換鬍鬚。
-    const fit = (a:Vec2,b:Vec2):Vec2 => {
-      let low=0,high=1;
-      for(let i=1;i<=8;i++){
-        const t=i/8;
-        if(inside(mix(a,b,t))){low=t;continue;}
-        high=t;
-        for(let j=0;j<10;j++){
-          const mid=(low+high)/2;
-          if(inside(mix(a,b,mid)))low=mid;else high=mid;
+    // 沿預定鬍鬚線找完整的可見區段；邊緣不足時把根部往臉頰內收，
+    // 避免根部剛好在邊界而讓整根鬍鬚縮成零長度。
+    const fit = (anchor: Vec2, desired: Vec2): { root:Vec2;tip:Vec2 } => {
+      const test = (t:number) => inside(mix(anchor,desired,t));
+      if(test(0)&&test(.25)&&test(.5)&&test(.75)&&test(1))return {root:anchor,tip:desired};
+      const ranges: [number,number][]=[];
+      let start:number|null=null,prev=-1.25;
+      for(let i=0;i<=36;i++){
+        const t=-1.25+2.25*i/36,ok=test(t);
+        if(ok&&start===null){
+          let lo=prev,hi=t;
+          for(let j=0;j<9;j++){const m=(lo+hi)/2;if(test(m))hi=m;else lo=m;}
+          start=hi;
         }
-        return mix(a,b,low);
+        if(!ok&&start!==null){
+          let lo=prev,hi=t;
+          for(let j=0;j<9;j++){const m=(lo+hi)/2;if(test(m))lo=m;else hi=m;}
+          ranges.push([start,lo]);start=null;
+        }
+        prev=t;
       }
-      return b;
+      if(start!==null)ranges.push([start,1]);
+      ranges.sort((a,b)=>b[1]-a[1]);
+      const [lo,hi]=ranges[0]??[0,0];
+      return {root:mix(anchor,desired,Math.max(lo,Math.min(0,hi-.5))),tip:mix(anchor,desired,hi)};
     };
     const segments: {root:Vec2;tip:Vec2}[]=[];
-    // 中立時維持加長後的 20px，轉頭時只縮短可能越界的那一段。
+    // 俯仰時同側三根一起微調，保持原有間距及長度，不讓最低一根掉到頸部。
     for(let row=0;row<3;row++){
       const y=14+row*4.5;
       const slant=2+row*1.1;
       for(const side of [-1,1]){
         const anchor=this.projectHeadSurface(side*30,y,18);
-        const inner=this.projectHeadSurface(side*12,y-4,18);
-        const root=inside(anchor)?anchor:fit(inner,anchor);
         const desired=this.projectHeadSurface(side*50,y+slant,10);
-        const tip=fit(root,desired);
-        segments.push({root,tip});
+        const bottom=Math.max(this.projectHeadSurface(side*30,23,18).y,
+          this.projectHeadSurface(side*50,27.2,10).y);
+        const shift=Math.max(0,bottom-28);
+        anchor.y-=shift;desired.y-=shift;
+        segments.push(fit(anchor,desired));
       }
     }
     // 極端動作的最後一道保護；正常情況整根線及漸層都已在輪廓內。
@@ -3460,42 +3454,11 @@ export class KuroCatEngine {
     breath: number,
     purrShift: number,
   ): void {
-    const leftPts: Vec2[] = [];
-    const rightPts: Vec2[] = [];
+    const { leftPts, rightPts } = this.getBodyContour(breath, purrShift);
     const bellySwell = 1 + this.typingHunch * 0.04;
     const headCenter = this.spinePoint(0.24, breath);
     const hcx = headCenter.x + purrShift;
     const hcy = headCenter.y;
-
-    for (const slice of BODY_SLICES) {
-      const sp = this.spinePoint(slice.t, breath);
-      const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = slice.hw * widen;
-
-      if (slice.t <= 0.38) {
-        const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
-        const ang = this.headTilt * tiltW;
-        const cosA = Math.cos(ang);
-        const sinA = Math.sin(ang);
-        const relY = sp.y - hcy;
-        const lx0 = sp.x + purrShift - hw - hcx;
-        const rx0 = sp.x + purrShift + hw - hcx;
-        // 自訂外觀採用相同的輕量頭部投影，不改動既有斑紋資料。
-        const headScale = 1 - Math.abs(this.headYaw) * 0.11;
-        const yawShift = this.headYaw * 4;
-        leftPts.push({ x: hcx + (lx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (lx0 * headScale + yawShift) * sinA + relY * cosA });
-        rightPts.push({ x: hcx + (rx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA });
-      } else {
-        const upright = this.awakeSpinePoint(slice.t, breath);
-        leftPts.push({ x: upright.x + purrShift - hw, y: upright.y });
-        rightPts.push({ x: upright.x + purrShift + hw, y: upright.y });
-      }
-      if (this.sleepPose > 0 && slice.t >= 0.38) {
-        const i = leftPts.length - 1;
-        leftPts[i] = this.blendSleepContour(slice.t, -1, leftPts[i], breath);
-        rightPts[i] = this.blendSleepContour(slice.t, 1, rightPts[i], breath);
-      }
-    }
 
     const crownRelY = this.spinePoint(0.11, breath).y - hcy;
     const crownPt = {
