@@ -60,7 +60,34 @@ try {
     host.onKeyUp(0x57);
     render(45);
     if(accentKey.topMat.map!==accentKey.idleMap)throw Error('放開後未恢復強調色');
-    host.setKeyboardColors({});
+    // 驗證實際 2D / 3D 全鍵 RGB 四邊光帶，不允許再以底板發光平面代替。
+    const rgb={shell:'#17212b',key:'#2b3948',accent:'#2b3948',pressed:'#7045a0'};
+    host.setKeyboardColors(rgb);
+    for(const layout of ['laptop','108']){
+      host.setKeyboardConfig(layout,'viewer');
+      e.update(1/60);
+      const keys=[...e.desk.keys.values()];
+      if(keys.length!==(layout==='108'?108:99))throw Error('RGB 鍵數不正確');
+      for(const k of keys){
+        const rim=k.breatheGlowMesh;
+        if(!rim?.visible||rim.parent!==k.holder||rim.geometry.type!=='ShapeGeometry'||rim.geometry.parameters.shapes.holes.length!==1||rim.position.y<=0)throw Error('RGB 不是隨鍵帽移動的挖空四邊框 '+k.spec.id);
+        if(k.topMat.color.getHexString()!=='ffffff')throw Error('RGB 污染字元貼圖');
+      }
+      if(new Set(keys.map(k=>k.breatheGlowMat.color.getHexString())).size<8)throw Error('RGB 彩虹色相不足');
+      shots['rgb-rim-3d-'+layout]=render(84);
+      original.setKeyboardConfig(layout,'viewer');original.setKeyboardColors(rgb);
+      const oldRim=original.drawKeycapRgbRim.bind(original);
+      const rims=[];
+      original.drawKeycapRgbRim=(context,top,color,level)=>{rims.push({top,color,level});oldRim(context,top,color,level);};
+      ctx.clearRect(0,0,c.width,c.height);original.elapsed=0;original.drawKeyboard(ctx);
+      if(rims.length!==keys.length||new Set(rims.map(r=>r.color)).size<8)throw Error('2D RGB 未涵蓋所有鍵帽');
+      const low=rims[0].level;rims.length=0;original.elapsed=1.4;
+      ctx.clearRect(0,0,c.width,c.height);original.drawKeyboard(ctx);
+      if(rims.length!==keys.length||rims[0].level<=low)throw Error('2D RGB 未呼吸');
+      shots['rgb-rim-2d-'+layout]=c.toDataURL('image/png');
+      original.drawKeycapRgbRim=oldRim;
+    }
+    host.setKeyboardConfig('laptop','cat');host.setKeyboardColors({});
     if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);

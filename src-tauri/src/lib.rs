@@ -73,6 +73,58 @@ fn resize_window_anchored_bottom_right(
     None
 }
 
+// 預覽與永久設定分開保存；拖曳時固定原來的右下角座標，避免連續 resize 造成位移累積。
+#[derive(Clone, Copy)]
+struct ScalePreview { scale: f64, anchor: (i32,i32) }
+static SCALE_PREVIEW: Mutex<Option<ScalePreview>> = Mutex::new(None);
+
+fn live_preview_scale() -> Option<f64> {
+    SCALE_PREVIEW.lock().ok().and_then(|s|s.as_ref().map(|p|p.scale))
+}
+pub(crate) fn scale_preview_active() -> bool { live_preview_scale().is_some() }
+
+fn scale_preview_position(anchor:(i32,i32),layout:&str,scale:f64,sf:f64)->(i32,i32) {
+    let (w,h)=window_dimensions(layout,scale);
+    (anchor.0-(w*sf).round() as i32,anchor.1-(h*sf).round() as i32)
+}
+
+#[tauri::command]
+fn preview_pet_scale(app:AppHandle,state:State<'_,AppState>,window:tauri::WebviewWindow,scale:f64,commit:bool)->Result<f64,String>{
+    if window.label()!="settings" { return Err("只有設定視窗可調整縮放預覽".into()); }
+    if !scale.is_finite() { return Err("縮放比例不正確".into()); }
+    let scale=scale.clamp(0.2,1.5);
+    let win=app.get_webview_window("main").ok_or("找不到桌寵視窗")?;
+    let layout={state.settings.lock().map_err(|e|e.to_string())?.keyboard_layout.clone()};
+    let mut preview=SCALE_PREVIEW.lock().map_err(|e|e.to_string())?;
+    let anchor=if let Some(p)=*preview { p.anchor }else{
+        let pos=win.outer_position().map_err(|e|e.to_string())?;
+        let size=win.outer_size().map_err(|e|e.to_string())?;
+        (pos.x+size.width as i32,pos.y+size.height as i32)
+    };
+    let sf=win.scale_factor().map_err(|e|e.to_string())?;
+    let (w,h)=window_dimensions(&layout,scale);
+    let (x,y)=scale_preview_position(anchor,&layout,scale,sf);
+    win.set_size(Size::Logical(LogicalSize::new(w,h))).map_err(|e|e.to_string())?;
+    win.set_position(PhysicalPosition::new(x,y)).map_err(|e|e.to_string())?;
+    if commit {
+        let updated={
+            let mut s=state.settings.lock().map_err(|e|e.to_string())?;
+            s.scale=scale;s.x=Some(x);s.y=Some(y);
+            save_settings(&s);
+            s.clone()
+        };
+        *preview=None;
+        drop(preview);
+        let _=app.emit_to("main","kuro-scale-preview",serde_json::json!({"scale":scale,"committed":true}));
+        let _=app.emit("kuro-settings",updated);
+    }else{
+        *preview=Some(ScalePreview{scale,anchor});
+        drop(preview);
+        let _=app.emit_to("main","kuro-scale-preview",serde_json::json!({"scale":scale,"committed":false}));
+    }
+    Ok(scale)
+}
+
 pub fn run_mcp_stdio() {
     mcp::run_stdio_mcp();
 }
@@ -378,7 +430,7 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         if top_changed {
             let _ = win.set_always_on_top(disk_settings.always_on_top);
         }
-        if size_changed {
+        if size_changed && !scale_preview_active() {
             let _ = resize_window_anchored_bottom_right(
                 &win,
                 &disk_settings.keyboard_layout,
@@ -977,6 +1029,7 @@ fn start_hit_test_loop(
                 )
             };
 
+            let cur_scale=live_preview_scale().unwrap_or(cur_scale);
             let is_menu = menu_open.load(Ordering::Relaxed);
             let is_drag = dragging.load(Ordering::Relaxed);
             let is_banner = update_banner_open.load(Ordering::Relaxed);
@@ -1275,6 +1328,7 @@ pub fn run() {
             get_game_active,
             get_app_version,
             update_settings,
+            preview_pet_scale,
             open_settings_window,
             report_ui_error,
             report_ui_ready,
@@ -1389,6 +1443,16 @@ mod windows_zorder_tests {
 
 #[cfg(test)]
 mod startup_window_tests {
+    #[test]
+    fn scale_preview_preserves_bottom_right_across_repeated_changes(){
+        use super::*;
+        let anchor=(1920,1040);
+        for scale in [0.2,0.5,1.0,1.5,0.8,1.0] {
+            let (x,y)=scale_preview_position(anchor,"laptop",scale,1.25);
+            let (w,h)=window_dimensions("laptop",scale);
+            assert_eq!((x+(w*1.25).round() as i32,y+(h*1.25).round() as i32),anchor);
+        }
+    }
     #[test]
     fn settings_are_lazy_and_webview_browser_arguments_match(){
         let cfg:serde_json::Value=serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

@@ -233,17 +233,15 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeBreathingGlowTexture():THREE.CanvasTexture{
-  const c=document.createElement('canvas');c.width=128;c.height=128;
-  const g=c.getContext('2d')!;
-  const glow=g.createRadialGradient(64,64,4,64,64,62);
-  glow.addColorStop(0,'rgba(255,255,255,.85)');
-  glow.addColorStop(.70,'rgba(255,255,255,.88)');
-  glow.addColorStop(.90,'rgba(255,255,255,.35)');
-  glow.addColorStop(1,'rgba(255,255,255,0)');
-  g.fillStyle=glow;g.fillRect(0,0,128,128);
-  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
-  return texture;
+// 真正的四邊細框，中央完全挖空；不再在鍵盤底板鋪放發光平面。
+function makeKeycapRgbRim():THREE.ShapeGeometry{
+  const outer=.399,inner=.363;
+  const shape=new THREE.Shape();
+  shape.moveTo(-outer,-outer);shape.lineTo(outer,-outer);shape.lineTo(outer,outer);shape.lineTo(-outer,outer);shape.closePath();
+  const hole=new THREE.Path();
+  hole.moveTo(-inner,-inner);hole.lineTo(-inner,inner);hole.lineTo(inner,inner);hole.lineTo(inner,-inner);hole.closePath();
+  shape.holes.push(hole);
+  return new THREE.ShapeGeometry(shape);
 }
 
 function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.CanvasTexture {
@@ -307,7 +305,6 @@ export class KeyboardAndMouse3D {
   private readonly sideOrangeMat = new THREE.MeshBasicMaterial({ color: '#c4741a' });
   private readonly capBottomMat = new THREE.MeshBasicMaterial({ color: '#1b1c20' });
   private readonly shadowTex = makeSoftShadowTexture();
-  private readonly breathingGlowTex=makeBreathingGlowTexture();
   private breathingElapsed=0;
 
   private keys = new Map<string, KeyEntry3D>();
@@ -623,15 +620,16 @@ export class KeyboardAndMouse3D {
       let breatheGlowMesh:THREE.Mesh|undefined;
       {
         breatheGlowMat=new THREE.MeshBasicMaterial({
-          map:this.breathingGlowTex,color:this.keyboardColors.accent,transparent:true,
-          opacity:0,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
+          color:this.keyboardColors.accent,transparent:true,
+          opacity:0,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,
         });
-        breatheGlowMesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),breatheGlowMat);
+        breatheGlowMesh=new THREE.Mesh(makeKeycapRgbRim(),breatheGlowMat);
         breatheGlowMesh.rotation.x=-Math.PI/2;
-        breatheGlowMesh.position.set(x,this.boardH+.014,z);
-        breatheGlowMesh.scale.set(cap.scale.x*1.48,cap.scale.z*1.48,1);
+        breatheGlowMesh.position.set(0,this.capH+.0007,0);
+        breatheGlowMesh.scale.set(cap.scale.x,cap.scale.z,1);
         breatheGlowMesh.visible=false;
-        this.boardGroup.add(breatheGlowMesh);
+        // 光帶跟隨鍵帽本體的按壓高度，不會留在底座。
+        holder.add(breatheGlowMesh);
       }
       this.boardGroup.add(holder);
 
@@ -764,7 +762,7 @@ export class KeyboardAndMouse3D {
       k.topMat.color.setScalar(1);
       if(k.breatheGlowMesh&&k.breatheGlowMat){
         k.breatheGlowMesh.visible=lit&&privacyAlpha<=.02;
-        k.breatheGlowMat.opacity=.15+.85*breath;
+        k.breatheGlowMat.opacity=.25+.75*breath;
         if(lit)k.breatheGlowMat.color.setStyle(keyboardRainbowColor((k.spec.uStart+k.spec.uWidth*.5)/getKeyboardLayout(this.layoutId).totalUnits,this.breathingElapsed));
       }
       const cap=k.holder.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material[]>;

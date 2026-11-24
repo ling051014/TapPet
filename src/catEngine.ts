@@ -2840,6 +2840,18 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /** RGB 細光帶貼合每顆鍵帽的四邊；不填底板、不使用擴散陰影，不染印刷字元。 */
+  private drawKeycapRgbRim(ctx:CanvasRenderingContext2D,top:KeyboardQuad,color:string,level:number):void{
+    ctx.save();
+    this.roundedPolygon(ctx,[top.tl,top.tr,top.br,top.bl],.6);
+    // 只保留鍵帽內側的細邊，避免相鄰鍵帽的光帶相互連成整片。
+    ctx.clip();
+    ctx.globalAlpha=.25+.75*level;ctx.strokeStyle=color;
+    ctx.lineWidth=1.8;ctx.lineJoin='round';
+    this.roundedPolygon(ctx,[top.tl,top.tr,top.br,top.bl],.6);
+    ctx.stroke();ctx.restore();
+  }
+
   private drawKeyboard(ctx: CanvasRenderingContext2D): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const isCatFacing = this.keyboardOrientation === 'cat';
@@ -2903,13 +2915,6 @@ export class KuroCatEngine {
       };
       return row(a) - row(b);
     });
-    if(breathing)for(const key of orderedKeys){
-      const {base}=this.getKeycapGeometry(this.getKeyFootprint(key),0);
-      const color=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
-      ctx.save();ctx.globalAlpha=.18+.70*breath;ctx.shadowColor=color;ctx.shadowBlur=2+5*breath;
-      this.roundedPolygon(ctx,[base.tl,base.tr,base.br,base.bl],.65);
-      ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();ctx.restore();
-    }
     for (const key of orderedKeys) {
       const anim = this.keyAnims.get(key.id);
       const press = anim ? anim.pressAmount : 0;
@@ -2919,11 +2924,9 @@ export class KuroCatEngine {
       const sideColor=shadeKeyboardColor(topColor,.80);
       const legendFace=this.drawRaisedKeycap(ctx,quad,topColor,sideColor,press);
       if(breathing){
-        const {base}=this.getKeycapGeometry(quad,press);
-        ctx.save();ctx.globalAlpha=.25+.70*breath;
-        ctx.strokeStyle=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
-        ctx.lineWidth=1.25;ctx.lineCap='round';
-        ctx.beginPath();ctx.moveTo(base.bl.x+.25,base.bl.y-.18);ctx.lineTo(base.br.x-.25,base.br.y-.18);ctx.stroke();ctx.restore();
+        const {top}=this.getKeycapGeometry(quad,press);
+        const color=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
+        this.drawKeycapRgbRim(ctx,top,color,breath);
       }
 
       // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。

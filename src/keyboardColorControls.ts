@@ -95,6 +95,8 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   const rgbCard=card(rgb.id,rgb.name,rgb.colors);
   rgbCard.addEventListener('click',()=>{showCustom(false);commit({...rgb.colors});});
   const rgbImage=rgbCard.querySelector('img')!;
+  // 自訂固定是最後一項，彩虹呼吸燈是最後一款預設。
+  grid.append(custom);
   root.replaceChildren(grid,panel);
   const frames=new Map<number,string>();
   let frame=0;

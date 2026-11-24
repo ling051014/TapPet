@@ -17,7 +17,8 @@ try {
     await page.waitForFunction(()=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(i=>i.complete&&i.naturalWidth===192));
     assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice:visible').count(),8);
     assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').first().getAttribute('data-keyboard-preset'),'lavender');
-    assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').last().getAttribute('data-keyboard-preset'),'breathe');
+    assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').nth(6).getAttribute('data-keyboard-preset'),'breathe');
+    assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').last().getAttribute('data-keyboard-preset'),'custom');
     await page.waitForFunction(()=>[...document.querySelectorAll('#web-keyboard-colors .keyboard-choice-preview')].every(i=>i.complete&&i.naturalWidth===320));
     await page.locator('#web-keyboard-colors [data-keyboard-preset="mint"]').click();
     await page.locator('#web-keyboard-colors [data-keyboard-preset="custom"]').click();

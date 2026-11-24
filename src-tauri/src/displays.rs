@@ -47,11 +47,11 @@ pub fn watch(app:AppHandle){
         std::thread::sleep(Duration::from_millis(1600));
         let state=app.state::<AppState>();
         let pinned=state.settings.lock().ok().and_then(|s|s.display_pin.clone());
-        if pinned.is_none()||state.dragging.load(Ordering::Relaxed){continue;}
+        if pinned.is_none()||state.dragging.load(Ordering::Relaxed)||crate::scale_preview_active(){continue;}
         let handle=app.clone();
         let _=app.run_on_main_thread(move||{
             let state=handle.state::<AppState>();
-            if state.dragging.load(Ordering::Relaxed){return;}
+            if state.dragging.load(Ordering::Relaxed)||crate::scale_preview_active(){return;}
             let pin=state.settings.lock().ok().and_then(|s|s.display_pin.clone());
             if let (Some(pin),Some(win))=(pin,handle.get_webview_window("main")){
                 // 未連接的螢幕不刪除偏好；重連後恢復所選位置。

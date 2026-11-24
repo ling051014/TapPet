@@ -88,6 +88,11 @@ let updateBusy = false;
 let dismissedVersion: string | null = null;
 let toastAutoHideTimer: number | null = null;
 let sliderDragging = false;
+let mainPreviewScale:number|null=null;
+let scaleDirty=false;
+let scalePointerDown=false;
+let scaleInFlight=false;
+let queuedScale:{scale:number;commit:boolean}|null=null;
 let altOverride = false;
 let lastKnownLockState: boolean | null = null;
 
@@ -234,7 +239,7 @@ function syncMenuUI(): void {
   engine?.setKeyboardConfig(kbLayout, kbOrient);
   const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine?.setKeyboardColors(keyboardColors);keyboardColorControls?.sync(keyboardColors);
   if (!sliderDragging || !isSettingsWindow) {
-    engine?.setRenderScale(settings.scale);
+    engine?.setRenderScale(mainPreviewScale??settings.scale);
   }
   catAudio.setEnabled(settings.soundEnabled);
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
@@ -272,6 +277,33 @@ function openContextMenu(clientX:number,clientY:number):void{
   const rect=quickMenu.getBoundingClientRect();
   quickMenu.style.left=Math.max(4,Math.min(clientX,window.innerWidth-rect.width-4))+'px';
   quickMenu.style.top=Math.max(4,Math.min(clientY,window.innerHeight-rect.height-4))+'px';
+}
+
+// 拖動期間只保留最新待處理的比例，IPC 串行執行，避免較舊預覽覆蓋最終值。
+function queuePetScale(scale:number,commit:boolean):void{
+  if(!isSettingsWindow||!settingsLoaded)return;
+  const clamped=Math.max(.2,Math.min(1.5,scale));
+  updateScaleSliderVisual(clamped);
+  sliderDragging=true;
+  queuedScale={scale:clamped,commit};
+  if(scaleInFlight)return;
+  scaleInFlight=true;
+  void (async()=>{
+    try{
+      while(queuedScale){
+        const request=queuedScale;queuedScale=null;
+        const applied=await invoke<number>('preview_pet_scale',request);
+        if(request.commit)settings.scale=applied;
+      }
+    }catch(error){
+      queuedScale=null;scaleDirty=false;scalePointerDown=false;
+      showSettingsStartupError(error);
+    }finally{
+      scaleInFlight=false;
+      sliderDragging=scaleDirty||scalePointerDown;
+      if(!sliderDragging)updateScaleSliderVisual(settings.scale);
+    }
+  })();
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -531,36 +563,46 @@ async function bootstrap(): Promise<void> {
     hideUpdateToast();
   });
 
-  if (scaleSliderEl) {
-    scaleSliderEl.addEventListener('pointerdown', () => {
-      sliderDragging = true;
-    });
-    scaleSliderEl.addEventListener('input', () => {
-      sliderDragging = true;
-      const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
-      updateScaleSliderVisual(nextScale);
-      engine?.setRenderScale(nextScale);
-      // 設定視窗本身不渲染桌寵，使用 change 事件持久化並同步主視窗。
-    });
-    const commitSliderScale = () => {
-      sliderDragging = false;
-      const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
-      void applySettingsPatch({ scale: nextScale });
+  if(isSettingsWindow&&scaleSliderEl){
+    const readScale=()=>Math.max(.2,Math.min(1.5,Number(scaleSliderEl.value)/100));
+    const commitSliderScale=()=>{
+      if(!scaleDirty)return;
+      scaleDirty=false;
+      queuePetScale(readScale(),true);
     };
-    scaleSliderEl.addEventListener('change', commitSliderScale);
-    scaleSliderEl.addEventListener('pointerup', () => {
-      sliderDragging = false;
+    scaleSliderEl.addEventListener('pointerdown',()=>{
+      scalePointerDown=true;sliderDragging=true;
+    });
+    scaleSliderEl.addEventListener('input',()=>{
+      scaleDirty=true;queuePetScale(readScale(),false);
+    });
+    scaleSliderEl.addEventListener('change',commitSliderScale);
+    const endGesture=()=>{
+      scalePointerDown=false;
+      commitSliderScale();
+      if(!scaleInFlight)sliderDragging=false;
+    };
+    scaleSliderEl.addEventListener('pointerup',endGesture);
+    scaleSliderEl.addEventListener('pointercancel',endGesture);
+    scaleSliderEl.addEventListener('blur',endGesture);
+    window.addEventListener('blur',endGesture);
+  }
+
+  if(isSettingsWindow&&scaleValueEl){
+    scaleValueEl.addEventListener('click',e=>{
+      e.stopPropagation();
+      scaleDirty=false;scalePointerDown=false;
+      queuePetScale(1,true);
     });
   }
 
-  if (scaleValueEl) {
-    scaleValueEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      sliderDragging = false;
-      updateScaleSliderVisual(1.0);
-      void applySettingsPatch({ scale: 1.0 });
-    });
-  }
+  // 實際桌寵視窗即時套用，不在設定視窗建立另一隻貓，也不等待 change。
+  if(!isSettingsWindow)await listen<{scale:number;committed:boolean}>('kuro-scale-preview',ev=>{
+    const {scale,committed}=ev.payload;
+    mainPreviewScale=committed?null:scale;
+    if(committed)settings.scale=scale;
+    engine?.setRenderScale(scale);
+  });
 
   await listen<AppSettings>('kuro-settings', (ev) => {
     const prevLock = lastKnownLockState;
