@@ -63,6 +63,12 @@ jobs:
           assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
           assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
           assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
+          assert(engine.includes('private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false, sleepOverlay = false)') &&
+            engine.includes('if (this.sleepPose > 0.001) this.drawTail(ctx, false, true);') &&
+            engine.includes('endX = this.catCenterX - 47;') &&
+            engine.includes('endY = this.catBaseY + 3;') &&
+            engine.includes('ctx.globalAlpha *= sleepOverlay ? this.sleepPose : 1 - this.sleepPose;'),
+            '伏睡時尾巴應環繞身體右側外緣及前方，不能再被身體蓋住');
           assert(engine.includes('x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5') &&
             engine.includes('x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5'),
             '後腳保持原版短圓腳掌大小，兩側必須清楚露出，不能新造長後腿');
@@ -1236,6 +1242,61 @@ jobs:
             return tests;
           });
           console.log('固定鍵位氣泡驗收：'+bubbleResults.join(', '));
+          // 伏睡尾巴應沿著右臀外側繞到身體前緣；清醒尾巴照舊。
+          // 直接驗證 Canvas 路徑與像素，不以單純「有呼叫 drawTail」視為通過。
+          const sleepingTailChecks=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const cases=[];
+            for(const skin of BUILTIN_WEB_CATS){
+              for(const layout of ['65','108']){
+                const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
+                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                engine.setCatAppearance(skin.id,skin);
+                engine.setKeyboardConfig(layout,'cat');
+                engine.renderStatePreview('sleep');
+                if(engine.sleepPose<.98)throw Error(skin.id+'/'+layout+': 睡眠姿態尚未成立');
+                const ctx=document.createElement('canvas').getContext('2d');
+                ctx.canvas.width=engine.getLogicalSize().w;
+                ctx.canvas.height=engine.getLogicalSize().h;
+                let bezierCalls=[];
+                const oldBezier=ctx.bezierCurveTo.bind(ctx);
+                ctx.bezierCurveTo=(...args)=>{
+                  bezierCalls.push(args);
+                  return oldBezier(...args);
+                };
+                engine.drawTail(ctx,false,true);
+                const x=engine.catCenterX, y=engine.catBaseY;
+                const visiblePart=bezierCalls.some(c=>Math.abs(c[0]-(x+121))<.01 &&
+                  Math.abs(c[1]-(y-34))<.01 &&
+                  Math.abs(c[2]-(x+116))<.01 &&
+                  Math.abs(c[3]-(y+20))<.01 &&
+                  Math.abs(c[4]-(x-47))<.01 &&
+                  Math.abs(c[5]-(y+3))<.01);
+                if(!visiblePart)throw Error(skin.id+'/'+layout+': 睡眠尾巴未沿臀部外側包圍');
+                // Cubic t=.5 的中段應在右下外圈、獨立可見，而非縮進腹部。
+                const px=Math.round(x+95),py=Math.round(y-5);
+                if(ctx.getImageData(px,py,1,1).data[3]<160){
+                  throw Error(skin.id+'/'+layout+': 尾巴中段在身體外側卻不可見');
+                }
+                const fullCall=engine.drawTail.bind(engine), layers=[];
+                engine.drawTail=(context,active,sleep)=>{
+                  layers.push({active,sleep});
+                  return fullCall(context,active,sleep);
+                };
+                engine.render();
+                if(!layers.some(p=>p.sleep===true) ||
+                  layers.filter(p=>p.sleep===true).length!==1){
+                  throw Error(skin.id+'/'+layout+': 伏睡尾巴需要額外的正確前景層');
+                }
+                cases.push(skin.id+'/'+layout);
+              }
+            }
+            return cases;
+          });
+          if(sleepingTailChecks.length!==16)throw Error('八款貓咪雙鍵盤睡眠尾巴測試不足');
+          console.log('伏睡尾巴可見／環繞身體：'+sleepingTailChecks.length+' 組通過');
+
           // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
           const tail=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');

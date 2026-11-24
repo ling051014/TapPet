@@ -1809,6 +1809,9 @@ export class KuroCatEngine {
     this.drawMiniMouse(ctx);
     this.drawRestingHindPaws(ctx, breath);
     this.drawCatBody(ctx, breath, purrShift);
+    // 伏睡時尾巴自然環繞臀側與下緣，必須位於身體前方，
+    // 否則尾巴會被伏睡的圓臀完整遮住；前腳掌仍畫在尾巴上層。
+    if (this.sleepPose > 0.001) this.drawTail(ctx, false, true);
 
     // 待機前腳與原有身體輪廓保持在鍵盤後方。
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
@@ -1834,7 +1837,9 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
+  private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false, sleepOverlay = false): void {
+    if (!sleepOverlay && !activeLayer && this.sleepPose > 0.999) return;
+    if (sleepOverlay && (this.sleepPose < 0.001 || this.tailPressWeight > 0.001)) return;
     if(!activeLayer&&this.tailPressWeight>0.001&&!this.privacyMode)return;
     // 依照原始影片 0.3 秒畫面：尾巴從臀部稍高處水平伸出，再自然上彎成柔和的 S 形
     // 捕獵與打字時尾巴加快擺動，閒置時維持原有的柔和節奏。
@@ -1845,15 +1850,28 @@ export class KuroCatEngine {
     const w = this.sleepPose;
     const mix = (a: number, b: number) => a + (b - a) * w;
     const x = hipRight.x + 56, y = hipRight.y - 2;
-    const startX = mix(x, this.catCenterX + 61);
-    const startY = mix(y, this.catBaseY - 28);
-    // 睡著的尾巴自然盤在臀部後方，不在底下多出像第三隻腳的細條。
+    let startX = mix(x, this.catCenterX + 61);
+    let startY = mix(y, this.catBaseY - 28);
+    // 保留原本清醒時的 S 形、擺動及按鍵尾巴；僅替睡眠新增外圈收尾。
     let cp1X = mix(x + 34, this.catCenterX + 81);
     let cp1Y = mix(y + 4 + gentleDrift * 0.25, this.catBaseY - 25);
     let cp2X = mix(x + 38, this.catCenterX + 62);
     let cp2Y = mix(y - 34 + gentleDrift * 0.45, this.catBaseY - 18);
     let endX = mix(x + 70 + gentleDrift * 0.35, this.catCenterX + 36);
     let endY = mix(y - 35 + gentleDrift, this.catBaseY - 17);
+
+    if (sleepOverlay) {
+      // 從伏睡圓臀的右後側接出，沿右側外緣向下，順著前側底部蜷回。
+      // 尾巴末端停在胸前腳掌旁，而不是壓在肚子中間或消失在身體後層。
+      startX = this.catCenterX + 88;
+      startY = this.catBaseY - 30;
+      cp1X = this.catCenterX + 121;
+      cp1Y = this.catBaseY - 34;
+      cp2X = this.catCenterX + 116;
+      cp2Y = this.catBaseY + 20;
+      endX = this.catCenterX - 47;
+      endY = this.catBaseY + 3;
+    }
     if(activeLayer){
       const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
       const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
@@ -1863,6 +1881,9 @@ export class KuroCatEngine {
     }
 
     ctx.save();
+    // 清醒尾巴退到背後淡出；伏睡尾巴在臀部外側逐漸顯現。
+    // 只有睡姿的視覺分層改變，不影響清醒尾巴按鍵。
+    if (!activeLayer) ctx.globalAlpha *= sleepOverlay ? this.sleepPose : 1 - this.sleepPose;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
