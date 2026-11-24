@@ -584,17 +584,19 @@ export class KuroCatEngine {
   // 右側從耳根附近向背部、臀部自然延伸；左頰沿胸口連到前爪。
   private getSleepBodyEdge(t: number, side: -1 | 1, breath: number): Vec2 {
     const shape = [
-      { t: 0.12, left: [-63, -105], right: [34, -93] },
-      { t: 0.21, left: [-73, -86],  right: [46, -85] },
-      { t: 0.30, left: [-79, -66],  right: [61, -76] },
-      { t: 0.38, left: [-82, -45],  right: [76, -62] },
-      { t: 0.47, left: [-83, -26],  right: [88, -44] },
-      { t: 0.57, left: [-81, -12],  right: [95, -25] },
-      { t: 0.68, left: [-71, -3],   right: [94, -10] },
-      { t: 0.79, left: [-58, 1],    right: [83, 0] },
-      { t: 0.90, left: [-48, 3],    right: [65, 3] },
-      { t: 0.97, left: [-43, 3],    right: [53, 3] },
-      { t: 1.00, left: [-42, 1],    right: [42, 1] },
+      // 左側是俯下的頭頰，右側沿肩背往上，再以完整圓弧回到臀部。
+      // 背部最高點刻意高於頭頂，才能表現把臉埋進前爪的伏睡姿勢。
+      { t: 0.12, left: [-74, -69], right: [18, -67] },
+      { t: 0.21, left: [-83, -53], right: [37, -86] },
+      { t: 0.30, left: [-86, -35], right: [57, -94] },
+      { t: 0.38, left: [-84, -18], right: [77, -86] },
+      { t: 0.47, left: [-76, -5],  right: [93, -65] },
+      { t: 0.57, left: [-66, 2],   right: [98, -42] },
+      { t: 0.68, left: [-55, 5],   right: [96, -23] },
+      { t: 0.79, left: [-48, 5],   right: [85, -8] },
+      { t: 0.90, left: [-44, 4],   right: [66, 1] },
+      { t: 0.97, left: [-42, 3],   right: [53, 3] },
+      { t: 1.00, left: [-42, 1],   right: [42, 1] },
     ];
     const i = Math.max(1, shape.findIndex(p => p.t >= t));
     const a = shape[i - 1], b = shape[i];
@@ -612,10 +614,9 @@ export class KuroCatEngine {
     if (this.sleepPose === 0 || t === 1) return awake;
     let x: number, y: number;
     if (t <= 0.38) {
-      // 伏睡時臉貼近蜷起的前爪，不能留下直立的長胸口。
-      // 保留頭部尺寸與耳朵／五官／花紋相對座標；臀背在右側自然隆起。
-      x = this.catCenterX - 18;
-      y = this.catBaseY - 72 + (t - 0.24) * this.catHeight + breath * 0.75;
+      // 臉部真正伏在雙爪之上；不再使用直立頭部平移後的高度。
+      x = this.catCenterX - 27;
+      y = this.catBaseY - 36 + (t - 0.24) * this.catHeight + breath * 0.75;
     } else {
       const l = this.getSleepBodyEdge(t, -1, breath);
       const r = this.getSleepBodyEdge(t, 1, breath);
@@ -667,7 +668,9 @@ export class KuroCatEngine {
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
   private projectHeadSurface(x: number, y: number, z: number): Vec2 {
     const yaw = this.headYaw * 0.50;
-    const pitch = this.headPitch * 0.36;
+    // 睡眠時增加獨立的低頭俯仰，讓眼鼻口與鬍鬚一起朝前爪轉下去。
+    // 清醒時投影完全不變；睡姿進度同時控制骨架及俯仰，不做突兀切換。
+    const pitch = this.headPitch * 0.36 + this.sleepPose * 0.50;
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
     const x1 = x * cy + z * sy;
@@ -1442,8 +1445,8 @@ export class KuroCatEngine {
     const pawDrop = this.keyboardLayout === '108' ? 23 : 19;
     const sign = side === 'left' ? -1 : 1;
     return {
-      x: base.x + sign * 24 + (-18 + sign * 14.5 - sign * 24) * this.sleepPose,
-      y: base.y + pawDrop + (-1.0 - pawDrop) * this.sleepPose,
+      x: base.x + sign * 24 + (-27 + sign * 14.5 - sign * 24) * this.sleepPose,
+      y: base.y + pawDrop + (-5.0 - pawDrop) * this.sleepPose,
     };
   }
 
@@ -1483,14 +1486,14 @@ export class KuroCatEngine {
       (outerAtBody - (mid.x + sign * 41)) * (bendY - joinY) / Math.max(1, joinY - mid.y);
     const innerControlX = innerAtBody +
       (innerAtBody - (top.x + sign * 6.5)) * (bendY - joinY) / Math.max(1, joinY - (top.y + 10));
-    const rootOuterX = mix(outerAtBody, base.x - 18 + sign * 32);
-    const rootInnerX = mix(innerAtBody, base.x - 18 + sign * 4);
-    const rootOuterY = mix(joinY, base.y - 20);
-    const rootInnerY = mix(joinY, base.y - 18);
+    const rootOuterX = mix(outerAtBody, base.x - 27 + sign * 32);
+    const rootInnerX = mix(innerAtBody, base.x - 27 + sign * 4);
+    const rootOuterY = mix(joinY, base.y - 25);
+    const rootInnerY = mix(joinY, base.y - 23);
     const ctrlOuterX = mix(outerControlX, tip.x + sign * 16);
     const ctrlInnerX = mix(innerControlX, tip.x - sign * 9);
-    const ctrlOuterY = mix(bendY, base.y - 9);
-    const ctrlInnerY = mix(bendY, base.y - 13);
+    const ctrlOuterY = mix(bendY, base.y - 13);
+    const ctrlInnerY = mix(bendY, base.y - 17);
     const pawOuter = tip.x + sign * mix(13.5,14.2);
     const pawInner = tip.x - sign * mix(13.5,12.8);
     const toeY = tip.y + mix(10.5,10);
@@ -2089,13 +2092,19 @@ export class KuroCatEngine {
 
       // 2a）柔軟的暖灰褐色後腰與臀部色塊，包覆兩側大腿
       const midTorso = this.spinePoint(0.72, breath);
+      const w = this.sleepPose;
       for (const sgn of [-1, 1]) {
+        ctx.save();
+        // 伏睡時左側已是低下來的臉頰，原本的左大腿斑紋不可蓋住臉。
+        if (sgn < 0) ctx.globalAlpha *= 1 - 0.74 * w;
+        const fx = (midTorso.x + sgn * 60) * (1-w) + (this.catCenterX + (sgn < 0 ? -60 : 64)) * w + purrShift;
+        const fy = (midTorso.y + 8) * (1-w) + (this.catBaseY - (sgn < 0 ? 12 : 42)) * w;
         const flankGrad = ctx.createRadialGradient(
-          midTorso.x + purrShift + sgn * 70,
-          midTorso.y + 8,
+          fx + sgn * 10,
+          fy,
           14,
-          midTorso.x + purrShift + sgn * 50,
-          midTorso.y + 10,
+          fx - sgn * 10,
+          fy + 2,
           72,
         );
         flankGrad.addColorStop(0.0, 'rgba(130, 115, 100, 0.78)');
@@ -2104,8 +2113,9 @@ export class KuroCatEngine {
         flankGrad.addColorStop(1.0, 'rgba(190, 178, 164, 0.0)');
         ctx.fillStyle = flankGrad;
         ctx.beginPath();
-        ctx.ellipse(midTorso.x + purrShift + sgn * (60 + 8 * this.sleepPose), midTorso.y + 8, 52, 84 * (1 - 0.48 * this.sleepPose), sgn * -0.14, 0, Math.PI * 2);
+        ctx.ellipse(fx, fy, 52, 84 * (1 - 0.48 * w), sgn * -0.14, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
 
       // 胸前不再疊加半透明的三條弧線，保留原本底毛漸層與色塊。
@@ -2114,6 +2124,7 @@ export class KuroCatEngine {
       ctx.save();
       ctx.translate(hcx, hcy);
       ctx.rotate(this.headTilt);
+      this.clipSleepHeadMarkings(ctx);
 
       const maskShift = this.faceTurnX * 0.72;
       // 暖拿鐵灰褐色頭部色塊，涵蓋頭頂、耳根、太陽穴及臉頰外緣
@@ -2447,6 +2458,16 @@ export class KuroCatEngine {
    * 鼻尖與嘴角採用與眼睛、鬍鬚一致的 2.5D 臉部投影。
    * 只修幾何透視，不更換每種貓原本的鼻色、嘴色與表情比例。
    */
+  // 頭部斑紋在伏睡時留在俯下的臉上，不跨到隆起的背部。
+  // 從大範圍逐步收至頭部，保留清醒時原本的色塊與陰影。
+  private clipSleepHeadMarkings(ctx: CanvasRenderingContext2D): void {
+    if (this.sleepPose === 0) return;
+    const pad = 180 * (1 - this.sleepPose) ** 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 57 + pad, 38 + pad, 0, 0, Math.PI * 2);
+    ctx.clip();
+  }
+
   private drawProjectedMuzzle(
     ctx: CanvasRenderingContext2D,
     shift: number,
@@ -3543,12 +3564,15 @@ export class KuroCatEngine {
     if (s.flankColor) {
       for (const sgn of [-1, 1]) {
         ctx.save();
-        ctx.globalAlpha = 0.62;
+        ctx.globalAlpha = 0.62 * (sgn < 0 ? 1 - 0.74 * this.sleepPose : 1);
         ctx.fillStyle = s.flankColor;
         ctx.shadowColor = s.flankColor;
         ctx.shadowBlur = 10;
         ctx.beginPath();
-        ctx.ellipse(midTorso.x + purrShift + sgn * (62 + 8 * this.sleepPose), midTorso.y + 6, 48, 82 * (1 - 0.48 * this.sleepPose), sgn * -0.14, 0, Math.PI * 2);
+        const w = this.sleepPose;
+        const fx = (midTorso.x + sgn * 62) * (1-w) + (this.catCenterX + (sgn < 0 ? -60 : 64)) * w + purrShift;
+        const fy = (midTorso.y + 6) * (1-w) + (this.catBaseY - (sgn < 0 ? 12 : 42)) * w;
+        ctx.ellipse(fx, fy, 48, 82 * (1 - 0.48 * w), sgn * -0.14, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -3560,9 +3584,9 @@ export class KuroCatEngine {
       const w = this.sleepPose;
       const awakeChest = this.awakeSpinePoint(0.56, breath);
       // 白胸隨前爪收在頭下，不把胸前花紋移到屁股上。
-      ctx.ellipse(awakeChest.x + (this.catCenterX - 18 - awakeChest.x) * w + purrShift,
-        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 21) * w,
-        36 - 5 * w, 62 - 38 * w, 0, 0, Math.PI * 2);
+      ctx.ellipse(awakeChest.x + (this.catCenterX - 27 - awakeChest.x) * w + purrShift,
+        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 10) * w,
+        36 - 5 * w, 62 - 45 * w, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -3658,6 +3682,7 @@ export class KuroCatEngine {
     ctx.save();
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
+    this.clipSleepHeadMarkings(ctx);
     const maskShift = this.faceTurnX * 0.72;
 
     if (s.pattern === 'bicolor' && s.maskColor) {

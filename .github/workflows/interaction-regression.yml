@@ -990,22 +990,23 @@ jobs:
                   const pawOverlap=left.y+10.5-keyboardTop;
                   if(state==='sleep'){
                     const head=engine.spinePoint(.24,0);
-                    const shoulder=engine.getSleepBodyEdge(.38,1,0);
-                    const rump=engine.getSleepBodyEdge(.57,1,0);
-                    const lower=engine.getSleepBodyEdge(.97,1,0);
-                    const leftEdge=engine.getSleepBodyEdge(.57,-1,0);
                     const {leftPts,rightPts}=engine.getBodyContour(0,0);
-                    // 右頰到臀部不可先下凹再往上反折；左胸須一路自然收進前爪。
-                    const ascendingY=pts=>pts.slice(1,9).every((p,i)=>p.y>=pts[i].y-.001);
-                    if(!(shoulder.x<rump.x && lower.x<rump.x &&
-                      shoulder.y<rump.y && lower.y>rump.y &&
-                      rump.x-leftEdge.x>160 && ascendingY(leftPts) && ascendingY(rightPts))){
-                      throw Error(skin.id+'/'+layout+': 睡姿背部與臀部須為完整圓弧，不可出現尖形身體');
+                    // 實際低頭姿態：背部的最高點高於頭頂，右側向外隆起後圓滑回到底部。
+                    const back=rightPts[2],crownY=engine.spinePoint(.11,0).y;
+                    const flank=rightPts[5],lower=rightPts[9];
+                    if(!(back.y<crownY-24 && flank.x>back.x && lower.x<flank.x &&
+                      lower.y>flank.y && flank.x-leftPts[2].x>170)){
+                      throw Error(skin.id+'/'+layout+': 睡姿頭部仍高於背部或背臀輪廓異常');
                     }
-                    if(engine.sleepPose<.98 || base.y-head.y<69 || base.y-head.y>75 ||
-                      Math.abs(right.x-left.x-29)>1 || left.y-base.y>4 ||
-                      left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2){
-                      throw Error(skin.id+'/'+layout+': 睡眠必須伏低頭胸並將雙爪收在頭部下方');
+                    // 驗證鼻口是真正俯向前爪，而不只看頭部中心的位移。
+                    const muzzle=engine.projectHeadSurface(engine.faceTurnX*.72,14.3,12);
+                    const noseY=head.y+muzzle.x*Math.sin(engine.headTilt)+muzzle.y*Math.cos(engine.headTilt);
+                    const noseX=head.x+muzzle.x*Math.cos(engine.headTilt)-muzzle.y*Math.sin(engine.headTilt);
+                    if(engine.sleepPose<.98 || base.y-head.y<33 || base.y-head.y>39 ||
+                      Math.abs(right.x-left.x-29)>1 || Math.abs(left.y-base.y+5)>2 ||
+                      left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2 ||
+                      left.y-noseY<0 || left.y-noseY>20 || Math.abs(noseX-(left.x+right.x)/2)>12){
+                      throw Error(skin.id+'/'+layout+': 鼻口未伏在雙爪上方 '+(left.y-noseY));
                     }
                   }else if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y || engine.sleepPose!==0){
                     throw Error(skin.id+'/'+layout+'/'+state+': 非睡眠前腳必須維持原本鍵盤遮擋及坐姿');
@@ -1229,7 +1230,7 @@ jobs:
                   const head=engine.spinePoint(.24,0);
                   const paw=engine.getRestingFrontPawPos('left',0);
                   if(i===0)engine.__awakeHeadY=head.y;
-                  if(i===60 && (head.y-engine.__awakeHeadY<94 || paw.y-head.y>74))
+                  if(i===60 && (head.y-engine.__awakeHeadY<125 || paw.y-head.y>34))
                     throw Error(skin.id+'/'+layout+': 伏睡頭部未確實靠近收起的前爪');
                   const p=engine.getTailPose();
                   if(previous && Math.max(...Object.keys(p).map(k=>Math.abs(p[k]-previous[k])))>4.5)
