@@ -109,10 +109,10 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
     let port = state.settings.lock().unwrap().mcp_port;
     let exe = std::env::current_exe()
         .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "KuroCat.exe".to_string());
+        .unwrap_or_else(|_| "KuroCat-TW.exe".to_string());
     serde_json::to_string_pretty(&serde_json::json!({
         "mcpServers": {
-            "kurocat": {
+            "kurocat-tw": {
                 "command": exe,
                 "args": ["--mcp"],
                 "url": format!("http://127.0.0.1:{}/mcp", port)
@@ -1192,7 +1192,7 @@ pub fn run() {
             quit_app,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running KuroCat");
+        .expect("error while running KuroCat-TW");
 }
 
 #[cfg(all(test, windows))]

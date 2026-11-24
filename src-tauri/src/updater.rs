@@ -531,7 +531,7 @@ mod winhttp_client {
 
 #[cfg(windows)]
 fn fetch_latest_release_json() -> Result<String, String> {
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("KuroCat-TW/{}", CURRENT_VERSION);
     let mut body = Vec::with_capacity(8192);
     winhttp_client::get_stream(
         REPO_API_LATEST,
@@ -566,7 +566,7 @@ fn fetch_latest_release_json() -> Result<String, String> {
             "--max-time",
             "20",
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: KuroCat-TW/{}", CURRENT_VERSION),
             "-H",
             "Accept: application/vnd.github+json",
             REPO_API_LATEST,
@@ -670,7 +670,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
     let mut file = std::fs::File::create(&part_path)
         .map_err(|e| format!("無法建立下載暫存檔案: {}", e))?;
 
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("KuroCat-TW/{}", CURRENT_VERSION);
     let mut hasher = Sha256::new();
     let mut total_bytes: u64 = 0;
 
@@ -742,7 +742,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-update.exe");
+        .unwrap_or("KuroCat-TW-update.exe");
 
     emit_progress(
         app,
@@ -830,7 +830,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-macos-universal.app.tar.gz");
+        .unwrap_or("KuroCat-TW-macos-universal.app.tar.gz");
 
     if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
         open_url_in_browser(url);
@@ -838,7 +838,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     }
 
     let app_bundle = find_current_macos_app_bundle()
-        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat.app"));
+        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat-TW.app"));
 
     emit_progress(
         app,
@@ -850,7 +850,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let temp_dir = std::env::temp_dir().join(format!("kurocat-update-{}", info.latest_version));
     let _ = std::fs::remove_dir_all(&temp_dir);
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
-    let archive_path = temp_dir.join("KuroCat-update.app.tar.gz");
+    let archive_path = temp_dir.join("KuroCat-TW-update.app.tar.gz");
 
     let dl = Command::new("/usr/bin/curl")
         .args([
@@ -860,9 +860,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             "--max-time",
             "240",
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: KuroCat-TW/{}", CURRENT_VERSION),
             "-o",
-            archive_path.to_str().unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
+            archive_path.to_str().unwrap_or("/tmp/KuroCat-TW-update.app.tar.gz"),
             url,
         ])
         .output()
@@ -906,7 +906,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("解壓更新包失敗".to_string());
     }
 
-    // 尋找解壓後的 .app（KuroCat.app 或 KuroCatPet.app）
+    // 尋找解壓後的 .app（KuroCat-TW.app）
     let new_app = std::fs::read_dir(&extract_dir)
         .ok()
         .and_then(|mut it| {

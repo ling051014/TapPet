@@ -194,7 +194,7 @@ function syncMenuUI(): void {
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     const emoji = activeCat.emoji || '🐱';
-    headerEl.textContent = `${emoji} KuroCat ${activeCat.name}`;
+    headerEl.textContent = `${emoji} KuroCat-TW ${activeCat.name}`;
     headerEl.style.color = activeCat.accentColor || '#c8f538';
   }
 
@@ -291,7 +291,7 @@ async function createDesktopShortcut(): Promise<void> {
       hint.textContent = '✓ 已建立';
       hint.classList.add('copied');
       setTimeout(() => {
-        hint.textContent = 'KuroCat';
+        hint.textContent = 'KuroCat-TW';
         hint.classList.remove('copied');
       }, 1800);
     }
@@ -459,7 +459,7 @@ async function bootstrap(): Promise<void> {
     }
     if (loadedVer) {
       appVersion = loadedVer;
-      setUpdateHint(`v${appVersion}`);
+      setUpdateHint('開發中');
     }
     syncMenuUI();
   } catch (err) {

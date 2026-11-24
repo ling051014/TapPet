@@ -12,10 +12,10 @@ fn default_tray_tooltip() -> &'static str {
     #[cfg(windows)]
     {
         if crate::win_is_elevated() {
-            return "KuroCat（管理員 · 遊戲模式就緒）";
+            return "KuroCat-TW（管理員 · 遊戲模式就緒）";
         }
     }
-    "KuroCat"
+    "KuroCat-TW"
 }
 
 pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
@@ -147,7 +147,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let reset_pos = MenuItem::with_id(app, "reset_pos", "重置位置到右下角", true, None::<&str>)?;
     #[cfg(windows)]
     let desktop_shortcut =
-        MenuItem::with_id(app, "desktop_shortcut", "建立桌面快捷方式 (KuroCat)", true, None::<&str>)?;
+        MenuItem::with_id(app, "desktop_shortcut", "建立桌面捷徑 (KuroCat-TW)", true, None::<&str>)?;
     #[cfg(target_os = "macos")]
     let mac_input_menu = {
         let mac_reconnect = MenuItem::with_id(
@@ -199,7 +199,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
-    let quit = MenuItem::with_id(app, "quit", "退出 KuroCat", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "結束 KuroCat-TW", true, None::<&str>)?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
@@ -368,7 +368,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let _ = pause_guard.set_checked(next);
                     if let Some(tray) = app.tray_by_id("kuro-tray") {
                         let tip = if next {
-                            "KuroCat（已暫停監聽 · 反作弊護航中）"
+                            "KuroCat-TW（已暫停監聽 · 反作弊護航中）"
                         } else {
                             default_tray_tooltip()
                         };

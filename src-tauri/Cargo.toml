@@ -2,7 +2,7 @@
 name = "kuro-cat-pet"
 version = "4.7.0"
 description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
-authors = ["Kevin Hao"]
+authors = ["L1nG"]
 edition = "2021"
 
 [lib]
@@ -10,7 +10,7 @@ name = "kuro_cat_pet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "KuroCat"
+name = "KuroCat-TW"
 path = "src/main.rs"
 
 [features]

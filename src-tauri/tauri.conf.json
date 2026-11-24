@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KuroCat",
+  "productName": "KuroCat-TW",
   "version": "4.7.0",
-  "identifier": "com.kurocat.pet",
+  "identifier": "com.l1ng.kurocat.tw",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "KuroCat",
+        "title": "KuroCat-TW",
         "width": 420,
         "height": 440,
         "resizable": false,
@@ -35,8 +35,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "KuroCat",
-    "shortDescription": "Minimalist desktop cat typing & mouse companion",
+    "publisher": "L1nG",
+    "shortDescription": "KuroCat-TW desktop cat companion",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -49,8 +49,6 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
-        "sidebarImage": "icons/nsis-sidebar.bmp",
-        "headerImage": "icons/nsis-header.bmp",
         "installerHooks": "windows/hooks.nsh"
       }
     },
