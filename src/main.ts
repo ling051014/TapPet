@@ -32,7 +32,8 @@ type InputEvent =
   | { kind: 'mouseUp'; button: string }
   | { kind: 'mouseWheel'; delta: number }
   | { kind: 'mouseMove'; x: number; y: number; nx: number; ny: number }
-  | { kind: 'privacyTyping' };
+  | { kind: 'privacyTyping' }
+  | { kind: 'resetInputs' };
 
 interface WindowCursorInfo {
   relX: number;
@@ -516,6 +517,9 @@ async function bootstrap(): Promise<void> {
       case 'privacyTyping':
         engine.onPrivacyTyping();
         break;
+      case 'resetInputs':
+        engine.clearHeldInputs();
+        break;
     }
   });
 
@@ -542,6 +546,7 @@ async function bootstrap(): Promise<void> {
         await getCurrentWindow().startDragging();
       } finally {
         canvas.classList.remove('pet-dragging');
+        engine.onMouseUp('left');
         void invoke('set_dragging', { dragging: false });
         void invoke('save_window_pos');
       }

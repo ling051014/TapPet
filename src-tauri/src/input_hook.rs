@@ -35,6 +35,7 @@ pub enum InputEvent {
         ny: f64,
     },
     PrivacyTyping,
+    ResetInputs,
 }
 
 #[allow(dead_code)]
@@ -56,6 +57,7 @@ enum RawHookMsg {
         scan: u32,
         source: KeySource,
     },
+    PrivateActivity,
     MouseDown(&'static str),
     MouseUp(&'static str),
     MouseWheel(i16),
@@ -66,6 +68,24 @@ enum RawHookMsg {
 }
 
 static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
+
+// 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
+fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
+    if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+        match event {
+            RawHookMsg::KeyDown { vk, .. } => {
+                if is_alt_vk(vk) { ALT_HELD.store(true, Ordering::Relaxed); }
+                let _ = tx.send(RawHookMsg::PrivateActivity);
+            }
+            RawHookMsg::KeyUp { vk, .. } => {
+                if is_alt_vk(vk) { ALT_HELD.store(false, Ordering::Relaxed); }
+            }
+            _ => {}
+        }
+    } else {
+        let _ = tx.send(event);
+    }
+}
 static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
 static ALT_HELD: AtomicBool = AtomicBool::new(false);
 static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
@@ -306,80 +326,123 @@ pub fn start_global_hooks(app: AppHandle) {
     let (tx, rx) = mpsc::channel::<RawHookMsg>();
     let _ = HOOK_TX.set(tx);
 
-    // 事件派送執行緒：排除持續按鍵重複事件與 macOS 雙管道事件，
-    // 並將滑鼠移動事件限制在約 60Hz
+    // 維持原本 TW 注音辨識、HID 去重及滑鼠事件限制。
+    // 定期校正已發送的按鍵狀態；不發送未曾公開的按鍵。
     std::thread::spawn(move || {
         let mut dedup = KeyDeduplicator::new();
+        let mut published = [false; 512];
+        let mut mouse_down = [false; 3];
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
-
-        while let Ok(msg) = rx.recv() {
-            if HOOKS_PAUSED.load(Ordering::Relaxed) {
-                continue;
+        let mut last_mouse_xy: Option<(i32, i32)> = None;
+        let mut last_reconcile = Instant::now();
+        let mut last_private_pulse = Instant::now() - Duration::from_secs(1);
+        let mut was_private = false;
+        let mut was_paused = false;
+        let btn_index = |btn: &str| match btn {
+            "left" => Some(0usize), "right" => Some(1), "middle" => Some(2), _ => None
+        };
+        let emit = |ev: InputEvent| { let _ = app.emit("kuro-input", ev); };
+        loop {
+            let msg = match rx.recv_timeout(Duration::from_millis(150)) {
+                Ok(m) => Some(m),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
+            let private = PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst);
+            let paused = HOOKS_PAUSED.load(Ordering::SeqCst);
+            if private != was_private || paused != was_paused {
+                // 使用不含鍵碼的重設事件；不把密碼按鍵或暫停中的輸入傳給前端。
+                published.fill(false);
+                mouse_down.fill(false);
+                dedup = KeyDeduplicator::new();
+                ALT_HELD.store(false, Ordering::Relaxed);
+                emit(InputEvent::ResetInputs);
+                was_private = private;
+                was_paused = paused;
             }
-            match msg {
-                RawHookMsg::KeyDown { vk, scan, source } => {
-                    if is_alt_vk(vk) {
-                        ALT_HELD.store(true, Ordering::Relaxed);
+            if paused { continue; }
+            if let Some(msg) = msg {
+                match msg {
+                    RawHookMsg::PrivateActivity => {
+                        if private && last_private_pulse.elapsed() >= Duration::from_millis(45) {
+                            last_private_pulse = Instant::now();
+                            emit(InputEvent::PrivacyTyping);
+                        }
                     }
-                    if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
-                        // 密碼輸入的按鍵內容絕不離開 Rust，只發送不含內容的隱私狀態訊號
+                    RawHookMsg::KeyDown { vk, scan, source } => {
+                        if is_alt_vk(vk) { ALT_HELD.store(true, Ordering::Relaxed); }
                         if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
-                            if !repeat {
-                                let _ = app.emit("kuro-input", InputEvent::PrivacyTyping);
+                            if private || PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+                                if !repeat { emit(InputEvent::PrivacyTyping); }
+                            } else if (vk as usize) < published.len() {
+                                let repeat = repeat && published[vk as usize];
+                                // 偵測 IME 後再次確認隱私狀態，避免跨欄位切換的競態。
+                                let ime_zhuyin = if repeat { None } else { detect_active_bopomofo_ime() };
+                                if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) { continue; }
+                                published[vk as usize] = true;
+                                if !repeat { KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed); }
+                                emit(InputEvent::KeyDown { vk, scan, repeat, ime_zhuyin });
                             }
                         }
-                        continue;
                     }
-                    if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
-                        if !repeat {
-                            KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
-                        }
-                        let _ = app.emit("kuro-input", InputEvent::KeyDown {
-                            vk, scan, repeat,
-                            ime_zhuyin: if repeat { None } else { detect_active_bopomofo_ime() },
-                        });
-                    }
-                }
-                RawHookMsg::KeyUp { vk, scan, source } => {
-                    if is_alt_vk(vk) {
-                        ALT_HELD.store(false, Ordering::Relaxed);
-                    }
-                    if PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+                    RawHookMsg::KeyUp { vk, scan, source } => {
+                        if is_alt_vk(vk) { ALT_HELD.store(false, Ordering::Relaxed); }
                         let _ = dedup.on_key_up(vk, source);
-                        continue;
+                        if (vk as usize) < published.len() && published[vk as usize] {
+                            published[vk as usize] = false;
+                            if !private && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+                                emit(InputEvent::KeyUp { vk, scan });
+                            }
+                        }
                     }
-                    if dedup.on_key_up(vk, source) {
-                        let _ = app.emit("kuro-input", InputEvent::KeyUp { vk, scan });
+                    RawHookMsg::MouseDown(btn) => {
+                        if let Some(i) = btn_index(btn) { mouse_down[i] = true; }
+                        emit(InputEvent::MouseDown { button: btn.to_string() });
                     }
-                }
-                RawHookMsg::MouseDown(btn) => {
-                    let _ = app.emit(
-                        "kuro-input",
-                        InputEvent::MouseDown {
-                            button: btn.to_string(),
-                        },
-                    );
-                }
-                RawHookMsg::MouseUp(btn) => {
-                    let _ = app.emit(
-                        "kuro-input",
-                        InputEvent::MouseUp {
-                            button: btn.to_string(),
-                        },
-                    );
-                }
-                RawHookMsg::MouseWheel(delta) => {
-                    let _ = app.emit("kuro-input", InputEvent::MouseWheel { delta });
-                }
-                RawHookMsg::MouseMove { x, y } => {
-                    let now = Instant::now();
-                    if now.duration_since(last_mouse_emit) >= Duration::from_millis(16) {
-                        last_mouse_emit = now;
-                        let (nx, ny) = normalize_screen_point(x, y);
-                        let _ = app.emit("kuro-input", InputEvent::MouseMove { x, y, nx, ny });
+                    RawHookMsg::MouseUp(btn) => {
+                        if let Some(i) = btn_index(btn) { mouse_down[i] = false; }
+                        emit(InputEvent::MouseUp { button: btn.to_string() });
+                    }
+                    RawHookMsg::MouseWheel(delta) => emit(InputEvent::MouseWheel { delta }),
+                    RawHookMsg::MouseMove { x, y } => {
+                        let now = Instant::now();
+                        let moved = last_mouse_xy.map_or(true, |(lx,ly)| x.abs_diff(lx) > 1 || y.abs_diff(ly) > 1);
+                        if moved && now.duration_since(last_mouse_emit) >= Duration::from_millis(16) {
+                            last_mouse_emit = now;
+                            last_mouse_xy = Some((x,y));
+                            let (nx,ny) = normalize_screen_point(x,y);
+                            emit(InputEvent::MouseMove { x,y,nx,ny });
+                        }
                     }
                 }
             }
+            #[cfg(windows)]
+            if last_reconcile.elapsed() >= Duration::from_millis(350) {
+                use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState,VK_LBUTTON,VK_RBUTTON,VK_MBUTTON};
+                last_reconcile = Instant::now();
+                // 低階滑鼠 Hook 使用實體按鍵，GetAsyncKeyState 同樣讀取實體按鍵。
+                for (i,(vk,name)) in [(VK_LBUTTON,"left"),(VK_RBUTTON,"right"),(VK_MBUTTON,"middle")].iter().enumerate() {
+                    if mouse_down[i] && unsafe { GetAsyncKeyState(*vk as i32) as u16 & 0x8000 == 0 } {
+                        mouse_down[i] = false;
+                        emit(InputEvent::MouseUp { button: name.to_string() });
+                    }
+                }
+                for vk in 1..published.len() {
+                    if !dedup.logical_pressed[vk] && !published[vk] { continue; }
+                    let os_vk = if vk == 0x10D { 0x0D } else if vk < 256 { vk as i32 } else { continue; };
+                    if unsafe { GetAsyncKeyState(os_vk) as u16 & 0x8000 == 0 } {
+                        dedup.logical_pressed[vk] = false;
+                        if is_alt_vk(vk as u32) { ALT_HELD.store(false,Ordering::Relaxed); }
+                        let was_public = published[vk];
+                        published[vk] = false;
+                        if was_public && !private && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+                            emit(InputEvent::KeyUp { vk: vk as u32, scan: 0 });
+                        }
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            let _ = &mut last_reconcile;
         }
     });
 
@@ -442,14 +505,14 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
         if let Some(tx) = HOOK_TX.get() {
             match msg {
                 WM_KEYDOWN | WM_SYSKEYDOWN => {
-                    let _ = tx.send(RawHookMsg::KeyDown {
+                    send_key_event(tx, RawHookMsg::KeyDown {
                         vk: mapped_vk,
                         scan: kb.scanCode,
                         source: KeySource::Primary,
                     });
                 }
                 WM_KEYUP | WM_SYSKEYUP => {
-                    let _ = tx.send(RawHookMsg::KeyUp {
+                    send_key_event(tx, RawHookMsg::KeyUp {
                         vk: mapped_vk,
                         scan: kb.scanCode,
                         source: KeySource::Primary,
@@ -572,7 +635,7 @@ fn run_windows_hook_loop() {
 
 #[cfg(target_os = "macos")]
 pub mod macos_hook {
-    use super::{hid_usage_to_vk, KeySource, RawHookMsg, HOOK_TX, KEY_EVENTS_RECEIVED};
+    use super::{hid_usage_to_vk, send_key_event, KeySource, RawHookMsg, HOOK_TX, KEY_EVENTS_RECEIVED};
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1079,7 +1142,7 @@ pub mod macos_hook {
                         let kc =
                             CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                         if let Some(vk) = macos_keycode_to_vk(kc) {
-                            let _ = tx.send(RawHookMsg::KeyDown {
+                            send_key_event(tx, RawHookMsg::KeyDown {
                                 vk,
                                 scan: kc as u32,
                                 source: KeySource::Primary,
@@ -1090,7 +1153,7 @@ pub mod macos_hook {
                         let kc =
                             CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                         if let Some(vk) = macos_keycode_to_vk(kc) {
-                            let _ = tx.send(RawHookMsg::KeyUp {
+                            send_key_event(tx, RawHookMsg::KeyUp {
                                 vk,
                                 scan: kc as u32,
                                 source: KeySource::Primary,
@@ -1111,13 +1174,13 @@ pub mod macos_hook {
                         };
                         if let Some(vk) = macos_keycode_to_vk(kc) {
                             if is_down {
-                                let _ = tx.send(RawHookMsg::KeyDown {
+                                send_key_event(tx, RawHookMsg::KeyDown {
                                     vk,
                                     scan: kc as u32,
                                     source: KeySource::Primary,
                                 });
                             } else {
-                                let _ = tx.send(RawHookMsg::KeyUp {
+                                send_key_event(tx, RawHookMsg::KeyUp {
                                     vk,
                                     scan: kc as u32,
                                     source: KeySource::Primary,
@@ -1193,13 +1256,13 @@ pub mod macos_hook {
             let pressed = IOHIDValueGetIntegerValue(value) != 0;
             if let Some(tx) = HOOK_TX.get() {
                 if pressed {
-                    let _ = tx.send(RawHookMsg::KeyDown {
+                    send_key_event(tx, RawHookMsg::KeyDown {
                         vk,
                         scan: usage,
                         source: KeySource::Hid,
                     });
                 } else {
-                    let _ = tx.send(RawHookMsg::KeyUp {
+                    send_key_event(tx, RawHookMsg::KeyUp {
                         vk,
                         scan: usage,
                         source: KeySource::Hid,
