@@ -22,6 +22,11 @@ try{
    for(const skin of BUILTIN_WEB_CATS){host.setCatAppearance(skin.id,skin);shots['catta-3d-'+skin.id]=frame();
       e.cattaFace.update(1,0,0,1,false,false,false,0,0);if(e.cattaFace.eyes.some(x=>x.iris.visible||x.rim.visible||x.pupil.visible||!x.lid.visible))throw Error('閉眼仍顯示橢圓眼部：'+skin.id);
       if(e.arms.some(a=>a.paw.visible))throw Error('前掌仍疊加獨立網格');
+      if('lips' in e.cattaFace||'nose' in e.cattaFace||e.cattaFace.mouth.visible||e.cattaFace.tongue.visible)throw Error('一般狀態不應顯示鼻口：'+skin.id);
+      for(const [pet,typing,close] of [[true,false,1],[false,true,0],[false,false,1]]){
+        e.cattaFace.update(1,0,0,close,pet,typing,false,0,0);
+        if(e.cattaFace.mouth.visible||e.cattaFace.tongue.visible)throw Error('非特殊表情出現嘴部：'+skin.id);
+      }
     }
    const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
    host.setCatAppearance(orange.id,orange);
@@ -32,10 +37,10 @@ try{
    shots['catta-turn']=frame(1);
     host.addOrbitDelta(400,0);if(e.orbitAzimuthTarget<360)throw Error('環視仍受舊角度限制');host.resetOrbit();
    e.clearHeldInputs();e.wake();e.idleAct={kind:'lick',t0:e.elapsed,dur:3.2,side:1};shots['catta-lick']=frame(60);
-   if(e.cattaFace.lips.visible)throw Error('舔爪時不應疊加靜態嘴線');
+   if('lips' in e.cattaFace||'nose' in e.cattaFace)throw Error('不應建立靜態鼻口網格');
     if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
-   if(e.cattaFace.tongue.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
+   if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
    host.onKeyUp(65);e.clearHeldInputs();e.wake();
    e.idleAct={kind:'yawn',t0:e.elapsed,dur:1.9,side:1};shots['catta-yawn']=frame(48);
