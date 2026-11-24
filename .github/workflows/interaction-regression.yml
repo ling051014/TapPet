@@ -629,7 +629,7 @@ jobs:
               {yaw:-1,pitch:1,tilt:.22,turn:20,lean:-.92,sway:1,sleep:0},
               {yaw:1,pitch:-1,tilt:-.22,turn:-20,lean:.85,sway:-1,sleep:0},
               {yaw:-.7,pitch:.6,tilt:.1,turn:13,lean:-.4,sway:.2,sleep:.5},
-              {yaw:0,pitch:.45,tilt:.13,turn:0,lean:0,sway:0,sleep:1},
+              {yaw:0,pitch:.45,tilt:.055,turn:0,lean:0,sway:0,sleep:1},
             ];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['65','108']){
@@ -1002,7 +1002,8 @@ jobs:
                     const muzzle=engine.projectHeadSurface(engine.faceTurnX*.72,14.3,12);
                     const noseY=head.y+muzzle.x*Math.sin(engine.headTilt)+muzzle.y*Math.cos(engine.headTilt);
                     const noseX=head.x+muzzle.x*Math.cos(engine.headTilt)-muzzle.y*Math.sin(engine.headTilt);
-                    if(engine.sleepPose<.98 || base.y-head.y<33 || base.y-head.y>39 ||
+                    if(engine.sleepPose<.98 || base.y-head.y<31 || base.y-head.y>39 ||
+                      Math.abs(head.x-base.x+27)>2 || Math.abs(engine.headTilt)>.08 ||
                       Math.abs(right.x-left.x-29)>1 || Math.abs(left.y-base.y+5)>2 ||
                       left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2 ||
                       left.y-noseY<0 || left.y-noseY>20 || Math.abs(noseX-(left.x+right.x)/2)>12){
@@ -1133,7 +1134,8 @@ jobs:
           // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
           if(await rows.count()!==8) throw Error('應有八款貓咪外觀');
-          const stateCount=(await page.locator('#state-gallery-filters .state-filter').count())-1;
+          // 官網現在使用原生下拉選單，完整狀態仍在共用清單中。
+          const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
           if(stateCount<1) throw Error('沒有可預覽的互動狀態');
           const cats=[
             ['black','black'],
@@ -1230,8 +1232,15 @@ jobs:
                   const head=engine.spinePoint(.24,0);
                   const paw=engine.getRestingFrontPawPos('left',0);
                   if(i===0)engine.__awakeHeadY=head.y;
-                  if(i===60 && (head.y-engine.__awakeHeadY<125 || paw.y-head.y>34))
-                    throw Error(skin.id+'/'+layout+': 伏睡頭部未確實靠近收起的前爪');
+                  if(i===60 && (head.y-engine.__awakeHeadY<125 || paw.y-head.y>34 ||
+                    Math.abs(head.x-engine.catCenterX+27)>1))
+                    throw Error(skin.id+'/'+layout+': 原側向伏睡頭部未確實靠近收起的前爪');
+                  // 舊版的頭頸切點有座標跳變；每個過渡影格都要維持連續。
+                  for(const t of [.30,.38,.47,.57,.97]){
+                    const a=engine.spinePoint(t-.0001,0),b=engine.spinePoint(t+.0001,0);
+                    if(Math.hypot(a.x-b.x,a.y-b.y)>.25)
+                      throw Error(skin.id+'/'+layout+': 頭頸或軀幹接點跳變 '+t);
+                  }
                   const p=engine.getTailPose();
                   if(previous && Math.max(...Object.keys(p).map(k=>Math.abs(p[k]-previous[k])))>4.5)
                     throw Error(skin.id+'/'+layout+': 尾巴過渡跳動');
@@ -1254,6 +1263,15 @@ jobs:
                 const my=(p.startY+3*p.cp1Y+3*p.cp2Y+p.endY)/8;
                 if(ctx.getImageData(Math.round(mx),Math.round(my),1,1).data[3]<180)
                   throw Error('尾巴曲線中段透明斷裂');
+                // 直接讀取獨立身體的 alpha，確認尾巴中段不在臀部內被遮住。
+                const body=document.createElement('canvas');
+                body.width=engine.getLogicalSize().w;body.height=engine.getLogicalSize().h;
+                const bodyCtx=body.getContext('2d');
+                engine.drawCatBody(bodyCtx,0,0);
+                if(bodyCtx.getImageData(Math.round(mx),Math.round(my),1,1).data[3]>35)
+                  throw Error(skin.id+'/'+layout+': 睡眠尾巴仍被臀部遮住');
+                if(bodyCtx.getImageData(Math.round(p.startX),Math.round(p.startY),1,1).data[3]<180)
+                  throw Error(skin.id+'/'+layout+': 尾巴根部離開臀部');
                 if(layout==='65')sheets[skin.id]=sheet.toDataURL('image/png');
                 cases.push(skin.id+'/'+layout);
               }
