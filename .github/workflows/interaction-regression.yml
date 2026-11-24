@@ -1178,7 +1178,7 @@ jobs:
             const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/kurocat/src/previewExport.ts');
             if(KEYBOARD_COLOR_FIELDS.map(x=>x[0]).join(',')!=='shell,key,accent,pressed'||KEYBOARD_PRESETS.length!==7)throw Error('四色欄位或七款色票錯誤');
             if(normalizeKeyboardColors({shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#c9b9f1'}).pressed!=='#edc45e')throw Error('舊色票遷移失敗');
-            const accentIds=new Set(['w','a','s','d','left','up','down','right']);
+            const accentIds=new Set(['w','a','s','d']);
             for(const layout of [laptop,full]){
               for(const {colors} of KEYBOARD_PRESETS){
                 if(colors.pressed===colors.accent||colors.pressed===colors.key)throw Error('按下色與原色相同');

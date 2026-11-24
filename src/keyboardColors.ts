@@ -11,7 +11,7 @@ export const KEYBOARD_PRESETS:readonly {id:string;name:string;colors:KeyboardCol
 ];
 export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({...KEYBOARD_PRESETS.find(p=>p.id==='lavender')!.colors});
 // 相同實體鍵位於兩種配列使用同一配色規則。
-const ACCENT_IDS=new Set(['w','a','s','d','left','down','up','right']);
+const ACCENT_IDS=new Set(['w','a','s','d']);
 export function isKeyboardAccentKey(id:string):boolean{return ACCENT_IDS.has(id);}
 const legacyPressed=[{"shell":"#24262c","key":"#f8f8f5","accent":"#f4a524","pressed":"#d2f244","next":"#5694e8"},{"shell":"#30302c","key":"#fffcf5","accent":"#df884d","pressed":"#f6b478","next":"#70a9c2"},{"shell":"#293934","key":"#f0faf4","accent":"#66b99a","pressed":"#a0e1c9","next":"#e88b91"},{"shell":"#353041","key":"#f5efff","accent":"#aa8fd5","pressed":"#c9b9f1","next":"#edc45e"},{"shell":"#3d302e","key":"#fff3ec","accent":"#e79a7c","pressed":"#ffc2a2","next":"#62b5bf"},{"shell":"#2b3846","key":"#f0f8ff","accent":"#76abd7","pressed":"#a8d5fa","next":"#eea15c"},{"shell":"#17181d","key":"#41434b","accent":"#b492ec","pressed":"#9bdfd2","next":"#c5df69"}];
 export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):KeyboardColors{
@@ -22,7 +22,7 @@ export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):Key
   // 只遷移舊蜜桃完整預設，其他自訂色不受影響。
   if(next.shell==='#3d302e'&&next.key==='#fff3ec'&&next.accent==='#e79a7c'&&next.pressed==='#62b5bf')
     return {...KEYBOARD_PRESETS.find(p=>p.id==='peach')!.colors};
-  // 只更新兩個完整舊版 RGB 預設；讓 WASD 與方向鍵恢復獨立鍵帽色。
+  // 只更新兩個完整舊版 RGB 預設；僅讓 WASD 恢復獨立鍵帽色。
   if(next.shell==='#17212b'&&next.key==='#2b3948'&&(
     (next.accent==='#56e0dc'&&next.pressed==='#ffba7e')||
     (next.accent==='#2b3948'&&next.pressed==='#7045a0')
