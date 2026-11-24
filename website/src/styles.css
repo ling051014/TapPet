@@ -438,3 +438,5 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 #web-keyboard-colors .keyboard-color-actions button { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:5px 8px; }
 .skin-btn { display:inline-flex;align-items:center;gap:5px; }
 .skin-btn .cat-choice-avatar { width:30px;height:30px;object-fit:contain;border-radius:50%;background:var(--stage-light); }
+
+#windows-published-version { overflow-wrap:anywhere; }

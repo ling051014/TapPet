@@ -9,9 +9,12 @@ try {
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark',reducedMotion:'no-preference'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    // 公開 ZIP 已存在：即使 GitHub API 被擋，下載按鈕仍可使用。
-    let releaseRequests=0;
-    await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
+    // 版本資訊可讀取公開 API，但下載按鈕完全不依賴 API。
+    const releaseApi='https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev';
+    await page.route(releaseApi,route=>name==='desktop'?route.fulfill({json:{
+      draft:false,body:'本次建置 commit: d5c426f3ac40e4f158600c143df7e812761e087a',
+      assets:['KuroCat-TW-windows-x64-app.zip','KuroCat-TW-windows-x64-installer.zip'].map(name=>({name,state:'uploaded',updated_at:'2026-11-24T14:20:00Z'}))
+    }}):route.abort());
     await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
@@ -91,7 +94,15 @@ try {
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     const devDownload=page.locator('#windows-dev-app');
-    assert.equal(releaseRequests,0,'下載不應依賴 GitHub API');
+    const versionLabel=page.locator('#windows-published-version');
+    await page.waitForFunction(()=>document.getElementById('windows-published-version')?.dataset.status);
+    if(name==='desktop'){
+      assert.match(await versionLabel.innerText(),/2026\/11\/24.*22:20.*d5c426f.*更新已發布/);
+      assert.equal(await versionLabel.getAttribute('data-status'),'published');
+    }else{
+      assert.match(await versionLabel.innerText(),/仍可直接下載/);
+      assert.equal(await versionLabel.getAttribute('data-status'),'unavailable');
+    }
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);
     assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
     assert.equal(await devDownload.getAttribute('download'),'KuroCat-TW-windows-x64-app.zip');
