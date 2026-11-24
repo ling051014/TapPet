@@ -133,8 +133,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         &[&scale_25, &scale_50, &scale_75, &scale_100, &scale_125, &scale_150],
     )?;
 
-    let kb_65 = MenuItem::with_id(app, "kb_65", "65% 緊湊鍵盤", true, None::<&str>)?;
-    let kb_108 = MenuItem::with_id(app, "kb_108", "108 鍵全尺寸（含小鍵盤）", true, None::<&str>)?;
+    let kb_65 = MenuItem::with_id(app, "kb_laptop", "筆電鍵盤", true, None::<&str>)?;
+    let kb_108 = MenuItem::with_id(app, "kb_108", "全108鍵", true, None::<&str>)?;
     let kb_sep = PredefinedMenuItem::separator(app)?;
     let kb_cat = MenuItem::with_id(app, "kb_cat", "面向貓咪（180° 真實視角）", true, None::<&str>)?;
     let kb_viewer = MenuItem::with_id(app, "kb_viewer", "面向觀眾（正向字母易讀）", true, None::<&str>)?;
@@ -477,7 +477,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 "scale_100" => apply_scale_and_save(app, 1.0),
                 "scale_125" => apply_scale_and_save(app, 1.25),
                 "scale_150" => apply_scale_and_save(app, 1.5),
-                "kb_65" => apply_keyboard_layout_and_save(app, "65"),
+                "kb_laptop" => apply_keyboard_layout_and_save(app, "laptop"),
                 "kb_108" => apply_keyboard_layout_and_save(app, "108"),
                 "kb_cat" => apply_keyboard_orientation_and_save(app, "cat"),
                 "kb_viewer" => apply_keyboard_orientation_and_save(app, "viewer"),

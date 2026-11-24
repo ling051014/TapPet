@@ -19,18 +19,14 @@ fn default_mcp_port() -> u16 {
 }
 
 pub fn default_keyboard_layout() -> String {
-    if cfg!(feature = "layout-108") {
-        "108".to_string()
-    } else {
-        "65".to_string()
-    }
+    "laptop".to_string()
 }
 
 pub fn normalize_keyboard_layout(raw: &str) -> String {
     if raw.trim() == "108" {
         "108".to_string()
     } else {
-        "65".to_string()
+        "laptop".to_string()
     }
 }
 
@@ -205,6 +201,7 @@ pub fn load_settings() -> AppSettings {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
             parsed.bubble_input_mode = normalize_bubble_input_mode(&parsed.bubble_input_mode);
+            parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
             normalize_render_settings(&mut parsed);
             if !crate::cats::cat_exists(&parsed.cat_breed) {
                 parsed.cat_breed = default_cat_breed();
@@ -395,5 +392,18 @@ mod keyboard_color_tests {
         assert_eq!(s.keyboard_colors.key,"#aabbcc");assert_eq!(s.keyboard_colors.shell,"#24262c");
         let mut old=serde_json::to_value(&s).unwrap();old.as_object_mut().unwrap().remove("keyboardColors");
         let restored:AppSettings=serde_json::from_value(old).unwrap();assert_eq!(restored.keyboard_colors.key,"#f8f8f5");
+    }
+}
+
+#[cfg(test)]
+mod keyboard_layout_migration_tests {
+    use super::*;
+    #[test]
+    fn laptop_is_default_and_legacy_compact_migrates() {
+        assert_eq!(default_keyboard_layout(),"laptop");
+        assert_eq!(normalize_keyboard_layout("65"),"laptop");
+        assert_eq!(normalize_keyboard_layout("laptop"),"laptop");
+        assert_eq!(normalize_keyboard_layout("108"),"108");
+        assert_eq!(AppSettings::default().keyboard_layout,"laptop");
     }
 }

@@ -840,8 +840,8 @@ pub fn configure_macos_fullscreen_overlay(win: &tauri::WebviewWindow, always_on_
 }
 
 fn is_over_interactive_silhouette(rx: f64, ry: f64, is_108: bool) -> (bool, bool) {
-    // 貓咪身體／頭部橢圓中心：65% 為 (0.48, 0.49)，108 鍵為 (0.51, 0.48)
-    let (cat_cx, cat_rx) = if is_108 { (0.51, 0.21) } else { (0.48, 0.25) };
+    // 貓咪身體／頭部橢圓中心：筆電鍵盤與全108鍵各自對齊實際渲染
+    let (cat_cx, cat_rx) = if is_108 { (0.51, 0.21) } else { (0.517, 0.25) };
     let dx_cat = (rx - cat_cx) / cat_rx;
     let dy_cat = (ry - 0.49) / 0.27;
     let over_cat = (dx_cat * dx_cat + dy_cat * dy_cat) <= 1.0;
@@ -850,7 +850,7 @@ fn is_over_interactive_silhouette(rx: f64, ry: f64, is_108: bool) -> (bool, bool
     let over_desk = if is_108 {
         rx >= 0.04 && rx <= 0.94 && ry >= 0.65 && ry <= 0.94
     } else {
-        rx >= 0.06 && rx <= 0.92 && ry >= 0.65 && ry <= 0.91
+        rx >= 0.025 && rx <= 0.98 && ry >= 0.65 && ry <= 0.95
     };
 
     (over_cat || over_desk, over_cat)
