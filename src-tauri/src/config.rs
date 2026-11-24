@@ -56,10 +56,10 @@ pub fn normalize_keyboard_orientation(raw: &str) -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct KeyboardColors {
-    pub shell: String, pub key: String, pub modifier: String, pub accent: String, pub pressed: String,
+    pub shell: String, pub key: String, pub accent: String, pub pressed: String,
 }
 impl Default for KeyboardColors {
-    fn default() -> Self { Self { shell:"#24262c".into(),key:"#f8f8f5".into(),modifier:"#efefeb".into(),accent:"#f4a524".into(),pressed:"#d2f244".into() } }
+    fn default() -> Self { Self { shell:"#24262c".into(),key:"#f8f8f5".into(),accent:"#f4a524".into(),pressed:"#5694e8".into() } }
 }
 impl KeyboardColors {
     fn normalize(&mut self) {
@@ -69,7 +69,23 @@ impl KeyboardColors {
             else { *value=fallback; }
         }
         let d=Self::default();
-        color(&mut self.shell,d.shell);color(&mut self.key,d.key);color(&mut self.modifier,d.modifier);color(&mut self.accent,d.accent);color(&mut self.pressed,d.pressed);
+        color(&mut self.shell,d.shell);color(&mut self.key,d.key);color(&mut self.accent,d.accent);color(&mut self.pressed,d.pressed);
+        // 舊版預設色票更新成對比按下色；非預設自訂色保持不變。
+        const LEGACY: [(&str,&str,&str,&str,&str);7] = [
+            ("#24262c","#f8f8f5","#f4a524","#d2f244","#5694e8"),
+            ("#30302c","#fffcf5","#df884d","#f6b478","#70a9c2"),
+            ("#293934","#f0faf4","#66b99a","#a0e1c9","#e88b91"),
+            ("#353041","#f5efff","#aa8fd5","#c9b9f1","#edc45e"),
+            ("#3d302e","#fff3ec","#e79a7c","#ffc2a2","#62b5bf"),
+            ("#2b3846","#f0f8ff","#76abd7","#a8d5fa","#eea15c"),
+            ("#17181d","#41434b","#b492ec","#9bdfd2","#c5df69"),
+        ];
+        for (shell,key,accent,pressed,next) in LEGACY {
+            if self.shell == shell && self.key == key && self.accent == accent && self.pressed == pressed {
+                self.pressed = next.into();
+                break;
+            }
+        }
     }
 }
 
@@ -385,6 +401,22 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 #[cfg(test)]
 mod keyboard_color_tests {
     use super::*;
+    #[test] fn old_color_settings_migrate_without_losing_custom_colors(){
+        let mut preset:KeyboardColors=serde_json::from_value(serde_json::json!({
+            "shell":"#353041","key":"#f5efff","modifier":"#ded3ef","accent":"#aa8fd5","pressed":"#c9b9f1"
+        })).unwrap();
+        preset.normalize();
+        assert_eq!(preset.pressed,"#edc45e");
+        let json=serde_json::to_value(&preset).unwrap();
+        assert_eq!(json.as_object().unwrap().len(),4);
+        assert!(json.get("modifier").is_none());
+        let mut custom:KeyboardColors=serde_json::from_value(serde_json::json!({
+            "shell":"#123456","key":"#abcdef","modifier":"#999999","accent":"#fedcba","pressed":"#fed123"
+        })).unwrap();
+        custom.normalize();
+        assert_eq!(custom.pressed,"#fed123");
+        assert_eq!(custom.shell,"#123456");
+    }
     #[test] fn keyboard_colors_default_and_normalize(){
         let mut s:AppSettings=serde_json::from_value(serde_json::to_value(AppSettings::default()).unwrap()).unwrap();
         assert_eq!(s.keyboard_colors.shell,"#24262c");

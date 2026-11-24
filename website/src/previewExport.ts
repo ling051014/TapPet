@@ -84,3 +84,5 @@ export function exportPreviewSheet(skinId: string): {
 }
 
 export { RendererHost } from '../../src/rendererHost';
+
+export { KEYBOARD_PRESETS, KEYBOARD_COLOR_FIELDS, keyboardCapColor, normalizeKeyboardColors } from '../../src/keyboardColors';

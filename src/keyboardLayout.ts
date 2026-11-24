@@ -148,7 +148,7 @@ export const KEYBOARD_KEYS_108: KeySpec[] = [
   { id: 'np_1', label: '1', bubble: 'Num1', row: 4, rowY: 4.25, uStart: NUM_X, uWidth: 1, vkCodes: [0x61] },
   { id: 'np_2', label: '2', bubble: 'Num2', row: 4, rowY: 4.25, uStart: NUM_X + 1, uWidth: 1, vkCodes: [0x62] },
   { id: 'np_3', label: '3', bubble: 'Num3', row: 4, rowY: 4.25, uStart: NUM_X + 2, uWidth: 1, vkCodes: [0x63] },
-  { id: 'np_ent', label: 'Enter', bubble: 'Num↵', row: 4, rowY: 4.25, rowSpan: 2, uStart: NUM_X + 3, uWidth: 1, vkCodes: [VK_NUMPAD_ENTER] },
+  { id: 'np_ent', label: 'Enter', bubble: 'Num Enter', row: 4, rowY: 4.25, rowSpan: 2, uStart: NUM_X + 3, uWidth: 1, vkCodes: [VK_NUMPAD_ENTER] },
 
   // 第 5 列（rowY=5.25）：Ctrl、Win、Alt、空白鍵、Alt、Win、Menu、Ctrl｜左、下、右方向鍵｜跨 2U 的 0、句點（13 鍵）
   { id: 'lctrl', label: 'Ctrl', bubble: 'Ctrl', row: 5, rowY: 5.25, uStart: 0, uWidth: 1.25, vkCodes: [0xa2, 0x11] },
@@ -258,12 +258,8 @@ export function formatBubbleForVk(vk: number, fallbackSpec: KeySpec | null, useZ
   if (vk >= 0x70 && vk <= 0x7b) {
     return `F${vk - 0x6f}`;
   }
-  if (vk === VK_NUMPAD_ENTER) return 'Num↵';
+  if (vk === VK_NUMPAD_ENTER) return 'Num Enter';
   if (vk === 0xc0) return '`';
   if (vk === 0x2e) return 'Del';
-  if (vk === 0x24) return 'Home';
-  if (vk === 0x23) return 'End';
-  if (vk === 0x21) return 'PgUp';
-  if (vk === 0x22) return 'PgDn';
   return '';
 }

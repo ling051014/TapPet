@@ -20,6 +20,9 @@ try {
     await page.locator('#web-keyboard-colors [data-keyboard-preset="mint"]').click();
     await page.locator('#web-keyboard-colors [data-keyboard-preset="custom"]').click();
     assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color="shell"]').inputValue(),'#293934');
+    assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color]').count(),4);
+    assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color="modifier"]').count(),0);
+    assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color="pressed"]').inputValue(),'#e88b91');
     await page.locator('#web-keyboard-colors [data-keyboard-color="shell"]').fill('#123456');
     await page.locator('#web-keyboard-colors [data-keyboard-apply]').click();
     assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-preset="custom"]').getAttribute('aria-pressed'),'true');

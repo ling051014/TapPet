@@ -1172,10 +1172,31 @@ jobs:
             const {KuroCatEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
             if(normalizeKeyboardLayoutId('65')!=='laptop'||normalizeKeyboardLayoutId('108')!=='108')throw Error('鍵盤遷移錯誤');
             const laptop=getKeyboardLayout('laptop'),full=getKeyboardLayout('108');
-            if(laptop.keys.length!==101||full.keys.length!==108)throw Error('鍵數不正確');
-            const expected=[[0x1b,'esc'],[0xc0,'grave'],[0x31,'1'],[0x60,'np_0'],[0x61,'np_1'],[0x6d,'np_sub'],[0xbd,'minus'],[0x0d,'enter'],[0x10d,'np_ent'],[0x08,'bs'],[0x2e,'del'],[0x24,'home'],[0x23,'end'],[0x21,'pgup'],[0x22,'pgdn'],[0x2d,'ins'],[0xa3,'rctrl'],[0xa5,'ralt'],[0x25,'left'],[0x26,'up'],[0x27,'right'],[0x28,'down']];
-            for(let i=0;i<12;i++)expected.push([0x70+i,'f'+(i+1)]);
+            if(laptop.keys.length!==99||full.keys.length!==108)throw Error('鍵數不正確');
+            const common=[[0x1b,'esc'],[0xc0,'grave'],[0x31,'1'],[0x60,'np_0'],[0x61,'np_1'],[0x6d,'np_sub'],[0xbd,'minus'],[0x0d,'enter'],[0x10d,'np_ent'],[0x08,'bs'],[0x2e,'del'],[0x2d,'ins'],[0xa3,'rctrl'],[0xa5,'ralt'],[0x25,'left'],[0x26,'up'],[0x27,'right'],[0x28,'down']];
+            for(let i=0;i<12;i++)common.push([0x70+i,'f'+(i+1)]);
+            const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/kurocat/src/previewExport.ts');
+            if(KEYBOARD_COLOR_FIELDS.map(x=>x[0]).join(',')!=='shell,key,accent,pressed'||KEYBOARD_PRESETS.length!==7)throw Error('四色欄位或七款色票錯誤');
+            if(normalizeKeyboardColors({shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#c9b9f1'}).pressed!=='#edc45e')throw Error('舊色票遷移失敗');
+            const accentIds=new Set(['w','a','s','d','left','up','down','right']);
+            for(const layout of [laptop,full]){
+              for(const {colors} of KEYBOARD_PRESETS){
+                if(colors.pressed===colors.accent||colors.pressed===colors.key)throw Error('按下色與原色相同');
+                for(const key of layout.keys){
+                  if(keyboardCapColor(colors,key.id)!==(accentIds.has(key.id)?colors.accent:colors.key))throw Error('錯誤的強調鍵位 '+key.id);
+                }
+              }
+              for(const key of layout.keys.filter(k=>k.id==='lshift'||k.id==='rshift')){
+                if(key.label!=='Shift'||key.bubble!=='Shift')throw Error('Shift 鍵文字錯誤');
+              }
+            }
+            const byId=Object.fromEntries(laptop.keys.map(k=>[k.id,k]));
+            if(new Set(['np_7','np_8','np_9'].map(k=>byId[k].uStart)).size!==3||byId.np_7.uStart-15>.15)throw Error('筆電數字區與主區間距或欄數錯誤');
+            const arrows=['left','up','down','right'].map(k=>byId[k]);
+            if(!arrows.every(k=>k.uWidth===arrows[0].uWidth&&(k.rowSpan??1)===(arrows[0].rowSpan??1))||byId.up.uStart!==byId.down.uStart||byId.up.rowY>=byId.down.rowY)throw Error('倒 T 方向鍵不一致');
             for(const id of ['laptop','108']){
+              const nav=id==='laptop'?[[0x24,'np_7'],[0x23,'np_1'],[0x21,'np_9'],[0x22,'np_3']]:[[0x24,'home'],[0x23,'end'],[0x21,'pgup'],[0x22,'pgdn']];
+              const expected=[...common,...nav,[0xa0,'lshift'],[0xa1,'rshift']];
               const def=getKeyboardLayout(id),ids=new Set(),codes=new Map();
               for(const key of def.keys){
                 const y=key.rowY??key.row,h=key.rowSpan??1;

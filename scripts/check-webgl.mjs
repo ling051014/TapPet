@@ -49,7 +49,18 @@ try {
     host.setKeyboardColors({shell:'#123456',key:'#abcdef',pressed:'#d9a4ec'});
     if(e.desk.chassis[0].material.color.getHexString()!=='123456')throw Error('3D 自訂底座未套用');
     if(e.desk.keyHitColor.getHexString()!=='d9a4ec')throw Error('3D 按下色未套用');
-    shots['custom-keyboard']=render();host.setKeyboardColors({});
+    shots['custom-keyboard']=render();
+    // Verify that actual material/texture changes on the pressed accent key and restores.
+    host.setKeyboardColors({shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#edc45e'});
+    const accentKey=e.desk.keys.get('w'), normalKey=e.desk.keys.get('q');
+    if(!accentKey||!normalKey||accentKey.topMat.map!==accentKey.idleMap||normalKey.topMat.map!==normalKey.idleMap)throw Error('鍵帽未使用靜止色貼圖');
+    host.onKeyDown(0x57,false,false);
+    shots['pressed-accent-key']=render(12);
+    if(accentKey.topMat.map!==accentKey.pressedMap||normalKey.topMat.map!==normalKey.idleMap)throw Error('按下色未實際取代 3D 強調色');
+    host.onKeyUp(0x57);
+    render(45);
+    if(accentKey.topMat.map!==accentKey.idleMap)throw Error('放開後未恢復強調色');
+    host.setKeyboardColors({});
     if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);
