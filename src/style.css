@@ -424,8 +424,8 @@ body {
 .keyboard-color-swatches span { border:1px solid rgba(127,127,127,.35);border-radius:4px; }
 .keyboard-custom-colors { font-size:11px; }
 .keyboard-custom-colors summary { cursor:pointer; }
-.keyboard-color-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-top:6px; }
-.keyboard-color-field { display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0; }
+.keyboard-color-fields { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
+.keyboard-color-field { display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;white-space:nowrap; }
 .keyboard-color-field input { width:28px;height:23px;padding:1px;border:1px solid rgba(127,127,127,.35);border-radius:5px;background:transparent;cursor:pointer; }
 .keyboard-color-actions { display:flex;gap:6px;margin-top:8px; }
 .keyboard-color-actions button { flex:1; }
@@ -465,10 +465,20 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .breed-pill.active,.keyboard-choice.active{background:var(--selected,#f2edf9);border-color:var(--accent,#9078bc);box-shadow:inset 0 0 0 1px var(--accent,#9078bc);color:var(--ink,#302e2b)}
 .settings-window .breed-pill:hover,.keyboard-choice:hover{border-color:#b6a5c6}
 .keyboard-choice-preview{display:block;width:100%;height:33px;object-fit:contain}
-.keyboard-custom-colors{color:var(--muted,#827a73);font-size:12px}
-.keyboard-custom-colors summary{font-weight:600}
-.keyboard-custom-preview{display:block;width:min(240px,100%);height:auto;margin:8px auto}
+.keyboard-custom-colors{color:var(--muted,#827a73);font-size:12px;margin-top:4px;padding:10px;border:1px solid var(--line,#e5e0d8);border-radius:10px;background:var(--paper,#fffefa)}
+.keyboard-custom-colors[hidden]{display:none!important}
+.keyboard-custom-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px}
+.keyboard-custom-header strong{color:var(--ink,#302e2b);font-size:12px}
+.keyboard-custom-close{border:0;background:transparent;color:var(--muted,#827a73);cursor:pointer;font:inherit;padding:2px 4px}
+.keyboard-custom-preview{display:block;width:min(320px,100%);height:auto;max-height:90px;object-fit:contain;margin:4px auto 0}
+.keyboard-custom-swatch{height:33px;display:flex;justify-content:center;align-items:center;gap:3px}
+.keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}
+.keyboard-choice.is-editing{border-color:var(--accent,#9078bc)!important}
+.keyboard-choice.is-breathing .keyboard-choice-preview,.keyboard-custom-preview.is-breathing{animation:kuroKeyboardBreathPreview 2.8s ease-in-out infinite}
+@keyframes kuroKeyboardBreathPreview{0%,100%{filter:brightness(.68) saturate(.92)}50%{filter:brightness(1.2) saturate(1.2) drop-shadow(0 0 5px #56e0dc99)}}
+@media(prefers-reduced-motion:reduce){.keyboard-choice.is-breathing .keyboard-choice-preview,.keyboard-custom-preview.is-breathing{animation:none}}
 .settings-window .keyboard-color-fields{gap:8px}
+@media(max-width:540px){.settings-window .keyboard-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .settings-window .menu-item{color:var(--ink);padding:8px 4px;font-size:12px}
 .settings-window .menu-item:hover{background:#ece8e2}
 .settings-window .menu-check{width:26px;height:16px;position:relative;background:#d7d1cb;border-radius:20px;color:transparent!important;font-size:0;flex:none}
@@ -480,7 +490,7 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window select:focus,.settings-window input[type=number]:focus,.settings-window input[type=text]:focus{border-color:var(--accent)}
 .settings-window .menu-scale-row>label{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .settings-window .menu-scale-row>label select{max-width:64%;min-width:104px}
-.settings-window .keyboard-color-field input{border:1px solid var(--line);width:35px;height:26px;background:var(--paper)}
+.settings-window .keyboard-color-field input{border:1px solid var(--line);width:33px;height:26px;flex:none;background:var(--paper)}
 .settings-window .scale-value-btn,.settings-window .menu-hint{background:#eee9f4;color:#68597e}
 .settings-window .ime-auto-status,.settings-window .scale-ticks{color:var(--muted)}
 .settings-window .scale-slider{background:linear-gradient(to right,var(--accent) var(--pct,61.5%),#e5e0da var(--pct,61.5%))}

@@ -427,8 +427,8 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .keyboard-color-swatches span { border:1px solid rgba(127,127,127,.35);border-radius:4px; }
 .keyboard-custom-colors { font-size:11px; }
 .keyboard-custom-colors summary { cursor:pointer; }
-.keyboard-color-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;padding-top:6px; }
-.keyboard-color-field { display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0; }
+.keyboard-color-fields { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
+.keyboard-color-field { display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;white-space:nowrap; }
 .keyboard-color-field input { width:28px;height:23px;padding:1px;border:1px solid rgba(127,127,127,.35);border-radius:5px;background:transparent;cursor:pointer; }
 .keyboard-color-actions { display:flex;gap:6px;margin-top:8px; }
 .keyboard-color-actions button { flex:1; }
@@ -446,7 +446,21 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 #web-keyboard-colors .keyboard-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:6px 4px;background:var(--surface);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:11px;cursor:pointer}
 #web-keyboard-colors .keyboard-choice.active{background:var(--control-skin-bg);border-color:var(--control-skin-border);box-shadow:inset 0 0 0 1px var(--control-skin-border)}
 #web-keyboard-colors .keyboard-choice-preview{width:100%;height:30px;object-fit:contain}
-#web-keyboard-colors .keyboard-custom-preview{display:block;width:min(100%,220px);margin:8px auto}
+#web-keyboard-colors .keyboard-custom-colors{margin-top:4px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12px}
+#web-keyboard-colors .keyboard-custom-colors[hidden]{display:none!important}
+#web-keyboard-colors .keyboard-custom-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#web-keyboard-colors .keyboard-custom-header strong{font-size:12px;color:var(--text)}
+#web-keyboard-colors .keyboard-custom-close{border:0;background:transparent;color:var(--text-muted,var(--text));cursor:pointer;padding:2px 4px;font:inherit}
+#web-keyboard-colors .keyboard-color-field input{flex:none}
+#web-keyboard-colors .keyboard-custom-preview{display:block;width:min(100%,320px);max-height:88px;object-fit:contain;margin:4px auto 0}
+#web-keyboard-colors .keyboard-custom-swatch{height:30px;display:flex;justify-content:center;align-items:center;gap:3px}
+#web-keyboard-colors .keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}
+#web-keyboard-colors .keyboard-choice.is-editing{border-color:var(--control-skin-border)}
+#web-keyboard-colors .keyboard-choice.is-breathing .keyboard-choice-preview,
+#web-keyboard-colors .keyboard-custom-preview.is-breathing{animation:kuroKeyboardBreathPreview 2.8s ease-in-out infinite}
+@keyframes kuroKeyboardBreathPreview{0%,100%{filter:brightness(.68) saturate(.92)}50%{filter:brightness(1.2) saturate(1.2) drop-shadow(0 0 5px #56e0dc99)}}
+@media(prefers-reduced-motion:reduce){#web-keyboard-colors .keyboard-choice.is-breathing .keyboard-choice-preview,#web-keyboard-colors .keyboard-custom-preview.is-breathing{animation:none}}
+@media(max-width:540px){#web-keyboard-colors .keyboard-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .skin-pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .skin-pills .skin-btn{flex-direction:column;justify-content:center;gap:3px;border-radius:10px;min-width:0;white-space:normal;text-align:center;padding:5px;font-size:11px}
 .skin-pills .skin-btn .cat-choice-avatar{width:37px;height:37px;object-fit:contain;background:transparent}
