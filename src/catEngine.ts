@@ -490,7 +490,7 @@ export class KuroCatEngine {
 
   // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----
 
-  private spinePoint(t: number, breath: number): Vec2 {
+  private awakeSpinePoint(t: number, breath: number): Vec2 {
     // t 範圍為 [0..1]：0 代表耳尖，1 代表桌面上的坐姿底部
     const u = Math.max(0, Math.min(1, 1 - t)); // 臀部為 0，頭部為 1
     const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
@@ -501,36 +501,60 @@ export class KuroCatEngine {
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
-    const awake = {
+    return {
       x: this.catCenterX + leanX,
       y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
     };
-    if (this.sleepPose === 0) return awake;
-    // 頭部維持原尺寸，胸腹伏低、臀部往右收圓；所有毛色與五官繼續依同一骨架定位。
-    const q = Math.max(0, Math.min(1, (t - 0.38) / 0.62));
-    const headY = this.catBaseY - 100;
-    const neckY = headY + (0.38 - 0.24) * this.catHeight;
-    const sleepX = t <= 0.38 ? -18 : -18 * (1 - q) + 30 * Math.sin(q * Math.PI);
-    const sleepY = t <= 0.38
-      ? headY + (t - 0.24) * this.catHeight
-      : this.catBaseY - (this.catBaseY - neckY) * Math.pow(1 - q, 1.16);
-    return {
-      x: awake.x + (this.catCenterX + sleepX - awake.x) * this.sleepPose,
-      y: awake.y + (sleepY + breath * (1 - q) * 0.75 - awake.y) * this.sleepPose,
-    };
   }
 
-  private getPoseHalfWidth(t: number, normal: number): number {
-    if (this.sleepPose === 0 || t <= 0.38) return normal;
+  // 伏睡是專用的輪廓，不是把站坐骨架壓扁：左側是臉頰和胸口，
+  // 右側從臉頰順勢接上隆起的背與圓臀。兩邊的取樣高度刻意不同。
+  private getSleepBodyEdge(t: number, side: -1 | 1, breath: number): Vec2 {
     const shape = [
-      { t: 0.38, hw: 52 }, { t: 0.47, hw: 63 }, { t: 0.57, hw: 76 },
-      { t: 0.68, hw: 84 }, { t: 0.79, hw: 85 }, { t: 0.90, hw: 78 },
-      { t: 0.97, hw: 62 }, { t: 1.00, hw: 44 },
+      { t: 0.38, left: [-78, -78], right: [48, -89] },
+      { t: 0.47, left: [-82, -61], right: [64, -79] },
+      { t: 0.57, left: [-85, -42], right: [79, -64] },
+      { t: 0.68, left: [-85, -24], right: [88, -46] },
+      { t: 0.79, left: [-77, -8],  right: [91, -26] },
+      { t: 0.90, left: [-63, 1],   right: [81, -8] },
+      { t: 0.97, left: [-49, 3],   right: [59, 2] },
+      { t: 1.00, left: [-42, 1],   right: [42, 1] },
     ];
     const i = Math.max(1, shape.findIndex(p => p.t >= t));
     const a = shape[i - 1], b = shape[i];
     const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
-    return normal + (a.hw + (b.hw - a.hw) * f - normal) * this.sleepPose;
+    const p0 = side < 0 ? a.left : a.right;
+    const p1 = side < 0 ? b.left : b.right;
+    return {
+      x: this.catCenterX + p0[0] + (p1[0] - p0[0]) * f,
+      y: this.catBaseY + p0[1] + (p1[1] - p0[1]) * f + breath * Math.max(0, 1 - t) * 0.8,
+    };
+  }
+
+  private spinePoint(t: number, breath: number): Vec2 {
+    const awake = this.awakeSpinePoint(t, breath);
+    if (this.sleepPose === 0 || t === 1) return awake;
+    let x: number, y: number;
+    if (t <= 0.38) {
+      // 耳朵、五官與原來的臉部花紋保留原尺寸及相對座標。
+      x = this.catCenterX - 18;
+      y = this.catBaseY - 111 + (t - 0.24) * this.catHeight + breath * 0.75;
+    } else {
+      const l = this.getSleepBodyEdge(t, -1, breath);
+      const r = this.getSleepBodyEdge(t, 1, breath);
+      x = (l.x + r.x) / 2;
+      y = (l.y + r.y) / 2;
+    }
+    return {
+      x: awake.x + (x - awake.x) * this.sleepPose,
+      y: awake.y + (y - awake.y) * this.sleepPose,
+    };
+  }
+
+  private blendSleepContour(t: number, side: -1 | 1, awake: Vec2, breath: number): Vec2 {
+    if (this.sleepPose === 0 || t < 0.38) return awake;
+    const sleep = this.getSleepBodyEdge(t, side, breath);
+    return { x: awake.x + (sleep.x - awake.x) * this.sleepPose, y: awake.y + (sleep.y - awake.y) * this.sleepPose };
   }
 
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
@@ -1285,7 +1309,7 @@ export class KuroCatEngine {
     const sign = side === 'left' ? -1 : 1;
     return {
       x: base.x + sign * 24 + (-18 + sign * 14.5 - sign * 24) * this.sleepPose,
-      y: base.y + pawDrop + (2.5 - pawDrop) * this.sleepPose,
+      y: base.y + pawDrop + (-1.0 - pawDrop) * this.sleepPose,
     };
   }
 
@@ -1300,8 +1324,8 @@ export class KuroCatEngine {
   private drawSleepTuckedPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
     const w = this.sleepPose;
     const base = this.spinePoint(1, breath);
-    const top = this.spinePoint(0.66, breath);
-    const mid = this.spinePoint(0.84, breath);
+    const top = this.awakeSpinePoint(0.66, breath);
+    const mid = this.awakeSpinePoint(0.84, breath);
     const sign = paw.side === 'left' ? -1 : 1;
     const tip = this.getRestingFrontPawPos(paw.side, breath);
     const skin = this.customSkin;
@@ -1309,36 +1333,39 @@ export class KuroCatEngine {
     const armColor = skin?.armColor ?? (ragdoll ? '#f9f6ef' : '#141314');
     const pawColor = skin?.pawColor ?? (ragdoll ? '#fcfaf4' : '#141314');
     const blend = (a: number, b: number) => a + (b - a) * w;
-    // 一個連續輪廓從自然放下的前腳變成蜷起腳掌，不額外疊加橢圓。
-    const rootOuterX = blend(base.x + sign * 35, base.x - 18 + sign * 29);
-    const rootInnerX = blend(base.x + sign * 9.5, base.x - 18 + sign * 3);
-    const rootY = blend(base.y - 1, base.y - 24);
-    const bendY = blend(base.y + 10, base.y - 11);
+    const rootOuterX = blend(base.x + sign * 35, base.x - 18 + sign * 32);
+    const rootInnerX = blend(base.x + sign * 9.5, base.x - 18 + sign * 4);
+    const rootOuterY = blend(base.y - 1, base.y - 16);
+    const rootInnerY = blend(base.y - 1, base.y - 18);
     const oldOuter = base.x + sign * 35 + (base.x + sign * 35 - (mid.x + sign * 41)) * 11 / Math.max(8, base.y - 1 - mid.y);
     const oldInner = base.x + sign * 9.5 + (base.x + sign * 9.5 - (top.x + sign * 6.5)) * 11 / Math.max(8, base.y - 11 - top.y);
     const bendOuterX = blend(oldOuter, tip.x + sign * 16);
-    const bendInnerX = blend(oldInner, tip.x - sign * 11);
-    const outer = tip.x + sign * 13.5, inner = tip.x - sign * 13.5;
-    const toeY = tip.y + 10.5;
+    const bendInnerX = blend(oldInner, tip.x - sign * 9);
+    const bendOuterY = blend(base.y + 10, base.y - 8);
+    const bendInnerY = blend(base.y + 10, base.y - 13);
+    const outer = tip.x + sign * blend(13.5, 14.2);
+    const inner = tip.x - sign * blend(13.5, 12.8);
+    const toeY = tip.y + blend(10.5, 10.0);
+    // 前腳短而圓，內側由腳掌往胸口回勾，沒有長直柱狀的前臂。
     const trace = () => {
       ctx.beginPath();
-      ctx.moveTo(rootOuterX, rootY);
-      ctx.quadraticCurveTo(bendOuterX, bendY, outer, tip.y - 2);
+      ctx.moveTo(rootOuterX, rootOuterY);
+      ctx.quadraticCurveTo(bendOuterX, bendOuterY, outer, tip.y - 1);
       ctx.bezierCurveTo(outer, tip.y + 5, tip.x + sign * 8, toeY, tip.x, toeY);
-      ctx.bezierCurveTo(tip.x - sign * 8, toeY, inner, tip.y + 5, inner, tip.y - 2);
-      ctx.quadraticCurveTo(bendInnerX, bendY, rootInnerX, rootY + 3 * w);
+      ctx.bezierCurveTo(tip.x - sign * 9, toeY, inner, tip.y + 5, inner, tip.y - 1);
+      ctx.quadraticCurveTo(bendInnerX, bendInnerY, rootInnerX, rootInnerY);
     };
     ctx.save();
-    const coat = ctx.createLinearGradient(0, rootY, 0, toeY);
+    const coat = ctx.createLinearGradient(0, rootOuterY, 0, toeY);
     coat.addColorStop(0, armColor);
-    coat.addColorStop(0.42, armColor);
-    coat.addColorStop(0.90, pawColor);
+    coat.addColorStop(blend(0.42, 0.26), armColor);
+    coat.addColorStop(blend(0.90, 0.68), pawColor);
     coat.addColorStop(1, pawColor);
     trace();
     ctx.closePath();
     ctx.fillStyle = coat;
     ctx.fill();
-    // 沿連續曲線描出雙爪，不在胸口根部加上橫線。
+    // 只描柔和的前腳外緣；根部不封橫線，仍是連續的貓爪。
     ctx.globalAlpha *= w;
     ctx.strokeStyle = skin?.legLineColor ?? (ragdoll ? 'rgba(93,81,72,0.72)' : 'rgba(210,212,216,0.72)');
     ctx.lineWidth = 1.55;
@@ -1712,19 +1739,20 @@ export class KuroCatEngine {
     // 捕獵與打字時尾巴加快擺動，閒置時維持原有的柔和節奏。
     const tailSpeed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
     const gentleDrift = Math.sin(this.elapsed * Math.max(0.35, tailSpeed)) * (1.4 + this.huntIntensity * 2.5);
-    const hipRight = this.spinePoint(0.84, 0);
+    const hipRight = this.awakeSpinePoint(0.84, 0);
 
     const w = this.sleepPose;
     const mix = (a: number, b: number) => a + (b - a) * w;
-    const startX = hipRight.x + mix(56, 43);
-    const startY = hipRight.y - 2;
-    // 尾巴沿臀部自然收進身體後方，維持原本的毛色及環紋。
-    const cp1X = startX + mix(34, 22);
-    const cp1Y = startY + mix(4, 6) + gentleDrift * 0.25 * (1 - w);
-    const cp2X = startX + mix(38, 6);
-    const cp2Y = startY + mix(-34, 26) + gentleDrift * 0.45 * (1 - w);
-    const endX = startX + mix(70, -43) + gentleDrift * 0.35 * (1 - w);
-    const endY = startY + mix(-35, 17) + gentleDrift * (1 - w);
+    const x = hipRight.x + 56, y = hipRight.y - 2;
+    const startX = mix(x, this.catCenterX + 61);
+    const startY = mix(y, this.catBaseY - 28);
+    // 睡著的尾巴自然盤在臀部後方，不在底下多出像第三隻腳的細條。
+    const cp1X = mix(x + 34, this.catCenterX + 81);
+    const cp1Y = mix(y + 4 + gentleDrift * 0.25, this.catBaseY - 25);
+    const cp2X = mix(x + 38, this.catCenterX + 62);
+    const cp2Y = mix(y - 34 + gentleDrift * 0.45, this.catBaseY - 18);
+    const endX = mix(x + 70 + gentleDrift * 0.35, this.catCenterX + 36);
+    const endY = mix(y - 35 + gentleDrift, this.catBaseY - 17);
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -1879,7 +1907,7 @@ export class KuroCatEngine {
     for (const slice of BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = this.getPoseHalfWidth(slice.t, slice.hw * widen);
+      const hw = slice.hw * widen;
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -1901,8 +1929,14 @@ export class KuroCatEngine {
           y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA,
         });
       } else {
-        leftPts.push({ x: sp.x + purrShift - hw, y: sp.y });
-        rightPts.push({ x: sp.x + purrShift + hw, y: sp.y });
+        const upright = this.awakeSpinePoint(slice.t, breath);
+        leftPts.push({ x: upright.x + purrShift - hw, y: upright.y });
+        rightPts.push({ x: upright.x + purrShift + hw, y: upright.y });
+      }
+      if (this.sleepPose > 0 && slice.t >= 0.38) {
+        const i = leftPts.length - 1;
+        leftPts[i] = this.blendSleepContour(slice.t, -1, leftPts[i], breath);
+        rightPts[i] = this.blendSleepContour(slice.t, 1, rightPts[i], breath);
       }
     }
 
@@ -2186,8 +2220,8 @@ export class KuroCatEngine {
     const whiskerColor = isRagdoll ? 'rgba(98, 86, 76, 0.52)' : 'rgba(205, 208, 214, 0.54)';
     ctx.lineWidth = isRagdoll ? 1.15 : 1.05;
     ctx.lineCap = 'round';
-    const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);
-    const rightLen = Math.max(8, 12 + this.faceTurnX * 0.55);
+    const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);
+    const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);
     for (let i = 0; i < 3; i++) {
       const wy = 16 + i * 5.0;
       const slant = 2.0 + i * 1.1;
@@ -2209,7 +2243,7 @@ export class KuroCatEngine {
 
   /**
    * 採用前臂輪廓的透明漸層與圓角筆觸，但不修改任何鬍鬚幾何。
-   * 原始 root/tip 座標、每根線的長度與線寬均沿用呼叫端。
+   * 根部、線寬、色值及漸層筆觸不變；長度由呼叫端控制。
    */
   /**
    * 橘貓虎斑沿用鬍鬚的視覺筆觸：圓角、同色透明漸層與兩端淡出。
@@ -3310,7 +3344,7 @@ export class KuroCatEngine {
     for (const slice of BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       const widen = slice.t > 0.45 ? bellySwell : 1;
-      const hw = this.getPoseHalfWidth(slice.t, slice.hw * widen);
+      const hw = slice.hw * widen;
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -3326,8 +3360,14 @@ export class KuroCatEngine {
         leftPts.push({ x: hcx + (lx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (lx0 * headScale + yawShift) * sinA + relY * cosA });
         rightPts.push({ x: hcx + (rx0 * headScale + yawShift) * cosA - relY * sinA, y: hcy + (rx0 * headScale + yawShift) * sinA + relY * cosA });
       } else {
-        leftPts.push({ x: sp.x + purrShift - hw, y: sp.y });
-        rightPts.push({ x: sp.x + purrShift + hw, y: sp.y });
+        const upright = this.awakeSpinePoint(slice.t, breath);
+        leftPts.push({ x: upright.x + purrShift - hw, y: upright.y });
+        rightPts.push({ x: upright.x + purrShift + hw, y: upright.y });
+      }
+      if (this.sleepPose > 0 && slice.t >= 0.38) {
+        const i = leftPts.length - 1;
+        leftPts[i] = this.blendSleepContour(slice.t, -1, leftPts[i], breath);
+        rightPts[i] = this.blendSleepContour(slice.t, 1, rightPts[i], breath);
       }
     }
 
@@ -3428,7 +3468,12 @@ export class KuroCatEngine {
     if (s.bellyBibColor) {
       ctx.fillStyle = s.bellyBibColor;
       ctx.beginPath();
-      ctx.ellipse(chestSp.x + purrShift, chestSp.y + 38 - 18 * this.sleepPose, 36, 62 * (1 - 0.55 * this.sleepPose), 0, 0, Math.PI * 2);
+      const w = this.sleepPose;
+      const awakeChest = this.awakeSpinePoint(0.56, breath);
+      // 白胸隨前爪收在頭下，不把胸前花紋移到屁股上。
+      ctx.ellipse(awakeChest.x + (this.catCenterX - 18 - awakeChest.x) * w + purrShift,
+        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 27) * w,
+        36 - 5 * w, 62 - 39 * w, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -3444,15 +3489,17 @@ export class KuroCatEngine {
         ] as const;
         for (const sign of [-1, 1]) {
           for (const stripe of flankStripes) {
-            const sp = this.spinePoint(stripe.t, breath);
             const lower = BODY_SLICES.findIndex(slice => slice.t >= stripe.t);
             const right = BODY_SLICES[Math.max(1, lower)];
             const left = BODY_SLICES[Math.max(0, lower - 1)];
             const progress = Math.min(1, Math.max(0,
               (stripe.t - left.t) / Math.max(0.001, right.t - left.t),
             ));
-            const halfWidth = this.getPoseHalfWidth(stripe.t, (left.hw + (right.hw - left.hw) * progress) * bellySwell);
-            const from = { x: sp.x + purrShift + sign * (halfWidth - 4), y: sp.y };
+            const halfWidth = (left.hw + (right.hw - left.hw) * progress) * bellySwell;
+            const awake = this.awakeSpinePoint(stripe.t, breath);
+            const edge = this.blendSleepContour(stripe.t, sign as -1 | 1,
+              { x: awake.x + purrShift + sign * halfWidth, y: awake.y }, breath);
+            const from = { x: edge.x - sign * 4, y: edge.y };
             const to = { x: from.x - sign * stripe.reach, y: from.y + stripe.drop };
             // 控制點都落在起點到終點之間；不允許形成 U/C 形彎鉤。
             const c1 = { x: from.x - sign * stripe.reach * 0.23, y: from.y + stripe.drop * 0.27 + stripe.bend };
@@ -3774,8 +3821,8 @@ export class KuroCatEngine {
     // 自訂外觀也使用相同的前臂式柔和線條，只取各品種原本的 whiskerColor。
     ctx.lineWidth = 1.1;
     ctx.lineCap = 'round';
-    const leftLen = Math.max(8, 12 - this.faceTurnX * 0.55);
-    const rightLen = Math.max(8, 12 + this.faceTurnX * 0.55);
+    const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);
+    const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);
     for (let i = 0; i < 3; i++) {
       const wy = 16 + i * 5.0;
       const slant = 2.0 + i * 1.1;
