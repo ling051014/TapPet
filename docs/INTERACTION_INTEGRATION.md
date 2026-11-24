@@ -1,12 +1,10 @@
-# KuroCat-TW 互動整合與驗收紀錄
+# KuroCat-TW 互動與動畫驗收紀錄
 
-## 整合原則
+## 開發原則
 
 主線：`ling051014/KuroCat-TW` 的 `main`，沒有新建開發分支。
 
-參考來源：[chanke17/KuroCat](https://github.com/chanke17/KuroCat) 的原生 C++／Swift 互動狀態、輸入協調與繪製演算法。來源採 MIT 授權，見 [第三方授權聲明](THIRD_PARTY_NOTICES.md)。
-
-這次針對 KuroCat-TW 現有的 TypeScript／Canvas 重新實作**互動行為**，不是覆蓋來源專案的原生 C++／Swift 程式或搬移整個使用者介面。鍵盤透視、立體鍵帽、奶白色滑鼠、既有貓咪外觀、MCP 與原本的 Tauri／Rust 輸入監聽均保留。
+互動以共用行為狀態機協調鍵鼠、前後腳、尾巴及表情。2D 與 3D 分開驗證，保持台灣鍵位、注音與各品種外觀一致。
 
 ## 已接入原始碼的行為
 
@@ -26,15 +24,15 @@
 
 ## 不應提前宣稱完成的部分
 
-- **Windows 遊戲內按鍵擷取與真實跨程式互動：尚未實機驗收。** 此次保留原本 Rust 輸入監聽，沒有將來源的 C++ Raw Input 引擎直接替換過來；不能單靠網頁模擬證明各類 DirectX／Vulkan 遊戲的相容性。
-- **macOS 實機：尚未驗收。** 保留原本的 Tauri／Rust 鍵鼠來源。
-- **Linux 原生版：沒有移植。** KuroCat-TW 目前仍以既有平台架構為主。
+- **Windows 遊戲內按鍵擷取與真實跨程式互動：尚未實機驗收。** 目前使用 Rust 原生輸入監聽；不能單靠網頁模擬證明各類 DirectX／Vulkan 遊戲的相容性。
+- **macOS 實機：尚未驗收。** 使用 Tauri／Rust 鍵鼠監聽。
+- **Linux 原生版：尚未列為正式支援。**
 - **不同貓咪外觀、兩種鍵盤排列及視角：必須持續回歸。** 原始碼可建置不代表所有動作都符合視覺要求。
 
 ## 回歸驗證
 
 GitHub Actions：[Verify KuroCat Interaction Integration](../.github/workflows/interaction-regression.yml)。
 
-測試包含：TypeScript 與網頁版建置、原有立體鍵帽與透視繪製函式不被移除、持續按鍵／三鍵後腳／鍵鼠同時操作／捕獵／頭部追蹤／睡眠及喚醒的狀態機檢查，以及 Chromium 真實渲染截圖。
+測試包含：TypeScript 與網頁版建置、立體鍵帽與透視繪製回歸、持續按鍵／三鍵後腳／鍵鼠同時操作／捕獵／頭部追蹤／睡眠及喚醒的狀態機檢查，以及 Chromium 真實渲染截圖。
 
 **驗收原則：只將有實際測試證據的項目標記完成；其餘維持待驗證狀態。**
