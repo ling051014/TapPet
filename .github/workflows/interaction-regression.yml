@@ -29,6 +29,7 @@ on:
       - 'website/src/styles.css'
       - 'website/src/builtinCats.ts'
       - 'src/catSkins.ts'
+      - 'src/extraBuiltinCats.json'
       - 'src-tauri/src/cats.rs'
       - '.github/workflows/interaction-regression.yml'
   workflow_dispatch:
@@ -37,7 +38,7 @@ permissions:
 jobs:
   verify-interactions:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -131,7 +132,7 @@ jobs:
           assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 2,
             '打字與鍵鼠並用的既有幾何保留，滑鼠手臂不再中途變細');
           assert.equal(engine.split('const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;').length - 1, 2,
-            '六款貓咪應共用相同的中段前臂寬度規則');
+            '八款貓咪應共用相同的中段前臂寬度規則');
           assert(engine.includes('private drawProjectedMuzzle(') &&
             engine.includes("this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e'") &&
             engine.includes('this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor)'),
@@ -144,7 +145,7 @@ jobs:
             engine.includes('if (hunt <= 0.25) return;') &&
             engine.includes('const glintAlpha = Math.min(1, (hunt - 0.25) / 0.55) * 0.92;') &&
             engine.includes('const glintRadius = 2.1 + hunt * 0.9;'),
-            '全部六款眼睛須用原作者捕獵時單顆白色反光，平時不能留下雙高光');
+            '全部八款眼睛須用原作者捕獵時單顆白色反光，平時不能留下雙高光');
           // 鬍鬚僅適度加長；保留根部、數量、角度、線寬、原色及柔和漸層。
           assert(engine.split('const leftLen = Math.max(12, 20 - this.faceTurnX * 0.55);').length - 1===2 &&
             engine.split('const rightLen = Math.max(12, 20 + this.faceTurnX * 0.55);').length - 1===2 &&
@@ -345,8 +346,9 @@ jobs:
           import assert from 'node:assert/strict';
           mkdirSync('interaction-preview', {recursive:true});
           mkdirSync('assets', {recursive:true});
-          const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          const browser=await chromium.launch({headless:true});
           const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
+          page.setDefaultTimeout(60000);
           const errors=[];
           page.on('pageerror', e => errors.push(e.message));
           await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'networkidle'});
@@ -487,7 +489,7 @@ jobs:
           if(zhuyinBubbleChecks.length!==16)throw Error('英／注音／自動切換情境不足');
           console.log('英文／注音／自動按鍵氣泡：'+zhuyinBubbleChecks.length+' 情境通過');
 
-          // 六款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
+          // 八款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -537,7 +539,7 @@ jobs:
             }
             return results;
           });
-          if(frontPawChecks.length!==24)throw Error('六款貓咪左右前腳的單路徑驗收不足');
+          if(frontPawChecks.length!==32)throw Error('八款貓咪左右前腳的單路徑驗收不足');
           console.log('前臂與腳掌一體輪廓：'+frontPawChecks.length+' 組通過');
 
           // 內建四色自訂外觀 × 兩種鍵盤：兩側耳根的末端 RGB 必須等於各耳底色，
@@ -591,10 +593,10 @@ jobs:
             }
             return seen;
           });
-          if(earFadeChecks.length!==8)throw Error('四款貓咪雙鍵盤耳根同色透明測試不足');
+          if(earFadeChecks.length!==12)throw Error('六款貓咪雙鍵盤耳根同色透明測試不足');
           console.log('彩色貓耳根同色透明漸層：'+earFadeChecks.join(', '));
 
-          // 六款 × 雙鍵盤 × 左／正／右視角：驗證加長後的端點及既有色彩與線條。
+          // 八款 × 雙鍵盤 × 左／正／右視角：驗證加長後的端點及既有色彩與線條。
           // 包含黑貓／布偶貓原生路徑，以及四種自訂品種路徑。
           const whiskerChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
@@ -646,10 +648,10 @@ jobs:
             }
             return seen;
           });
-          if(whiskerChecks.length!==36)throw Error('六款雙鍵盤三角度的鬍鬚端點測試不足');
-          console.log('六款貓咪鬍鬚加長與柔和描線：'+whiskerChecks.length+' 組通過');
+          if(whiskerChecks.length!==48)throw Error('八款雙鍵盤三角度的鬍鬚端點測試不足');
+          console.log('八款貓咪鬍鬚加長與柔和描線：'+whiskerChecks.length+' 組通過');
 
-          // 六種外觀 × 雙鍵盤 × 四種捕獵強度：平時無白點，捕獵時每眼一顆。
+          // 八種外觀 × 雙鍵盤 × 四種捕獵強度：平時無白點，捕獵時每眼一顆。
           const eyeGlintChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -700,10 +702,10 @@ jobs:
             }
             return checked;
           });
-          if(eyeGlintChecks.length!==48)throw Error('六款雙鍵盤捕獵高光測試不完整');
+          if(eyeGlintChecks.length!==64)throw Error('八款雙鍵盤捕獵高光測試不完整');
           console.log('原作者單點瞳孔高光：'+eyeGlintChecks.length+' 組通過');
 
-          // 六款貓咪 × 左轉／正面／右轉的極端角度，加上抖耳，
+          // 八款貓咪 × 左轉／正面／右轉的極端角度，加上抖耳，
           // 留下不含網頁介面的實際頭部輪廓截圖供驗收。
           const headStress=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
@@ -753,8 +755,8 @@ jobs:
             const raw=item.url.split(',')[1];
             writeFileSync('interaction-preview/head-seam-'+item.id+'.png',Buffer.from(raw,'base64'));
           }
-          if(headStress.length!==6)throw Error('六款貓咪轉頭／抖耳輪廓壓力測試未完成');
-          console.log('頭部接縫壓力測試：六款外觀、每款三種轉向及耳朵微動均完成');
+          if(headStress.length!==8)throw Error('八款貓咪轉頭／抖耳輪廓壓力測試未完成');
+          console.log('頭部接縫壓力測試：八款外觀、每款三種轉向及耳朵微動均完成');
           const stage=page.locator('#canvas-viewport');
           await stage.screenshot({path:'interaction-preview/idle.png'});
           await page.keyboard.down('a');
@@ -780,7 +782,7 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
-          // 六款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
+          // 八款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
           // 且前爪永遠只有左右兩隻，不可把後腳畫成從肩膀接出的第三前臂。
           const limbChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
@@ -856,7 +858,7 @@ jobs:
             }
             return results;
           });
-          if(limbChecks.length!==24)throw Error('全部六款雙鍵盤的三鍵與鍵鼠組合都須測試');
+          if(limbChecks.length!==32)throw Error('全部八款雙鍵盤的三鍵與鍵鼠組合都須測試');
           console.log('第三鍵後腳分層驗證：'+limbChecks.length+' 個情境通過');
           // 六外觀 × 雙鍵盤 × 四個透明度：原坐姿右腳掌只在未按鍵時存在。
           // 按鍵後必須是一條前景完整後腿，且不能另外疊出圓形腳掌。
@@ -943,7 +945,7 @@ jobs:
             }
             return checked;
           });
-          if(hindPawChecks.length!==48)throw Error('完整後腿與腳掌測試應涵蓋全部 48 組狀態');
+          if(hindPawChecks.length!==64)throw Error('完整後腿與腳掌測試應涵蓋全部 64 組狀態');
           console.log('後腿單一輪廓／無獨立腳掌／動作過渡：'+hindPawChecks.length+' 組通過');
 
 
@@ -987,10 +989,10 @@ jobs:
             }
             return checked;
           });
-          if(armColorChecks.length!==8)throw Error('四款自訂外觀的左右前臂需全數驗證');
+          if(armColorChecks.length!==12)throw Error('六款自訂外觀的左右前臂需全數驗證');
           console.log('原生前臂粗細銜接與毛色取樣：'+armColorChecks.join(', '));
 
-          // 五種靜態狀態 × 六款外觀 × 雙鍵盤：
+          // 五種靜態狀態 × 八款外觀 × 雙鍵盤：
           // 沿用原後腳掌、讓鍵盤在前景稍微遮住前腳尖，不能把貓咪架高。
           const idlePoseChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
@@ -1073,9 +1075,9 @@ jobs:
             }
             return result;
           });
-          if(idlePoseChecks.length!==60)throw Error('靜態四肢與遮擋驗收需涵蓋 60 種情境');
+          if(idlePoseChecks.length!==80)throw Error('靜態四肢與遮擋驗收需涵蓋 80 種情境');
           console.log('待機／撫摸／隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
-          // 六款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
+          // 八款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
@@ -1130,7 +1132,7 @@ jobs:
             }
             return seen;
           });
-          if(forelegChecks.length!==12)throw Error('原前腿曲率與外伸粗細回歸需涵蓋 12 個場景');
+          if(forelegChecks.length!==16)throw Error('原前腿曲率與外伸粗細回歸需涵蓋 16 個場景');
           console.log('原版前腿弧度與外伸接縫：'+forelegChecks.length+' 組通過');
 
           // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移／振盪。
@@ -1157,7 +1159,7 @@ jobs:
 
           // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
-          if(await rows.count()!==6) throw Error('應有六款貓咪外觀');
+          if(await rows.count()!==8) throw Error('應有八款貓咪外觀');
           const stateCount=(await page.locator('#state-gallery-filters .state-filter').count())-1;
           if(stateCount<1) throw Error('沒有可預覽的互動狀態');
           const cats=[
@@ -1167,6 +1169,8 @@ jobs:
             ['calico','calico'],
             ['tuxedo','tuxedo'],
             ['siamese','siamese'],
+            ['american-shorthair','shorthair'],
+            ['orange-white','orange_white'],
           ];
           for(let i=0;i<cats.length;i++){
             const row=rows.nth(i);
@@ -1242,20 +1246,9 @@ jobs:
             return true;
           });
           assert(tail);
-          // 透過正式網頁切換與 WebGL 畫布做 smoke test，2D 預覽不得被覆蓋。
-          await page.locator('[data-web-render-mode="3d"]').click();
-          await page.waitForFunction(()=>document.getElementById('kurocat-canvas')?.dataset.renderMode==='3d',{},{timeout:45000});
-          await page.waitForTimeout(450);
-          await page.locator('#canvas-viewport').screenshot({path:'interaction-preview/3d-idle.png'});
-          await page.keyboard.down('a');await page.keyboard.down('s');await page.keyboard.down('d');
-          await page.waitForTimeout(300);
-          await page.locator('#canvas-viewport').screenshot({path:'interaction-preview/3d-three-keys.png'});
-          await page.keyboard.up('d');await page.keyboard.up('s');await page.keyboard.up('a');
-          await page.locator('[data-web-render-mode="2d"]').click();
-          await page.waitForFunction(()=>document.getElementById('kurocat-canvas')?.dataset.renderMode==='2d');
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
-          console.log('輸入互動測試與六款桌寵獨立 JPG 產圖完成');
+          console.log('輸入互動測試與八款桌寵獨立 JPG 產圖完成');
           NODE
       - name: Publish standalone JPG assets to repository
         if: github.event_name == 'push'

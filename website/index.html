@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>KuroCat · 桌面打字小黑貓伴侶 — 謙一 (Qianyi)</title>
-  <meta name="description" content="KuroCat 是一款輕量級 Windows & macOS 透明置頂桌面打字貓咪伴侶：6 款手繪貓咪皮膚、輸密碼自動閉眼/遮眼防偷窺、65% / 108 鍵全尺寸可選、滑鼠左右鍵獨立識別、20%–150% 絲滑縮放、原生內建 MCP 協議支援 AI 一句話捏自己的貓。" />
+  <meta name="description" content="KuroCat 是一款輕量級 Windows & macOS 透明置頂桌面打字貓咪伴侶：8 款手繪貓咪皮膚、輸密碼自動閉眼/遮眼防偷窺、65% / 108 鍵全尺寸可選、滑鼠左右鍵獨立識別、20%–150% 絲滑縮放、原生內建 MCP 協議支援 AI 一句話捏自己的貓。" />
   <meta property="og:title" content="KuroCat · 桌面打字小黑貓伴侶" />
-  <meta property="og:description" content="免費開源的 Windows & macOS 桌面鍵鼠貓咪伴侶，支援網頁端線上互動試玩、6 款貓咪皮膚、輸密碼自動閉眼防偷窺、108 鍵小鍵盤與 AI MCP 自訂。" />
+  <meta property="og:description" content="免費開源的 Windows & macOS 桌面鍵鼠貓咪伴侶，支援網頁端線上互動試玩、8 款貓咪皮膚、輸密碼自動閉眼防偷窺、108 鍵小鍵盤與 AI MCP 自訂。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://qianyi.one/kurocat/" />
   <meta property="og:image" content="https://qianyi.one/kurocat/assets/kurocat-icon.png" />
@@ -67,7 +67,7 @@
 
         <p class="hero-sub">
           基於 <strong>Tauri v2 + Rust 原生鉤子 + Canvas 2D</strong> 打造的透明置頂桌面鍵鼠伴侶。
-          零外部依賴、約 24 MB 輕量常駐；內建 <strong>6 款手繪貓咪皮膚</strong>、<strong>輸密碼自動閉眼/遮眼防偷窺</strong>、<strong>65% / 108 鍵全尺寸鍵盤</strong> 與 <strong>原生 MCP 協議</strong>，發張照片就能讓 AI 一句話捏出你家的貓。
+          零外部依賴、約 24 MB 輕量常駐；內建 <strong>8 款手繪貓咪皮膚</strong>、<strong>輸密碼自動閉眼/遮眼防偷窺</strong>、<strong>65% / 108 鍵全尺寸鍵盤</strong> 與 <strong>原生 MCP 協議</strong>，發張照片就能讓 AI 一句話捏出你家的貓。
         </p>
 
         <div class="hero-actions">
@@ -87,7 +87,7 @@
             <div class="spec-lbl">原生 Rust 安裝檔體積</div>
           </div>
           <div class="hero-spec-item">
-            <div class="spec-val">6 款 + MCP</div>
+            <div class="spec-val">8 款 + MCP</div>
             <div class="spec-lbl">貓咪皮膚 · AI 自訂</div>
           </div>
           <div class="hero-spec-item">
@@ -121,7 +121,7 @@
         </div>
 
         <div class="playground-dock">
-          <!-- 第 1 列：六種內建貓咪外觀 -->
+          <!-- 第 1 列：八種內建貓咪外觀 -->
           <div class="dock-row">
             <span class="dock-label">切換皮膚</span>
             <div class="skin-pills" id="skin-pills" role="group" aria-label="選擇桌寵皮膚"></div>
@@ -170,28 +170,28 @@
       </div>
     </section>
 
-    <!-- 六款貓咪 × 九態，全部由本專案 Canvas 引擎逐張繪製 -->
+    <!-- 八款貓咪 × 全狀態，全部由本專案 Canvas 引擎逐張繪製 -->
     <section class="section-block state-gallery-section reveal" id="state-gallery">
       <div class="section-header">
         <div class="eyebrow">Cat Skins · Live-rendered State Gallery</div>
-        <h2 class="section-title">六款貓咪，全狀態對照</h2>
+        <h2 class="section-title">八款貓咪，全狀態對照</h2>
         <p class="section-sub">
           每一款都以本專案的 Canvas 引擎實際繪製，涵蓋待機、左右追視、捕獵、三鍵後腳、
-          鍵鼠並用、摸頭、睡眠及密碼防窺。點選狀態可橫向比較六款外觀，點開圖片可放大。
+          鍵鼠並用、尾巴按鍵、摸頭、摸背、睡眠及密碼防窺。點選狀態可橫向比較八款外觀，點開圖片可放大。
           此為網頁渲染預覽，不等於 Windows／macOS 全域鍵鼠功能已完成實機驗收。
         </p>
       </div>
       <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="預覽狀態篩選"></div>
-      <div class="state-gallery-grid" id="state-gallery-grid" aria-label="六款貓咪全狀態預覽"></div>
+      <div class="state-gallery-grid" id="state-gallery-grid" aria-label="八款貓咪全狀態預覽"></div>
     </section>
 
     <!-- 下載區塊 -->
     <section class="section-block reveal" id="download">
       <div class="section-header">
         <div class="eyebrow">Direct Downloads · Cloudflare Edge CDN</div>
-        <h2 class="section-title">免費下載，3 秒住進你的桌面</h2>
+        <h2 class="section-title">原作者版本下載（TW 尚未正式發行）</h2>
         <p class="section-sub">
-          所有安裝檔均內建 <strong>20%–150% 無級縮放</strong>、<strong>65% / 108 鍵隨時切換</strong> 與 <strong>App 內自動更新</strong>。<br />
+          以下為原作者的既有發行檔，並非 KuroCat-TW 整合開發版。安裝檔均內建 <strong>20%–150% 無級縮放</strong>、<strong>65% / 108 鍵隨時切換</strong> 與 <strong>App 內自動更新</strong>。<br />
           預設提供 <code>qianyi.one</code> 國內高速直鏈，同時保留 GitHub Releases 官方原鏈與 SHA-256 校驗。
         </p>
       </div>

@@ -1,3 +1,5 @@
+import extraBuiltinCats from './extraBuiltinCats.json';
+
 export interface CatSpot {
   part: 'head' | 'body' | 'leftArm' | 'rightArm';
   x: number;
@@ -186,6 +188,8 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   };
 }
 
+export const EXTRA_BUILTIN_CATS: CatSkinConfig[] = extraBuiltinCats as CatSkinConfig[];
+
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
     id: 'black',
@@ -207,4 +211,5 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     accentColor: '#7ac7ff',
     accentSideColor: '#4690d8',
   },
+  ...EXTRA_BUILTIN_CATS,
 ];

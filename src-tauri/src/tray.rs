@@ -101,6 +101,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let breed_calico = MenuItem::with_id(app, "breed_calico", "三花貓", true, None::<&str>)?;
     let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", "乳牛貓", true, None::<&str>)?;
     let breed_siamese = MenuItem::with_id(app, "breed_siamese", "暹羅貓", true, None::<&str>)?;
+    let breed_shorthair = MenuItem::with_id(app, "breed_shorthair", "美短（銀虎斑加白）", true, None::<&str>)?;
+    let breed_orange_white = MenuItem::with_id(app, "breed_orange_white", "橘白貓", true, None::<&str>)?;
     let breed_menu = Submenu::with_items(
         app,
         "角色外觀",
@@ -112,6 +114,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             &breed_calico,
             &breed_tuxedo,
             &breed_siamese,
+            &breed_shorthair,
+            &breed_orange_white,
         ],
     )?;
 
@@ -460,6 +464,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 "breed_calico" => apply_breed_and_save(app, "calico"),
                 "breed_tuxedo" => apply_breed_and_save(app, "tuxedo"),
                 "breed_siamese" => apply_breed_and_save(app, "siamese"),
+                "breed_shorthair" => apply_breed_and_save(app, "american-shorthair"),
+                "breed_orange_white" => apply_breed_and_save(app, "orange-white"),
                 "scale_25" => apply_scale_and_save(app, 0.25),
                 "scale_50" => apply_scale_and_save(app, 0.5),
                 "scale_75" => apply_scale_and_save(app, 0.75),

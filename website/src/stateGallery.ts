@@ -79,7 +79,7 @@ export function initStateGallery(): void {
     }
   };
 
-  // 全部狀態與單一狀態：前者比姿態，後者一次比較全部六款皮膚。
+  // 全部狀態與單一狀態：前者比姿態，後者一次比較全部八款皮膚。
   const filters = [{ id: 'all', name: '全部狀態' }, ...STATES];
   filters.forEach((filter) => {
     const btn = document.createElement('button');

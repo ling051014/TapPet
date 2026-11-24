@@ -154,7 +154,7 @@ pub fn sanitize_cat_id(raw: &str) -> String {
 }
 
 pub fn builtin_cats() -> Vec<CatSkinConfig> {
-    vec![
+    let mut cats = vec![
         CatSkinConfig {
             id: "black".to_string(),
             name: "小黑貓".to_string(),
@@ -414,7 +414,10 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
 
-    ]
+    ];
+    // 新增兩款皮膚由 Rust 與網頁共用同一份設定，避免毛色定義漂移。
+    cats.extend(serde_json::from_str::<Vec<CatSkinConfig>>(include_str!("../../src/extraBuiltinCats.json")).expect("valid built-in cat skins"));
+    cats
 }
 
 pub fn load_custom_cats() -> Vec<CatSkinConfig> {

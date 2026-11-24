@@ -82,3 +82,5 @@ export function exportPreviewSheet(skinId: string): {
   if (!dataUrl.startsWith('data:image/jpeg;base64,')) throw new Error('JPEG 產生失敗');
   return { dataUrl, width, height, count: PREVIEW_STATES.length };
 }
+
+export { RendererHost } from '../../src/rendererHost';

@@ -255,7 +255,7 @@ function initPlayground(): void {
   const ro = new ResizeObserver(() => engine.resize());
   ro.observe(viewport);
 
-  // 建立六款貓咪外觀的切換按鈕
+  // 建立八款貓咪外觀的切換按鈕
   const skinHost = document.getElementById('skin-pills');
   if (skinHost) {
     BUILTIN_WEB_CATS.forEach((skin) => {

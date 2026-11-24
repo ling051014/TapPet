@@ -1,4 +1,4 @@
-import type { CatSkinConfig } from '../../src/catSkins';
+import { EXTRA_BUILTIN_CATS, type CatSkinConfig } from '../../src/catSkins';
 
 export const BUILTIN_WEB_CATS: CatSkinConfig[] = [
   {
@@ -207,4 +207,5 @@ export const BUILTIN_WEB_CATS: CatSkinConfig[] = [
     accentSideColor: '#3a84c8',
     spots: [],
   },
+  ...EXTRA_BUILTIN_CATS,
 ];
