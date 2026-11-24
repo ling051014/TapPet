@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -174,6 +174,8 @@ interface KeyEntry3D {
   glow: number;
   idleMap: THREE.CanvasTexture;
   pressedMap: THREE.CanvasTexture;
+  breatheGlowMat?: THREE.MeshBasicMaterial;
+  breatheGlowMesh?: THREE.Mesh;
 }
 
 const legendTextureCache = new Map<string, THREE.CanvasTexture>();
@@ -229,6 +231,18 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function makeBreathingGlowTexture():THREE.CanvasTexture{
+  const c=document.createElement('canvas');c.width=128;c.height=128;
+  const g=c.getContext('2d')!;
+  const glow=g.createRadialGradient(64,64,4,64,64,62);
+  glow.addColorStop(0,'rgba(255,255,255,.85)');
+  glow.addColorStop(.52,'rgba(255,255,255,.42)');
+  glow.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=glow;g.fillRect(0,0,128,128);
+  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
 }
 
 function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.CanvasTexture {
@@ -292,6 +306,8 @@ export class KeyboardAndMouse3D {
   private readonly sideOrangeMat = new THREE.MeshBasicMaterial({ color: '#c4741a' });
   private readonly capBottomMat = new THREE.MeshBasicMaterial({ color: '#1b1c20' });
   private readonly shadowTex = makeSoftShadowTexture();
+  private readonly breathingGlowTex=makeBreathingGlowTexture();
+  private breathingElapsed=0;
 
   private keys = new Map<string, KeyEntry3D>();
   private layoutId: KeyboardLayoutId = 'laptop';
@@ -496,7 +512,7 @@ export class KeyboardAndMouse3D {
 
   public setKeyboardColors(value:Partial<KeyboardColors>):void{
     const next=normalizeKeyboardColors(value);if(keyboardColorsEqual(this.keyboardColors,next))return;
-    this.keyboardColors=next;this.applyKeyboardColors(true);
+    this.keyboardColors=next;this.breathingElapsed=0;this.applyKeyboardColors(true);
   }
   private applyKeyboardColors(replaceTextures:boolean):void{
     const colors=this.keyboardColors;
@@ -508,6 +524,7 @@ export class KeyboardAndMouse3D {
       k.idleMap=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.id),this.orientation==='cat');
       k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat');
       k.topMat.map=k.down?k.pressedMap:k.idleMap;k.topMat.needsUpdate=true;
+      k.breatheGlowMat?.color.set(colors.accent);
     }
   }
   public setStyle(style: '3d' | '2d'): void {
@@ -520,7 +537,10 @@ export class KeyboardAndMouse3D {
   public rebuildBoard(layoutId: KeyboardLayoutId, orientation: KeyboardOrientation): void {
     this.layoutId = layoutId;
     this.orientation = orientation;
-    for(const key of this.keys.values()){key.idleMap.dispose();key.pressedMap.dispose();key.topMat.dispose();}
+    for(const key of this.keys.values()){
+      key.idleMap.dispose();key.pressedMap.dispose();key.topMat.dispose();
+      key.breatheGlowMat?.dispose();key.breatheGlowMesh?.geometry.dispose();
+    }
     this.keys.clear();for(const mesh of this.chassis){mesh.geometry.dispose();mesh.material.dispose();}this.chassis=[];
     while (this.boardGroup.children.length > 0) {
       this.boardGroup.remove(this.boardGroup.children[0]);
@@ -598,6 +618,20 @@ export class KeyboardAndMouse3D {
       const holder = new THREE.Group();
       holder.position.set(x, this.boardH + 0.008, z);
       holder.add(cap);
+      let breatheGlowMat:THREE.MeshBasicMaterial|undefined;
+      let breatheGlowMesh:THREE.Mesh|undefined;
+      if(isKeyboardAccentKey(spec.id)){
+        breatheGlowMat=new THREE.MeshBasicMaterial({
+          map:this.breathingGlowTex,color:this.keyboardColors.accent,transparent:true,
+          opacity:0,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
+        });
+        breatheGlowMesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),breatheGlowMat);
+        breatheGlowMesh.rotation.x=-Math.PI/2;
+        breatheGlowMesh.position.y=this.capH+.012;
+        breatheGlowMesh.scale.set(cap.scale.x*1.28,cap.scale.z*1.28,1);
+        breatheGlowMesh.visible=false;
+        holder.add(breatheGlowMesh);
+      }
       this.boardGroup.add(holder);
 
       this.keys.set(spec.id, {
@@ -609,7 +643,7 @@ export class KeyboardAndMouse3D {
         z,
         down: false,
         depth: 0,
-        glow: 0, idleMap:tex, pressedMap,
+        glow: 0, idleMap:tex, pressedMap, breatheGlowMat,breatheGlowMesh,
       });
     }
 
@@ -712,6 +746,9 @@ export class KeyboardAndMouse3D {
     privacyAlpha: number,
   ): void {
     this.deskGroup.position.y = deskHopY;
+    const breathing=isKeyboardBreathing(this.keyboardColors);
+    if(breathing)this.breathingElapsed+=dt;
+    const breath=breathing?keyboardBreathingLevel(this.breathingElapsed):0;
 
     for (const k of this.keys.values()) {
       const targetDepth = k.down ? 0.032 : 0;
@@ -722,6 +759,12 @@ export class KeyboardAndMouse3D {
       const active=k.down||k.glow>.14;
       const map=active?k.pressedMap:k.idleMap;
       if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
+      const lit=breathing&&isKeyboardAccentKey(k.spec.id)&&!active;
+      k.topMat.color.setScalar(lit ? (.45+.55*breath) : 1);
+      if(k.breatheGlowMesh&&k.breatheGlowMat){
+        k.breatheGlowMesh.visible=lit&&privacyAlpha<=.02;
+        k.breatheGlowMat.opacity=.10+.38*breath;
+      }
       const cap=k.holder.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material[]>;
       cap.material[0]=active?this.sidePressedMat:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat:this.sideBaseMat;
     }
