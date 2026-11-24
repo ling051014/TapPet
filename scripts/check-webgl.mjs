@@ -40,7 +40,7 @@ try {
     };
     original.setKeyboardConfig('laptop','cat');original.setKeyboardColors({});original.drawKeyboard(ctx);
     if(countColor(212,214,209)>0)throw Error('2D 舊淺灰底板仍存在');
-    if(countColor(51,48,65)<10)throw Error('2D 薰衣草預設深色底板沒有實際渲染');
+    if(countColor(53,48,65)<10)throw Error('2D 薰衣草預設深色底板沒有實際渲染');
     shots['2d-keyboard-default']=c.toDataURL('image/png');
     ctx.clearRect(0,0,c.width,c.height);original.setKeyboardColors({shell:'#123456'});original.drawKeyboard(ctx);
     if(countColor(15,45,74)<10)throw Error('2D 自訂底板沒有實際渲染');
