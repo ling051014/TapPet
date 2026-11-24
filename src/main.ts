@@ -243,6 +243,7 @@ function syncMenuUI(): void {
   }
   catAudio.setEnabled(settings.soundEnabled);
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
+  engine?.setGameActive(gameActive);
   engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
   engine?.setCollar(settings.collarColor || 'none');
   engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
@@ -511,7 +512,8 @@ async function bootstrap(): Promise<void> {
     }catch(error){showSettingsStartupError(error);}
   }else engine?.start();
   gameActive=await invoke<boolean>('get_game_active').catch(()=>false);
-  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
+  engine?.setGameActive(gameActive);
+  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
 
   // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
   if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {

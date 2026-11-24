@@ -2,7 +2,7 @@
 //!
 //! - Read-only foreground window/executable metadata query ONLY (never injects DLLs, never opens
 //!   game memory, uses `PROCESS_QUERY_LIMITED_INFORMATION` on Windows).
-//! - Runs only when `headphone_mode == "auto"` and app is not paused (~1.8s poll interval, ~0% CPU).
+//! - Runs for adaptive rendering or automatic headphones while not paused (~1.8 s polling).
 //! - Includes an ~7s Alt-Tab grace period so briefly switching to WeChat/browser doesn't flicker
 //!   the headphones off and back on.
 
@@ -395,7 +395,7 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
 }
 
 /// Starts a super-lightweight background watcher that detects active PC games when
-/// `headphone_mode == "auto"`, emitting `kuro-game-active` to the frontend and OBS.
+/// adaptive performance or automatic headphones are enabled, emitting `kuro-game-active` to the frontend and OBS.
 pub fn start_game_detection_watcher(
     app: AppHandle,
     settings: Arc<Mutex<AppSettings>>,
@@ -414,7 +414,7 @@ pub fn start_game_detection_watcher(
             let auto_enabled = !paused_guard.load(Ordering::Relaxed)
                 && settings
                     .lock()
-                    .map(|s| s.headphone_auto && s.render_mode == "3d")
+                    .map(|s| s.performance_mode == "auto" || (s.headphone_auto && s.render_mode == "3d"))
                     .unwrap_or(false);
 
             if !auto_enabled {

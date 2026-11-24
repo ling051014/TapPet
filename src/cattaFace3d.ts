@@ -70,9 +70,10 @@ export class CattaFace3D{
     }
   }
   /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
-  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false){
+  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true){
     const target=clamp(close,0,1);this.lid+=(target-this.lid)*(1-Math.exp(-dt*(target>this.lid?34:16)));
     if(privateMode)this.lid=1;
+    if(!updateGeometry)return;
     const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74,widen=typing?1.25:1;
     for(const e of this.eyes){
       const shut=c>.7,h=iry*mix(1,pet?.7:.3,smooth(0,.8,c));

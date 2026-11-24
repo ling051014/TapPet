@@ -1,5 +1,5 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
-import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
+import { dampedStep, frameIntervalMs, FramePacer, PetStrokeGate, type RenderPerformance } from './motion';
 import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf} from './catCoatPatterns';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -103,6 +103,9 @@ export class KuroCatEngine {
   private lastRenderActivity = -100000;
   private frameTick = (now: number) => this.tickFrame(now);
   private performanceMode: RenderPerformance = 'auto';
+  private gameActive=false;
+  private readonly framePacer=new FramePacer();
+  private renderInterval=1000/60;
   private readonly petStroke = new PetStrokeGate();
   private lastTime = 0;
   private elapsed = 0;
@@ -201,6 +204,8 @@ export class KuroCatEngine {
   }
 
   private keyboardColors=normalizeKeyboardColors();
+  private idleKeyboardCache:{key:string;canvas:HTMLCanvasElement}|null=null;
+  private chassisCache:{key:string;canvas:HTMLCanvasElement;left:number;top:number;scale:number}|null=null;
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
   /** 以實際 2D 鍵盤繪圖產生配色縮圖。 */
   public captureKeyboardPreview(colors:Partial<KeyboardColors>,phase=1.4):string{
@@ -416,8 +421,13 @@ export class KuroCatEngine {
   }
 
   public setPerformanceMode(mode: RenderPerformance): void {
-    this.performanceMode = mode === 'smooth' ? 'smooth' : 'auto';
+    this.performanceMode=mode==='smooth'?'smooth':'auto';
     this.wakeRender();
+  }
+
+  public setGameActive(active:boolean):void{
+    if(this.gameActive===active)return;
+    this.gameActive=active;this.wakeRender();
   }
 
   public setSleepDelay(seconds: number): void {
@@ -426,7 +436,8 @@ export class KuroCatEngine {
   }
 
   private wakeRender(): void {
-    this.lastRenderActivity = performance.now();
+    this.lastRenderActivity=performance.now();
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
     if (this.running && this.idleTimer) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = 0;
@@ -436,7 +447,10 @@ export class KuroCatEngine {
 
   private tickFrame(now: number): void {
     this.rafId = 0;
-    if (!this.running) return;
+    if(!this.running)return;
+    if(!this.framePacer.ready(now,this.renderInterval)){
+      this.rafId=requestAnimationFrame(this.frameTick);return;
+    }
     const dt = Math.min(0.2, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
     // 閒置降頻也要保持物理穩定，且不能讓睡眠時間變慢。
@@ -447,19 +461,22 @@ export class KuroCatEngine {
       this.mouseMiddleDown || this.bubbles.length > 0 ||
       this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
-    const interval = frameIntervalMs(now - this.lastRenderActivity, this.sleepPose > 0.98, busy, this.performanceMode);
-    if (!interval) this.rafId = requestAnimationFrame(this.frameTick);
-    else this.idleTimer = window.setTimeout(() => {
-      this.idleTimer = 0;
-      if (this.running) this.rafId = requestAnimationFrame(this.frameTick);
-    }, Math.max(0, interval - 12));
+    this.renderInterval=frameIntervalMs(now-this.lastRenderActivity,this.sleepPose>.98,busy,this.performanceMode,this.gameActive);
+    const wait=Math.max(0,this.renderInterval-17-(performance.now()-now));
+    if(wait<=1)this.rafId=requestAnimationFrame(this.frameTick);
+    else this.idleTimer=window.setTimeout(()=>{
+      this.idleTimer=0;
+      if(this.running)this.rafId=requestAnimationFrame(this.frameTick);
+    },wait);
   }
 
   public start(): void {
     if (this.running) return;
     this.running = true;
-    this.lastTime = performance.now();
-    this.lastRenderActivity = this.lastTime;
+    this.lastTime=performance.now();
+    this.framePacer.reset();
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    this.lastRenderActivity=this.lastTime;
     this.rafId = requestAnimationFrame(this.frameTick);
   }
 
@@ -1801,7 +1818,7 @@ export class KuroCatEngine {
     // 待機前腳與原有身體輪廓保持在鍵盤後方。
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
     this.drawPaw(ctx, this.rightPaw, breath, 'resting');
-    this.drawKeyboard(ctx);
+    this.drawCachedKeyboard(ctx);
     if(this.tailPressWeight>0.001&&!this.privacyMode){
       ctx.save();this.clipHindOutsideBody(ctx,breath);this.drawTail(ctx,true);ctx.restore();
     }
@@ -2846,22 +2863,50 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawKeyboard(ctx: CanvasRenderingContext2D): void {
-    const layout = getKeyboardLayout(this.keyboardLayout);
-    const isCatFacing = this.keyboardOrientation === 'cat';
-    const is108 = this.keyboardLayout === '108';
-    ctx.save();
-    ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1);
-    ctx.rotate(this.kbTiltRad);
+  /** 非 RGB 且沒有任何按壓或隱私遮罩時，整副鍵盤像素直接重用。 */
+  private drawCachedKeyboard(ctx:CanvasRenderingContext2D):void{
+    if(isKeyboardBreathing(this.keyboardColors)||this.privacyClose>.001||this.privacyMode||
+      this.kbBounce!==0||[...this.keyAnims.values()].some(k=>k.pressAmount>0||k.pressed)){
+      this.drawKeyboard(ctx);return;
+    }
+    const m=ctx.getTransform();
+    const key=JSON.stringify([this.keyboardLayout,this.keyboardOrientation,this.keyboardColors,
+      this.kbCenterX,this.kbCenterY,this.kbWidth,this.kbHeight,this.kbTiltRad,ctx.canvas.width,ctx.canvas.height,
+      m.a,m.b,m.c,m.d,m.e,m.f]);
+    if(!this.idleKeyboardCache||this.idleKeyboardCache.key!==key){
+      const canvas=this.idleKeyboardCache?.canvas??document.createElement('canvas');
+      canvas.width=ctx.canvas.width;canvas.height=ctx.canvas.height;
+      const c=canvas.getContext('2d')!;
+      c.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);
+      this.drawKeyboard(c);this.idleKeyboardCache={key,canvas};
+    }
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(this.idleKeyboardCache.canvas,0,0);ctx.restore();
+  }
 
-    const camera = this.getDeskCamera();
-    const top = this.keyboardRectangle(0, 0, camera.wallHeight);
-    const bottom = this.keyboardRectangle(0, 0, 0);
-    const plate = this.keyboardRectangle(2.8, 2.8, camera.wallHeight);
-    // 底座與內縮底板同色系；白色僅保留在鍵帽，不再出現淺灰底板。
-    const colors=this.keyboardColors;
-    const breathing=isKeyboardBreathing(colors);
-    const breath=breathing?keyboardBreathingLevel(this.elapsed):0;
+  /** 活動、RGB 與按壓時仍逐鍵依原透視繪製；只快取不動的底座及陰影。 */
+  private drawCachedChassis(ctx:CanvasRenderingContext2D):void{
+    const m=ctx.getTransform(),scale=Math.max(.5,Math.hypot(m.a,m.b));
+    const key=JSON.stringify([this.keyboardLayout,this.kbWidth,this.kbHeight,this.keyboardColors.shell,scale]);
+    if(!this.chassisCache||this.chassisCache.key!==key){
+      const camera=this.getDeskCamera();
+      const top=this.keyboardRectangle(0,0,camera.wallHeight),bottom=this.keyboardRectangle(0,0,0);
+      const pts=[top.tl,top.tr,top.br,top.bl,bottom.tl,bottom.tr,bottom.br,bottom.bl];
+      const left=Math.floor(Math.min(...pts.map(p=>p.x))-24),right=Math.ceil(Math.max(...pts.map(p=>p.x))+24);
+      const upper=Math.floor(Math.min(...pts.map(p=>p.y))-24),lower=Math.ceil(Math.max(...pts.map(p=>p.y))+28);
+      const canvas=this.chassisCache?.canvas??document.createElement('canvas');
+      canvas.width=Math.ceil((right-left)*scale);canvas.height=Math.ceil((lower-upper)*scale);
+      const c=canvas.getContext('2d')!;c.setTransform(scale,0,0,scale,-left*scale,-upper*scale);
+      this.drawKeyboardChassis(c);
+      this.chassisCache={key,canvas,left,top:upper,scale};
+    }
+    const cache=this.chassisCache;
+    ctx.drawImage(cache.canvas,cache.left,cache.top,cache.canvas.width/cache.scale,cache.canvas.height/cache.scale);
+  }
+
+  private drawKeyboardChassis(ctx:CanvasRenderingContext2D):void{
+    const camera=this.getDeskCamera(),colors=this.keyboardColors;
+    const top=this.keyboardRectangle(0,0,camera.wallHeight),bottom=this.keyboardRectangle(0,0,0);
+    const plate=this.keyboardRectangle(2.8,2.8,camera.wallHeight);
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
     ctx.shadowBlur = 9;
@@ -2899,6 +2944,22 @@ export class KuroCatEngine {
     ctx.strokeStyle = shadeKeyboardColor(colors.shell,1.22);
     ctx.lineWidth = 0.65;
     ctx.stroke();
+
+  }
+
+  private drawKeyboard(ctx: CanvasRenderingContext2D): void {
+    const layout = getKeyboardLayout(this.keyboardLayout);
+    const isCatFacing = this.keyboardOrientation === 'cat';
+    const is108 = this.keyboardLayout === '108';
+    ctx.save();
+    ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1);
+    ctx.rotate(this.kbTiltRad);
+
+    const camera = this.getDeskCamera();
+    const colors=this.keyboardColors;
+    const breathing=isKeyboardBreathing(colors);
+    const breath=breathing?keyboardBreathingLevel(this.elapsed):0;
+    this.drawCachedChassis(ctx);
 
     // 遠排先畫、近排後畫，前排鍵帽自然遮住後排鍵帽的部分立面。
     // 筆電鍵盤／全108鍵及兩個方向都保留各自實體鍵位與按壓事件。

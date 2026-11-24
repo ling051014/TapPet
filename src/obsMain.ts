@@ -22,6 +22,7 @@ function apply(){
   host.showKeyBubbles=settings.showKeyBubbles!==false;
   host.bubbleInputMode=settings.bubbleInputMode||'auto';
   host.setPerformanceMode(settings.performanceMode||'auto');
+  host.setGameActive(gameActive);
   host.setSleepDelay(settings.sleepDelaySeconds??28);
   host.setCollar(settings.collarColor||'none');host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));
   host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
@@ -35,7 +36,7 @@ else{
   es.addEventListener('settings',e=>{settings=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
-  es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
+  es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setGameActive(gameActive);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
   es.addEventListener('input',e=>{
     const p=JSON.parse((e as MessageEvent).data);

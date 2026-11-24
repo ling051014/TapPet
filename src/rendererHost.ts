@@ -25,6 +25,7 @@ export class RendererHost {
   private orientation: KeyboardOrientation = 'cat';
   private scale = 1;
   private performance: RenderPerformance = 'auto';
+  private gameActive=false;
   private sleepDelay = 28;
   private collar: CollarColorId = 'none';
   private headphones = false;
@@ -96,6 +97,7 @@ export class RendererHost {
         engine.setKeyboardColors(this.keyboardColors);
         engine.setRenderScale(this.scale);
         engine.setPerformanceMode(this.performance);
+        engine.setGameActive(this.gameActive);
         engine.setSleepDelay(this.sleepDelay);
         engine.setCollar(this.collar);
         engine.setHeadphones(this.headphones);
@@ -140,6 +142,7 @@ export class RendererHost {
   }
   setRenderScale(scale:number):void { this.scale=scale; this.original.setRenderScale(scale);this.three?.setRenderScale(scale); }
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
+  setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
   setCollar(color:CollarColorId):void { this.collar=color;this.three?.setCollar(color); }
   setHeadphones(active:boolean):void { this.headphones=active;this.three?.setHeadphones(active); }

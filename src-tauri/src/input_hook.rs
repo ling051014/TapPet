@@ -618,15 +618,51 @@ thread_local!{
     // 遊戲鎖定游標時，只計算供桌寵動畫使用的虛擬位置；不移動真實游標。
     static RAW_CURSOR: std::cell::Cell<Option<(i32,i32,i32,i32)>>=const{std::cell::Cell::new(None)};
     static RAW_MOUSE_EMIT: std::cell::Cell<Option<Instant>>=const{std::cell::Cell::new(None)};
+    // 8000 Hz 滑鼠的位移先在接收執行緒累加，避免每個封包都呼叫 GetCursorPos。
+    static RAW_MOUSE_PENDING: std::cell::Cell<Option<(i32,i32,bool)>>=const{std::cell::Cell::new(None)};
+    static RAW_MOUSE_TIMER: std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
 }
 
 #[cfg(windows)]
-fn raw_mouse_motion(dx:i32,dy:i32,relative:bool,tx:&mpsc::Sender<RawHookMsg>){
+const RAW_MOUSE_FLUSH_TIMER:usize=0x4b43;
+
+#[cfg(windows)]
+fn reset_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND){
+    RAW_CURSOR.with(|p|p.set(None));
+    RAW_MOUSE_PENDING.with(|p|p.set(None));
+    RAW_MOUSE_EMIT.with(|p|p.set(None));
+    if RAW_MOUSE_TIMER.with(|p|p.replace(false)){
+        unsafe{windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd,RAW_MOUSE_FLUSH_TIMER);}
+    }
+}
+
+#[cfg(windows)]
+fn raw_mouse_motion(hwnd:windows_sys::Win32::Foundation::HWND,dx:i32,dy:i32,relative:bool,tx:&mpsc::Sender<RawHookMsg>){
+    if dx==0&&dy==0{return;}
+    RAW_MOUSE_PENDING.with(|p|{
+        let (x,y,rel)=p.get().unwrap_or((0,0,true));
+        p.set(Some((x.saturating_add(dx),y.saturating_add(dy),rel&&relative)));
+    });
+    let now=Instant::now();
+    let due=RAW_MOUSE_EMIT.with(|p|p.get().map_or(true,|last|now.duration_since(last)>=Duration::from_millis(8)));
+    if due{flush_raw_mouse(hwnd,tx);return;}
+    // 最後一筆移動也必須送達，不能只在下一個硬體封包到來時補送。
+    if !RAW_MOUSE_TIMER.with(|p|p.get()){
+        let timer=unsafe{windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(hwnd,RAW_MOUSE_FLUSH_TIMER,8,None)};
+        if timer!=0{RAW_MOUSE_TIMER.with(|p|p.set(true));}
+        else{flush_raw_mouse(hwnd,tx);}
+    }
+}
+
+#[cfg(windows)]
+fn flush_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND,tx:&mpsc::Sender<RawHookMsg>){
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetCursorPos,GetSystemMetrics,SM_XVIRTUALSCREEN,SM_YVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CYVIRTUALSCREEN,
+        GetCursorPos,GetSystemMetrics,KillTimer,SM_XVIRTUALSCREEN,SM_YVIRTUALSCREEN,SM_CXVIRTUALSCREEN,SM_CYVIRTUALSCREEN,
     };
-    if dx==0&&dy==0{return;}
+    if RAW_MOUSE_TIMER.with(|p|p.replace(false)){unsafe{KillTimer(hwnd,RAW_MOUSE_FLUSH_TIMER);}}
+    let Some((dx,dy,relative))=RAW_MOUSE_PENDING.with(|p|p.take())else{return;};
+    if HOOKS_PAUSED.load(Ordering::SeqCst)||!RAW_MOUSE_ACTIVE.load(Ordering::Acquire){return;}
     unsafe{
         let mut point:POINT=std::mem::zeroed();
         if GetCursorPos(&mut point)==0{return;}
@@ -644,16 +680,10 @@ fn raw_mouse_motion(dx:i32,dy:i32,relative:bool,tx:&mpsc::Sender<RawHookMsg>){
                     }
                 }
             }
-            slot.set(Some((point.x,point.y,x,y)));
-            (x,y)
+            slot.set(Some((point.x,point.y,x,y)));(x,y)
         });
-        // 高回報率滑鼠的原始位移仍持續累計，只有動畫事件節流；不讓數千筆移動堵住按鍵。
-        let now=Instant::now();
-        let send=RAW_MOUSE_EMIT.with(|slot|{
-            if slot.get().is_some_and(|last|now.duration_since(last)<Duration::from_millis(8)){false}
-            else{slot.set(Some(now));true}
-        });
-        if send{let _=tx.send(RawHookMsg::MouseMove{x,y});}
+        RAW_MOUSE_EMIT.with(|p|p.set(Some(Instant::now())));
+        let _=tx.send(RawHookMsg::MouseMove{x,y});
     }
 }
 
@@ -664,11 +694,13 @@ unsafe extern "system" fn raw_input_window_proc(
     use windows_sys::Win32::UI::Input::{
         GetRawInputData,RAWINPUT,RAWINPUTHEADER,RAWKEYBOARD,RAWMOUSE,RID_INPUT,RIM_TYPEKEYBOARD,RIM_TYPEMOUSE,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW,WM_INPUT,WM_INPUT_DEVICE_CHANGE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW,WM_INPUT,WM_INPUT_DEVICE_CHANGE,WM_TIMER};
     if !HOOKS_PAUSED.load(Ordering::SeqCst){
         if let Some(tx)=HOOK_TX.get(){
-            if msg==WM_INPUT_DEVICE_CHANGE {
-                RAW_CURSOR.with(|p|p.set(None));
+            if msg==WM_TIMER&&wparam==RAW_MOUSE_FLUSH_TIMER {
+                flush_raw_mouse(hwnd,tx);
+            }else if msg==WM_INPUT_DEVICE_CHANGE {
+                reset_raw_mouse(hwnd);
                 let _=tx.send(RawHookMsg::ResetDevices);
             }else if msg==WM_INPUT{
                 // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
@@ -699,7 +731,7 @@ unsafe extern "system" fn raw_input_window_proc(
                             if flags&up!=0{let _=tx.send(RawHookMsg::MouseUp(name));}
                         }
                         if flags&1024!=0{let _=tx.send(RawHookMsg::MouseWheel(buttons.usButtonData as i16));}
-                        raw_mouse_motion(mouse.lLastX,mouse.lLastY,mouse.usFlags&1==0,tx);
+                        raw_mouse_motion(hwnd,mouse.lLastX,mouse.lLastY,mouse.usFlags&1==0,tx);
                     }
                 }
             }
@@ -732,7 +764,7 @@ fn run_windows_hook_loop() {
                 if RAW_MOUSE_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,2,false);}
                 if !kb_hook.is_null(){UnhookWindowsHookEx(kb_hook);kb_hook=std::ptr::null_mut();}
                 if !ms_hook.is_null(){UnhookWindowsHookEx(ms_hook);ms_hook=std::ptr::null_mut();}
-                RAW_CURSOR.with(|p|p.set(None));
+                reset_raw_mouse(hwnd);
             }else{
                 let raw_keyboard=raw_registration(hwnd,6,true)&&registered_raw_target(hwnd,6);
                 let raw_mouse=raw_registration(hwnd,2,true)&&registered_raw_target(hwnd,2);

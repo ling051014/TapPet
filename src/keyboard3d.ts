@@ -174,6 +174,9 @@ interface KeyEntry3D {
   glow: number;
   idleMap: THREE.CanvasTexture;
   pressedMap: THREE.CanvasTexture;
+  batchIndex:number;
+  batchActive:boolean;
+  batchDepth:number;
   breatheGlowMat?: THREE.MeshBasicMaterial;
   breatheGlowMesh?: THREE.Mesh;
 }
@@ -307,6 +310,18 @@ export class KeyboardAndMouse3D {
   private readonly capBottomMat = new THREE.MeshBasicMaterial({ color: '#1b1c20' });
   private readonly shadowTex = makeSoftShadowTexture();
   private breathingElapsed=0;
+  private capBatches:THREE.InstancedMesh[]=[];
+  private atlas:THREE.CanvasTexture|null=null;
+  private atlasRects:THREE.InstancedBufferAttribute|null=null;
+  private rgbBatch:THREE.InstancedMesh|null=null;
+  private rgbBatchMat:THREE.MeshBasicMaterial|null=null;
+  private readonly batchMatrix=new THREE.Matrix4();
+  private readonly batchColor=new THREE.Color();
+  private readonly batchWheelColor=new THREE.Color();
+  private readonly batchWheelHit=new THREE.Color();
+  private readonly batchWheelRgb=new THREE.Color();
+  private shadowMesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>|null=null;
+  private readonly sharedRgbGeo=makeKeycapRgbSidewall();
 
   private keys = new Map<string, KeyEntry3D>();
   private layoutId: KeyboardLayoutId = 'laptop';
@@ -553,6 +568,7 @@ export class KeyboardAndMouse3D {
       k.topMat.map=k.down?k.pressedMap:k.idleMap;k.topMat.needsUpdate=true;
       k.breatheGlowMat?.color.set(colors.accent);
     }
+    if(replaceTextures)this.rebuildKeyBatches();
   }
   public setStyle(style: '3d' | '2d'): void {
     const is3D = style === '3d';
@@ -562,11 +578,17 @@ export class KeyboardAndMouse3D {
   }
 
   public rebuildBoard(layoutId: KeyboardLayoutId, orientation: KeyboardOrientation): void {
+    if(this.keys.size&&this.layoutId===layoutId&&this.orientation===orientation)return;
+    this.disposeKeyBatches();
+    if(this.shadowMesh){this.shadowMesh.geometry.dispose();this.shadowMesh.material.dispose();this.shadowMesh=null;}
+    if(this.privacyPlate)this.privacyPlate.geometry.dispose();
+    if(this.privacyMat){this.privacyMat.map?.dispose();this.privacyMat.dispose();}
+    this.privacyPlate=null;this.privacyMat=null;
     this.layoutId = layoutId;
     this.orientation = orientation;
     for(const key of this.keys.values()){
       key.idleMap.dispose();key.pressedMap.dispose();key.topMat.dispose();
-      key.breatheGlowMat?.dispose();key.breatheGlowMesh?.geometry.dispose();
+      key.breatheGlowMat?.dispose();
     }
     this.keys.clear();for(const mesh of this.chassis){mesh.geometry.dispose();mesh.material.dispose();}this.chassis=[];
     while (this.boardGroup.children.length > 0) {
@@ -600,6 +622,7 @@ export class KeyboardAndMouse3D {
       new THREE.PlaneGeometry(W * 1.18, D * 1.38),
       new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.72 }),
     );
+    this.shadowMesh=kbShadow;
     kbShadow.rotation.x = -Math.PI / 2;
     kbShadow.position.set(0, 0.002, 0.025);
 
@@ -652,12 +675,14 @@ export class KeyboardAndMouse3D {
           color:this.keyboardColors.accent,transparent:true,
           opacity:0,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
         });
-        breatheGlowMesh=new THREE.Mesh(makeKeycapRgbSidewall(),breatheGlowMat);
+        breatheGlowMesh=new THREE.Mesh(this.sharedRgbGeo,breatheGlowMat);
         breatheGlowMesh.scale.copy(cap.scale);
         breatheGlowMesh.visible=false;
         // 同一個 holder、同一份鍵帽縮放，側壁光帶隨鍵帽下沉，頂面保留不變。
         holder.add(breatheGlowMesh);
       }
+      // 原 holder 保留鍵位座標與互動資料；畫面由批次網格呈現。
+      holder.visible=false;
       this.boardGroup.add(holder);
 
       this.keys.set(spec.id, {
@@ -670,6 +695,7 @@ export class KeyboardAndMouse3D {
         down: false,
         depth: 0,
         glow: 0, idleMap:tex, pressedMap, breatheGlowMat,breatheGlowMesh,
+        batchIndex:this.keys.size,batchActive:false,batchDepth:NaN,
       });
     }
 
@@ -703,6 +729,90 @@ export class KeyboardAndMouse3D {
     this.privacyPlate.visible = false;
     this.boardGroup.add(this.privacyPlate);
     this.applyKeyboardColors(false);
+    this.rebuildKeyBatches();
+  }
+
+  /** 參考上游 v5.1.0 InstancedMesh/atlas；保留 TW 原有鍵帽各面、色票及側壁 RGB。 */
+  private disposeKeyBatches():void{
+    for(const m of this.capBatches){
+      this.boardGroup.remove(m);m.dispose();m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.capBatches=[];this.atlas?.dispose();this.atlas=null;this.atlasRects=null;
+    this.rgbBatch=null;this.rgbBatchMat=null;
+  }
+
+  private faceGeometry(materialIndex:number):THREE.BufferGeometry{
+    const g=this.capGeo.clone(),index=this.capGeo.index!;
+    const selected:number[]=[];
+    for(const group of this.capGeo.groups)if(group.materialIndex===materialIndex)
+      for(let i=group.start;i<group.start+group.count;i++)selected.push(index.getX(i));
+    g.clearGroups();g.setIndex(selected);return g;
+  }
+
+  private rebuildKeyBatches():void{
+    this.disposeKeyBatches();
+    const n=this.keys.size;if(!n)return;
+    // 每格保留邊緣像素，關閉 mipmap 避免相鄰字元串色；保留 128px 字元解析度。
+    const tile=132,cols=16,rows=Math.ceil(n*2/cols);
+    const canvas=document.createElement('canvas');canvas.width=cols*tile;canvas.height=rows*tile;
+    const ctx=canvas.getContext('2d')!;
+    const rects=new Float32Array(n*4);
+    for(const k of this.keys.values())for(let state=0;state<2;state++){
+      const i=k.batchIndex*2+state,x=(i%cols)*tile,y=Math.floor(i/cols)*tile;
+      const image=(state?k.pressedMap:k.idleMap).image as HTMLCanvasElement;
+      ctx.drawImage(image,x,y,tile,tile);ctx.drawImage(image,x+2,y+2,128,128);
+    }
+    this.atlas=new THREE.CanvasTexture(canvas);
+    this.atlas.colorSpace=THREE.SRGBColorSpace;
+    this.atlas.generateMipmaps=false;this.atlas.minFilter=THREE.LinearFilter;
+    this.atlasRects=new THREE.InstancedBufferAttribute(rects,4);
+    this.atlasRects.setUsage(THREE.DynamicDrawUsage);
+    const topGeo=this.faceGeometry(1);topGeo.setAttribute('instanceAtlasRect',this.atlasRects);
+    const topMat=new THREE.MeshBasicMaterial({map:this.atlas,color:'#ffffff'});
+    topMat.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute vec4 instanceAtlasRect;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
+        '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv=instanceAtlasRect.xy+vMapUv*instanceAtlasRect.zw;\n#endif');
+    };
+    topMat.customProgramCacheKey=()=> 'tw-keycap-atlas-v1';
+    const batches:THREE.InstancedMesh[]=[
+      new THREE.InstancedMesh(this.faceGeometry(0),new THREE.MeshBasicMaterial({color:'#ffffff'}),n),
+      new THREE.InstancedMesh(topGeo,topMat,n),
+      new THREE.InstancedMesh(this.faceGeometry(2),new THREE.MeshBasicMaterial({color:this.capBottomMat.color}),n),
+    ];
+    this.rgbBatchMat=new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false,
+      side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    this.rgbBatch=new THREE.InstancedMesh(this.sharedRgbGeo.clone(),this.rgbBatchMat,n);
+    this.rgbBatch.visible=false;this.rgbBatch.renderOrder=1;batches.push(this.rgbBatch);
+    for(const m of batches){m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.boardGroup.add(m);}
+    this.capBatches=batches;
+    for(const k of this.keys.values()){
+      k.batchDepth=NaN;this.syncKeyBatch(k,k.down||k.glow>.14,true);
+      this.rgbBatch.setColorAt(k.batchIndex,this.batchColor.set(this.keyboardColors.accent));
+    }
+    for(const m of batches){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+    this.atlasRects.needsUpdate=true;
+  }
+
+  private syncKeyBatch(k:KeyEntry3D,active:boolean,force=false):void{
+    if(!this.atlas||!this.atlasRects||!this.capBatches.length)return;
+    const i=k.batchIndex,cap=k.holder.children[0] as THREE.Mesh;
+    if(force||k.batchDepth!==k.depth){
+      this.batchMatrix.makeScale(cap.scale.x,cap.scale.y,cap.scale.z);
+      this.batchMatrix.setPosition(k.x,this.boardH+.008-k.depth,k.z);
+      for(const m of this.capBatches){m.setMatrixAt(i,this.batchMatrix);m.instanceMatrix.needsUpdate=true;}
+      k.batchDepth=k.depth;
+    }
+    if(force||k.batchActive!==active){
+      const tile=132,cols=16,w=this.atlas.image.width,h=this.atlas.image.height;
+      const j=i*2+(active?1:0),x=(j%cols)*tile,y=Math.floor(j/cols)*tile;
+      this.atlasRects.setXYZW(i,(x+2)/w,1-(y+130)/h,128/w,128/h);
+      this.atlasRects.needsUpdate=true;
+      this.capBatches[0].setColorAt(i,active?this.sidePressedMat.color:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat.color:this.sideBaseMat.color);
+      this.capBatches[0].instanceColor!.needsUpdate=true;
+      k.batchActive=active;
+    }
   }
 
   public getLayoutId(): KeyboardLayoutId {
@@ -775,27 +885,37 @@ export class KeyboardAndMouse3D {
     const breathing=isKeyboardBreathing(this.keyboardColors);
     if(breathing)this.breathingElapsed+=dt;
     const breath=breathing?keyboardBreathingLevel(this.breathingElapsed):0;
+    const rgbVisible=breathing&&privacyAlpha<=.02;
+    if(this.rgbBatch)this.rgbBatch.visible=rgbVisible;
+    if(this.rgbBatchMat)this.rgbBatchMat.opacity=.25+.75*breath;
+    const totalUnits=getKeyboardLayout(this.layoutId).totalUnits;
 
     for (const k of this.keys.values()) {
       const targetDepth = k.down ? 0.032 : 0;
       k.depth += (targetDepth - k.depth) * approach(k.down ? 62 : 24, dt);
       k.glow += ((k.down ? 1 : 0) - k.glow) * approach(k.down ? 44 : 6.5, dt);
+      if(Math.abs(targetDepth-k.depth)<.00001)k.depth=targetDepth;
+      if(!k.down&&k.glow<.0001)k.glow=0;
       k.holder.position.y = this.boardH + 0.008 - k.depth;
       // Replace the actual surface color instead of multiplying the old tinted texture.
       const active=k.down||k.glow>.14;
       const map=active?k.pressedMap:k.idleMap;
       if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
       const lit=breathing;
-      k.topMat.color.setScalar(1);
+      this.syncKeyBatch(k,active);
       if(k.breatheGlowMesh&&k.breatheGlowMat){
         k.breatheGlowMesh.visible=lit&&privacyAlpha<=.02;
         k.breatheGlowMat.opacity=.25+.75*breath;
-        if(lit)k.breatheGlowMat.color.setStyle(keyboardRainbowColor((k.spec.uStart+k.spec.uWidth*.5)/getKeyboardLayout(this.layoutId).totalUnits,this.breathingElapsed));
+        if(lit){
+          k.breatheGlowMat.color.setStyle(keyboardRainbowColor((k.spec.uStart+k.spec.uWidth*.5)/totalUnits,this.breathingElapsed));
+          if(rgbVisible)this.rgbBatch?.setColorAt(k.batchIndex,k.breatheGlowMat.color);
+        }
       }
       const cap=k.holder.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material[]>;
       cap.material[0]=active?this.sidePressedMat:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat:this.sideBaseMat;
     }
 
+    if(rgbVisible&&this.rgbBatch?.instanceColor)this.rgbBatch.instanceColor.needsUpdate=true;
     if (this.privacyPlate && this.privacyMat) {
       this.privacyPlate.visible = privacyAlpha > 0.02;
       this.privacyMat.opacity = privacyAlpha;
@@ -812,14 +932,14 @@ export class KeyboardAndMouse3D {
     // Since mouseShape already rotates 180° when switching cat/viewer orientation, L plate is always LMB!
     this.leftBtnMat.opacity = 0.88 * this.leftPress;
     this.rightBtnMat.opacity = 0.88 * this.rightPress;
-    const wheelColor=new THREE.Color(this.mouseColors.wheel3d);
+    const wheelColor=this.batchWheelColor.set(this.mouseColors.wheel3d);
     this.mouseRgbMesh.visible=breathing;
     if(breathing){
       this.mouseRgbMat.color.setStyle(keyboardRainbowColor(.78,this.breathingElapsed));
       this.mouseRgbMat.opacity=.25+.75*breath;
-      wheelColor.lerp(new THREE.Color().setStyle(keyboardRainbowColor(.94,this.breathingElapsed)),.25+.75*breath);
+      wheelColor.lerp(this.batchWheelRgb.setStyle(keyboardRainbowColor(.94,this.breathingElapsed)),.25+.75*breath);
     }
-    this.wheelMat.color.copy(wheelColor).lerp(new THREE.Color(this.mouseColors.middle),this.wheelGlow*.60);
+    this.wheelMat.color.copy(wheelColor).lerp(this.batchWheelHit.set(this.mouseColors.middle),this.wheelGlow*.60);
 
     const anyPress = Math.max(this.leftPress, this.rightPress);
     this.mouseShape.scale.set(1 + 0.03 * anyPress, 1 - 0.10 * anyPress, 1);

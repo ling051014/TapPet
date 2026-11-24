@@ -8,7 +8,7 @@ import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInpu
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
-import { PetStrokeGate, frameIntervalMs, type RenderPerformance } from './motion';
+import { PetStrokeGate, frameIntervalMs, FramePacer, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {
   FurShaderSystem,
@@ -517,6 +517,8 @@ export class KuroCatEngine3D {
   private readonly catRoot = new THREE.Group();
   private readonly homePos = new THREE.Vector3(0.02, 0, -0.02);
   private readonly bodyGeo: THREE.BufferGeometry;
+  private readonly bodyHitMesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
+  private hitPoseSignature='';
   private readonly bodyMesh: THREE.Mesh;
   private readonly bodyRestPos: Float32Array;
   private readonly headMesh: THREE.Mesh;
@@ -683,6 +685,9 @@ export class KuroCatEngine3D {
   private readonly keyHeld = new Map<number, string>();
   private sleepDelay = 28;
   private performanceMode: RenderPerformance = 'auto';
+  private gameActive=false;
+  private readonly framePacer=new FramePacer();
+  private renderInterval=1000/60;
   private middleMouseDown = false;
   private petHead = true;
   private hindKey: string | null = null;
@@ -806,8 +811,12 @@ export class KuroCatEngine3D {
     this.bodyGeo=makeCatTorso();
     this.bodyRestPos=Float32Array.from(this.bodyGeo.attributes.position.array);
     this.bodyMesh=new THREE.Mesh(this.bodyGeo,this.furSystem.createMaterial('CAT_BODY',0,'torso'));
+    this.bodyMesh.frustumCulled=false;
     this.catRoot.add(this.bodyMesh);
-    this.petMeshes.push(this.bodyMesh);
+    // GPU 變形的渲染網格不再由 CPU 修改；只在需要撫摸射線判斷時更新不可見代理。
+    this.bodyHitMesh=new THREE.Mesh(this.bodyGeo.clone(),new THREE.MeshBasicMaterial());
+    this.bodyHitMesh.visible=false;this.catRoot.add(this.bodyHitMesh);
+    this.petMeshes.push(this.bodyHitMesh);
 
     // 2) Subtle Grounded Side Hind Paws tucked cleanly beside lower thighs (zero white KeyCat outline!)
     const pawGeo = this.makePlushPawGeo();
@@ -1210,8 +1219,16 @@ export class KuroCatEngine3D {
   /**
    * 只變形軀幹。上頸部逐漸跟隨獨立頭部轉軸；頭部本身由 headMount 剛性變換。
    */
-  private deformCatBody(): void {
-    const pos = this.bodyGeo.attributes.position.array as Float32Array;
+  private deformCatBody():void{
+    (this.furSystem.uniforms.uTorsoBend.value as THREE.Vector4).set(this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell);
+    (this.furSystem.uniforms.uTorsoRotation.value as THREE.Vector3).set(this.headRot.pitch,this.headRot.yaw,this.headRot.roll);
+  }
+
+  private refreshBodyHitMesh(): void {
+    const pose=[this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell,this.headRot.pitch,this.headRot.yaw,this.headRot.roll].join(',');
+    if(pose===this.hitPoseSignature)return;
+    this.hitPoseSignature=pose;
+    const pos=this.bodyHitMesh.geometry.attributes.position.array as Float32Array;
     const src = this.bodyRestPos;
     const { x: bx, z: bz, squash, bellySwell } = this.bend;
     const { pitch, yaw, roll } = this.headRot;
@@ -1252,9 +1269,8 @@ export class KuroCatEngine3D {
       pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW;
     }
 
-    this.bodyGeo.attributes.position.needsUpdate = true;
-    this.bodyGeo.computeVertexNormals();
-    this.bodyGeo.computeBoundingSphere();
+    this.bodyHitMesh.geometry.attributes.position.needsUpdate=true;
+    this.bodyHitMesh.geometry.computeBoundingSphere();
   }
 
   private placeHeadAndCollar(): void {
@@ -1297,13 +1313,19 @@ export class KuroCatEngine3D {
 
   public start(): void {
     if (this.rafId !== null || this.idleTimer !== null) return;
-    this.lastFrameMs = performance.now();
-    const tick = (nowMs: number) => {
-      this.rafId = null;
+    this.lastFrameMs=performance.now();
+    this.framePacer.reset();
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    const tick=(nowMs:number)=>{
+      this.rafId=null;
+      if(!this.tickFrame)return;
+      if(!this.framePacer.ready(nowMs,this.renderInterval)){
+        this.rafId=requestAnimationFrame(tick);return;
+      }
       const dt = Math.min(0.15, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
       this.lastFrameMs = nowMs;
       const count = Math.max(1, Math.ceil(dt / 0.025));
-      for (let i = 0; i < count; i++) this.update(dt / count);
+      for (let i = 0; i < count; i++) this.update(dt / count,i===count-1);
       this.renderer.render(this.scene, this.camera);
 
       // Smart 25fps idle throttle when calm > 3s so desktop 3D stays icy cool (~1-2% CPU/GPU)
@@ -1324,15 +1346,13 @@ export class KuroCatEngine3D {
         Math.abs(this.sOrbitAz.v) > 0.05 ||
         Math.abs(this.sOrbitEl.v) > 0.05;
 
-      const interval = frameIntervalMs((this.elapsed - this.lastInput) * 1000, this.sleepAmt > 0.98, busy, this.performanceMode);
-      if (interval === 0) {
-        this.rafId = requestAnimationFrame(tick);
-      } else {
-        this.idleTimer = window.setTimeout(() => {
-          this.idleTimer = null;
-          this.rafId = requestAnimationFrame(tick);
-        }, Math.max(0, interval - 16));
-      }
+      this.renderInterval=frameIntervalMs((this.elapsed-this.lastInput)*1000,this.sleepAmt>.98,busy,this.performanceMode,this.gameActive);
+      const wait=Math.max(0,this.renderInterval-17-(performance.now()-nowMs));
+      if(wait<=1)this.rafId=requestAnimationFrame(tick);
+      else this.idleTimer=window.setTimeout(()=>{
+        this.idleTimer=null;
+        if(this.tickFrame)this.rafId=requestAnimationFrame(tick);
+      },wait);
     };
     this.tickFrame = tick;
     this.behavior.begin(this.elapsed * 1000);
@@ -1475,7 +1495,20 @@ export class KuroCatEngine3D {
     };
   }
 
-  public setPerformanceMode(mode: RenderPerformance): void { this.performanceMode = mode; }
+  public setPerformanceMode(mode:RenderPerformance):void{
+    this.performanceMode=mode;this.refreshRenderPacing();
+  }
+  public setGameActive(active:boolean):void{
+    if(this.gameActive===active)return;
+    this.gameActive=active;this.refreshRenderPacing();
+  }
+  private refreshRenderPacing():void{
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    if(this.idleTimer!==null&&this.tickFrame){
+      window.clearTimeout(this.idleTimer);this.idleTimer=null;
+      this.rafId=requestAnimationFrame(this.tickFrame);
+    }
+  }
   public setSleepDelay(seconds: number): void {
     this.sleepDelay = seconds;
     this.behavior.setSleepDelay(seconds);
@@ -1730,6 +1763,7 @@ export class KuroCatEngine3D {
     let overHead = false;
     if (insideCanvas && allowPetting && !this.leftMouseDown && !this.rightMouseDown) {
       this.raycaster.setFromCamera(this.cursorNdc, this.camera);
+      this.refreshBodyHitMesh();this.bodyHitMesh.updateWorldMatrix(true,false);
       const hits = this.raycaster.intersectObjects(this.petMeshes, false);
       overHead = hits.length > 0 && hits[0].point.y >= 1.15;
       if (overHead) {
@@ -1777,11 +1811,7 @@ export class KuroCatEngine3D {
     this.idleAct = null;
     this.nextIdleAct = Math.max(this.nextIdleAct, this.elapsed + 4.5);
     this.behavior.mouseClick(this.elapsed * 1000);
-    if (this.idleTimer !== null && this.tickFrame) {
-      window.clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-      this.rafId = requestAnimationFrame(this.tickFrame);
-    }
+    this.refreshRenderPacing();
     if (this.asleep) {
       this.asleep = false;
       this.wakeAt = this.elapsed;
@@ -1876,7 +1906,7 @@ export class KuroCatEngine3D {
     }
   }
 
-  private update(dt: number): void {
+  private update(dt:number,updateGeometry=true):void {
     this.elapsed += dt;
     const t = this.elapsed;
 
@@ -2159,7 +2189,7 @@ export class KuroCatEngine3D {
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
     const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?.92:0,licking?1:0,yawn>.25?yawn:0);
-    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode);
+    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry);
     catAudio.setPurrIntensity(petActive?.85:0);
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
@@ -2229,7 +2259,7 @@ export class KuroCatEngine3D {
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 
-    this.tailLimb.update(
+    if(updateGeometry)this.tailLimb.update(
       (u, out) => this.tailCurve.getPoint(u, out),
       u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2),
     );
@@ -2299,7 +2329,7 @@ export class KuroCatEngine3D {
     for (const cap of this.hindLimb.caps) cap.visible = visible;
     if (visible) {
       const root = this.attachLocal(new THREE.Vector3(0.42, 0.22, 0.22), new THREE.Vector3());
-      this.hindLimb.update((u, out) => { out.lerpVectors(root, end, u); out.y += Math.sin(u * Math.PI) * 0.06; }, u => mix(0.105, 0.075, u));
+      if(updateGeometry)this.hindLimb.update((u, out) => { out.lerpVectors(root, end, u); out.y += Math.sin(u * Math.PI) * 0.06; }, u => mix(0.105, 0.075, u));
       this.hindPaw.position.copy(end);
     }
 
@@ -2320,7 +2350,7 @@ export class KuroCatEngine3D {
       const out=smoothstep(.6,1,far),lifted=smoothstep(.25*CATTA_UNIT,.7*CATTA_UNIT,arm.hand.y);
       arm.c1.z=mix(Math.max(arm.c1.z,tip.z+.32*CATTA_UNIT),arm.c1.z,Math.max(out,lifted));
       arm.c2.copy(arm.c1).lerp(tip,.75);
-      arm.limb.update((u,out)=>{
+      if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
       },u=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*mix(1.6,.8,smoothstep(0,.8,u)));

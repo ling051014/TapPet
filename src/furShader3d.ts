@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
 import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE} from './catCoatPatterns';
-import {CAT_HEAD_RADII,CAT_HEAD_CENTER_Y} from './catForm3d';
+import {CAT_HEAD_RADII,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET} from './catForm3d';
 import {CattaCoatTextures} from './cattaCoat';
 
 const MAX_CUSTOM_SPOTS = 8;
@@ -387,6 +387,7 @@ export class FurShaderSystem {
   constructor() {
     this.uniforms = {
       uFur: { value: new THREE.Color('#141315') },
+      uTorsoBend:{value:new THREE.Vector4()},uTorsoRotation:{value:new THREE.Vector3()},
       uCattaBody:{value:this.cattaCoat.body.t},uCattaHead:{value:this.cattaCoat.head.t},uCattaCoat:{value:0},
       uLight: { value: new THREE.Color('#f7f5ee') },
       uDark: { value: new THREE.Color('#141315') },
@@ -424,11 +425,43 @@ export class FurShaderSystem {
     const vertexShader = `
       attribute vec3 rest;
       attribute float along;
+      uniform vec4 uTorsoBend;
+      uniform vec3 uTorsoRotation;
       varying vec3 vRest;
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying float vAlong;
       varying vec2 vCoatUV;
+      #ifdef CAT_TORSO
+      float twSmooth(float a,float b,float x){
+        float t=clamp((x-a)/(b-a),0.0,1.0);return t*t*(3.0-2.0*t);
+      }
+      float twSpine(float y){return pow(twSmooth(.14,1.75,y),1.45);}
+      float twSink(float y){return twSmooth(.18,${(CAT_HEAD_CENTER_Y+CAT_HEAD_RADII.y).toFixed(9)},y);}
+      vec3 twRotateYXZ(vec3 p,vec3 a){
+        float c=cos(a.z),s=sin(a.z);
+        p=vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);
+        c=cos(a.x);s=sin(a.x);
+        p=vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);
+        c=cos(a.y);s=sin(a.y);
+        return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
+      }
+      // 與原 CPU 軀幹變形相同的公式；rest 與 UV 不變，因此花紋不漂移。
+      vec3 twDeformTorso(vec3 p){
+        const float headY=${CAT_HEAD_CENTER_Y.toFixed(9)};
+        float y0=p.y,headW=twSmooth(1.14,1.44,y0);
+        float w=mix(twSpine(y0),twSpine(headY),headW);
+        float sw=twSink(y0);
+        float swell=1.0+uTorsoBend.w*twSmooth(1.30,.65,y0)*twSmooth(0.0,.25,y0);
+        p.xz*=swell;
+        if(headW>.001){p.y-=headY;p=twRotateYXZ(p,uTorsoRotation*headW);p.y+=headY;}
+        float headSink=headY*(1.0-uTorsoBend.z*twSink(headY));
+        p.y=mix(p.y*(1.0-uTorsoBend.z*sw),p.y-headY+headSink,headW);
+        p.x+=uTorsoBend.x*w;
+        p.z+=uTorsoBend.y*w+${CAT_HEAD_DEPTH_OFFSET.toFixed(9)}*headW;
+        return p;
+      }
+      #endif
       void main() {
         vCoatUV=uv;
         #if defined(CAT_BODY) || defined(EAR)
@@ -437,8 +470,19 @@ export class FurShaderSystem {
           vRest = position;
         #endif
         vAlong = along;
-        vNormal = normalize(normalMatrix * normal);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 drawPos=position,drawNormal=normal;
+        #ifdef CAT_TORSO
+          drawPos=twDeformTorso(position);
+          // 用變形後兩個切向量求法線；不需要 CPU 每幀重新上傳法線。
+          vec3 n=length(normal)>.001?normalize(normal):vec3(0.0,1.0,0.0);
+          vec3 ref=abs(n.y)<.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0);
+          vec3 tangent=normalize(cross(ref,n)),bitangent=cross(n,tangent);
+          vec3 a=twDeformTorso(position+tangent*.001)-drawPos;
+          vec3 b=twDeformTorso(position+bitangent*.001)-drawPos;
+          drawNormal=normalize(cross(a,b));
+        #endif
+        vNormal=normalize(normalMatrix*drawNormal);
+        vec4 mv = modelViewMatrix * vec4(drawPos, 1.0);
         #ifdef ARM
           ${ARM_ROOT_PUSH_GLSL}
         #endif

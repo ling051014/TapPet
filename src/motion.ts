@@ -49,6 +49,29 @@ export class PetStrokeGate {
   }
 }
 export type RenderPerformance = 'auto' | 'smooth';
-export function frameIntervalMs(idleMs: number, sleeping: boolean, busy: boolean, mode: RenderPerformance = 'auto'): number {
-  return mode === 'smooth' || busy || idleMs < 3000 ? 0 : sleeping ? 100 : 50;
+/** 自適應模式限制遊戲時的渲染頻率；保留明確選擇的流暢模式。 */
+export function frameIntervalMs(idleMs:number,sleeping:boolean,busy:boolean,mode:RenderPerformance='auto',gameActive=false):number{
+  if(mode==='smooth')return 1000/60;
+  if(busy||idleMs<3000)return 1000/(gameActive?30:60);
+  return sleeping?100:50;
+}
+/** 使用單調的下一幀期限，而不是每幀 setTimeout(16) 後再等待 rAF。
+ *  高更新率螢幕仍遵守上限，長幀不追趕、不累積 backlog。
+ */
+export class FramePacer{
+  private period=0;
+  private next=0;
+  private last=-Infinity;
+  reset():void{this.period=0;this.next=0;this.last=-Infinity;}
+  ready(now:number,interval:number):boolean{
+    if(this.period!==interval){
+      this.period=interval;
+      this.next=Number.isFinite(this.last)?this.last+interval:now;
+    }
+    if(now+.8<this.next)return false;
+    this.last=now;
+    this.next=Math.max(this.next+interval,now+interval*.5);
+    return true;
+  }
+  delay(now:number):number{return Math.max(0,this.next-now-17);}
 }

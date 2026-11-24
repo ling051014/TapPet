@@ -1,0 +1,81 @@
+import {chromium} from 'playwright';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+mkdirSync('webgl-preview',{recursive:true});
+const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(m.text()))errors.push(m.text());});
+ const url='http://127.0.0.1:5173/kurocat/__performance';
+ await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="position:relative;width:540px;height:456px"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
+ await page.goto(url);
+ const result=await page.evaluate(async()=>{
+   const {RendererHost}=await import('/kurocat/src/previewExport.ts');
+   const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
+   if(await host.setRenderMode('3d')!=='3d')throw Error('效能驗收：WebGL 初始化失敗');
+   const e=host.three,desk=e.desk,shots={},metrics=[];
+   const need=(ok,msg)=>{if(!ok)throw Error(msg);};
+   const step=(n=1)=>{for(let i=0;i<n;i++)e.update(1/60);};
+   const draw=(name)=>{
+     const counts=new Map();
+     const meshes=desk.capBatches;
+     for(const m of meshes)m.onBeforeRender=()=>counts.set(m,(counts.get(m)||0)+1);
+     e.renderer.render(e.scene,e.camera);
+     for(const m of meshes)m.onBeforeRender=()=>{};
+     if(name)shots[name]=e.renderer.domElement.toDataURL('image/png');
+     return {keyDraws:[...counts.values()].reduce((a,b)=>a+b,0),calls:e.renderer.info.render.calls,textures:e.renderer.info.memory.textures,geometries:e.renderer.info.memory.geometries};
+   };
+   const rgb={shell:'#17212b',key:'#2b3948',accent:'#347c91',pressed:'#7045a0'};
+   for(const layout of ['laptop','108']){
+     host.setKeyboardConfig(layout,'cat');host.setKeyboardColors({});
+     step(3);const n=desk.keys.size,k=desk.keys.get('w');
+     need(n>0&&desk.capBatches.length===4&&desk.capBatches.every(m=>m.isInstancedMesh&&m.count===n),'每鍵未批次化');
+     need([...desk.keys.values()].every(x=>!x.holder.visible),'仍逐鍵送出 draw call');
+     const idle=draw('perf-'+layout+'-idle');
+     need(idle.keyDraws===3,'非 RGB 鍵帽必須只有三次實際繪製: '+JSON.stringify(idle));
+     const slot=()=>Array.from(desk.atlasRects.array.slice(k.batchIndex*4,k.batchIndex*4+4));
+     const old=slot(),oldY=desk.capBatches[1].instanceMatrix.array[k.batchIndex*16+13];
+     host.onKeyDown(0x57,false,false);step(8);
+     need(k.batchActive&&slot().some((v,i)=>v!==old[i]),'按下時未切換圖集區域');
+     need(desk.capBatches[1].instanceMatrix.array[k.batchIndex*16+13]<oldY,'實際鍵帽批次未下沉');
+     const pressed=draw('perf-'+layout+'-pressed');need(pressed.keyDraws===3,'按下增加了逐鍵 draw call');
+     host.onKeyUp(0x57);step(90);need(!k.batchActive&&slot().every((v,i)=>v===old[i]),'放開後圖集未復原');
+     host.setKeyboardColors(rgb);step(3);
+     const lit=draw('perf-'+layout+'-rgb');
+     need(lit.keyDraws===4,'RGB 側壁未使用單一批次');
+     need(desk.rgbBatch.geometry.type==='CylinderGeometry'&&desk.rgbBatch.geometry.parameters.openEnded===true,'RGB 並非原側壁幾何');
+     const oldColor=desk.rgbBatch.instanceColor.array.slice();step(35);
+     need(desk.rgbBatch.instanceColor.array.some((v,i)=>v!==oldColor[i]),'RGB 批次色相未流動');
+     host.setPrivacyMode(true);step(60);need(draw().keyDraws===3,'隱私遮罩仍顯示 RGB 側壁');
+     host.setPrivacyMode(false);step(60);
+     metrics.push({layout,keys:n,previousKeyDraws:{normal:n*3,rgb:n*4},actual:{idle,pressed,rgb:lit}});
+   }
+   const torso=e.bodyGeo.attributes.position,rest=Array.from(torso.array),version=torso.version;
+   const before=e.furSystem.uniforms.uTorsoRotation.value.clone();
+   e.headRot.yaw=before.y+.3;e.deformCatBody();
+   need(torso.version===version&&rest.every((v,i)=>v===torso.array[i]),'軀幹仍在 CPU 更新渲染頂點');
+   need(e.furSystem.uniforms.uTorsoRotation.value.y!==before.y,'GPU 軀幹姿態未更新');
+   e.refreshBodyHitMesh();
+   need(e.bodyHitMesh.visible===false&&e.bodyHitMesh.geometry.attributes.position.array.some((v,i)=>v!==rest[i]),'撫摸命中代理未變形');
+   step();draw('perf-gpu-torso');
+   const c=document.createElement('canvas');c.width=540;c.height=456;const ctx=c.getContext('2d');
+   const o=host.original;host.setKeyboardColors({});host.setKeyboardConfig('laptop','cat');
+   o.clearHeldInputs();for(const k of o.keyAnims.values()){k.pressed=false;k.pressAmount=0;}
+   o.kbBounce=0;o.privacyClose=0;
+   const fn=o.drawKeyboard.bind(o);let calls=0;
+   o.drawKeyboard=(...a)=>{calls++;return fn(...a);};
+   o.drawCachedKeyboard(ctx);ctx.clearRect(0,0,540,456);o.drawCachedKeyboard(ctx);
+   need(calls===1,'2D 閒置鍵盤未重用');
+   const pixels=ctx.getImageData(0,0,540,456).data;
+   need(pixels.some((v,i)=>i%4===3&&v>20),'2D 快取畫面空白');
+   host.setKeyboardColors({shell:'#abcdef'});o.drawCachedKeyboard(ctx);need(calls===2,'配色沒有使快取失效');
+   host.setKeyboardConfig('108','viewer');o.drawCachedKeyboard(ctx);need(calls===3,'配置沒有使快取失效');
+   host.setKeyboardColors(rgb);o.drawCachedKeyboard(ctx);o.drawCachedKeyboard(ctx);need(calls===5,'RGB 被錯誤凍結在快取');
+   return {metrics,shots};
+ });
+ assert.equal(errors.length,0,errors.join('\n'));
+ for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
+ writeFileSync('webgl-preview/performance.json',JSON.stringify({environment:'Chromium SwiftShader (not hardware GPU benchmark)',layouts:result.metrics},null,2));
+ console.log(JSON.stringify(result.metrics));
+}finally{await browser.close();}
