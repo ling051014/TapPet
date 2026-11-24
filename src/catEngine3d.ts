@@ -614,7 +614,7 @@ export class KuroCatEngine3D {
   private readonly tailCurve: THREE.CatmullRomCurve3;
   // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
   private readonly tailRestPts = [
-    new THREE.Vector3(0.56, 0.24, -0.14),
+    new THREE.Vector3(0.46, 0.24, -0.14),
     new THREE.Vector3(0.84, 0.16, -0.18),
     new THREE.Vector3(1.10, 0.24, -0.20),
     new THREE.Vector3(1.26, 0.42, -0.18),
@@ -622,15 +622,15 @@ export class KuroCatEngine3D {
     new THREE.Vector3(1.48, 0.62, -0.14),
   ];
   private readonly tailSleepPts = [
-    new THREE.Vector3(0.56, 0.12, -0.14),
-    new THREE.Vector3(0.96, 0.10, 0.02),
-    new THREE.Vector3(1.14, 0.10, 0.30),
-    new THREE.Vector3(1.04, 0.10, 0.58),
-    new THREE.Vector3(0.82, 0.10, 0.72),
-    new THREE.Vector3(0.56, 0.10, 0.76),
+    new THREE.Vector3(0.46, 0.24, -0.14),
+    new THREE.Vector3(0.72, 0.18, -0.12),
+    new THREE.Vector3(0.88, 0.15, 0.06),
+    new THREE.Vector3(0.83, 0.13, 0.30),
+    new THREE.Vector3(0.66, 0.10, 0.45),
+    new THREE.Vector3(0.45, 0.10, 0.51),
   ];
   private readonly tailThumpPts = [
-    new THREE.Vector3(0.56, 0.24, -0.14),
+    new THREE.Vector3(0.46, 0.24, -0.14),
     new THREE.Vector3(0.84, 0.12, -0.12),
     new THREE.Vector3(1.08, 0.06, -0.02),
     new THREE.Vector3(1.26, 0.05, 0.10),
@@ -1057,6 +1057,7 @@ export class KuroCatEngine3D {
       radial: 14,
       fill: this.furSystem.createMaterial('TAIL'),
       capStart: false,
+      capEnd: false,
     });
 
     // 10) Sleek Unified KuroCat Arms + Soft Sculpted Plush Paws (tuck neatly onto front belly when idle!)
@@ -1068,6 +1069,8 @@ export class KuroCatEngine3D {
         radial: 16,
         fill: this.furSystem.createMaterial('ARM', s),
         order: 18,
+        capStart: false,
+        capEnd: false,
       });
       const paw = new THREE.Mesh(pawGeo, this.pawMat);
       paw.renderOrder = 20;
@@ -1094,7 +1097,7 @@ export class KuroCatEngine3D {
         paw,
         tuckArc: tuckArc.mesh,
         // Cozy mid-lower plush flank shoulder (matches approved 2D 0.65/±43 proportions — shorter, cuter arms!)
-        shoulderLocal: new THREE.Vector3(s * 0.54, 0.78, 0.22),
+        shoulderLocal: new THREE.Vector3(s * 0.43, 0.78, 0.18),
         shoulder: new THREE.Vector3(),
         c1: new THREE.Vector3(),
         c2: new THREE.Vector3(),
@@ -1932,7 +1935,7 @@ export class KuroCatEngine3D {
     if (this.asleep) {
       this.asleep = false;
       this.wakeAt = this.elapsed;
-      this.sSquash.kick(-1.1);
+      // 回到清醒姿勢由連續骨架彈簧處理，不額外施加突然的反向脈衝。
     }
   }
 
@@ -2156,11 +2159,11 @@ export class KuroCatEngine3D {
       targetShift = 0.08 * this.tailTap.reach;
     }
 
-    const targetHunch = typingActive
-      ? 0.09 + 0.08 * this.excite
-      : curious * 0.07 + (petActive ? -0.05 : 0);
+    targetShift = mix(targetShift,-0.10,this.sleepAmt);
+    const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
+    const targetHunch = mix(awakeHunch,0.10,this.sleepAmt);
     const targetSquash =
-      this.sleepAmt * 0.20 +
+      this.sleepAmt * 0.28 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
       Math.sin(t * 2.0) * 0.014;
@@ -2181,7 +2184,7 @@ export class KuroCatEngine3D {
     let targetGazeX = 0;
     let targetGazeY = 0;
 
-    if (this.asleep || this.privacyMode) {
+    if (this.privacyMode) {
       targetPitch = 0.16;
       targetRoll = 0.08;
     } else if (petActive) {
@@ -2217,12 +2220,15 @@ export class KuroCatEngine3D {
       targetGazeX = mix(targetGazeX, this.crossHuffDir * 0.72, cross * 0.65);
     }
 
-    const wakeEl = t - this.wakeAt;
-    const wakeShake = wakeEl >= 0 && wakeEl < 0.55 ? Math.sin(wakeEl * 36) * 0.20 * (1 - wakeEl / 0.55) : 0;
-
+    // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
+    targetPitch=mix(targetPitch,0.24,this.sleepAmt);
+    targetRoll=mix(targetRoll,0.10,this.sleepAmt);
+    targetYaw=mix(targetYaw,0,this.sleepAmt);
+    targetGazeX=mix(targetGazeX,0,this.sleepAmt);
+    targetGazeY=mix(targetGazeY,-0.22,this.sleepAmt);
     this.headRot.pitch = this.sPitch.step(targetPitch, dt);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
-    this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake;
+    this.headRot.roll = this.sRoll.step(targetRoll, dt);
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -2282,7 +2288,8 @@ export class KuroCatEngine3D {
       blinkClose = Math.max(blinkClose, Math.sin(actU * Math.PI));
     }
 
-    const isSleepOrPrivacy = this.sleepAmt > 0.45 || this.privacyClose > 0.45;
+    const sleepClose=smoothstep(0.08,0.92,this.sleepAmt);
+    const isSleepOrPrivacy = sleepClose > 0.985 || this.privacyClose > 0.45;
     const isPetSquint = !isSleepOrPrivacy && this.squintAmt > 0.38 && blinkClose < 0.3;
     const isBlinkClosed = !isSleepOrPrivacy && !isPetSquint && blinkClose > 0.58;
     const showOpenEye = !isSleepOrPrivacy && !isPetSquint && !isBlinkClosed;
@@ -2301,14 +2308,14 @@ export class KuroCatEngine3D {
 
       if (showOpenEye) {
         const irisRx = 0.156 * (1 + curious * 0.06);
-        const irisRy = Math.max(0.02, 0.136 * (1 + curious * 0.09) * (1 - blinkClose * 0.8));
+        const irisRy = Math.max(0.012, 0.136 * (1 + curious * 0.09) * (1 - blinkClose * 0.8) * (1-sleepClose));
 
         const pRx = clamp(
           (0.064 + curious * 0.048 + this.excite * 0.008) * (1 - cross * 0.32),
           0.036,
           irisRx - 0.018,
         );
-        const pRy = clamp((0.094 + curious * 0.020) * (1 - cross * 0.08), 0.052, irisRy - 0.010);
+        const pRy = Math.min(clamp((0.094 + curious * 0.020) * (1 - cross * 0.08), 0.052, 0.11),Math.max(0.004,irisRy-0.006));
 
         const maxTx = Math.max(0.024, irisRx - pRx - 0.012);
         const maxTy = Math.max(0.020, irisRy - pRy - 0.010);
@@ -2351,7 +2358,6 @@ export class KuroCatEngine3D {
     const tailSway = (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious) + (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
 
     const attached = new THREE.Vector3();
-    const loose = new THREE.Vector3();
     const tmpTail = new THREE.Vector3();
     this.catRoot.updateMatrixWorld();
     for (let i = 0; i < this.tailRestPts.length; i++) {
@@ -2367,8 +2373,8 @@ export class KuroCatEngine3D {
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
       this.attachLocal(pt, attached);
-      loose.copy(pt).add(this.homePos);
-      pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w));
+      // 連同尾尖一律使用同一根貓咪骨架的座標，不混入未縮放的場景座標。
+      pt.copy(attached);
     }
 
     if (this.tailTap.reach > 0.01 && this.tailTap.keyId) {
@@ -2395,7 +2401,10 @@ export class KuroCatEngine3D {
 
     this.tailLimb.update(
       (u, out) => this.tailCurve.getPoint(u, out),
-      (u) => mix(0.068, 0.044, u) * (1 - 0.12 * Math.sin(u * Math.PI)),
+      (u) => {
+        const roundedTip = Math.sqrt(Math.max(0, 1 - clamp((u-.92)/.08,0,1)**2));
+        return mix(0.068, 0.044, u) * (1 - 0.12 * Math.sin(u * Math.PI)) * roundedTip;
+      },
     );
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws!
@@ -2406,7 +2415,8 @@ export class KuroCatEngine3D {
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
-        new THREE.Vector3(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54),
+        new THREE.Vector3(paw.side * mix(0.24,0.18,this.sleepAmt),
+          mix(0.16,0.12,this.sleepAmt), mix(0.54,0.56,this.sleepAmt)),
         this.tmpV3,
       );
 
@@ -2488,7 +2498,9 @@ export class KuroCatEngine3D {
           );
         },
         // Cute chubby plush kitten arms (matches approved 2D arm optimization — shorter & fuller!)
-        (u) => mix(0.118, 0.082, smoothstep(0.0, 0.88, u)) * mix(1.0, 0.76, tuck * (1 - u * 0.4)),
+        // 肩根藏於軀幹，半徑由內至外連續增加；末端嵌入腳掌，不畫獨立球形肩根。
+        (u) => mix(0.088,0.118,smoothstep(0,0.22,u)) *
+          mix(1,0.72,smoothstep(0.30,1,u)) * mix(1,0.87,tuck*(1-u*0.4)),
       );
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm

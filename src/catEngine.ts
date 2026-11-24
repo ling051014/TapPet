@@ -781,10 +781,10 @@ export class KuroCatEngine {
       if (chosen.smears.length > 3) chosen.smears.shift();
     }
 
-    if (chosen.mode === 'curled' || chosen.mode === 'idle') {
-      const startPt = this.getLiveCurledPawPos(chosen, 0);
-      chosen.pos = { x: startPt.x, y: startPt.y };
-      chosen.vel = { x: 0, y: 0 };
+    // 休息中的前爪從畫面真正的腳掌位置起步，而不是瞬移到胸口的蜷爪點。
+    // 已在移動的前爪保留速度與位置，喚醒時不另外重置骨架。
+    if (chosen.mode === 'idle' && chosen.idleWeight > 0.98) {
+      chosen.pos = this.getRestingFrontPawPos(chosen.side, 0);
     }
     chosen.mode = 'poke';
     chosen.target = this.clampToKeyboardSurface(targetPoint);
@@ -1208,7 +1208,7 @@ export class KuroCatEngine {
     // 預設 28 秒無有效操作開始入睡；喚醒時平滑回復骨架，輸入事件不延遲。
     const sleepT = Math.max(0, Math.min(1, (this.sleepiness - 0.14) / 0.72));
     const sleepTarget = sleepT * sleepT * (3 - 2 * sleepT);
-    this.sleepPose += (sleepTarget - this.sleepPose) * (1 - Math.exp(-(sleepTarget < this.sleepPose ? 18 : 7) * dt));
+    this.sleepPose += (sleepTarget - this.sleepPose) * (1 - Math.exp(-(sleepTarget < this.sleepPose ? 9 : 5.5) * dt));
     if (this.sleepPose < 0.001 && sleepTarget === 0) this.sleepPose = 0;
     if (this.sleepPose > 0.999 && sleepTarget === 1) this.sleepPose = 1;
     this.headYaw = behavior.headYaw;
@@ -1382,9 +1382,12 @@ export class KuroCatEngine {
     for (const foot of feet) {
       if (foot.alpha < 0.025) continue;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, foot.alpha)) * (1 - this.sleepPose);
+      ctx.globalAlpha = Math.max(0, Math.min(1, foot.alpha));
+      // 後腳沿桌面收進身體後方，由臀部自然遮住，而非原地透明消失。
+      const tuck = this.sleepPose;
       ctx.beginPath();
-      ctx.ellipse(foot.x, foot.y, foot.rx, foot.ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(foot.x + (base.x - foot.x) * tuck * 0.48,
+        foot.y - tuck * 15, foot.rx, foot.ry, 0, 0, Math.PI * 2);
       ctx.fill();
       if (stroke) {
         ctx.strokeStyle = stroke;
@@ -1418,7 +1421,15 @@ export class KuroCatEngine {
    * 待機前腳與扁圓腳掌是同一塊完整輪廓，沒有腳掌陰影或方形截斷。
    * 身體內既有的四條前腿線條保留，不在身體外額外加線。
    */
-  private drawSleepTuckedPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
+  private transparentFur(color: string, opacity = 0): string {
+    const h = color.trim();
+    if (/^#[0-9a-f]{6}$/i.test(h)) return h + Math.round(255 * opacity).toString(16).padStart(2, '0');
+    if (/^#[0-9a-f]{3}$/i.test(h)) return '#' + [...h.slice(1)].map(c => c+c).join('') + Math.round(255 * opacity).toString(16).padStart(2, '0');
+    return opacity >= 1 ? color : 'rgba(0,0,0,0)';
+  }
+
+  private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
+    // 同一雙前腳使用同一條連續曲線，由自然坐姿逐漸收成伏睡，不切換獨立圖形。
     const w = this.sleepPose;
     const base = this.spinePoint(1, breath);
     const top = this.awakeSpinePoint(0.66, breath);
@@ -1426,69 +1437,10 @@ export class KuroCatEngine {
     const sign = paw.side === 'left' ? -1 : 1;
     const tip = this.getRestingFrontPawPos(paw.side, breath);
     const skin = this.customSkin;
-    const ragdoll = this.catBreed === 'ragdoll';
-    const armColor = skin?.armColor ?? (ragdoll ? '#f9f6ef' : '#141314');
-    const pawColor = skin?.pawColor ?? (ragdoll ? '#fcfaf4' : '#141314');
-    const blend = (a: number, b: number) => a + (b - a) * w;
-    const rootOuterX = blend(base.x + sign * 35, base.x - 18 + sign * 32);
-    const rootInnerX = blend(base.x + sign * 9.5, base.x - 18 + sign * 4);
-    const rootOuterY = blend(base.y - 1, base.y - 16);
-    const rootInnerY = blend(base.y - 1, base.y - 18);
-    const oldOuter = base.x + sign * 35 + (base.x + sign * 35 - (mid.x + sign * 41)) * 11 / Math.max(8, base.y - 1 - mid.y);
-    const oldInner = base.x + sign * 9.5 + (base.x + sign * 9.5 - (top.x + sign * 6.5)) * 11 / Math.max(8, base.y - 11 - top.y);
-    const bendOuterX = blend(oldOuter, tip.x + sign * 16);
-    const bendInnerX = blend(oldInner, tip.x - sign * 9);
-    const bendOuterY = blend(base.y + 10, base.y - 8);
-    const bendInnerY = blend(base.y + 10, base.y - 13);
-    const outer = tip.x + sign * blend(13.5, 14.2);
-    const inner = tip.x - sign * blend(13.5, 12.8);
-    const toeY = tip.y + blend(10.5, 10.0);
-    // 前腳短而圓，內側由腳掌往胸口回勾，沒有長直柱狀的前臂。
-    const trace = () => {
-      ctx.beginPath();
-      ctx.moveTo(rootOuterX, rootOuterY);
-      ctx.quadraticCurveTo(bendOuterX, bendOuterY, outer, tip.y - 1);
-      ctx.bezierCurveTo(outer, tip.y + 5, tip.x + sign * 8, toeY, tip.x, toeY);
-      ctx.bezierCurveTo(tip.x - sign * 9, toeY, inner, tip.y + 5, inner, tip.y - 1);
-      ctx.quadraticCurveTo(bendInnerX, bendInnerY, rootInnerX, rootInnerY);
-    };
-    ctx.save();
-    const coat = ctx.createLinearGradient(0, rootOuterY, 0, toeY);
-    coat.addColorStop(0, armColor);
-    coat.addColorStop(blend(0.42, 0.26), armColor);
-    coat.addColorStop(blend(0.90, 0.68), pawColor);
-    coat.addColorStop(1, pawColor);
-    trace();
-    ctx.closePath();
-    ctx.fillStyle = coat;
-    ctx.fill();
-    // 只描柔和的前腳外緣；根部不封橫線，仍是連續的貓爪。
-    ctx.globalAlpha *= w;
-    ctx.strokeStyle = skin?.legLineColor ?? (ragdoll ? 'rgba(93,81,72,0.72)' : 'rgba(210,212,216,0.72)');
-    ctx.lineWidth = 1.55;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    trace();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
-    if (this.sleepPose > 0) {
-      this.drawSleepTuckedPaw(ctx, paw, breath);
-      return;
-    }
-    const base = this.spinePoint(1, breath);
-    const top = this.spinePoint(0.66, breath);
-    const mid = this.spinePoint(0.84, breath);
-    const sign = paw.side === 'left' ? -1 : 1;
-    const tip = this.getRestingFrontPawPos(paw.side, breath);
-    const skin = this.customSkin;
     const isRagdoll = this.catBreed === 'ragdoll';
     const armColor = skin?.armColor ?? (isRagdoll ? '#f9f6ef' : '#141314');
     const pawColor = skin?.pawColor ?? (isRagdoll ? '#fcfaf4' : '#141314');
-
-    // 原來身體內的兩條輪廓端點不變，避免重畫胸口弧度。
+    const mix = (a:number,b:number) => a+(b-a)*w;
     const outerAtBody = base.x + sign * 35;
     const innerAtBody = base.x + sign * 9.5;
     const joinY = base.y - 1;
@@ -1497,33 +1449,43 @@ export class KuroCatEngine {
       (outerAtBody - (mid.x + sign * 41)) * (bendY - joinY) / Math.max(1, joinY - mid.y);
     const innerControlX = innerAtBody +
       (innerAtBody - (top.x + sign * 6.5)) * (bendY - joinY) / Math.max(1, joinY - (top.y + 10));
-    const pawOuter = tip.x + sign * 13.5;
-    const pawInner = tip.x - sign * 13.5;
-
+    const rootOuterX = mix(outerAtBody, base.x - 18 + sign * 32);
+    const rootInnerX = mix(innerAtBody, base.x - 18 + sign * 4);
+    const rootOuterY = mix(joinY, base.y - 20);
+    const rootInnerY = mix(joinY, base.y - 18);
+    const ctrlOuterX = mix(outerControlX, tip.x + sign * 16);
+    const ctrlInnerX = mix(innerControlX, tip.x - sign * 9);
+    const ctrlOuterY = mix(bendY, base.y - 9);
+    const ctrlInnerY = mix(bendY, base.y - 13);
+    const pawOuter = tip.x + sign * mix(13.5,14.2);
+    const pawInner = tip.x - sign * mix(13.5,12.8);
+    const toeY = tip.y + mix(10.5,10);
+    const trace = () => {
+      ctx.beginPath();
+      ctx.moveTo(rootOuterX, rootOuterY);
+      ctx.quadraticCurveTo(ctrlOuterX, ctrlOuterY, pawOuter, tip.y - mix(2,1));
+      ctx.bezierCurveTo(pawOuter, tip.y + 5, tip.x + sign * 8, toeY, tip.x, toeY);
+      ctx.bezierCurveTo(tip.x - sign * 8, toeY, pawInner, tip.y + 5, pawInner, tip.y - mix(2,1));
+      ctx.quadraticCurveTo(ctrlInnerX, ctrlInnerY, rootInnerX, rootInnerY);
+    };
     ctx.save();
-    // 同一填色路徑就不會疊出腳掌陰影；不同品種的手套色以毛色漸變銜接。
-    const coat = ctx.createLinearGradient(0, joinY, 0, tip.y + 10.5);
-    coat.addColorStop(0, armColor);
-    coat.addColorStop(0.38, armColor);
-    coat.addColorStop(0.90, pawColor);
-    coat.addColorStop(1, pawColor);
-    ctx.fillStyle = coat;
-    ctx.beginPath();
-    ctx.moveTo(outerAtBody, joinY);
-    ctx.quadraticCurveTo(outerControlX, bendY, pawOuter, tip.y - 2);
-    ctx.bezierCurveTo(
-      pawOuter, tip.y + 5,
-      tip.x + sign * 8, tip.y + 10.5,
-      tip.x, tip.y + 10.5,
-    );
-    ctx.bezierCurveTo(
-      tip.x - sign * 8, tip.y + 10.5,
-      pawInner, tip.y + 5,
-      pawInner, tip.y - 2,
-    );
-    ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);
-    ctx.closePath();
-    ctx.fill();
+    const coat = ctx.createLinearGradient(0, rootOuterY, 0, toeY);
+    // 根部保留原胸毛，前臂逐步顯露，手套色從腕部延伸到腳掌。
+    const chestColor = skin?.bellyBibColor ?? armColor;
+    coat.addColorStop(0, this.transparentFur(chestColor, 1-w));
+    coat.addColorStop(0.22, armColor);
+    coat.addColorStop(mix(0.90,0.68), pawColor);
+    coat.addColorStop(1,pawColor);
+    trace();ctx.closePath();
+    ctx.fillStyle=coat;ctx.fill();
+    if(w>0){
+      const edge=skin?.legLineColor ?? (isRagdoll?'rgba(93,81,72,0.72)':'rgba(210,212,216,0.72)');
+      const outline=ctx.createLinearGradient(0,rootOuterY,0,toeY);
+      outline.addColorStop(0,'rgba(0,0,0,0)');outline.addColorStop(.38,edge);outline.addColorStop(1,edge);
+      ctx.globalAlpha *= w;
+      ctx.strokeStyle=outline;ctx.lineWidth=1.55;ctx.lineCap='round';ctx.lineJoin='round';
+      trace();ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1736,8 +1698,7 @@ export class KuroCatEngine {
     if (paw.mode === 'curled') {
       paw.target = this.getLiveCurledPawPos(paw, 0);
     } else if (paw.mode === 'idle') {
-      const baseSp = this.spinePoint(1.0, 0);
-      paw.target = { x: baseSp.x + (paw.side === 'left' ? -19 : 19), y: baseSp.y };
+      paw.target = this.getRestingFrontPawPos(paw.side, 0);
     }
 
     const wantIdle = paw.mode === 'idle' ? 1 : 0;
@@ -1809,9 +1770,6 @@ export class KuroCatEngine {
     this.drawMiniMouse(ctx);
     this.drawRestingHindPaws(ctx, breath);
     this.drawCatBody(ctx, breath, purrShift);
-    // 伏睡時尾巴自然環繞臀側與下緣，必須位於身體前方，
-    // 否則尾巴會被伏睡的圓臀完整遮住；前腳掌仍畫在尾巴上層。
-    if (this.sleepPose > 0.001) this.drawTail(ctx, false, true);
 
     // 待機前腳與原有身體輪廓保持在鍵盤後方。
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
@@ -1837,41 +1795,27 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false, sleepOverlay = false): void {
-    if (!sleepOverlay && !activeLayer && this.sleepPose > 0.999) return;
-    if (sleepOverlay && (this.sleepPose < 0.001 || this.tailPressWeight > 0.001)) return;
-    if(!activeLayer&&this.tailPressWeight>0.001&&!this.privacyMode)return;
-    // 依照原始影片 0.3 秒畫面：尾巴從臀部稍高處水平伸出，再自然上彎成柔和的 S 形
-    // 捕獵與打字時尾巴加快擺動，閒置時維持原有的柔和節奏。
-    const tailSpeed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
-    const gentleDrift = Math.sin(this.elapsed * Math.max(0.35, tailSpeed)) * (1.4 + this.huntIntensity * 2.5);
-    const hipRight = this.awakeSpinePoint(0.84, 0);
-
+  private getTailPose() {
+    const speed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
+    const drift = Math.sin(this.elapsed * Math.max(0.35,speed)) * (1.4 + this.huntIntensity*2.5);
+    const hip = this.awakeSpinePoint(0.84,0);
     const w = this.sleepPose;
-    const mix = (a: number, b: number) => a + (b - a) * w;
-    const x = hipRight.x + 56, y = hipRight.y - 2;
-    let startX = mix(x, this.catCenterX + 61);
-    let startY = mix(y, this.catBaseY - 28);
-    // 保留原本清醒時的 S 形、擺動及按鍵尾巴；僅替睡眠新增外圈收尾。
-    let cp1X = mix(x + 34, this.catCenterX + 81);
-    let cp1Y = mix(y + 4 + gentleDrift * 0.25, this.catBaseY - 25);
-    let cp2X = mix(x + 38, this.catCenterX + 62);
-    let cp2Y = mix(y - 34 + gentleDrift * 0.45, this.catBaseY - 18);
-    let endX = mix(x + 70 + gentleDrift * 0.35, this.catCenterX + 36);
-    let endY = mix(y - 35 + gentleDrift, this.catBaseY - 17);
+    const x = hip.x+56, y=hip.y-2;
+    const mix=(a:number,b:number)=>a+(b-a)*w;
+    // 根部始終藏在臀部內，整條曲線沿同一根部收攏。
+    // 伏睡只在臀部右下露出短弧；不另外疊一條浮在腹部上的外置尾巴。
+    return {
+      startX:mix(x-13,this.catCenterX+48),startY:mix(y,this.catBaseY-38),
+      cp1X:mix(x+34,this.catCenterX+112),cp1Y:mix(y+4+drift*.25,this.catBaseY-46),
+      cp2X:mix(x+38,this.catCenterX+92),cp2Y:mix(y-34+drift*.45,this.catBaseY+1),
+      endX:mix(x+70+drift*.35,this.catCenterX+43),endY:mix(y-35+drift,this.catBaseY+7),
+    };
+  }
 
-    if (sleepOverlay) {
-      // 從伏睡圓臀的右後側接出，沿右側外緣向下，順著前側底部蜷回。
-      // 尾巴末端停在胸前腳掌旁，而不是壓在肚子中間或消失在身體後層。
-      startX = this.catCenterX + 88;
-      startY = this.catBaseY - 30;
-      cp1X = this.catCenterX + 121;
-      cp1Y = this.catBaseY - 34;
-      cp2X = this.catCenterX + 116;
-      cp2Y = this.catBaseY + 20;
-      endX = this.catCenterX - 47;
-      endY = this.catBaseY + 3;
-    }
+  private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
+    if(!activeLayer&&this.tailPressWeight>0.001&&!this.privacyMode)return;
+    const {startX,startY}=this.getTailPose();
+    let {cp1X,cp1Y,cp2X,cp2Y,endX,endY}=this.getTailPose();
     if(activeLayer){
       const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
       const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
@@ -1881,9 +1825,6 @@ export class KuroCatEngine {
     }
 
     ctx.save();
-    // 清醒尾巴退到背後淡出；伏睡尾巴在臀部外側逐漸顯現。
-    // 只有睡姿的視覺分層改變，不影響清醒尾巴按鍵。
-    if (!activeLayer) ctx.globalAlpha *= sleepOverlay ? this.sleepPose : 1 - this.sleepPose;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -2506,7 +2447,7 @@ export class KuroCatEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepiness * 0.94, this.privacyClose,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose,
     );
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
@@ -2535,7 +2476,7 @@ export class KuroCatEngine {
         ctx.restore();
         continue;
       }
-      if (this.sleepiness > 0.68) {
+      if (this.sleepPose > 0.88) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
@@ -3075,7 +3016,8 @@ export class KuroCatEngine {
     if (isRagdoll) {
       // 從白色胸前自然延伸的奶油白色布偶貓手套前臂
       const armGrad = ctx.createLinearGradient(sx, sy, px, py);
-      armGrad.addColorStop(0.0, '#f5f1e8');
+      armGrad.addColorStop(0.0, this.transparentFur('#f5f1e8'));
+      armGrad.addColorStop(0.28, '#f5f1e8');
       armGrad.addColorStop(0.5, '#f9f6ef');
       armGrad.addColorStop(1.0, '#fcfaf4');
 
@@ -3601,8 +3543,8 @@ export class KuroCatEngine {
       const awakeChest = this.awakeSpinePoint(0.56, breath);
       // 白胸隨前爪收在頭下，不把胸前花紋移到屁股上。
       ctx.ellipse(awakeChest.x + (this.catCenterX - 18 - awakeChest.x) * w + purrShift,
-        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 27) * w,
-        36 - 5 * w, 62 - 39 * w, 0, 0, Math.PI * 2);
+        (awakeChest.y + 38) * (1 - w) + (this.catBaseY - 43) * w,
+        36 - 5 * w, 62 - 16 * w, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -4000,7 +3942,7 @@ export class KuroCatEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepiness * 0.94, this.privacyClose,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose,
     );
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + this.huntIntensity * 0.85;
@@ -4024,7 +3966,7 @@ export class KuroCatEngine {
         ctx.restore();
         continue;
       }
-      if (this.sleepiness > 0.68) {
+      if (this.sleepPose > 0.88) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
@@ -4131,16 +4073,14 @@ export class KuroCatEngine {
 
     // 完整的一塊前臂與前掌；原毛色在手腕附近銜接原腳掌色。
     // 不額外覆蓋白色橢圓，不畫陰影，也不產生平切的截斷線。
-    if (s.armColor === s.pawColor) {
-      ctx.fillStyle = s.armColor;
-    } else {
-      const coat = ctx.createLinearGradient(sx, sy, px, py);
-      coat.addColorStop(0, s.armColor);
-      coat.addColorStop(0.72, s.armColor);
-      coat.addColorStop(0.94, s.pawColor);
-      coat.addColorStop(1, s.pawColor);
-      ctx.fillStyle = coat;
-    }
+    const coat = ctx.createLinearGradient(sx, sy, px, py);
+    // 只在肩膀內側融合原本的身體色，不改中段 armColor 或前掌色。
+    coat.addColorStop(0, this.transparentFur(s.armColor));
+    coat.addColorStop(0.28, s.armColor);
+    coat.addColorStop(0.72, s.armColor);
+    coat.addColorStop(0.94, s.pawColor);
+    coat.addColorStop(1, s.pawColor);
+    ctx.fillStyle = coat;
     traceArmPath();
     ctx.fill();
 
@@ -4154,7 +4094,7 @@ export class KuroCatEngine {
       ctx.clip();
       for (const sp of armSpots) {
         const frac = Math.max(0.1, Math.min(0.9, sp.x));
-        ctx.globalAlpha = sp.opacity ?? 0.85;
+        ctx.globalAlpha *= sp.opacity ?? 0.85;
         ctx.fillStyle = sp.color;
         ctx.beginPath();
         ctx.ellipse(
@@ -4179,7 +4119,7 @@ export class KuroCatEngine {
       edgeFade.addColorStop(0.30, edgeColor);
       edgeFade.addColorStop(1, edgeColor);
       ctx.strokeStyle = edgeFade;
-      ctx.globalAlpha = 0.92;
+      ctx.globalAlpha *= 0.92;
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'round';
       this.traceConnectedFrontPawPath(
@@ -4223,7 +4163,10 @@ export class KuroCatEngine {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    ctx.strokeStyle = s.armColor;
+    const armCoat=ctx.createLinearGradient(sh.x,sh.y,cp.x,cp.y);
+    armCoat.addColorStop(0,this.transparentFur(s.armColor));
+    armCoat.addColorStop(.32,s.armColor);armCoat.addColorStop(1,s.pawColor);
+    ctx.strokeStyle = armCoat;
     ctx.lineWidth = 20;
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
@@ -4247,7 +4190,11 @@ export class KuroCatEngine {
     ctx.ellipse(cp.x, cp.y, 12.5, 11.0, sign * 0.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = s.pawOutlineColor || s.legLineColor;
+    const edge=ctx.createLinearGradient(sh.x,sh.y,cp.x,cp.y);
+    edge.addColorStop(0,'rgba(0,0,0,0)');
+    edge.addColorStop(.45,s.pawOutlineColor || s.legLineColor);
+    edge.addColorStop(1,s.pawOutlineColor || s.legLineColor);
+    ctx.strokeStyle=edge;
     ctx.lineWidth = 1.55;
     ctx.beginPath();
     ctx.moveTo(elbowX + sign * 8, elbowY - 16);
@@ -4274,7 +4221,7 @@ export class KuroCatEngine {
     for (const sp of s.spots) {
       if (sp.part !== armPart) continue;
       ctx.save();
-      ctx.globalAlpha = sp.opacity ?? 0.82;
+      ctx.globalAlpha *= sp.opacity ?? 0.82;
       ctx.fillStyle = sp.color;
       ctx.beginPath();
       ctx.ellipse(midSp.x + sign * 21, midSp.y + (sp.x - 0.5) * 28, Math.max(3, sp.rx * 0.8), Math.max(3, sp.ry * 1.1), 0.2 * sign, 0, Math.PI * 2);
@@ -4284,7 +4231,11 @@ export class KuroCatEngine {
 
     // 手套與爪墊統一由 drawRestingFrontPaw 繪製，避免身體上多一塊不連續色斑。
 
-    ctx.strokeStyle = s.legLineColor;
+    const lineGrad=ctx.createLinearGradient(topSp.x,topSp.y,botSp.x,botSp.y);
+    lineGrad.addColorStop(0,'rgba(0,0,0,0)');
+    lineGrad.addColorStop(.18,s.legLineColor);lineGrad.addColorStop(.92,s.legLineColor);
+    lineGrad.addColorStop(1,s.legLineColor);
+    ctx.strokeStyle = lineGrad;
     ctx.lineWidth = 1.5;
     ctx.lineCap = 'round';
     ctx.beginPath();

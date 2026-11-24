@@ -32,6 +32,25 @@ try {
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);shots[skin.id]=render();
     }
+    // 實際運算入睡、睡眠、喚醒，檢查尾巴根部仍隨模型，並保留非黑貓的渲染證據。
+    for(const id of ['black','orange-tabby','siamese']){
+      const skin=BUILTIN_WEB_CATS.find(s=>s.id===id);
+      host.setCatAppearance(id,skin);
+      host.clearHeldInputs();
+      e.behavior.begin(e.elapsed*1000-90000);
+      e.lastInput=e.elapsed-90;
+      for(let i=0;i<180;i++)e.update(1/60);
+      if(e.sleepAmt<0.90)throw Error(id+': 未進入睡眠');
+      const root=e.tailCurve.points[0],expected=e.attachLocal(e.tailSleepPts[0],root.clone());
+      if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
+      shots[id+'-sleep']=render(1);
+      host.onKeyDown(65,false,true);
+      for(let i=0;i<10;i++)e.update(1/60);
+      if(e.sleepAmt>=0.90||e.sleepAmt<=0.02||e.keyHeld.size!==1)throw Error(id+': 喚醒不連續或吞鍵');
+      shots[id+'-waking']=render(1);
+      host.onKeyUp(65);
+      for(let i=0;i<80;i++)e.update(1/60);
+    }
     host.setKeyboardConfig('108','viewer');host.setTailKeyConfig('off',[]);
     host.bubbleInputMode='zhuyin';host.showKeyBubbles=true;
     host.onKeyDown(65,false,true);host.onKeyDown(83,false,true);host.onKeyDown(68,false,true);

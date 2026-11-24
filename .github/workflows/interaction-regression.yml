@@ -63,12 +63,10 @@ jobs:
           assert(!engine.includes("ctx.fillText('L', lx"), '滑鼠本體不應恢復 L/R 標示');
           assert(engine.includes('private drawHindFoot('), '第三隻腳繪製函式應保留');
           assert(engine.includes('private drawSleepMarks('), '睡眠動作應保留');
-          assert(engine.includes('private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false, sleepOverlay = false)') &&
-            engine.includes('if (this.sleepPose > 0.001) this.drawTail(ctx, false, true);') &&
-            engine.includes('endX = this.catCenterX - 47;') &&
-            engine.includes('endY = this.catBaseY + 3;') &&
-            engine.includes('ctx.globalAlpha *= sleepOverlay ? this.sleepPose : 1 - this.sleepPose;'),
-            '伏睡時尾巴應環繞身體右側外緣及前方，不能再被身體蓋住');
+          assert(engine.includes('private getTailPose()') &&
+            engine.includes('private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false)') &&
+            !engine.includes('sleepOverlay') && !engine.includes('drawSleepTuckedPaw'),
+            '睡眠必須使用單一連續尾巴與前腳曲線，不可以兩套圖形交叉淡入淡出');
           assert(engine.includes('x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5') &&
             engine.includes('x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5'),
             '後腳保持原版短圓腳掌大小，兩側必須清楚露出，不能新造長後腿');
@@ -115,7 +113,7 @@ jobs:
           assert(engine.includes('private drawClosedEyeLid('), '睡眠應使用與摸頭一致的眼皮弧線');
           assert.equal(engine.split("this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed')").length - 1, 4,
             '一般與自訂外觀的摸頭、睡眠應共用同一眼皮色彩及筆觸');
-          assert.equal(engine.split('if (this.sleepiness > 0.68)').length - 1, 2,
+          assert.equal(engine.split('if (this.sleepPose > 0.88)').length - 1, 2,
             '一般與自訂外觀需有獨立的熟睡閉眼繪製分支');
           assert(engine.includes('ctx.fillStyle = this.getClosedEyeColor(this.customSkin ?? undefined)'),
             '睡眠 Z 提示配色需與對應貓咪的眼皮一致');
@@ -1243,59 +1241,58 @@ jobs:
           });
           console.log('固定鍵位氣泡驗收：'+bubbleResults.join(', '));
           // 伏睡尾巴應沿著右臀外側繞到身體前緣；清醒尾巴照舊。
-          // 直接驗證 Canvas 路徑與像素，不以單純「有呼叫 drawTail」視為通過。
+          // 八款 × 雙鍵盤：以真正引擎的連續影格核對睡眠尾巴只畫一次、
+          // 根部仍埋在臀部，毛色不透明、逐幀位移有限，並輸出實際過渡圖。
           const sleepingTailChecks=await page.evaluate(async()=>{
             const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
-            const cases=[];
+            const cases=[],sheets={};
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['65','108']){
                 const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
                 const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
-                engine.setCatAppearance(skin.id,skin);
-                engine.setKeyboardConfig(layout,'cat');
-                engine.renderStatePreview('sleep');
-                if(engine.sleepPose<.98)throw Error(skin.id+'/'+layout+': 睡眠姿態尚未成立');
+                engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
+                engine.renderStatePreview('idle');
+                const sheet=document.createElement('canvas');sheet.width=540*5;sheet.height=456;
+                const out=sheet.getContext('2d');out.fillStyle='#e9ecea';out.fillRect(0,0,sheet.width,sheet.height);
+                let previous=null;let captures=0;
+                const fullCall=engine.drawTail.bind(engine);let calls=0;
+                engine.drawTail=(context,active)=>{calls++;return fullCall(context,active);};
+                for(let i=0;i<=60;i++){
+                  engine.sleepPose=i/60;
+                  const p=engine.getTailPose();
+                  if(previous && Math.max(...Object.keys(p).map(k=>Math.abs(p[k]-previous[k])))>4.5)
+                    throw Error(skin.id+'/'+layout+': 尾巴過渡跳動');
+                  if(!Object.values(p).every(Number.isFinite))throw Error('尾巴座標無效');
+                  previous=p;
+                  if(i%15===0){
+                    calls=0;engine.render();
+                    if(calls!==1)throw Error(skin.id+'/'+layout+': 睡眠重複繪製尾巴');
+                    out.drawImage(canvas,captures++*540,0);
+                  }
+                }
                 const ctx=document.createElement('canvas').getContext('2d');
-                ctx.canvas.width=engine.getLogicalSize().w;
-                ctx.canvas.height=engine.getLogicalSize().h;
-                let bezierCalls=[];
-                const oldBezier=ctx.bezierCurveTo.bind(ctx);
-                ctx.bezierCurveTo=(...args)=>{
-                  bezierCalls.push(args);
-                  return oldBezier(...args);
-                };
-                engine.drawTail(ctx,false,true);
-                const x=engine.catCenterX, y=engine.catBaseY;
-                const visiblePart=bezierCalls.some(c=>Math.abs(c[0]-(x+121))<.01 &&
-                  Math.abs(c[1]-(y-34))<.01 &&
-                  Math.abs(c[2]-(x+116))<.01 &&
-                  Math.abs(c[3]-(y+20))<.01 &&
-                  Math.abs(c[4]-(x-47))<.01 &&
-                  Math.abs(c[5]-(y+3))<.01);
-                if(!visiblePart)throw Error(skin.id+'/'+layout+': 睡眠尾巴未沿臀部外側包圍');
-                // Cubic t=.5 的中段應在右下外圈、獨立可見，而非縮進腹部。
-                const px=Math.round(x+95),py=Math.round(y-5);
-                if(ctx.getImageData(px,py,1,1).data[3]<160){
-                  throw Error(skin.id+'/'+layout+': 尾巴中段在身體外側卻不可見');
-                }
-                const fullCall=engine.drawTail.bind(engine), layers=[];
-                engine.drawTail=(context,active,sleep)=>{
-                  layers.push({active,sleep});
-                  return fullCall(context,active,sleep);
-                };
-                engine.render();
-                if(!layers.some(p=>p.sleep===true) ||
-                  layers.filter(p=>p.sleep===true).length!==1){
-                  throw Error(skin.id+'/'+layout+': 伏睡尾巴需要額外的正確前景層');
-                }
+                ctx.canvas.width=engine.getLogicalSize().w;ctx.canvas.height=engine.getLogicalSize().h;
+                engine.drawTail(ctx);
+                const p=engine.getTailPose();
+                const root=ctx.getImageData(Math.round(p.startX),Math.round(p.startY),1,1).data;
+                if(root[3]<220||p.startX>engine.catCenterX+52)
+                  throw Error(skin.id+'/'+layout+': 尾巴根部未貼合臀部');
+                const mx=(p.startX+3*p.cp1X+3*p.cp2X+p.endX)/8;
+                const my=(p.startY+3*p.cp1Y+3*p.cp2Y+p.endY)/8;
+                if(ctx.getImageData(Math.round(mx),Math.round(my),1,1).data[3]<180)
+                  throw Error('尾巴曲線中段透明斷裂');
+                if(layout==='65')sheets[skin.id]=sheet.toDataURL('image/png');
                 cases.push(skin.id+'/'+layout);
               }
             }
-            return cases;
+            return {cases,sheets};
           });
-          if(sleepingTailChecks.length!==16)throw Error('八款貓咪雙鍵盤睡眠尾巴測試不足');
-          console.log('伏睡尾巴可見／環繞身體：'+sleepingTailChecks.length+' 組通過');
+          if(sleepingTailChecks.cases.length!==16)throw Error('八款貓咪雙鍵盤睡眠過渡測試不足');
+          for(const [skin,data] of Object.entries(sleepingTailChecks.sheets)){
+            writeFileSync('interaction-preview/sleep-transition-'+skin+'.png',Buffer.from(data.split(',')[1],'base64'));
+          }
+          console.log('單一尾巴及連續睡眠影格：'+sleepingTailChecks.cases.length+' 組通過');
 
           // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
           const tail=await page.evaluate(async()=>{

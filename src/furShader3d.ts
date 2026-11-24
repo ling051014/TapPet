@@ -654,6 +654,11 @@ export class FurShaderSystem {
           }
         #endif
 
+        #ifdef ARM
+          // 手腕到腳掌用相同的毛色，避免管狀前臂接上一顆不同顏色的球。
+          col = mix(col,uPawColor,smoothstep(0.74,1.0,vAlong));
+        #endif
+
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
