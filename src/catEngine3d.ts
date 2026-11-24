@@ -73,7 +73,7 @@ interface Fx3D {
 }
 
 interface IdleAct3D {
-  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail';
+  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'stretch';
   t0: number;
   dur: number;
   side: -1 | 1;
@@ -752,6 +752,7 @@ export class KuroCatEngine3D {
   private lastSlam = -100;
   private curiousUntil = -100;
   private idleAct: IdleAct3D | null = null;
+  private stretchWeight = 0;
   private nextIdleAct = 4.5;
 
   private readonly tmpV1 = new THREE.Vector3();
@@ -1490,6 +1491,10 @@ export class KuroCatEngine3D {
         this.isCross ||
         this.petting ||
         this.elapsed < this.curiousUntil ||
+        // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
+        this.idleAct !== null ||
+        this.stretchWeight > 0.005 ||
+        (!this.asleep && this.nextBlink - this.elapsed < 0.12) ||
         this.popups.length > 0 ||
         this.fxList.some(fx => fx.kind !== 'z') ||
         this.keyHeld.size > 0 || this.leftMouseDown || this.rightMouseDown || this.middleMouseDown ||
@@ -1926,6 +1931,9 @@ export class KuroCatEngine3D {
 
   private wake(): void {
     this.lastInput = this.elapsed;
+    // 真實輸入優先：停止隨機動作，伸展的權重由更新迴圈平滑回收。
+    this.idleAct = null;
+    this.nextIdleAct = Math.max(this.nextIdleAct, this.elapsed + 4.5);
     this.behavior.mouseClick(this.elapsed * 1000);
     if (this.idleTimer !== null && this.tickFrame) {
       window.clearTimeout(this.idleTimer);
@@ -2118,9 +2126,12 @@ export class KuroCatEngine3D {
       !this.privacyMode &&
       !petActive &&
       !this.isCross &&
-      !curiousNow
+      !curiousNow &&
+      this.keyHeld.size === 0 &&
+      !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown &&
+      this.tailHeld.size === 0
     ) {
-      const kinds: IdleAct3D['kind'][] = ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
+      const kinds: IdleAct3D['kind'][] = ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail', 'stretch'];
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const durMap: Record<IdleAct3D['kind'], number> = {
         tilt: 1.9,
@@ -2128,6 +2139,7 @@ export class KuroCatEngine3D {
         slowBlink: 1.45,
         look: 2.1,
         tail: 1.1,
+        stretch: 2.4,
       };
       this.idleAct = { kind, t0: t, dur: durMap[kind], side: Math.random() < 0.5 ? -1 : 1 };
       this.nextIdleAct = t + 3.8 + Math.random() * 4.5;
@@ -2135,6 +2147,12 @@ export class KuroCatEngine3D {
     const act = this.idleAct;
     const actU = act ? clamp((t - act.t0) / act.dur, 0, 1) : 0;
     const actEnv = act ? smoothstep(0, 0.25, actU) * (1 - smoothstep(0.7, 1, actU)) : 0;
+    // KuroCat-TW 原生幾何上的伸展：同一姿態權重驅動胸腹、頭與兩隻前爪。
+    // 輸入、睡眠、隱私或撫摸打斷時，保留一小段平滑回收，不跳回清醒位置。
+    const stretchTarget = act?.kind === 'stretch' && !this.asleep && !this.privacyMode && !petActive ? actEnv : 0;
+    this.stretchWeight += (stretchTarget - this.stretchWeight) * approach(stretchTarget > this.stretchWeight ? 7 : 12, dt);
+    if (this.stretchWeight < 0.001 && stretchTarget === 0) this.stretchWeight = 0;
+    const stretch = this.stretchWeight * (1 - this.sleepAmt);
 
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
@@ -2161,9 +2179,9 @@ export class KuroCatEngine3D {
 
     targetShift = mix(targetShift,-0.10,this.sleepAmt);
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
-    const targetHunch = mix(awakeHunch,0.10,this.sleepAmt);
+    const targetHunch = mix(awakeHunch + stretch * 0.11,0.10,this.sleepAmt);
     const targetSquash =
-      this.sleepAmt * 0.28 +
+      this.sleepAmt * 0.28 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
       Math.sin(t * 2.0) * 0.014;
@@ -2220,6 +2238,8 @@ export class KuroCatEngine3D {
       targetGazeX = mix(targetGazeX, this.crossHuffDir * 0.72, cross * 0.65);
     }
 
+    // 伸展時胸口前移、頭部輕抬，沒有另外替換模型或切換外觀。
+    targetPitch -= stretch * 0.12;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
     targetPitch=mix(targetPitch,0.24,this.sleepAmt);
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
@@ -2287,6 +2307,7 @@ export class KuroCatEngine3D {
     if (act && act.kind === 'slowBlink') {
       blinkClose = Math.max(blinkClose, Math.sin(actU * Math.PI));
     }
+    blinkClose = Math.max(blinkClose, stretch * 0.82);
 
     const sleepClose=smoothstep(0.08,0.92,this.sleepAmt);
     const isSleepOrPrivacy = sleepClose > 0.985 || this.privacyClose > 0.45;
@@ -2411,12 +2432,12 @@ export class KuroCatEngine3D {
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForMouse = isLeft && mousing;
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
-      const wantTuck = !activeForMouse && !activeForKey ? 1 : 0;
+      const wantTuck = !activeForMouse && !activeForKey ? 1 - stretch * 0.45 : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
-        new THREE.Vector3(paw.side * mix(0.24,0.18,this.sleepAmt),
-          mix(0.16,0.12,this.sleepAmt), mix(0.54,0.56,this.sleepAmt)),
+        new THREE.Vector3(paw.side * (mix(0.24,0.18,this.sleepAmt) + stretch * 0.035),
+          mix(0.16,0.12,this.sleepAmt) - stretch * 0.035, mix(0.54,0.56,this.sleepAmt) + stretch * 0.18),
         this.tmpV3,
       );
 

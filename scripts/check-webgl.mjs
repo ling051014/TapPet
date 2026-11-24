@@ -32,6 +32,21 @@ try {
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);shots[skin.id]=render();
     }
+    // 新增的 3D 伸展使用原本連續網格，實際逐幀測試動作及輸入打斷。
+    host.clearHeldInputs();
+    e.wake();
+    e.idleAct = {kind:'stretch',t0:e.elapsed,dur:2.4,side:1};
+    for(let i=0;i<60;i++)e.update(1/60);
+    if(e.stretchWeight<0.65)throw Error('伸展權重未正常收斂');
+    shots['stretch']=render(1);
+    const stretchBefore=e.stretchWeight;
+    host.onKeyDown(65,false,true);
+    if(e.idleAct!==null||e.keyHeld.size!==1)throw Error('自發伸展搶占真實鍵盤輸入');
+    e.update(1/60);
+    if(!(e.stretchWeight>0 && e.stretchWeight<stretchBefore))throw Error('伸展未平滑回收');
+    host.onKeyUp(65);
+    for(let i=0;i<60;i++)e.update(1/60);
+    if(e.stretchWeight>0.01)throw Error('伸展狀態未回收');
     // 實際運算入睡、睡眠、喚醒，檢查尾巴根部仍隨模型，並保留非黑貓的渲染證據。
     for(const id of ['black','orange-tabby','siamese']){
       const skin=BUILTIN_WEB_CATS.find(s=>s.id===id);

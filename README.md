@@ -54,6 +54,17 @@
 
 正式版本發布後會集中在本專案的 [Releases](https://github.com/ling051014/KuroCat-TW/releases)。
 
+**Windows x64 開發版（供實機測試，非正式發布）**
+
+不需要在自己的電腦安裝 Node.js、Rust 或 C++ 建置工具。開啟 [Windows 開發版建置紀錄](https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml)，登入 GitHub，選擇最近一次綠色成功的建置，在頁面底部 Artifacts 下載：
+
+- `kurocat-tw-windows-x64-installer`：解壓下載的 ZIP，再執行其中的 `KuroCat-TW-x64-setup.exe`。
+- `kurocat-tw-windows-x64-app`：解壓下載的 ZIP，執行 `KuroCat-TW.exe`（免安裝；設定仍依桌面版原有方式存於使用者資料目錄）。
+
+需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。首次建置成功前不會有可下載的產物；GitHub Actions 產物保留 30 天，尚未完成桌面實機驗收，請勿視為穩定正式版。
+
+桌寵右鍵選單可切換 3D 渲染、效能模式及按鍵氣泡文字（自動／英文／注音）。
+
 本機開發環境：Node.js 22、Rust 工具鏈、Windows 的 WebView2 與必要的 C++ 建置工具，或 macOS 的 Xcode Command Line Tools。
 
 ```bash

@@ -1,0 +1,78 @@
+name: Build Windows Development Preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'index.html'
+      - 'obs.html'
+      - 'package*.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - '.github/workflows/windows-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build Windows x64 desktop application and NSIS installer
+        run: npm run tauri -- build --bundles nsis
+      - name: Stage downloadable development preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $binary = 'src-tauri/target/release/KuroCat-TW.exe'
+          if (-not (Test-Path -LiteralPath $binary)) { throw "KuroCat-TW.exe was not produced" }
+          $installer = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*-setup.exe' -File | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer was not produced" }
+          New-Item -ItemType Directory -Force -Path preview/app,preview/installer | Out-Null
+          Copy-Item -LiteralPath $binary -Destination preview/app/KuroCat-TW.exe
+          Copy-Item -LiteralPath $installer.FullName -Destination preview/installer/KuroCat-TW-x64-setup.exe
+          @(
+            'KuroCat-TW Windows x64 開發版（非正式發布）'
+            "Commit: $env:GITHUB_SHA"
+            '系統需求：Windows 10 / 11 x64、Microsoft Edge WebView2 Runtime。'
+            '免安裝版：解壓縮後執行 KuroCat-TW.exe。設定仍儲存在原應用程式資料目錄。'
+            '安裝版：解壓縮後執行 KuroCat-TW-x64-setup.exe。'
+            '本版本由 GitHub Actions 建置，尚未完成桌面實機驗收。'
+          ) | Set-Content -Path preview/app/README.txt -Encoding utf8
+          Copy-Item preview/app/README.txt preview/installer/README.txt
+          Copy-Item LICENSE preview/app/LICENSE.txt
+          Copy-Item LICENSE preview/installer/LICENSE.txt
+          Get-FileHash preview/app/KuroCat-TW.exe,preview/installer/KuroCat-TW-x64-setup.exe -Algorithm SHA256 | Format-Table -AutoSize
+      - name: Upload installer ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurocat-tw-windows-x64-installer
+          path: preview/installer/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload standalone application ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurocat-tw-windows-x64-app
+          path: preview/app/
+          if-no-files-found: error
+          retention-days: 30
