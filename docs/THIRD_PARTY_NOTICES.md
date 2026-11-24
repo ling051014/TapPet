@@ -27,3 +27,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## qianyiai/KuroCat 追加整合
+
+Three.js 3D 渲染、3D 鍵鼠、材質及部分更新與互動演算法參考並移植自 [qianyiai/kurocat v5.0.1](https://github.com/qianyiai/kurocat/tree/825fb7a5065c533c65feb495af2bdf8a2f6ba471)，遵循專案根目錄 MIT 授權；保留原著作權聲明。三個 3D 原始碼檔案：`src/catEngine3d.ts`、`src/keyboard3d.ts`、`src/furShader3d.ts`。Three.js（MIT）及其型別相依套件由 npm 鎖定檔管理。

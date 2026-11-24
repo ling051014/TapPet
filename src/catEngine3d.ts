@@ -1506,6 +1506,7 @@ export class KuroCatEngine3D {
     };
     this.tickFrame = tick;
     this.behavior.begin(this.elapsed * 1000);
+    this.lastInput = this.elapsed;
     this.rafId = requestAnimationFrame(tick);
   }
 
@@ -1600,6 +1601,7 @@ export class KuroCatEngine3D {
       (Array.isArray(keyIds) ? keyIds : []).map((id) => String(id).trim().toLowerCase()).filter(Boolean),
     );
     if (this.tailKeyMode === 'off') {
+      this.clearHeldInputs();
       this.tailTap.down = false;
       this.tailTap.keyId = null;
     }
@@ -1810,7 +1812,7 @@ export class KuroCatEngine3D {
     }
     if (!overCat || this.privacyMode || this.leftMouseDown || this.rightMouseDown || this.middleMouseDown) this.strokeGate.reset();
     const region = relY < 0.49 ? 'head' : 'back';
-    if (overCat && !this.privacyMode && !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown && this.strokeGate.sample(relX * 420, relY * 440, region, this.elapsed * 1000)) {
+    if (overCat && !this.privacyMode && !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown && this.strokeGate.sample(relX * 420, relY * 440, this.elapsed * 1000, region)) {
       this.petHead = region === 'head';
       this.behavior.pet(this.elapsed * 1000);
       this.petting = true;

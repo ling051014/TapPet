@@ -1,4 +1,5 @@
-import { KuroCatEngine, type KeyboardOrientation } from '../../src/catEngine';
+import type { KeyboardOrientation } from '../../src/catEngine';
+import { RendererHost } from '../../src/rendererHost';
 import { catAudio } from '../../src/audio';
 import type { KeyboardLayoutId } from '../../src/keyboardLayout';
 import { BUILTIN_WEB_CATS } from './builtinCats';
@@ -220,7 +221,7 @@ function initPlayground(): void {
   const viewport = document.getElementById('canvas-viewport') as HTMLDivElement | null;
   if (!canvas || !viewport) return;
 
-  const engine = new KuroCatEngine(canvas, { embedded: true });
+  const engine = new RendererHost(canvas, { embedded: true });
   let currentLayout: KeyboardLayoutId = '65';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
@@ -242,6 +243,15 @@ function initPlayground(): void {
   engine.start();
   updateStatusPill();
 
+  document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(btn=>{
+    btn.addEventListener('click',async()=>{
+      const mode=btn.dataset.webRenderMode==='3d'?'3d':'2d';
+      const actual=await engine.setRenderMode(mode);
+      document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
+      const status=document.getElementById('web-render-status');
+      if(status)status.textContent=actual!==mode?'此瀏覽器無法啟用 3D，已回到 2D。':'';
+    });
+  });
   const ro = new ResizeObserver(() => engine.resize());
   ro.observe(viewport);
 

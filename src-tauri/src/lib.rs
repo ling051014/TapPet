@@ -132,6 +132,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         patch.mcp_port = 27420;
     }
     patch.bubble_input_mode = config::normalize_bubble_input_mode(&patch.bubble_input_mode);
+    config::normalize_render_settings(&mut patch);
     patch.keyboard_layout = normalize_keyboard_layout(&patch.keyboard_layout);
     patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
 

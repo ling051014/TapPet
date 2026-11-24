@@ -155,3 +155,11 @@ npm run tauri:build    # 編譯 Release 執行檔與安裝檔
 本專案基於 [MIT License](LICENSE) 開源。
 
 - 鍵鼠互動、頭部視差及多鍵後腳行為，參考 [chanke17/KuroCat](https://github.com/chanke17/KuroCat) 的 MIT 開源實作重新整合。完整來源與授權聲明見 [第三方授權與致謝](docs/THIRD_PARTY_NOTICES.md)。
+
+
+### 2D／3D 雙引擎（開發版）
+
+- 預設保留原 TW 手繪 Canvas 2D；右鍵設定或網頁試玩可切換 Three.js WebGL 3D，無法啟用 WebGL 時回到 2D。
+- 3D 沿用六款皮膚設定、鍵盤配置與方向、注音／英文氣泡、密碼防窺、共用多鍵分工、捕獵及入睡判定。3D 是另一套模型，不取代原 2D 美術。
+- 右鍵可設定自適應／流暢更新、入睡秒數（0 停用）、3D 項圈、手動耳機及四種尾巴按鍵模式。2D 的尾巴按鍵與遊戲自動偵測仍待整合。
+- 本頁原六款動作圖保持 2D；3D 功能另作測試與驗收，不代表所有桌面環境已實測。

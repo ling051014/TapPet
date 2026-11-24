@@ -2,7 +2,11 @@ import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
+import type { KeyboardOrientation } from './catEngine';
+import { RendererHost, type RenderMode } from './rendererHost';
+import type { RenderPerformance } from './motion';
+import type { CollarColorId } from './catEngine3d';
+import type { TailKeyMode } from './tailKeys';
 import { catAudio } from './audio';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
@@ -23,6 +27,13 @@ interface AppSettings {
   keyboardLayout: KeyboardLayoutId;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
+  renderMode: RenderMode;
+  performanceMode: RenderPerformance;
+  sleepDelaySeconds: number;
+  collarColor: CollarColorId;
+  headphones: boolean;
+  tailKeyMode: TailKeyMode;
+  tailKeyIds: string[];
 }
 
 type InputEvent =
@@ -87,6 +98,8 @@ let settings: AppSettings = {
   keyboardLayout: '65',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
+  renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
+  collarColor: 'none', headphones: false, tailKeyMode: 'off', tailKeyIds: ['space','enter'],
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -101,7 +114,7 @@ const updateToastTextEl = document.getElementById('update-toast-text') as HTMLSp
 const btnToastInstallEl = document.getElementById('btn-toast-install') as HTMLButtonElement;
 const btnToastOpenEl = document.getElementById('btn-toast-open') as HTMLButtonElement;
 const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButtonElement;
-const engine = new KuroCatEngine(canvas);
+const engine = new RendererHost(canvas);
 
 function renderBreedPills(): void {
   if (!breedPillsEl) return;
@@ -181,6 +194,27 @@ function syncMenuUI(): void {
     engine.setRenderScale(settings.scale);
   }
   catAudio.setEnabled(settings.soundEnabled);
+  engine.setPerformanceMode(settings.performanceMode || 'auto');
+  engine.setSleepDelay(settings.sleepDelaySeconds ?? 28);
+  engine.setCollar(settings.collarColor || 'none');
+  engine.setHeadphones(Boolean(settings.headphones));
+  engine.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || ['space','enter']);
+  const desired = settings.renderMode === '3d' ? '3d' : '2d';
+  const status = document.getElementById('render-mode-status');
+  const syncRender = (actual: RenderMode) => {
+    for (const el of document.querySelectorAll<HTMLButtonElement>('[data-render-mode]')) {
+      el.classList.toggle('active',el.dataset.renderMode===actual);
+      el.setAttribute('aria-pressed',String(el.dataset.renderMode===actual));
+    }
+    if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2D';
+  };
+  void engine.setRenderMode(desired).then(syncRender);
+  for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
+    const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
+    if(!el)continue;
+    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':settings.collarColor||'none','tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':String(Boolean(settings.headphones)) }[id];
+    if(v!==undefined&&document.activeElement!==el) el.value=v;
+  }
 }
 
 function closeContextMenu(): void {
@@ -565,12 +599,25 @@ async function bootstrap(): Promise<void> {
     if (e.key === 'Escape') closeContextMenu();
   });
 
+  menuEl.addEventListener('change', e=>{
+    const el=e.target as HTMLInputElement|HTMLSelectElement;
+    switch(el.id){
+      case 'performance-mode': void applySettingsPatch({performanceMode:el.value==='smooth'?'smooth':'auto'});break;
+      case 'sleep-delay': void applySettingsPatch({sleepDelaySeconds:Number(el.value)});break;
+      case 'collar-color': void applySettingsPatch({collarColor:el.value as CollarColorId});break;
+      case 'headphones': void applySettingsPatch({headphones:el.value==='true'});break;
+      case 'tail-key-mode': void applySettingsPatch({tailKeyMode:el.value as TailKeyMode});break;
+      case 'tail-key-ids': void applySettingsPatch({tailKeyIds:el.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)});break;
+    }
+  });
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-bubble-mode]',
+      '[data-action], [data-scale], [data-breed], [data-kblayout], [data-kborient], [data-bubble-mode], [data-render-mode]',
     );
     if (!target) return;
 
+    const rm=target.dataset.renderMode;
+    if(rm==='2d'||rm==='3d'){void applySettingsPatch({renderMode:rm});return;}
     const bubbleModeAttr = target.dataset.bubbleMode;
     if (bubbleModeAttr === 'auto' || bubbleModeAttr === 'english' || bubbleModeAttr === 'zhuyin') {
       void applySettingsPatch({ bubbleInputMode: bubbleModeAttr });

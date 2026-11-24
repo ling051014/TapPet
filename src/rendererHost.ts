@@ -1,0 +1,155 @@
+import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
+import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
+import type { KuroCatEngine3D, CollarColorId } from './catEngine3d';
+import type { RenderPerformance } from './motion';
+import { catAudio } from './audio';
+import type { TailKeyMode } from './tailKeys';
+
+export type RenderMode = '2d' | '3d';
+
+/** One active renderer, same event contract. The original canvas remains the hit target. */
+export class RendererHost {
+  readonly original: KuroCatEngine;
+  private three: KuroCatEngine3D | null = null;
+  private surface: HTMLCanvasElement | null = null;
+  private loading: Promise<KuroCatEngine3D> | null = null;
+  private generation = 0;
+  private desired: RenderMode = '2d';
+  private active: RenderMode = '2d';
+  private running = false;
+  private skin: CatSkinConfig = DEFAULT_BUILTIN_CATS[0];
+  private layout: KeyboardLayoutId = '65';
+  private orientation: KeyboardOrientation = 'cat';
+  private scale = 1;
+  private performance: RenderPerformance = 'auto';
+  private sleepDelay = 28;
+  private collar: CollarColorId = 'none';
+  private headphones = false;
+  private tailMode: TailKeyMode = 'off';
+  private tailIds: string[] = [];
+  private _show = true;
+  private _bubble: BubbleInputMode = 'auto';
+  private _privacy = false;
+
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
+    this.original = new KuroCatEngine(canvas, options);
+    canvas.dataset.renderMode = '2d';
+    window.addEventListener('resize', () => this.resize());
+  }
+  get renderMode(): RenderMode { return this.active; }
+  get showKeyBubbles(): boolean { return this._show; }
+  set showKeyBubbles(value: boolean) {
+    this._show = value; this.original.showKeyBubbles = value;
+    if (this.three) this.three.showKeyBubbles = value;
+  }
+  get bubbleInputMode(): BubbleInputMode { return this._bubble; }
+  set bubbleInputMode(value: BubbleInputMode) {
+    this._bubble = value; this.original.bubbleInputMode = value;
+    if (this.three) this.three.bubbleInputMode = value;
+  }
+  get privacyMode(): boolean { return this._privacy; }
+  private get current(): KuroCatEngine | KuroCatEngine3D {
+    return this.active === '3d' && this.three ? this.three : this.original;
+  }
+  start(): void { this.running = true; this.current.start(); }
+  stop(): void { this.running = false; this.original.stop(); this.three?.stop(); catAudio.setPurrIntensity(0); }
+  resize(): void { this.original.resize(); this.three?.resize(); }
+  getLogicalSize(): {w:number;h:number} { return this.original.getLogicalSize(); }
+
+  private async load(): Promise<KuroCatEngine3D> {
+    if (this.three) return this.three;
+    if (!this.loading) this.loading = (async () => {
+      const { KuroCatEngine3D } = await import('./catEngine3d');
+      const surface = document.createElement('canvas');
+      surface.dataset.renderer = '3d';
+      surface.setAttribute('aria-hidden','true');
+      Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
+      this.canvas.insertAdjacentElement('afterend', surface);
+      try {
+        const engine = new KuroCatEngine3D(surface, this.options);
+        this.surface = surface;
+        this.three = engine;
+        surface.addEventListener('webglcontextlost', event => {
+          event.preventDefault(); void this.setRenderMode('2d');
+        });
+        return engine;
+      } catch (e) { surface.remove(); throw e; }
+    })();
+    try { return await this.loading; } finally { this.loading = null; }
+  }
+
+  async setRenderMode(mode: RenderMode): Promise<RenderMode> {
+    if (mode === this.desired && (mode === this.active || this.loading)) return this.active;
+    this.desired = mode;
+    const version = ++this.generation;
+    if (mode === '3d') {
+      try {
+        const engine = await this.load();
+        if (version !== this.generation) return this.active;
+        this.clearHeldInputs();
+        this.original.stop();
+        engine.setCatSkin(this.skin);
+        engine.setKeyboardConfig(this.layout,this.orientation);
+        engine.setRenderScale(this.scale);
+        engine.setPerformanceMode(this.performance);
+        engine.setSleepDelay(this.sleepDelay);
+        engine.setCollar(this.collar);
+        engine.setHeadphones(this.headphones);
+        engine.setTailKeyConfig(this.tailMode,this.tailIds);
+        engine.showKeyBubbles = this._show;
+        engine.bubbleInputMode = this._bubble;
+        engine.setPrivacyMode(this._privacy);
+        engine.resize();
+        this.active = '3d';
+        this.canvas.style.opacity = '0';
+        if(this.surface) this.surface.style.visibility = 'visible';
+        this.canvas.dataset.renderMode = '3d';
+        if (this.running) engine.start();
+        return this.active;
+      } catch (error) {
+        if (version !== this.generation) return this.active;
+        console.warn('WebGL 無法初始化，維持 2D 模式',error);
+        this.desired = '2d';
+      }
+    }
+    this.clearHeldInputs();
+    this.three?.stop();
+    if (this.surface) this.surface.style.visibility = 'hidden';
+    this.canvas.style.opacity = '';
+    this.canvas.dataset.renderMode = '2d';
+    this.active = '2d';
+    catAudio.setPurrIntensity(0);
+    this.original.setPrivacyMode(this._privacy);
+    if (this.running) this.original.start();
+    return this.active;
+  }
+  setCatAppearance(id:string,skin?:CatSkinConfig|null):void {
+    this.skin = skin ?? DEFAULT_BUILTIN_CATS.find(s=>s.id===id) ?? DEFAULT_BUILTIN_CATS[0];
+    this.original.setCatAppearance(id,skin);
+    this.three?.setCatSkin(this.skin);
+  }
+  setKeyboardConfig(layout:KeyboardLayoutId,orientation:KeyboardOrientation):void {
+    this.layout=layout; this.orientation=orientation;
+    this.original.setKeyboardConfig(layout,orientation);
+    this.three?.setKeyboardConfig(layout,orientation);
+  }
+  setRenderScale(scale:number):void { this.scale=scale; this.original.setRenderScale(scale);this.three?.setRenderScale(scale); }
+  setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
+  setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
+  setCollar(color:CollarColorId):void { this.collar=color;this.three?.setCollar(color); }
+  setHeadphones(active:boolean):void { this.headphones=active;this.three?.setHeadphones(active); }
+  setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
+    this.tailMode=mode;this.tailIds=[...ids];this.three?.setTailKeyConfig(mode,ids);
+  }
+  setPrivacyMode(active:boolean):void { this._privacy=active;this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
+  clearHeldInputs():void {this.original.clearHeldInputs();this.three?.clearHeldInputs();}
+  onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void { this.current.onKeyDown(vk,repeat,imeZhuyin); }
+  onKeyUp(vk:number):void {this.current.onKeyUp(vk);}
+  onGlobalMouseMove(x:number,y:number):void {this.current.onGlobalMouseMove(x,y);}
+  onWindowCursor(x:number,y:number,over:boolean):void {this.current.onWindowCursor(x,y,over);}
+  onMouseDown(button:string):void {this.current.onMouseDown(button);}
+  onMouseUp(button:string):void {this.current.onMouseUp(button);}
+  onMouseWheel():void {this.current.onMouseWheel();}
+  onPrivacyTyping():void {this.current.onPrivacyTyping();}
+}

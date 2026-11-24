@@ -6,6 +6,13 @@ on:
       - 'src/interactionBehavior.ts'
       - 'src/motion.ts'
       - 'src/catEngine.ts'
+      - 'src/catEngine3d.ts'
+      - 'src/keyboard3d.ts'
+      - 'src/furShader3d.ts'
+      - 'src/tailKeys.ts'
+      - 'src/rendererHost.ts'
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/keyboardLayout.ts'
       - 'src/main.ts'
       - 'index.html'
@@ -1232,6 +1239,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then echo '較新提交會負責更新預覽圖'; exit 0; fi
           git add assets/preview_*.jpg
           if ! git diff --cached --quiet; then
             git commit -m "docs: update native cat state preview JPGs [skip ci]"

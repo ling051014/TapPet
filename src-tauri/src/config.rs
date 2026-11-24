@@ -82,6 +82,36 @@ pub struct AppSettings {
     pub keyboard_orientation: String,
     #[serde(default = "default_privacy_password_guard")]
     pub privacy_password_guard: bool,
+    #[serde(default = "default_render_mode")]
+    pub render_mode: String,
+    #[serde(default = "default_performance_mode")]
+    pub performance_mode: String,
+    #[serde(default = "default_sleep_delay")]
+    pub sleep_delay_seconds: u32,
+    #[serde(default = "default_collar_color")]
+    pub collar_color: String,
+    #[serde(default)]
+    pub headphones: bool,
+    #[serde(default = "default_tail_key_mode")]
+    pub tail_key_mode: String,
+    #[serde(default = "default_tail_key_ids")]
+    pub tail_key_ids: Vec<String>,
+}
+
+fn default_render_mode() -> String { "2d".into() }
+fn default_performance_mode() -> String { "auto".into() }
+fn default_sleep_delay() -> u32 { 28 }
+fn default_collar_color() -> String { "none".into() }
+fn default_tail_key_mode() -> String { "off".into() }
+fn default_tail_key_ids() -> Vec<String> { vec!["space".into(),"enter".into()] }
+pub fn normalize_render_settings(s: &mut AppSettings) {
+    if s.render_mode != "3d" { s.render_mode = default_render_mode(); }
+    if s.performance_mode != "smooth" { s.performance_mode = default_performance_mode(); }
+    if s.sleep_delay_seconds != 0 { s.sleep_delay_seconds = s.sleep_delay_seconds.clamp(10,600); }
+    if !matches!(s.collar_color.as_str(), "none"|"red"|"blue"|"pink"|"green") { s.collar_color = default_collar_color(); }
+    if !matches!(s.tail_key_mode.as_str(),"smart"|"edge"|"custom"|"off") { s.tail_key_mode = default_tail_key_mode(); }
+    s.tail_key_ids = s.tail_key_ids.iter().map(|v|v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty() && v.len()<=32 && v.chars().all(|c| c.is_ascii_alphanumeric() || c=='-' || c=='_')).take(108).collect();
+    s.tail_key_ids.sort(); s.tail_key_ids.dedup();
 }
 
 impl Default for AppSettings {
@@ -102,6 +132,8 @@ impl Default for AppSettings {
             keyboard_layout: default_keyboard_layout(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
+            render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
+            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(),
         }
     }
 }
@@ -142,6 +174,7 @@ pub fn load_settings() -> AppSettings {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
             parsed.bubble_input_mode = normalize_bubble_input_mode(&parsed.bubble_input_mode);
+            normalize_render_settings(&mut parsed);
             if !crate::cats::cat_exists(&parsed.cat_breed) {
                 parsed.cat_breed = default_cat_breed();
             }
