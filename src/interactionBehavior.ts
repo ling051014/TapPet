@@ -1,5 +1,5 @@
 import { dampedStep } from './motion';
-import type { KeySpec, KeyboardLayoutId } from './keyboardLayout';
+import {getKeyboardLayout,type KeySpec,type KeyboardLayoutId} from './keyboardLayout';
 
 export interface InteractionKeys {
   left: KeySpec | null;
@@ -128,7 +128,7 @@ export class InteractionBehavior {
       }
     }
     if (unique.length === 0) return { left: null, right: null, hind: null };
-    const totalUnits = layout === '108' ? 22.7 : 15;
+    const totalUnits = getKeyboardLayout(layout).totalUnits;
     const horizontal = (key: KeySpec): number => {
       const u = key.uStart + key.uWidth * 0.5;
       return orientation === 'cat' ? totalUnits - u : u;

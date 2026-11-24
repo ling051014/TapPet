@@ -105,7 +105,7 @@ let settings: AppSettings = {
   catBreed: 'black',
   mcpEnabled: true,
   mcpPort: 27420,
-  keyboardLayout: '65',
+  keyboardLayout: 'laptop',
   keyboardOrientation: 'cat',
   keyboardColors: normalizeKeyboardColors(),
   privacyPasswordGuard: true,
@@ -197,7 +197,7 @@ function syncMenuUI(): void {
   engine.bubbleInputMode = bubbleMode;
   const imeStatus = document.getElementById('ime-auto-status');
   if (imeStatus) imeStatus.hidden = bubbleMode !== 'auto';
-  const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+  const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : 'laptop';
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
@@ -674,7 +674,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const kbLayoutAttr = target.dataset.kblayout;
-    if (kbLayoutAttr === '65' || kbLayoutAttr === '108') {
+    if (kbLayoutAttr === 'laptop' || kbLayoutAttr === '108') {
       void applySettingsPatch({ keyboardLayout: kbLayoutAttr });
       closeContextMenu();
       return;

@@ -17,7 +17,7 @@ catAudio.setEnabled(false);host.setPrivacyMode(true);host.start();
 function apply(){
   const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
   if(skin)host.setCatAppearance(skin.id,skin);
-  host.setKeyboardConfig(settings.keyboardLayout||'65',settings.keyboardOrientation||'cat');
+  host.setKeyboardConfig(settings.keyboardLayout==='108'?'108':'laptop',settings.keyboardOrientation||'cat');
   host.setKeyboardColors(settings.keyboardColors||{});
   host.showKeyBubbles=settings.showKeyBubbles!==false;
   host.bubbleInputMode=settings.bubbleInputMode||'auto';

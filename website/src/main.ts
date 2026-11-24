@@ -15,7 +15,7 @@ function initPlayground(): void {
   if (!canvas || !viewport) return;
 
   const engine = new RendererHost(canvas, { embedded: true });
-  let currentLayout: KeyboardLayoutId = '65';
+  let currentLayout: KeyboardLayoutId = 'laptop';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
   // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英／注音。
@@ -26,7 +26,7 @@ function initPlayground(): void {
   const statusPill = document.getElementById('stage-status-pill');
   const updateStatusPill = () => {
     if (!statusPill) return;
-    const layoutText = currentLayout === '108' ? '108 全尺寸' : '65% 緊湊';
+    const layoutText = currentLayout === '108' ? '全108鍵' : '筆電鍵盤';
     const orientText = currentOrient === 'viewer' ? '面向觀眾' : '面向貓咪';
     statusPill.textContent = `${layoutText} · ${orientText}`;
   };
@@ -97,7 +97,7 @@ function initPlayground(): void {
 
   document.querySelectorAll('[data-layout]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const val = (btn as HTMLElement).dataset.layout === '108' ? '108' : '65';
+      const val = (btn as HTMLElement).dataset.layout === '108' ? '108' : 'laptop';
       setLayout(val);
     });
   });

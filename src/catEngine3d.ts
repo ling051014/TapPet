@@ -1568,7 +1568,7 @@ export class KuroCatEngine3D {
   /** 官網使用同一個離屏 WebGL 引擎逐款產生外觀圖；不啟動全域事件或動畫迴圈。 */
   public captureAppearancePreview(skin: CatSkinConfig): string {
     this.setCatSkin(skin);
-    this.setKeyboardConfig('65', 'cat');
+    this.setKeyboardConfig('laptop', 'cat');
     this.resize();
     // 這個方法只供獨立預覽實例使用；保持待機，避免隨機動作影響外觀對照。
     this.idleAct = null;
@@ -2061,8 +2061,8 @@ export class KuroCatEngine3D {
     const az = (this.sOrbitAz.step(this.orbitAzimuthTarget, dt) * Math.PI) / 180;
     const el = (this.sOrbitEl.step(this.orbitElevTarget, dt) * Math.PI) / 180;
     const is108 = this.desk.getLayoutId() === '108';
-    const baseDist = is108 ? 9.7 : 8.1;
-    const reqHalfW = is108 ? 1.98 : 1.56;
+    const baseDist = is108 ? 9.7 : 8.7;
+    const reqHalfW = is108 ? 1.98 : 1.75;
     const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
     const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
     const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);

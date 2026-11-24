@@ -21,7 +21,7 @@ export class RendererHost {
   private running = false;
   private skin: CatSkinConfig = DEFAULT_BUILTIN_CATS[0];
   private keyboardColors=normalizeKeyboardColors();
-  private layout: KeyboardLayoutId = '65';
+  private layout: KeyboardLayoutId = 'laptop';
   private orientation: KeyboardOrientation = 'cat';
   private scale = 1;
   private performance: RenderPerformance = 'auto';
@@ -134,9 +134,9 @@ export class RendererHost {
   }
   setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.original.setKeyboardColors(this.keyboardColors);this.three?.setKeyboardColors(this.keyboardColors);}
   setKeyboardConfig(layout:KeyboardLayoutId,orientation:KeyboardOrientation):void {
-    this.layout=layout; this.orientation=orientation;
-    this.original.setKeyboardConfig(layout,orientation);
-    this.three?.setKeyboardConfig(layout,orientation);
+    this.layout=layout==='108'?'108':'laptop'; this.orientation=orientation;
+    this.original.setKeyboardConfig(this.layout,orientation);
+    this.three?.setKeyboardConfig(this.layout,orientation);
   }
   setRenderScale(scale:number):void { this.scale=scale; this.original.setRenderScale(scale);this.three?.setRenderScale(scale); }
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }

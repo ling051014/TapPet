@@ -65,7 +65,7 @@ export function initStateGallery(): void {
     try {
       const engine = new KuroCatEngine(canvas, { embedded: true, snapshot: true });
       engine.setCatAppearance(skin.id, skin);
-      engine.setKeyboardConfig('65', 'cat');
+      engine.setKeyboardConfig('laptop', 'cat');
       engine.renderStatePreview(job.stateId);
       job.img.src = canvas.toDataURL('image/webp', 0.86);
       job.img.classList.add('ready');
@@ -177,7 +177,7 @@ export function initStateGallery(): void {
     const heading = document.createElement('h3');
     heading.textContent = `${skin.emoji || '🐱'} ${skin.name}`;
     const meta = document.createElement('span');
-    meta.textContent = `${STATES.length} 種預覽狀態 · 65% 鍵盤`;
+    meta.textContent = `${STATES.length} 種預覽狀態 · 筆電鍵盤`;
     header.append(heading, meta);
     const grid = document.createElement('div');
     grid.className = 'state-shot-grid';

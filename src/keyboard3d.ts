@@ -290,7 +290,7 @@ export class KeyboardAndMouse3D {
   private readonly shadowTex = makeSoftShadowTexture();
 
   private keys = new Map<string, KeyEntry3D>();
-  private layoutId: KeyboardLayoutId = '65';
+  private layoutId: KeyboardLayoutId = 'laptop';
   private orientation: KeyboardOrientation = 'cat';
   private hitColor = new THREE.Color('#d4f044');
   private rightBtnColor = new THREE.Color('#ff7b3b');
@@ -480,7 +480,7 @@ export class KeyboardAndMouse3D {
     this.deskGroup.add(this.mouseGroup);
 
     scene.add(this.deskGroup);
-    this.rebuildBoard('65', 'cat');
+    this.rebuildBoard('laptop', 'cat');
   }
 
   public setAccentColors(primaryHex: string, rightHex: string): void {
@@ -530,16 +530,16 @@ export class KeyboardAndMouse3D {
     this.mouseLabelLMat.needsUpdate = true;
     this.mouseLabelRMat.needsUpdate = true;
 
-    const U = is108 ? 0.122 : 0.150;
+    const U = is108 ? 0.122 : 0.132;
     const CAP = U * 0.87;
     const W = layout.totalUnits * U + 0.14;
     const D = layout.totalRows * U + 0.14;
     this.boardWidth = W;
     this.boardH = 0.112;
-    this.capH = is108 ? 0.048 : 0.056;
+    this.capH = is108 ? 0.048 : 0.042;
 
     this.boardGroup.position.set(is108 ? 0.24 : 0.24, 0.015, 1.08);
-    this.mouseHome.set(is108 ? -1.46 : -1.16, 0.015, 0.96);
+    this.mouseHome.set(is108 ? -1.46 : -1.30, 0.015, 0.96);
 
     // Soft grounded desk shadow under keyboard (replaces KeyCat white sticker halo!)
     const kbShadow = new THREE.Mesh(
@@ -583,9 +583,9 @@ export class KeyboardAndMouse3D {
 
       const cap = new THREE.Mesh(this.capGeo, [sideMat, topMat, this.capBottomMat]);
       cap.scale.set(
-        Math.max(0.06, spec.uWidth * U - (U - CAP)),
+        Math.max(is108?0.06:0.025, spec.uWidth * U - (U - CAP)),
         this.capH,
-        Math.max(0.06, rSpan * U - (U - CAP)),
+        Math.max(is108?0.06:0.025, rSpan * U - (U - CAP)),
       );
 
       const holder = new THREE.Group();

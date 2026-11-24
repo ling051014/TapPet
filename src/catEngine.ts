@@ -1,7 +1,7 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
-  KEYBOARD_KEYS_65,
+  KEYBOARD_KEYS_LAPTOP,
   KEYBOARD_KEYS_108,
   getKeyboardLayout,
   type KeySpec,
@@ -111,7 +111,7 @@ export class KuroCatEngine {
   public privacyMode = false;
   public catBreed: CatBreed = 'black';
   public customSkin: ResolvedSkin | null = null;
-  public keyboardLayout: KeyboardLayoutId = '65';
+  public keyboardLayout: KeyboardLayoutId = 'laptop';
   public keyboardOrientation: KeyboardOrientation = 'cat';
   private renderScale = 1.0;
   private embedded = false;
@@ -170,17 +170,17 @@ export class KuroCatEngine {
     } else {
       this.logicalW = 420;
       this.logicalH = 440;
-      this.catCenterX = 196;
-      // 保留原坐姿比例，後腳與鍵盤有小段空間容納前腳。
+      this.catCenterX = 217;
+      // 保留 420×440 桌寵尺寸，筆電鍵盤採較寬的六排緊湊配列。
       this.catTopY = 76;
       this.catBaseY = 302;
-      this.kbCenterX = 214;
-      this.kbCenterY = 366;
-      this.kbWidth = 266;
-      this.kbHeight = 74;
+      this.kbCenterX = 241;
+      this.kbCenterY = 370;
+      this.kbWidth = 306;
+      this.kbHeight = 90;
       this.kbTiltRad = 0;
-      this.mouseBaseX = 46;
-      this.mouseBaseY = 351;
+      this.mouseBaseX = 42;
+      this.mouseBaseY = 358;
     }
   }
 
@@ -203,10 +203,12 @@ export class KuroCatEngine {
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
   /** 以實際 2D 鍵盤繪圖產生配色縮圖。 */
   public captureKeyboardPreview(colors:Partial<KeyboardColors>):string{
-    this.setKeyboardConfig('65','viewer');this.setKeyboardColors(colors);
+    this.setKeyboardConfig('laptop','viewer');this.setKeyboardColors(colors);
     const image=document.createElement('canvas');image.width=320;image.height=128;
     const ctx=image.getContext('2d')!;
-    ctx.translate(image.width/2-this.kbCenterX,image.height/2-this.kbCenterY);
+    const fit=Math.min(1,(image.width-16)/(this.kbWidth*1.10+8));
+    ctx.translate(image.width/2,image.height/2);ctx.scale(fit,fit);
+    ctx.translate(-this.kbCenterX,-this.kbCenterY);
     this.drawKeyboard(ctx);return image.toDataURL('image/png');
   }
   /** 從正式 2D 畫法裁切頭像，而不是使用 emoji 或另一套插畫。 */
@@ -219,7 +221,7 @@ export class KuroCatEngine {
     return portrait.toDataURL('image/png');
   }
   public setKeyboardConfig(layout: KeyboardLayoutId, orientation: KeyboardOrientation): void {
-    const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : '65';
+    const nextLayout: KeyboardLayoutId = layout === '108' ? '108' : 'laptop';
     const nextOrientation: KeyboardOrientation = orientation === 'viewer' ? 'viewer' : 'cat';
     const layoutChanged = this.keyboardLayout !== nextLayout;
     const orientationChanged = this.keyboardOrientation !== nextOrientation;
@@ -242,24 +244,24 @@ export class KuroCatEngine {
     }
   }
 
-  // 動態邏輯尺寸（65% 緊湊版為 420×440；108 鍵全尺寸版為 540×456）
+  // 動態邏輯尺寸（筆電鍵盤為 420×440；全108鍵為 540×456）
   private logicalW = 420;
   private logicalH = 440;
-  private catCenterX = 196;
+  private catCenterX = 217;
   private catTopY = 76;
   private catBaseY = 302;
   private readonly catHeight = 226;
 
   // 坐在貓咪下方的機械鍵盤底座
-  private kbCenterX = 214;
-  private kbCenterY = 366;
-  private kbWidth = 266;
-  private kbHeight = 74;
+  private kbCenterX = 241;
+  private kbCenterY = 370;
+  private kbWidth = 306;
+  private kbHeight = 90;
   private kbTiltRad = 0;
 
   // 鍵盤左側、依實際比例繪製的白色橢圓滑鼠
-  private mouseBaseX = 46;
-  private mouseBaseY = 351;
+  private mouseBaseX = 42;
+  private mouseBaseY = 358;
   private mouseOffsetX = 0;
   private mouseOffsetY = 0;
   private mouseTargetOffsetX = 0;
@@ -365,7 +367,7 @@ export class KuroCatEngine {
     this.ctx = ctx;
     this.interaction.begin(performance.now());
 
-    for (const k of KEYBOARD_KEYS_65) {
+    for (const k of KEYBOARD_KEYS_LAPTOP) {
       this.keyAnims.set(k.id, { pressed: false, pressAmount: 0, lastHitAt: -10000 });
     }
     for (const k of KEYBOARD_KEYS_108) {
@@ -795,7 +797,7 @@ export class KuroCatEngine {
         ? isCatFacing
           ? 12.2
           : 8.4
-        : 7.5;
+        : isCatFacing ? layout.totalUnits-7.5 : 7.5;
 
     if (spec.id === 'space') {
       if (activelyMousing) {
@@ -1031,7 +1033,7 @@ export class KuroCatEngine {
     const sin = Math.sin(pitch);
     const cos = Math.cos(pitch);
     const focal = 820;
-    const halfDepth = this.keyboardLayout === '108' ? 69 : 54;
+    const halfDepth = this.keyboardLayout === '108' ? 69 : 63;
     const wallHeight = this.keyboardLayout === '108' ? 8 : 6;
     // 維持原本的鍵盤前緣寬度與靠貓咪的後緣位置。
     const nearScale = focal / (focal - halfDepth * cos - wallHeight * sin);
@@ -2890,7 +2892,7 @@ export class KuroCatEngine {
     ctx.stroke();
 
     // 遠排先畫、近排後畫，前排鍵帽自然遮住後排鍵帽的部分立面。
-    // 65%/108 鍵及兩個方向都保留完整鍵數、鍵位及按壓事件。
+    // 筆電鍵盤／全108鍵及兩個方向都保留各自實體鍵位與按壓事件。
     const orderedKeys = [...layout.keys].sort((a, b) => {
       const row = (k: KeySpec) => {
         const y = k.rowY ?? k.row;
