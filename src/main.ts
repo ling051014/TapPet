@@ -749,4 +749,35 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+// Verify an actual rendered frame before reporting the packaged desktop ready.
+// The settings window must also populate its real appearance controls.
+async function reportStartupReady():Promise<void>{
+  for(let attempt=0;attempt<100;attempt++){
+    if(isSettingsWindow){
+      const breeds=breedPillsEl.querySelectorAll('.breed-pill').length;
+      const palettes=document.querySelectorAll('#keyboard-colors .keyboard-choice').length;
+      if(!menuEl.classList.contains('hidden')&&breeds>=8&&palettes>=8){
+        await invoke('report_ui_ready');return;
+      }
+    }else if(canvas.width>0&&canvas.height>0){
+      const context=canvas.getContext('2d');
+      const pixels=context?.getImageData(0,0,canvas.width,canvas.height).data;
+      if(pixels){
+        let opaque=0;
+        for(let i=3;i<pixels.length;i+=4){if(pixels[i]>32&&++opaque>50)break;}
+        if(opaque>50){await invoke('report_ui_ready');return;}
+      }
+      // Existing users can start in 3D. A clean CI profile uses 2D, where actual
+      // nontransparent pixels above are required before a ZIP is released.
+      if(engine.renderMode==='3d'&&document.querySelector('canvas[data-renderer="3d"]')){
+        await invoke('report_ui_ready');return;
+      }
+    }
+    await new Promise(resolve=>window.setTimeout(resolve,150));
+  }
+  throw Error('啟動後未成功呈現桌寵或設定內容');
+}
+void bootstrap().then(reportStartupReady).catch(error=>{
+  console.error('KuroCat-TW startup error',error);
+  void invoke('report_ui_error',{message:String(error)}).catch(()=>{});
+});

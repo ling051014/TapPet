@@ -331,7 +331,10 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         .on_menu_event(move |app, event| {
             let state = app.state::<AppState>();
             match event.id().as_ref() {
-                "open_settings" => { let _=crate::show_settings_window(app); }
+                "open_settings" => {
+                    let handle=app.clone();
+                    std::thread::spawn(move||{if let Err(e)=crate::show_settings_window(&handle){eprintln!("{e}");}});
+                }
                 "toggle_show" => {
                     let on_top = state.settings.lock().unwrap().always_on_top;
                     if state.paused_guard.load(std::sync::atomic::Ordering::SeqCst) {

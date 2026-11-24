@@ -181,8 +181,16 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
 
 /// 獨立設定視窗放在桌寵左側，左側不足時放右側；不改變桌寵的位置或縮放。
 pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
-    let win=app.get_webview_window("settings").ok_or("設定視窗不存在")?;
-    if win.is_visible().unwrap_or(false) { win.set_focus().map_err(|e|e.to_string())?; return Ok(()); }
+    // Only create on demand, outside synchronous UI handlers. Both WebViews use
+    // exactly the same browser arguments with the shared WebView2 environment.
+    static OPEN_LOCK: Mutex<()> = Mutex::new(());
+    let _guard=OPEN_LOCK.lock().map_err(|e|e.to_string())?;
+    let win=if let Some(win)=app.get_webview_window("settings"){win}else{
+        let cfg=app.config().app.windows.iter().find(|w|w.label=="settings").ok_or("找不到設定視窗配置")?;
+        tauri::WebviewWindowBuilder::from_config(app,cfg).map_err(|e|e.to_string())?
+            .build().map_err(|e|format!("無法建立設定視窗：{e}"))?
+    };
+    if win.is_visible().unwrap_or(false) { let _=win.set_focus(); return Ok(()); }
     if let Some(pet)=app.get_webview_window("main") {
         if let (Ok(p),Ok(ps),Ok(ws),Ok(Some(m)))=(pet.outer_position(),pet.outer_size(),win.outer_size(),pet.current_monitor()) {
             let a=m.work_area();
@@ -197,11 +205,59 @@ pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
         }
     }
     win.show().map_err(|e|e.to_string())?;
-    win.set_focus().map_err(|e|e.to_string())
+    let _=win.set_focus();
+    Ok(())
 }
 
 #[tauri::command]
-fn open_settings_window(app: AppHandle) -> Result<(), String> { show_settings_window(&app) }
+async fn open_settings_window(app: AppHandle) -> Result<(), String> {
+    show_settings_window(&app)
+}
+
+// 僅保留啟動階段診斷；不記錄輸入內容。CI 透過環境變數使用獨立暫存目錄。
+fn startup_log_path() -> std::path::PathBuf {
+    std::env::var_os("KUROCAT_STARTUP_SMOKE_DIR").map(std::path::PathBuf::from)
+        .unwrap_or_else(config::app_data_dir).join("startup.log")
+}
+fn startup_note(message:&str){
+    use std::io::Write;
+    let path=startup_log_path();
+    if let Some(parent)=path.parent(){let _=std::fs::create_dir_all(parent);}
+    if let Ok(mut file)=std::fs::OpenOptions::new().create(true).append(true).open(path){
+        let _=writeln!(file,"{message}");
+    }
+}
+fn start_startup_log(){
+    let path=startup_log_path();
+    if let Some(parent)=path.parent(){let _=std::fs::create_dir_all(parent);}
+    let _=std::fs::write(path,format!("KuroCat-TW v{} starting\n",updater::CURRENT_VERSION));
+    let previous=std::panic::take_hook();
+    std::panic::set_hook(Box::new(move|info|{
+        startup_note(&format!("panic: {info}"));
+        previous(info);
+    }));
+}
+#[tauri::command]
+fn report_ui_error(window:tauri::WebviewWindow,message:String){
+    if matches!(window.label(),"main"|"settings"){
+        startup_note(&format!("{} startup error: {}",window.label(),message.chars().take(500).collect::<String>()));
+    }
+}
+#[tauri::command]
+fn report_ui_ready(app:AppHandle,window:tauri::WebviewWindow){
+    if !matches!(window.label(),"main"|"settings"){return;}
+    startup_note(&format!("{}-ready",window.label()));
+    // The packaged-EXE smoke test also exercises the second WebView. Ordinary
+    // users still open settings themselves; this branch never runs by default.
+    if window.label()=="main" && std::env::var_os("KUROCAT_STARTUP_SMOKE_DIR").is_some(){
+        static ONCE:AtomicBool=AtomicBool::new(false);
+        if !ONCE.swap(true,Ordering::SeqCst){
+            std::thread::spawn(move||{
+                if let Err(e)=show_settings_window(&app){startup_note(&format!("settings startup error: {e}"));}
+            });
+        }
+    }
+}
 
 #[tauri::command]
 fn set_menu_open(state: State<'_, AppState>, open: bool) {
@@ -1070,6 +1126,7 @@ fn start_hit_test_loop(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    start_startup_log();
     #[cfg(windows)]
     win_wait_for_previous_pid_if_requested();
 
@@ -1140,7 +1197,9 @@ pub fn run() {
             displays::watch(handle.clone());
             game_detect::start_game_detection_watcher(handle.clone(),settings_for_setup.clone(),paused_for_setup.clone());
             handle.listen("kuro-game-active", |ev| { if let Ok(data)=serde_json::from_str::<serde_json::Value>(ev.payload()){obs::broadcast("game",if data.get("active").and_then(|v|v.as_bool())==Some(true){"true"}else{"false"});} });
+            startup_note("main-window-created");
             tray::setup_tray(&handle, &s)?;
+            startup_note("tray-created");
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
@@ -1214,6 +1273,8 @@ pub fn run() {
             get_app_version,
             update_settings,
             open_settings_window,
+            report_ui_error,
+            report_ui_ready,
             set_menu_open,
             set_dragging,
             set_update_banner_open,
@@ -1320,5 +1381,18 @@ mod windows_zorder_tests {
 
         // 確認權限提升狀態查詢可安全執行且不會觸發 panic
         let _ = win_is_elevated();
+    }
+}
+
+#[cfg(test)]
+mod startup_window_tests {
+    #[test]
+    fn settings_are_lazy_and_webview_browser_arguments_match(){
+        let cfg:serde_json::Value=serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows=cfg["app"]["windows"].as_array().unwrap();
+        let main=windows.iter().find(|v|v["label"]=="main").unwrap();
+        let settings=windows.iter().find(|v|v["label"]=="settings").unwrap();
+        assert_eq!(settings["create"],false);
+        assert_eq!(settings["additionalBrowserArgs"],main["additionalBrowserArgs"]);
     }
 }

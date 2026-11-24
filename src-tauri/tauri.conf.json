@@ -42,7 +42,9 @@
         "alwaysOnTop": false,
         "skipTaskbar": false,
         "visible": false,
-        "focus": false
+        "focus": false,
+        "create": false,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required"
       }
     ],
     "security": {
