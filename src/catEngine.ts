@@ -13,6 +13,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
+import { isTailKey, type TailKeyMode } from './tailKeys';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -123,6 +124,8 @@ export class KuroCatEngine {
     this.privacyMode = active;
     if (active) {
       this.interaction.reset();
+      this.tailHeld.clear();
+      this.tailPressWeight=0;
       this.heldKeys = { left: null, right: null, hind: null };
       this.leftPaw.mode = 'idle';
       this.rightPaw.mode = 'idle';
@@ -306,6 +309,19 @@ export class KuroCatEngine {
   private hindFootVel: Vec2 = { x: 0, y: 0 };
   private hindFootTarget: Vec2 = { x: 0, y: 0 };
   private hindFootAlpha = 0;
+  private tailKeyMode: TailKeyMode = 'off';
+  private tailKeyIds = new Set<string>();
+  private tailHeld = new Map<number,KeySpec>();
+  private tailPressTarget: Vec2 = {x:0,y:0};
+  private tailPressPos: Vec2 = {x:0,y:0};
+  private tailPressVel: Vec2 = {x:0,y:0};
+  private tailPressWeight = 0;
+
+  public setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
+    const normalized = new Set(ids.map(x=>x.trim().toLowerCase()).filter(Boolean));
+    if(mode===this.tailKeyMode && normalized.size===this.tailKeyIds.size && [...normalized].every(x=>this.tailKeyIds.has(x)))return;
+    this.clearHeldInputs();this.tailKeyMode=mode;this.tailKeyIds=normalized;
+  }
   private petHeadEnergy = 0;
   private petBodyEnergy = 0;
   private lastPetSparkleAt = -100000;
@@ -445,11 +461,12 @@ export class KuroCatEngine {
   public renderStatePreview(state: PreviewStateId): void {
     const now = performance.now();
     const statesWithBubbles: PreviewStateId[] = [
-      'typing', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle',
+      'typing', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
     ];
     this.showKeyBubbles = statesWithBubbles.includes(state);
     this.setPrivacyMode(false);
     this.clearHeldInputs();
+    this.setTailKeyConfig('off',[]);
     this.onWindowCursor(0.5, 0.5, false);
     this.interaction.begin(state === 'sleep' ? now - 90000 : now);
 
@@ -490,6 +507,10 @@ export class KuroCatEngine {
         // 左右前腳分別按 L、A，第三個 D 由右後腳按下；
         // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
         press(0x4c, 0x44, 0x41);
+        break;
+      case 'tail-key':
+        this.setTailKeyConfig('custom',['enter']);
+        press(0x0d);
         break;
       case 'combo':
         // 左前爪握滑鼠、右前爪按 D、右後腳按 A（各有獨立鍵位）。
@@ -675,6 +696,14 @@ export class KuroCatEngine {
       anim.lastHitAt = now;
     }
 
+    if (isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)) {
+      this.tailHeld.set(vk,spec);
+      if (!repeat && this.showKeyBubbles) {
+        const label=formatBubbleForVk(vk,spec,this.bubbleInputMode==='zhuyin'||(this.bubbleInputMode==='auto'&&imeZhuyin===true));
+        if(label)this.spawnBubble(label,spec.id==='space',this.getKeyWorldCenter(spec).x,now);
+      }
+      return;
+    }
     if (repeat) return;
 
     this.lastAnyKeyAt = now;
@@ -783,6 +812,7 @@ export class KuroCatEngine {
   /** 網頁預覽失去焦點時，清除未收到放開事件的暫存按鍵。 */
   public clearHeldInputs(): void {
     this.interaction.reset();
+    this.tailHeld.clear();
     this.heldKeys = { left: null, right: null, hind: null };
     for (const anim of this.keyAnims.values()) anim.pressed = false;
     this.mouseLeftDown = this.mouseRightDown = this.mouseMiddleDown = false;
@@ -792,6 +822,7 @@ export class KuroCatEngine {
 
   public onKeyUp(vk: number): void {
     this.interaction.keyUp(vk);
+    this.tailHeld.delete(vk);
     this.wakeRender();
     if (this.privacyMode) return;
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
@@ -1183,7 +1214,16 @@ export class KuroCatEngine {
     this.headYaw = behavior.headYaw;
     this.headPitch = behavior.headPitch;
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
-    this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout);
+    this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
+    const tailKey=[...this.tailHeld.values()].pop();
+    const tailActive=!!tailKey&&!this.privacyMode;
+    if(tailActive && tailKey){
+      this.tailPressTarget=this.getKeyWorldCenter(tailKey);
+      if(this.tailPressWeight<0.001){this.tailPressPos={...this.tailPressTarget};this.tailPressVel={x:0,y:0};}
+      this.followPawSmoothly(this.tailPressPos,this.tailPressTarget,this.tailPressVel,dt,28);
+    }
+    this.tailPressWeight+=(Number(tailActive)-this.tailPressWeight)*(1-Math.exp(-(tailActive?22:12)*dt));
+    if(!tailActive&&this.tailPressWeight<0.001)this.tailPressWeight=0;
     this.coordinateHeldPaws(dt, now, mouseEngaged);
     const wantSquint = this.petEnergy > 0.3 ? 1 : 0;
     this.squintAmount += (wantSquint - this.squintAmount) * (1 - Math.exp(-12 * dt));
@@ -1774,6 +1814,9 @@ export class KuroCatEngine {
     this.drawPaw(ctx, this.leftPaw, breath, 'resting');
     this.drawPaw(ctx, this.rightPaw, breath, 'resting');
     this.drawKeyboard(ctx);
+    if(this.tailPressWeight>0.001&&!this.privacyMode){
+      ctx.save();this.clipHindOutsideBody(ctx,breath);this.drawTail(ctx,true);ctx.restore();
+    }
 
     // 按鍵後腿連腳掌一次完整畫在鍵盤上層，不再拆成中間隔著鍵盤的兩層。
     this.drawHindFoot(ctx, breath);
@@ -1791,7 +1834,8 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawTail(ctx: CanvasRenderingContext2D): void {
+  private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
+    if(!activeLayer&&this.tailPressWeight>0.001&&!this.privacyMode)return;
     // 依照原始影片 0.3 秒畫面：尾巴從臀部稍高處水平伸出，再自然上彎成柔和的 S 形
     // 捕獵與打字時尾巴加快擺動，閒置時維持原有的柔和節奏。
     const tailSpeed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
@@ -1804,12 +1848,19 @@ export class KuroCatEngine {
     const startX = mix(x, this.catCenterX + 61);
     const startY = mix(y, this.catBaseY - 28);
     // 睡著的尾巴自然盤在臀部後方，不在底下多出像第三隻腳的細條。
-    const cp1X = mix(x + 34, this.catCenterX + 81);
-    const cp1Y = mix(y + 4 + gentleDrift * 0.25, this.catBaseY - 25);
-    const cp2X = mix(x + 38, this.catCenterX + 62);
-    const cp2Y = mix(y - 34 + gentleDrift * 0.45, this.catBaseY - 18);
-    const endX = mix(x + 70 + gentleDrift * 0.35, this.catCenterX + 36);
-    const endY = mix(y - 35 + gentleDrift, this.catBaseY - 17);
+    let cp1X = mix(x + 34, this.catCenterX + 81);
+    let cp1Y = mix(y + 4 + gentleDrift * 0.25, this.catBaseY - 25);
+    let cp2X = mix(x + 38, this.catCenterX + 62);
+    let cp2Y = mix(y - 34 + gentleDrift * 0.45, this.catBaseY - 18);
+    let endX = mix(x + 70 + gentleDrift * 0.35, this.catCenterX + 36);
+    let endY = mix(y - 35 + gentleDrift, this.catBaseY - 17);
+    if(activeLayer){
+      const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
+      const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
+      cp1X=lerp(cp1X,Math.max(startX+30,tx+18)); cp1Y=lerp(cp1Y,startY+18);
+      cp2X=lerp(cp2X,Math.max(startX+16,tx+25)); cp2Y=lerp(cp2Y,ty-22);
+      endX=lerp(endX,tx);endY=lerp(endY,ty);
+    }
 
     ctx.save();
     ctx.lineCap = 'round';

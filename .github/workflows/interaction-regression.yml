@@ -345,7 +345,7 @@ jobs:
           import assert from 'node:assert/strict';
           mkdirSync('interaction-preview', {recursive:true});
           mkdirSync('assets', {recursive:true});
-          const browser=await chromium.launch({headless:true});
+          const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
           const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
           const errors=[];
           page.on('pageerror', e => errors.push(e.message));
@@ -1230,6 +1230,29 @@ jobs:
             return tests;
           });
           console.log('固定鍵位氣泡驗收：'+bubbleResults.join(', '));
+          // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
+          const tail=await page.evaluate(async()=>{
+            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const c=document.createElement('canvas');c.width=540;c.height=456;
+            const e=new KuroCatEngine(c,{embedded:true,snapshot:true});
+            e.renderStatePreview('tail-key');
+            if(e.tailPressWeight<0.8 || e.tailHeld.size!==1 || e.heldKeys.left || e.heldKeys.right || e.heldKeys.hind)throw Error('尾巴鍵位錯誤');
+            e.onKeyUp(0x0d);for(let i=0;i<90;i++)e.update(1/60,performance.now()+i*1000/60);
+            if(e.tailHeld.size||e.tailPressWeight>0.01)throw Error('尾巴未放開');
+            return true;
+          });
+          assert(tail);
+          // 透過正式網頁切換與 WebGL 畫布做 smoke test，2D 預覽不得被覆蓋。
+          await page.locator('[data-web-render-mode="3d"]').click();
+          await page.waitForFunction(()=>document.getElementById('kurocat-canvas')?.dataset.renderMode==='3d',{},{timeout:45000});
+          await page.waitForTimeout(450);
+          await page.locator('#canvas-viewport').screenshot({path:'interaction-preview/3d-idle.png'});
+          await page.keyboard.down('a');await page.keyboard.down('s');await page.keyboard.down('d');
+          await page.waitForTimeout(300);
+          await page.locator('#canvas-viewport').screenshot({path:'interaction-preview/3d-three-keys.png'});
+          await page.keyboard.up('d');await page.keyboard.up('s');await page.keyboard.up('a');
+          await page.locator('[data-web-render-mode="2d"]').click();
+          await page.waitForFunction(()=>document.getElementById('kurocat-canvas')?.dataset.renderMode==='2d');
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
           console.log('輸入互動測試與六款桌寵獨立 JPG 產圖完成');

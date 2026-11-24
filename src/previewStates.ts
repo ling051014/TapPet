@@ -9,6 +9,7 @@ export const PREVIEW_STATES = [
   { id: 'look-down', name: '右下追視', detail: '頭部、耳朵與眼睛視差' },
   { id: 'typing', name: '打字', detail: '前爪敲擊、身體節奏及鍵帽' },
   { id: 'three-keys', name: '三鍵齊按', detail: '雙前爪與第三隻後腳分工' },
+  { id: 'tail-key', name: '尾巴按鍵', detail: '自訂尾巴鍵位；保留雙前爪及第三隻後腳分工' },
   { id: 'combo', name: '鍵鼠並用', detail: '滑鼠與鍵盤同時操作' },
   { id: 'hunt', name: '捕獵', detail: '大圓瞳、伏身與甩尾' },
   { id: 'mouse-left', name: '滑鼠左鍵', detail: '左鍵獨立高亮及按壓' },

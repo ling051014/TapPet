@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
 import type { KeyboardOrientation } from './catEngine';
-import { DEFAULT_TAIL_KEY_IDS, type TailKeyMode } from './tailKeys';
+import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
 import { PetStrokeGate, frameIntervalMs, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
@@ -1595,11 +1595,10 @@ export class KuroCatEngine3D {
   }
 
   public setTailKeyConfig(mode: TailKeyMode, keyIds: readonly string[]): void {
-    this.tailKeyMode =
-      mode === 'custom' || mode === 'edge' || mode === 'off' ? mode : 'smart';
-    this.tailKeyIdSet = new Set(
-      (Array.isArray(keyIds) ? keyIds : []).map((id) => String(id).trim().toLowerCase()).filter(Boolean),
-    );
+    const normalized = new Set((Array.isArray(keyIds)?keyIds:[]).map(id=>String(id).trim().toLowerCase()).filter(Boolean));
+    if (mode===this.tailKeyMode&&normalized.size===this.tailKeyIdSet.size&&[...normalized].every(x=>this.tailKeyIdSet.has(x))) return;
+    this.clearHeldInputs();
+    this.tailKeyMode=mode; this.tailKeyIdSet=normalized;
     if (this.tailKeyMode === 'off') {
       this.clearHeldInputs();
       this.tailTap.down = false;
@@ -1747,9 +1746,7 @@ export class KuroCatEngine3D {
     const burst = this.strokes.filter((t) => this.elapsed - t < 0.18).length;
     if (burst >= 4) this.pokeAnnoy(0.32);
     const label = formatBubbleForVk(vk, k.spec, this.bubbleInputMode === 'zhuyin' || (this.bubbleInputMode === 'auto' && imeZhuyin === true));
-    const useTail = this.tailKeyMode === 'custom' ? this.tailKeyIdSet.has(k.spec.id)
-      : !this.isCross && this.tailKeyMode !== 'off' &&
-        (this.desk.isRightEdgeTailKey(k.spec.id) || (this.tailKeyMode === 'smart' && (k.spec.id === 'space' || k.spec.id === 'enter')));
+    const useTail = isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation());
     this.desk.setKeyDown(k.spec.id, true);
     if (useTail) {
       this.tailHeld.set(vk, k.spec.id);

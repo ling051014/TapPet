@@ -140,7 +140,7 @@ export class RendererHost {
   setCollar(color:CollarColorId):void { this.collar=color;this.three?.setCollar(color); }
   setHeadphones(active:boolean):void { this.headphones=active;this.three?.setHeadphones(active); }
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
-    this.tailMode=mode;this.tailIds=[...ids];this.three?.setTailKeyConfig(mode,ids);
+    this.tailMode=mode;this.tailIds=[...ids];this.original.setTailKeyConfig(mode,ids);this.three?.setTailKeyConfig(mode,ids);
   }
   setPrivacyMode(active:boolean):void { this._privacy=active;this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
   clearHeldInputs():void {this.original.clearHeldInputs();this.three?.clearHeldInputs();}

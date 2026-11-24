@@ -117,12 +117,12 @@ export class InteractionBehavior {
     this.combo = false;
   }
 
-  chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId): InteractionKeys {
+  chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId, excludedIds: ReadonlySet<string> = new Set()): InteractionKeys {
     const recent = [...this.held.values()].sort((a, b) => b.order - a.order);
     const unique: KeySpec[] = [];
     const ids = new Set<string>();
     for (const item of recent) {
-      if (!ids.has(item.spec.id)) {
+      if (!ids.has(item.spec.id) && !excludedIds.has(item.spec.id)) {
         unique.push(item.spec);
         ids.add(item.spec.id);
       }
