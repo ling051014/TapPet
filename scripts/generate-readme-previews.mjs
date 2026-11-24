@@ -1,3 +1,4 @@
+// 角色毛色與連續前掌更新：重新生成兩種渲染模式全狀態預覽。
 import {chromium} from 'playwright';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import path from 'node:path';

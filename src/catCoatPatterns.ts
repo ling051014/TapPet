@@ -13,6 +13,8 @@ export const TABBY_FOREHEAD=[
 ] as const;
 
 // 不規則毛色邊界：依穩定的低頻曲線形成圓潤斑塊，不使用顆粒雜訊或生硬圓形。
+// 共用腕部色帶：短而柔和，不把白毛拉成整段灰色漸層。
+export const PAW_COAT_BLEND={start:.73,end:.87} as const;
 export const COAT_PATCH_WAVE={a:.085,b:.055} as const;
 export function coatPatchRadius(angle:number,phase:number):number{
   return 1+COAT_PATCH_WAVE.a*Math.sin(3*angle+phase)+COAT_PATCH_WAVE.b*Math.cos(5*angle-phase);

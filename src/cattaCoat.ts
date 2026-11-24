@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type {FurPalette3D} from './furShader3d';
-import {traceCattaLeaf,CATTA_TABBY_MARKS,CATTA_CALICO_BODY,CATTA_CALICO_HEAD} from './catCoatPatterns';
+import {traceCattaLeaf,traceCoatPatch,CATTA_TABBY_MARKS,CATTA_CALICO_BODY,CATTA_CALICO_HEAD} from './catCoatPatterns';
 const TEX=256;
 const mkTex=()=>{
   const canvas=document.createElement('canvas');canvas.width=canvas.height=TEX;
@@ -15,7 +15,7 @@ const mkTex=()=>{
 };
 const blob=(g:CanvasRenderingContext2D,u:number,v:number,ru:number,rv:number,color:string,rot=0)=>{
   g.fillStyle=color;
-  for(const du of [-1,0,1]){g.beginPath();g.ellipse((u+du)*TEX,(1-v)*TEX,ru*TEX,rv*TEX,rot,0,7);g.fill();}
+  for(const du of [-1,0,1]){traceCoatPatch(g,(u+du)*TEX,(1-v)*TEX,ru*TEX,rv*TEX,rot,u*5+v*3);g.fill();}
 };
 export class CattaCoatTextures{
   readonly body=mkTex();readonly head=mkTex();

@@ -960,6 +960,7 @@ export class KuroCatEngine3D {
         () => 0.006,
       );
       this.scene.add(paw, tuckArc.mesh);
+      paw.visible=false; // 圓頭網格就是完整前掌，不再疊獨立球體。
       this.arms.push({
         s,
         limb,
@@ -2398,9 +2399,9 @@ export class KuroCatEngine3D {
       if(activeForLick){
         // Catta 原始舔爪目標，換算至目前頭部世界座標。
         this.headMount.updateWorldMatrix(true,false);
-        const goal=this.headMount.getWorldPosition(this.tmpV1);
-        goal.x+=.06*CATTA_UNIT;goal.y+=(-.5*CATTA_SHAPE.headSize-Math.sin(t*1000/140)*.06)*CATTA_UNIT;
-        goal.z+=.66*CATTA_SHAPE.headSize*CATTA_UNIT;
+        const goal=this.tmpV1.copy(this.cattaFace.tongue.position);
+        goal.y-=.13;goal.z+=.06;
+        this.cattaFace.root.localToWorld(goal);
         paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
       // Smoothly tuck sleek paws onto front tummy above the keyboard when calm/idle!
@@ -2430,13 +2431,16 @@ export class KuroCatEngine3D {
 
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
+      const section=torsoSection(arm.shoulderLocal.y);
+      arm.shoulderLocal.x=arm.s*section.width*.43;
+      arm.shoulderLocal.z=section.center+section.depth*.43;
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       arm.hand.copy(pawTrack.pos);
 
       const tuck = pawTrack.tuckWeight;
       const onMouse = arm.s < 0 && mousing;
       // Catta drawLimb 原始二次曲線：伸手距離及垂直落差共同決定手肘彎曲。
-      const tip=arm.hand.clone();tip.y+=.05*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.1*CATTA_SHAPE.footSize*CATTA_UNIT;
+      const tip=arm.hand.clone();tip.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
       const dx=tip.x-arm.shoulder.x,dz=tip.z-arm.shoulder.z,drop=arm.shoulder.y-tip.y;
       const slack=clamp(1-drop/(1.25*CATTA_UNIT),0,1),far=Math.hypot(dx,dz)/CATTA_UNIT;
       arm.c1.set(arm.shoulder.x+dx*.5+arm.s*(.1*slack+.04*far)*CATTA_UNIT,
@@ -2448,7 +2452,7 @@ export class KuroCatEngine3D {
       if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
-      },u=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*mix(1.6,.8,smoothstep(0,.8,u)));
+      },u=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u)));
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm
       const pawScale = mix(1.0, 0.94, tuck);

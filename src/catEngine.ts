@@ -1,6 +1,6 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, PetStrokeGate, type RenderPerformance } from './motion';
-import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf} from './catCoatPatterns';
+import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf,PAW_COAT_BLEND} from './catCoatPatterns';
 import {
   KEYBOARD_KEYS_LAPTOP,
   KEYBOARD_KEYS_108,
@@ -1490,7 +1490,8 @@ export class KuroCatEngine {
     const chestColor = skin?.bellyBibColor ?? armColor;
     coat.addColorStop(0, this.transparentFur(chestColor, 1-w));
     coat.addColorStop(0.22, armColor);
-    coat.addColorStop(mix(0.90,0.68), pawColor);
+    coat.addColorStop(mix(PAW_COAT_BLEND.start,.57),armColor);
+    coat.addColorStop(mix(PAW_COAT_BLEND.end,.78),pawColor);
     coat.addColorStop(1,pawColor);
     trace();ctx.closePath();
     ctx.fillStyle=coat;ctx.fill();
@@ -2560,6 +2561,7 @@ export class KuroCatEngine {
         continue;
       }
 
+      if(closedness>.82){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const openRy = Math.max(1.2, ry * (1 - closedness));
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75);
       ctx.rotate(curiousTilt);
@@ -3992,6 +3994,7 @@ export class KuroCatEngine {
         continue;
       }
 
+      if(closedness>.82){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const openRy = Math.max(1.2, ry * (1 - closedness));
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75);
       ctx.rotate(curiousTilt);
@@ -4077,8 +4080,8 @@ export class KuroCatEngine {
     // 只在肩膀內側融合原本的身體色，不改中段 armColor 或前掌色。
     coat.addColorStop(0, this.transparentFur(s.armColor));
     coat.addColorStop(0.28, s.armColor);
-    coat.addColorStop(0.72, s.armColor);
-    coat.addColorStop(0.94, s.pawColor);
+    coat.addColorStop(PAW_COAT_BLEND.start, s.armColor);
+    coat.addColorStop(PAW_COAT_BLEND.end, s.pawColor);
     coat.addColorStop(1, s.pawColor);
     ctx.fillStyle = coat;
     traceArmPath();
@@ -4165,7 +4168,7 @@ export class KuroCatEngine {
 
     const armCoat=ctx.createLinearGradient(sh.x,sh.y,cp.x,cp.y);
     armCoat.addColorStop(0,this.transparentFur(s.armColor));
-    armCoat.addColorStop(.32,s.armColor);armCoat.addColorStop(1,s.pawColor);
+    armCoat.addColorStop(.28,s.armColor);armCoat.addColorStop(PAW_COAT_BLEND.start,s.armColor);armCoat.addColorStop(PAW_COAT_BLEND.end,s.pawColor);armCoat.addColorStop(1,s.pawColor);
     ctx.strokeStyle = armCoat;
     ctx.lineWidth = 20;
     ctx.beginPath();

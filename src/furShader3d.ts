@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
-import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE} from './catCoatPatterns';
+import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE,PAW_COAT_BLEND} from './catCoatPatterns';
 import {CAT_HEAD_RADII,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET} from './catForm3d';
 import {CattaCoatTextures} from './cattaCoat';
 
@@ -483,9 +483,7 @@ export class FurShaderSystem {
         #endif
         vNormal=normalize(normalMatrix*drawNormal);
         vec4 mv = modelViewMatrix * vec4(drawPos, 1.0);
-        #ifdef ARM
-          ${ARM_ROOT_PUSH_GLSL}
-        #endif
+        // 前爪根部固定於身體，禁止依相機方向推移網格。
         vViewDir = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }
@@ -741,7 +739,7 @@ export class FurShaderSystem {
 
         #ifdef ARM
           // 手腕到腳掌用相同的毛色，避免管狀前臂接上一顆不同顏色的球。
-          col = mix(col,uPawColor,smoothstep(0.74,1.0,vAlong));
+          col = mix(col,uPawColor,smoothstep(${PAW_COAT_BLEND.start.toFixed(2)},${PAW_COAT_BLEND.end.toFixed(2)},vAlong));
         #endif
 
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)

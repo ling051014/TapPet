@@ -19,7 +19,10 @@ try{
    if(e.bodyGeo.attributes.position.count!==45*57+1||e.headMesh.geometry.parameters.widthSegments!==40||e.headMesh.geometry.parameters.heightSegments!==28)throw Error('未使用 Catta 原始 56×44 軀幹和 40×28 頭部');
    if(e.cattaFace.eyes.length!==2||e.cattaFace.eyes[0].iris.geometry.attributes.position.count!==193)throw Error('未接入 Catta 原始曲面眼睛');
    if(e.tailLimb.fill.mesh.geometry.attributes.position.count!==54*14||e.arms.some(a=>a.limb.fill.mesh.geometry.attributes.position.count!==54*14))throw Error('未接入 Catta 圓頭連續肢體網格');
-   for(const skin of BUILTIN_WEB_CATS){host.setCatAppearance(skin.id,skin);shots['catta-3d-'+skin.id]=frame();}
+   for(const skin of BUILTIN_WEB_CATS){host.setCatAppearance(skin.id,skin);shots['catta-3d-'+skin.id]=frame();
+      e.cattaFace.update(1,0,0,1,false,false,false,0,0);if(e.cattaFace.eyes.some(x=>x.iris.visible||x.rim.visible||x.pupil.visible||!x.lid.visible))throw Error('閉眼仍顯示橢圓眼部：'+skin.id);
+      if(e.arms.some(a=>a.paw.visible))throw Error('前掌仍疊加獨立網格');
+    }
    const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
    host.setCatAppearance(orange.id,orange);
    if(!e.furSystem.uniforms.uCattaCoat.value)throw Error('Catta 原始 UV 紋路未啟用');
@@ -28,7 +31,7 @@ try{
    if(headBefore.some((v,i)=>v!==h.array[i]))throw Error('頭部轉動牽扯網格');
    shots['catta-turn']=frame(1);
    e.clearHeldInputs();e.wake();e.idleAct={kind:'lick',t0:e.elapsed,dur:3.2,side:1};shots['catta-lick']=frame(60);
-   if(!e.cattaFace.tongue.visible)throw Error('舔爪動作未實際啟用');
+   if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
    if(e.cattaFace.tongue.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
