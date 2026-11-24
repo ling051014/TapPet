@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardAccentKey, isKeyboardBreathing, keyboardBreathingLevel, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -202,7 +202,7 @@ export class KuroCatEngine {
   private keyboardColors=normalizeKeyboardColors();
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
   /** 以實際 2D 鍵盤繪圖產生配色縮圖。 */
-  public captureKeyboardPreview(colors:Partial<KeyboardColors>):string{
+  public captureKeyboardPreview(colors:Partial<KeyboardColors>,phase=1.4):string{
     this.setKeyboardConfig('laptop','viewer');this.setKeyboardColors(colors);
     const image=document.createElement('canvas');image.width=320;image.height=96;
     const ctx=image.getContext('2d')!;
@@ -210,7 +210,7 @@ export class KuroCatEngine {
     ctx.translate(image.width/2,image.height/2);ctx.scale(fit,fit);
     ctx.translate(-this.kbCenterX,-this.kbCenterY);
     const previous=this.elapsed;
-    if(isKeyboardBreathing(this.keyboardColors))this.elapsed=1.4;
+    if(isKeyboardBreathing(this.keyboardColors))this.elapsed=phase;
     this.drawKeyboard(ctx);this.elapsed=previous;
     return image.toDataURL('image/png');
   }
@@ -2903,22 +2903,28 @@ export class KuroCatEngine {
       };
       return row(a) - row(b);
     });
+    if(breathing)for(const key of orderedKeys){
+      const {base}=this.getKeycapGeometry(this.getKeyFootprint(key),0);
+      const color=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
+      ctx.save();ctx.globalAlpha=.18+.70*breath;ctx.shadowColor=color;ctx.shadowBlur=2+5*breath;
+      this.roundedPolygon(ctx,[base.tl,base.tr,base.br,base.bl],.65);
+      ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();ctx.restore();
+    }
     for (const key of orderedKeys) {
       const anim = this.keyAnims.get(key.id);
       const press = anim ? anim.pressAmount : 0;
       const quad = this.getKeyFootprint(key);
 
-      const breatheKey=breathing&&isKeyboardAccentKey(key.id)&&press<=.14;
-      const topColor=press>.14?colors.pressed:breatheKey
-        ?shadeKeyboardColor(colors.accent,.45+.60*breath):keyboardCapColor(colors,key.id);
+      const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.id);
       const sideColor=shadeKeyboardColor(topColor,.80);
-      // 呼吸燈重點鍵帽有柔和光暈，按下時仍採用對比按下色。
-      if(breatheKey){
-        ctx.save();ctx.shadowColor=colors.accent;
-        ctx.shadowBlur=3+8*breath;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+      const legendFace=this.drawRaisedKeycap(ctx,quad,topColor,sideColor,press);
+      if(breathing){
+        const {base}=this.getKeycapGeometry(quad,press);
+        ctx.save();ctx.globalAlpha=.25+.70*breath;
+        ctx.strokeStyle=keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed);
+        ctx.lineWidth=1.25;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(base.bl.x+.25,base.bl.y-.18);ctx.lineTo(base.br.x-.25,base.br.y-.18);ctx.stroke();ctx.restore();
       }
-      const legendFace = this.drawRaisedKeycap(ctx, quad, topColor, sideColor, press);
-      if(breatheKey)ctx.restore();
 
       // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。
       const legend=key.id==='space'?'':key.id==='esc'?'Esc':key.label;
@@ -2942,7 +2948,7 @@ export class KuroCatEngine {
           const inkHeight=metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent;
           const fitted=size*Math.min(1,width*.68/Math.max(1,metrics.width),height*.62/Math.max(1,inkHeight*depthScale));
           ctx.font=`600 ${fitted}px "Segoe UI", system-ui, sans-serif`;
-          ctx.fillStyle=keyboardLegendColor(topColor);ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillStyle=keyboardLegendColor(breathing?colors.key:topColor);ctx.textAlign='center';ctx.textBaseline='middle';
           ctx.fillText(legend,0,0);ctx.restore();
         }
       }

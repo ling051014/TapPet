@@ -77,7 +77,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   actions.append(reset,apply);
   // 標題緊貼單行四色選色器；鍵盤大預覽只在自訂配色展開時呈現。
   panel.append(header,fields,image,actions);
-  for(const preset of KEYBOARD_PRESETS)
+  for(const preset of KEYBOARD_PRESETS.filter(p=>p.id!=='breathe'))
     card(preset.id,preset.name,preset.colors).addEventListener('click',()=>{showCustom(false);commit({...preset.colors});});
 
   const custom=document.createElement('button');
@@ -91,7 +91,22 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   });
   const label=document.createElement('span');label.textContent='自訂';
   custom.append(swatches,label);grid.append(custom);cards.set('custom',custom);
+  const rgb=KEYBOARD_PRESETS.find(p=>p.id==='breathe')!;
+  const rgbCard=card(rgb.id,rgb.name,rgb.colors);
+  rgbCard.addEventListener('click',()=>{showCustom(false);commit({...rgb.colors});});
+  const rgbImage=rgbCard.querySelector('img')!;
   root.replaceChildren(grid,panel);
+  const frames=new Map<number,string>();
+  let frame=0;
+  const timer=window.setInterval(()=>{
+    if(!root.isConnected){window.clearInterval(timer);return;}
+    if(document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches||!rgbCard.getClientRects().length)return;
+    frame=(frame+1)%56;
+    let src=frames.get(frame);
+    if(!src){snapshot??=new KuroCatEngine(document.createElement('canvas'),{embedded:true,snapshot:true});src=snapshot.captureKeyboardPreview(rgb.colors,frame*8.4/56);frames.set(frame,src);}
+    rgbImage.src=src;
+    if(!panel.hidden&&image.classList.contains('is-breathing'))image.src=src;
+  },150);
 
   function showCustom(open:boolean){
     panel.hidden=!open;

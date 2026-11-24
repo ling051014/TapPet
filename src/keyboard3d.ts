@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -180,7 +180,7 @@ interface KeyEntry3D {
 
 const legendTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function makeKeyLegendTexture(label: string, color: string, rotated180: boolean): THREE.CanvasTexture {
+function makeKeyLegendTexture(label: string, color: string, rotated180: boolean, legendColor=keyboardLegendColor(color)): THREE.CanvasTexture {
 
   const c = document.createElement('canvas');
   c.width = 128;
@@ -204,7 +204,7 @@ function makeKeyLegendTexture(label: string, color: string, rotated180: boolean)
     g.font = `600 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
     const measured=g.measureText(label).width;
     g.font=`600 ${fontSize*Math.min(1,92/Math.max(1,measured))}px "Segoe UI", system-ui, sans-serif`;
-    g.fillStyle = keyboardLegendColor(color);
+    g.fillStyle = legendColor;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(label, 0, 2);
@@ -238,7 +238,8 @@ function makeBreathingGlowTexture():THREE.CanvasTexture{
   const g=c.getContext('2d')!;
   const glow=g.createRadialGradient(64,64,4,64,64,62);
   glow.addColorStop(0,'rgba(255,255,255,.85)');
-  glow.addColorStop(.52,'rgba(255,255,255,.42)');
+  glow.addColorStop(.70,'rgba(255,255,255,.88)');
+  glow.addColorStop(.90,'rgba(255,255,255,.35)');
   glow.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=glow;g.fillRect(0,0,128,128);
   const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
@@ -522,7 +523,7 @@ export class KeyboardAndMouse3D {
       const label=k.spec.id==='space'?'':k.spec.id==='esc'?'Esc':k.spec.label;
       k.idleMap.dispose();k.pressedMap.dispose();
       k.idleMap=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.id),this.orientation==='cat');
-      k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat');
+      k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat',keyboardLegendColor(isKeyboardBreathing(colors)?colors.key:colors.pressed));
       k.topMat.map=k.down?k.pressedMap:k.idleMap;k.topMat.needsUpdate=true;
       k.breatheGlowMat?.color.set(colors.accent);
     }
@@ -603,7 +604,7 @@ export class KeyboardAndMouse3D {
 
       const legendText = spec.id === 'space' ? '' : spec.id === 'esc' ? 'Esc' : spec.label;
       const tex = makeKeyLegendTexture(legendText, keyboardCapColor(this.keyboardColors,spec.id), isCatFacing);
-      const pressedMap = makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing);
+      const pressedMap = makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing,keyboardLegendColor(isKeyboardBreathing(this.keyboardColors)?this.keyboardColors.key:this.keyboardColors.pressed));
       const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone() });
       const sideMat =
         accent === 'orange' ? this.sideOrangeMat : this.sideBaseMat;
@@ -620,17 +621,17 @@ export class KeyboardAndMouse3D {
       holder.add(cap);
       let breatheGlowMat:THREE.MeshBasicMaterial|undefined;
       let breatheGlowMesh:THREE.Mesh|undefined;
-      if(isKeyboardAccentKey(spec.id)){
+      {
         breatheGlowMat=new THREE.MeshBasicMaterial({
           map:this.breathingGlowTex,color:this.keyboardColors.accent,transparent:true,
           opacity:0,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
         });
         breatheGlowMesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),breatheGlowMat);
         breatheGlowMesh.rotation.x=-Math.PI/2;
-        breatheGlowMesh.position.y=this.capH+.012;
-        breatheGlowMesh.scale.set(cap.scale.x*1.28,cap.scale.z*1.28,1);
+        breatheGlowMesh.position.set(x,this.boardH+.014,z);
+        breatheGlowMesh.scale.set(cap.scale.x*1.48,cap.scale.z*1.48,1);
         breatheGlowMesh.visible=false;
-        holder.add(breatheGlowMesh);
+        this.boardGroup.add(breatheGlowMesh);
       }
       this.boardGroup.add(holder);
 
@@ -759,11 +760,12 @@ export class KeyboardAndMouse3D {
       const active=k.down||k.glow>.14;
       const map=active?k.pressedMap:k.idleMap;
       if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
-      const lit=breathing&&isKeyboardAccentKey(k.spec.id)&&!active;
-      k.topMat.color.setScalar(lit ? (.45+.55*breath) : 1);
+      const lit=breathing;
+      k.topMat.color.setScalar(1);
       if(k.breatheGlowMesh&&k.breatheGlowMat){
         k.breatheGlowMesh.visible=lit&&privacyAlpha<=.02;
-        k.breatheGlowMat.opacity=.10+.38*breath;
+        k.breatheGlowMat.opacity=.15+.85*breath;
+        if(lit)k.breatheGlowMat.color.setStyle(keyboardRainbowColor((k.spec.uStart+k.spec.uWidth*.5)/getKeyboardLayout(this.layoutId).totalUnits,this.breathingElapsed));
       }
       const cap=k.holder.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material[]>;
       cap.material[0]=active?this.sidePressedMat:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat:this.sideBaseMat;

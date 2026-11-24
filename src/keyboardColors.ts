@@ -1,13 +1,13 @@
 export interface KeyboardColors { shell:string; key:string; accent:string; pressed:string; }
 export const KEYBOARD_COLOR_FIELDS = [['shell','底座顏色'],['key','鍵帽顏色'],['accent','強調色'],['pressed','按下色']] as const;
 export const KEYBOARD_PRESETS:readonly {id:string;name:string;colors:KeyboardColors}[]=[
-  {id:'graphite',name:'石墨白',colors:{shell:'#24262c',key:'#f8f8f5',accent:'#f4a524',pressed:'#5694e8'}},
-  {id:'breathe',name:'呼吸燈',colors:{shell:'#17212b',key:'#2b3948',accent:'#56e0dc',pressed:'#ffba7e'}},
-  {id:'mint',name:'薄荷',colors:{shell:'#293934',key:'#f0faf4',accent:'#66b99a',pressed:'#e88b91'}},
   {id:'lavender',name:'薰衣草',colors:{shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#edc45e'}},
+  {id:'graphite',name:'石墨白',colors:{shell:'#24262c',key:'#f8f8f5',accent:'#f4a524',pressed:'#5694e8'}},
+  {id:'mint',name:'薄荷',colors:{shell:'#293934',key:'#f0faf4',accent:'#66b99a',pressed:'#e88b91'}},
   {id:'peach',name:'蜜桃',colors:{shell:'#52333c',key:'#ffe2d6',accent:'#d36691',pressed:'#54c5bd'}},
   {id:'sky',name:'晴空',colors:{shell:'#2b3846',key:'#f0f8ff',accent:'#76abd7',pressed:'#eea15c'}},
-  {id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',accent:'#b492ec',pressed:'#c5df69'}}
+  {id:'dark',name:'炭黑',colors:{shell:'#17181d',key:'#41434b',accent:'#b492ec',pressed:'#c5df69'}},
+  {id:'breathe',name:'彩虹呼吸燈',colors:{shell:'#17212b',key:'#2b3948',accent:'#2b3948',pressed:'#7045a0'}}
 ];
 export const DEFAULT_KEYBOARD_COLORS:Readonly<KeyboardColors>=Object.freeze({...KEYBOARD_PRESETS.find(p=>p.id==='lavender')!.colors});
 // 相同實體鍵位於兩種配列使用同一配色規則。
@@ -22,6 +22,7 @@ export function normalizeKeyboardColors(value?:Partial<KeyboardColors>|null):Key
   // 只遷移舊蜜桃完整預設，其他自訂色不受影響。
   if(next.shell==='#3d302e'&&next.key==='#fff3ec'&&next.accent==='#e79a7c'&&next.pressed==='#62b5bf')
     return {...KEYBOARD_PRESETS.find(p=>p.id==='peach')!.colors};
+  if(next.shell==='#17212b'&&next.key==='#2b3948'&&next.accent==='#56e0dc'&&next.pressed==='#ffba7e')return {...KEYBOARD_PRESETS.find(p=>p.id==='breathe')!.colors};
   return next;
 }
 export function keyboardColorsEqual(a:KeyboardColors,b:KeyboardColors):boolean{return KEYBOARD_COLOR_FIELDS.every(([key])=>a[key]===b[key]);}
@@ -32,6 +33,9 @@ export function isKeyboardBreathing(colors:KeyboardColors):boolean{
 /** 每 2.8 秒緩慢呼吸一次，保留最低亮度，避免閃爍。 */
 export function keyboardBreathingLevel(seconds:number):number{
   return .3+.7*(1-Math.cos(seconds*2*Math.PI/2.8))*.5;
+}
+export function keyboardRainbowColor(column:number,seconds:number):string{
+  return 'hsl('+(((column*360+seconds*360/8.4)%360+360)%360).toFixed(2)+', 96%, 61%)';
 }
 export function shadeKeyboardColor(hex:string,factor:number):string{
   const v=Number.parseInt(hex.slice(1),16);

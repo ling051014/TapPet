@@ -456,10 +456,6 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 #web-keyboard-colors .keyboard-custom-swatch{height:30px;display:flex;justify-content:center;align-items:center;gap:3px}
 #web-keyboard-colors .keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}
 #web-keyboard-colors .keyboard-choice.is-editing{border-color:var(--control-skin-border)}
-#web-keyboard-colors .keyboard-choice.is-breathing .keyboard-choice-preview,
-#web-keyboard-colors .keyboard-custom-preview.is-breathing{animation:kuroKeyboardBreathPreview 2.8s ease-in-out infinite}
-@keyframes kuroKeyboardBreathPreview{0%,100%{filter:brightness(.68) saturate(.92)}50%{filter:brightness(1.2) saturate(1.2) drop-shadow(0 0 5px #56e0dc99)}}
-@media(prefers-reduced-motion:reduce){#web-keyboard-colors .keyboard-choice.is-breathing .keyboard-choice-preview,#web-keyboard-colors .keyboard-custom-preview.is-breathing{animation:none}}
 @media(max-width:540px){#web-keyboard-colors .keyboard-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .skin-pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .skin-pills .skin-btn{flex-direction:column;justify-content:center;gap:3px;border-radius:10px;min-width:0;white-space:normal;text-align:center;padding:5px;font-size:11px}

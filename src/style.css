@@ -474,9 +474,6 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .keyboard-custom-swatch{height:33px;display:flex;justify-content:center;align-items:center;gap:3px}
 .keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}
 .keyboard-choice.is-editing{border-color:var(--accent,#9078bc)!important}
-.keyboard-choice.is-breathing .keyboard-choice-preview,.keyboard-custom-preview.is-breathing{animation:kuroKeyboardBreathPreview 2.8s ease-in-out infinite}
-@keyframes kuroKeyboardBreathPreview{0%,100%{filter:brightness(.68) saturate(.92)}50%{filter:brightness(1.2) saturate(1.2) drop-shadow(0 0 5px #56e0dc99)}}
-@media(prefers-reduced-motion:reduce){.keyboard-choice.is-breathing .keyboard-choice-preview,.keyboard-custom-preview.is-breathing{animation:none}}
 .settings-window .keyboard-color-fields{gap:8px}
 @media(max-width:540px){.settings-window .keyboard-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .settings-window .menu-item{color:var(--ink);padding:8px 4px;font-size:12px}
