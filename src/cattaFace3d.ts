@@ -1,0 +1,98 @@
+/**
+ * Catta v1.1 cat3d.js：makePatch、onHead、fillPatch、眼瞼及瞳孔的 TypeScript 適配。
+ * Copyright (c) 2026 heavenambulance123 (Catta)
+ * https://github.com/heavenambulance123/Catta
+ * 保留 KuroCat-TW 色票、輸入、隱私與動畫狀態管理。
+ */
+import * as THREE from 'three';
+import type {FurPalette3D} from './furShader3d';
+import {CATTA_HEAD_R as HEAD_R,CATTA_SHAPE as P,CATTA_HEAD_SCALE} from './catForm3d';
+const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
+const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+const PR=6,PS=32;
+function onFace(color:string,k:number){
+  return new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4*k,polygonOffsetUnits:-4*k});
+}
+function makePatch(mat:THREE.MeshBasicMaterial,order:number){
+  const geo=new THREE.BufferGeometry(),index:number[]=[];
+  geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array((1+PR*PS)*3),3));
+  for(let k=0;k<PS;k++)index.push(0,1+k,1+(k+1)%PS);
+  for(let r=0;r<PR-1;r++)for(let k=0;k<PS;k++){const a=1+r*PS+k,b=1+r*PS+(k+1)%PS,c=a+PS,d=b+PS;index.push(a,c,b,b,c,d);}
+  geo.setIndex(index);const mesh=new THREE.Mesh(geo,mat);mesh.renderOrder=order;mesh.frustumCulled=false;return mesh;
+}
+function onHead(x:number,y:number,z:number,lift:number,out:THREE.BufferAttribute|THREE.InterleavedBufferAttribute,n:number){
+  const k=1/Math.sqrt((x/HEAD_R[0])**2+(y/HEAD_R[1])**2+(z/HEAD_R[2])**2);x*=k;y*=k;z*=k;
+  const nx=x/HEAD_R[0]**2,ny=y/HEAD_R[1]**2,nz=z/HEAD_R[2]**2,nl=Math.hypot(nx,ny,nz);
+  out.setXYZ(n,x+nx/nl*lift,y+ny/nl*lift,z+nz/nl*lift);
+}
+function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>,cx:number,cy:number,rx:number,ry:number,turn:number,lift:number){
+  cx=clamp(cx,-.78,.78);cy=clamp(cy,-.58,.58);
+  const pos=mesh.geometry.attributes.position,inside=Math.max(.03,1-(cx/HEAD_R[0])**2-(cy/HEAD_R[1])**2),cz=HEAD_R[2]*Math.sqrt(inside);
+  let ax=1,az=-(cx/HEAD_R[0]**2)/(cz/HEAD_R[2]**2),al=Math.hypot(ax,az);ax/=al;az/=al;
+  let by=1,bz=-(cy/HEAD_R[1]**2)/(cz/HEAD_R[2]**2),bl=Math.hypot(by,bz);by/=bl;bz/=bl;
+  const co=Math.cos(turn),si=Math.sin(turn);onHead(cx,cy,cz,lift,pos,0);
+  for(let r=1;r<=PR;r++)for(let k=0;k<PS;k++){
+    const a=k/PS*Math.PI*2,u=Math.cos(a)*rx*r/PR,v=Math.sin(a)*ry*r/PR,lx=u*co-v*si,ly=u*si+v*co;
+    onHead(cx+ax*lx,cy+by*ly,cz+az*lx+bz*ly,lift,pos,1+(r-1)*PS+k);
+  }
+  pos.needsUpdate=true;
+}
+export class CattaFace3D{
+  readonly root=new THREE.Group();
+  private readonly M={lid:onFace('#101010',3),blush:onFace('#f08f9c',2),shut:onFace('#8b8f86',1),eye:onFace('#b9d36b',1),pupil:onFace('#0b0b0b',2),rim:onFace('#fffdf8',2),mouth:onFace('#d8667c',2),stripe:onFace('#101010',1),mask:onFace('#7b4f34',1)};
+  readonly eyes=([-1,1] as const).map(s=>({s,rim:makePatch(this.M.rim,2),iris:makePatch(this.M.eye,3),pupil:makePatch(this.M.pupil,4),lid:makePatch(this.M.lid,5),blush:makePatch(this.M.blush,2)}));
+  readonly tongue=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:'#f08a98'}));
+  readonly mouth=makePatch(this.M.mouth,4);
+  private readonly stripes=[-.2,0,.2].map(x=>({x,mesh:makePatch(this.M.stripe,3)}));
+  private readonly mask=makePatch(this.M.mask,1);
+  private eyeRim=false;
+  private lid=0;
+  constructor(parent:THREE.Group){
+    this.root.scale.copy(CATTA_HEAD_SCALE);parent.add(this.root);
+    for(const e of this.eyes)this.root.add(e.rim,e.iris,e.pupil,e.lid,e.blush);
+    for(const s of this.stripes)this.root.add(s.mesh);
+    this.root.add(this.mask,this.tongue,this.mouth);
+    this.tongue.position.set(.02,-.36,.6);this.tongue.scale.set(.06,.085,.04);
+    this.tongue.visible=this.mouth.visible=this.mask.visible=false;
+    this.stripes.forEach(s=>s.mesh.visible=false);
+    this.update(1/60,0,0,0,false,false,false,0,0);
+  }
+  setPalette(p:FurPalette3D){
+    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(p.fur);
+    this.M.shut.color.set(p.isDarkFur?p.eyeTop:p.lid);this.M.stripe.color.set(p.dark);this.M.mask.color.set(p.point);
+    this.eyeRim=p.eyeCatchlight&&!p.isDarkFur&&p.id!=='siamese';
+    this.mask.visible=p.id==='siamese';
+    if(this.mask.visible){fillPatch(this.mask,0,P.eyeY+.01,.56,.30,0,.004);this.M.lid.color.set(p.point);}
+    for(const st of this.stripes){
+      st.mesh.visible=p.stripes>0.5;
+      if(st.mesh.visible)fillPatch(st.mesh,st.x*.8,clamp(P.eyeY+.3,.34,.5)-Math.abs(st.x)*.25,.04,.09,0,.006);
+    }
+  }
+  /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
+  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false){
+    const target=clamp(close,0,1);this.lid+=(target-this.lid)*(1-Math.exp(-dt*(target>this.lid?34:16)));
+    if(privateMode)this.lid=1;
+    const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74,widen=typing?1.25:1;
+    for(const e of this.eyes){
+      const shut=c>.7,h=iry*mix(1,pet?.7:.3,smooth(0,.8,c));
+      const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
+      e.rim.visible=this.eyeRim&&!shut;
+      if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,e.s*P.eyeTilt,.006);
+      e.iris.material=shut?this.M.shut:this.M.eye;
+      fillPatch(e.iris,e.s*ex,eyc,er*(shut?(pet?.8:.92):1),h,e.s*P.eyeTilt,.008);
+      const prx=er*.3*widen,dx=clamp(gazeX*er*.42,-(er*.9-prx),er*.9-prx);
+      const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx*.7)/er)**2));
+      const pry=Math.min(er*.62,room*.68),dy=clamp(gazeY*iry*.34,-(room-pry),room-pry);
+      fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,e.s*P.eyeTilt*.5,.013);
+      e.pupil.visible=c<.45&&!privateMode;e.lid.visible=shut;
+      if(shut)fillPatch(e.lid,e.s*ex,eyc+dir*h*(pet?.32:.6),er*(pet?.8:1.08),h,e.s*P.eyeTilt,.018);
+      const joy=pet?smooth(.5,1,c):0;e.blush.visible=joy>.02;
+      if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
+    }
+    this.tongue.visible=lick&&!privateMode;
+    if(this.tongue.visible){const k=Math.sin(t*1000/140);this.tongue.position.y=-.38-.05*k;this.tongue.scale.set(.06,.085+.03*k,.04);}
+    this.mouth.visible=yawn>.04&&!privateMode;
+    if(this.mouth.visible)fillPatch(this.mouth,0,-.29-.05*yawn,.03+.085*yawn,.01+.14*yawn,0,.012);
+  }
+}

@@ -1,6 +1,6 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
-import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch} from './catCoatPatterns';
+import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf} from './catCoatPatterns';
 import {
   KEYBOARD_KEYS_LAPTOP,
   KEYBOARD_KEYS_108,
@@ -2317,10 +2317,21 @@ export class KuroCatEngine {
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.bezierCurveTo(control1.x, control1.y, control2.x, control2.y, to.x, to.y);
-    ctx.stroke();
+    // Catta 原始葉狀筆觸：兩端收束，中心曲線仍跟隨 TW 既有身體與頭部座標。
+    // 保留鬍鬚式透明端點、不增加原有紋路數量或覆蓋其他五官。
+    ctx.fillStyle=fade;
+    const dx=to.x-from.x,dy=to.y-from.y,len=Math.max(.001,Math.hypot(dx,dy));
+    const mid={x:(from.x+3*control1.x+3*control2.x+to.x)/8,y:(from.y+3*control1.y+3*control2.y+to.y)/8};
+    const bend=(mid.x-(from.x+to.x)/2)*(-dy/len)+(mid.y-(from.y+to.y)/2)*(dx/len);
+    if(Math.abs(bend)<.15)traceCattaLeaf(ctx,from.x,from.y,to.x,to.y,width);
+    else{
+      const nx=-dy/len*width*.65,ny=dx/len*width*.65;
+      ctx.beginPath();ctx.moveTo(from.x,from.y);
+      ctx.bezierCurveTo(control1.x+nx,control1.y+ny,control2.x+nx,control2.y+ny,to.x,to.y);
+      ctx.bezierCurveTo(control2.x-nx*.9,control2.y-ny*.9,control1.x-nx*.9,control1.y-ny*.9,from.x,from.y);
+      ctx.closePath();
+    }
+    ctx.fill();
     ctx.restore();
   }
 
@@ -3536,8 +3547,8 @@ export class KuroCatEngine {
     }
 
     if (s.pattern === 'tabby' && s.stripeColor) {
-      if (s.id === 'orange-tabby') {
-        // 僅橘貓：參考圖中左右各四條短斜紋，沿身體微彎，絕不回勾。
+      if (s.id === 'orange-tabby' || s.id === 'american-shorthair') {
+        // 內建虎斑：左右各四條短斜紋，沿身體微彎，絕不回勾。
         // 胸前的原始前腿輪廓維持不變。
         const flankStripes=TABBY_FLANKS;
         for (const sign of [-1, 1]) {
@@ -3681,7 +3692,7 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.restore();
     } else if (s.pattern === 'tabby' && s.stripeColor) {
-      if (s.id === 'orange-tabby') {
+      if (s.id === 'orange-tabby' || s.id === 'american-shorthair') {
         // 額頭僅三條短小毛流；臉頰只保留既有淡色鬍鬚，不加深色刷痕。
         const forehead=TABBY_FOREHEAD;
         for (const mark of forehead) {

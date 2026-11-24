@@ -46,3 +46,15 @@ export const TABBY_FLANK_GLSL=TABBY_FLANKS.map(m=>{
   const dy=m.drop/165;
   return 'band=max(band,softCurve(vec2(ang,p.y),'+[v2(start,y),v2(start-(start-end)*.23,y-dy*.15),v2(start-(start-end)*.71,y-dy*.66),v2(end,y-dy)].join(',')+','+n(m.width/90)+')*'+n(m.opacity)+');';
 }).join('\n');
+
+// Catta v1.1 paintCoat 葉狀筆觸：原始雙二次曲線，保留 KuroCat-TW 原有輪廓及淡出。
+// Copyright (c) 2026 heavenambulance123 (Catta), https://github.com/heavenambulance123/Catta
+export function traceCattaLeaf(g:CanvasRenderingContext2D,x0:number,y0:number,x1:number,y1:number,thickness:number){
+  const mx=(x0+x1)/2,my=(y0+y1)/2,len=Math.max(1e-6,Math.hypot(x1-x0,y1-y0));
+  const nx=-(y1-y0)/len*thickness,ny=(x1-x0)/len*thickness;
+  g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(mx+nx,my+ny,x1,y1);
+  g.quadraticCurveTo(mx-nx*.9,my-ny*.9,x0,y0);g.closePath();
+}
+export const CATTA_TABBY_MARKS=[[.2,.17,.05],[.285,.1,.03],[.37,.19,.06],[.455,.12,.035],[.54,.16,.05],[.62,.09,.03]] as const;
+export const CATTA_CALICO_BODY=[[.04,.42,.15,.2,0],[.56,.22,.13,.13,1],[.78,.5,.16,.22,1],[.5,.56,.1,.12,0]] as const;
+export const CATTA_CALICO_HEAD=[[.11,.7,.13,.24,.3,0],[.42,.72,.11,.22,-.3,1],[.75,.5,.2,.3,0,1]] as const;

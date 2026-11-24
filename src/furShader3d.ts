@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
 import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE} from './catCoatPatterns';
 import {CAT_HEAD_RADII,CAT_HEAD_CENTER_Y} from './catForm3d';
+import {CattaCoatTextures} from './cattaCoat';
 
 const MAX_CUSTOM_SPOTS = 8;
 
@@ -381,10 +382,12 @@ export type FurPart = 'CAT_BODY' | 'EAR' | 'TAIL' | 'ARM' | 'PAW';
  */
 export class FurShaderSystem {
   public readonly uniforms: Record<string, THREE.IUniform>;
+  private readonly cattaCoat=new CattaCoatTextures();
 
   constructor() {
     this.uniforms = {
       uFur: { value: new THREE.Color('#141315') },
+      uCattaBody:{value:this.cattaCoat.body.t},uCattaHead:{value:this.cattaCoat.head.t},uCattaCoat:{value:0},
       uLight: { value: new THREE.Color('#f7f5ee') },
       uDark: { value: new THREE.Color('#141315') },
       uPatchA: { value: new THREE.Color('#141315') },
@@ -425,7 +428,9 @@ export class FurShaderSystem {
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying float vAlong;
+      varying vec2 vCoatUV;
       void main() {
+        vCoatUV=uv;
         #if defined(CAT_BODY) || defined(EAR)
           vRest = rest;
         #else
@@ -445,6 +450,8 @@ export class FurShaderSystem {
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uTailBase;
       uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uTailBaseAmt;
+      uniform sampler2D uCattaBody,uCattaHead;
+      uniform float uCattaCoat;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -453,6 +460,7 @@ export class FurShaderSystem {
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying float vAlong;
+      varying vec2 vCoatUV;
 
       float blob(vec2 p, vec2 c, vec2 r) {
         return 1.0 - smoothstep(0.92, 1.0, length((p - c) / r));
@@ -623,6 +631,17 @@ export class FurShaderSystem {
           col = mix(col, uLight, light);
           col = mix(col, uInner, inner * uInnerAmt);
 
+          #ifdef CAT_BODY
+            if(uCattaCoat>.5){
+              #ifdef CAT_HEAD
+                col=texture2D(uCattaHead,vCoatUV).rgb;
+              #else
+                col=texture2D(uCattaBody,vCoatUV).rgb;
+                col=mix(col,uLight,light);
+              #endif
+            }
+          #endif
+
           // Full MCP custom spots/birthmarks support on head, body, leftArm, and rightArm!
           if (uSpotCount > 0) {
             for (int si = 0; si < ${MAX_CUSTOM_SPOTS}; si++) {
@@ -737,6 +756,8 @@ export class FurShaderSystem {
     const setColor = (key: string, hex: string) => {
       (this.uniforms[key].value as THREE.Color).set(hex);
     };
+    this.cattaCoat.paint(p);
+    this.uniforms.uCattaCoat.value=(['orange-tabby','american-shorthair','calico','ragdoll'].includes(p.id)?1:0);
     setColor('uFur', p.fur);
     setColor('uLight', p.light);
     setColor('uDark', p.dark);

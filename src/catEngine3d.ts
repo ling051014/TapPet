@@ -1,5 +1,7 @@
 import type {KeyboardColors} from './keyboardColors';
-import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
+import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
+import {CattaFace3D} from './cattaFace3d';
+import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
@@ -75,14 +77,14 @@ interface Fx3D {
 }
 
 interface IdleAct3D {
-  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'stretch';
+  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'stretch' | 'lick' | 'yawn';
   t0: number;
   dur: number;
   side: -1 | 1;
 }
 
 interface SimpleLimb3D {
-  fill: TaperTube3D;
+  fill: {mesh:THREE.Mesh};
   caps: THREE.Mesh[];
   update(point: (t: number, out: THREE.Vector3) => void, radius: (t: number) => number): void;
 }
@@ -518,6 +520,9 @@ export class KuroCatEngine3D {
   private readonly bodyMesh: THREE.Mesh;
   private readonly bodyRestPos: Float32Array;
   private readonly headMesh: THREE.Mesh;
+  private readonly cattaFace: CattaFace3D;
+  private readonly cattaEarOuter=new THREE.MeshBasicMaterial({color:'#141314',side:THREE.DoubleSide});
+  private readonly cattaEarInner=new THREE.MeshBasicMaterial({color:'#141314',side:THREE.DoubleSide});
 
   // 獨立頭部與貼合曲面五官共用剛性頭部轉軸。
   private readonly headMount = new THREE.Group();
@@ -530,7 +535,7 @@ export class KuroCatEngine3D {
   private readonly collarGroup = new THREE.Group();
   private readonly collarMat: THREE.MeshBasicMaterial;
   private readonly bellGroup = new THREE.Group();
-  private readonly collarY = 1.10;
+  private readonly collarY = 1.28;
   private readonly collarR: number;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
@@ -615,16 +620,12 @@ export class KuroCatEngine3D {
   private readonly tailLimb: SimpleLimb3D;
   private readonly tailCurve: THREE.CatmullRomCurve3;
   // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
-  private readonly tailRestPts = [
-    new THREE.Vector3(0.46, 0.24, -0.14),
-    new THREE.Vector3(0.84, 0.16, -0.18),
-    new THREE.Vector3(1.10, 0.24, -0.20),
-    new THREE.Vector3(1.26, 0.42, -0.18),
-    new THREE.Vector3(1.36, 0.56, -0.16),
-    new THREE.Vector3(1.48, 0.62, -0.14),
-  ];
+  // Catta 原始尾巴曲線；仍使用真正 3D 尾巴，保留 TW 的尾巴按鍵能力。
+  private readonly tailRestPts=[
+    [.3,.36,-.75],[.82,.2,-.64],[1.16,.3,-.5],[1.3,.58,-.42],[1.46,.8,-.37],[1.66,.87,-.35]
+  ].map(([x,y,z])=>new THREE.Vector3(x,y,z).multiplyScalar(CATTA_UNIT));
   private readonly tailSleepPts = [
-    new THREE.Vector3(0.46, 0.24, -0.14),
+    new THREE.Vector3(.3,.36,-.75).multiplyScalar(CATTA_UNIT),
     new THREE.Vector3(0.72, 0.18, -0.12),
     new THREE.Vector3(0.88, 0.15, 0.06),
     new THREE.Vector3(0.83, 0.13, 0.30),
@@ -632,7 +633,7 @@ export class KuroCatEngine3D {
     new THREE.Vector3(0.45, 0.10, 0.51),
   ];
   private readonly tailThumpPts = [
-    new THREE.Vector3(0.46, 0.24, -0.14),
+    new THREE.Vector3(.3,.36,-.75).multiplyScalar(CATTA_UNIT),
     new THREE.Vector3(0.84, 0.12, -0.12),
     new THREE.Vector3(1.08, 0.06, -0.02),
     new THREE.Vector3(1.26, 0.05, 0.10),
@@ -812,8 +813,8 @@ export class KuroCatEngine3D {
     const pawGeo = this.makePlushPawGeo();
     for (const s of [-1, 1] as const) {
       const hp = new THREE.Mesh(pawGeo, this.pawMat);
-      hp.scale.set(0.185, 0.11, 0.165);
-      hp.position.set(s * 0.56, 0.065, 0.34);
+      hp.scale.set(.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT);
+      hp.position.set(s*.6*CATTA_SHAPE.bodyW*CATTA_UNIT,.1*CATTA_UNIT,.25*CATTA_UNIT);
       hp.rotation.y = s * 0.24;
       this.catRoot.add(hp);
       if (s === 1) this.hindRest = hp;
@@ -883,134 +884,28 @@ export class KuroCatEngine3D {
     this.catRoot.add(this.headMount);
     this.petMeshes.push(this.headMesh);
 
-    // 5) Compact Rounded KuroCat 3D Ears (snug, slightly upright triangular cat tips matching Panel 1!)
-    const earPts: Array<[number, number]> = [
-      [0.23, -0.05],
-      [0.21, 0.03],
-      [0.18, 0.12],
-      [0.135, 0.21],
-      [0.082, 0.28],
-      [0.036, 0.322],
-      [0.012, 0.336],
-      [0.0, 0.340],
-    ];
-    const earSplinePts = [
-      new THREE.Vector2(0, -0.05),
-      ...earPts.map(([r, y]) => new THREE.Vector2(r, y)),
-    ];
-    const earGeo = new THREE.LatheGeometry(new THREE.SplineCurve(earSplinePts).getSpacedPoints(28), 36);
-    earGeo.setAttribute('rest', earGeo.attributes.position.clone());
-    for (const s of [-1, 1] as const) {
-      const g = new THREE.Group();
-      g.position.set(s * 0.35, 0.32, -0.025);
-      g.rotation.set(-0.06,0,-s*.15);
-      g.scale.set(1.08,1.13,1.0);
-      const mesh = new THREE.Mesh(earGeo, this.furSystem.createMaterial('EAR', s));
-      mesh.scale.set(1, 1, 0.56);
-      g.add(mesh);
-      this.headMount.add(g);
-      this.ears.push({ group:g,mesh,s,tilt:.15 });
-      this.petMeshes.push(mesh);
+    // Catta v1.1 原始耳朵、曲面五官、閉眼與鬍鬚；與 TW 共用頭部座標。
+    const earGeo=makeCattaEar(),innerGeo=makeCattaInnerEar();
+    for(const s of [-1,1] as const){
+      const g=new THREE.Group();
+      g.position.set(s*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x,.3*CATTA_HEAD_SCALE.y,-.04*CATTA_HEAD_SCALE.z);
+      g.rotation.z=-s*.24;
+      g.scale.copy(CATTA_HEAD_SCALE).multiplyScalar(CATTA_SHAPE.earSize);
+      const mesh=new THREE.Mesh(earGeo,this.cattaEarOuter);mesh.scale.z=.5;g.add(mesh);
+      const inner=new THREE.Mesh(innerGeo,this.cattaEarInner);inner.renderOrder=3;g.add(inner);
+      this.headMount.add(g);this.ears.push({group:g,mesh,s,tilt:.24});this.petMeshes.push(mesh);
     }
-
-    // 6) Curved Surface-Conforming KuroCat Eyes + Petting Lazy Slits + Closed Sleep Arcs + Soft Blush
-    for (const s of [-1, 1] as const) {
-      const lx = s * 0.258;
-      const ly = 0.14; // 獨立頭部的曲面眼位
-
-      const eyeGeo = this.makeCurvedFacePatchGeo(lx, ly, EYE_MAX_RX, EYE_MAX_RY, 0.024, 20);
-      const eyeMat = createEyeShaderMaterial(s);
-      const eyeMesh = new THREE.Mesh(eyeGeo, eyeMat);
-      eyeMesh.renderOrder = 10;
-
-      // Gentle U-shaped closed arc for sleep / password privacy / blink
-      const closedArc = new TaperTube3D(18, 6, this.lidArcMat, 14);
-      closedArc.update(
-        (t, out) => {
-          const x = lx + mix(-0.132, 0.132, t);
-          const y = ly - 0.042 * Math.sin(t * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.028);
-        },
-        (t) => 0.012 + 0.005 * Math.sin(t * Math.PI),
-      );
-      closedArc.mesh.visible = false;
-
-      // Original KuroCat sleek thin lazy-slanted horizontal squint slits when petting!
-      const squintSlit = new TaperTube3D(18, 6, this.squintMat, 14);
-      squintSlit.update(
-        (t, out) => {
-          const x = lx + mix(-0.132, 0.132, t);
-          const y = ly - 0.012 * Math.sin(t * Math.PI) - s * (t - 0.5) * 0.016;
-          out.set(x, y, this.surfaceZ(x, y) + 0.028);
-        },
-        (t) => 0.011 + 0.004 * Math.sin(t * Math.PI),
-      );
-      squintSlit.mesh.visible = false;
-
-      const blushGeo = this.makeCurvedFacePatchGeo(lx + s * 0.06, ly - 0.155, 0.10, 0.056, 0.016, 10);
-      const blush = new THREE.Mesh(blushGeo, this.blushMat);
-      blush.renderOrder = 9;
-
-      this.headMount.add(blush, eyeMesh, closedArc.mesh, squintSlit.mesh);
-      this.eyes.push({
-        s,
-        mesh: eyeMesh,
-        mat: eyeMat,
-        closedArc: closedArc.mesh,
-        squintSlit: squintSlit.mesh,
-        blush,
-      });
-    }
-
-    // 7) Dainty Short KuroCat Cheek Whiskers (matching original catEngine.ts — delicate & understated!)
-    for (const s of [-1, 1] as const) {
-      for (let i = 0; i < 3; i++) {
-        const tube = new TaperTube3D(8, 4, this.whiskerMat, 12);
-        const y0 = -0.085 - i * 0.048;
-        const x0 = s * 0.38;
-        const z0 = this.surfaceZ(x0, y0) + 0.012;
-        const a = new THREE.Vector3(x0, y0, z0);
-        const c = new THREE.Vector3(s * 0.48, y0 - 0.008 - i * 0.006, z0 - 0.03);
-        const b = new THREE.Vector3(s * 0.58, y0 - 0.022 - i * 0.016, z0 - 0.09);
-        tube.update(
-          (t, out) => {
-            const u = 1 - t;
-            out.set(
-              u * u * a.x + 2 * u * t * c.x + t * t * b.x,
-              u * u * a.y + 2 * u * t * c.y + t * t * b.y,
-              u * u * a.z + 2 * u * t * c.z + t * t * b.z,
-            );
-          },
-          (t) => 0.0042 * (1 - 0.35 * t),
-        );
-        this.headMount.add(tube.mesh);
-      }
-    }
-
-    // 8) Delicate 3D Nose & "ω" Mouth (shown on Ragdoll / Tabby / Calico / Tuxedo / Siamese; hidden on pure Black Cat!)
-    {
-      const NY = -0.042;
-      const noseShape = new THREE.Shape();
-      noseShape.moveTo(-0.040, 0.011);
-      noseShape.quadraticCurveTo(0, 0.023, 0.040, 0.011);
-      noseShape.quadraticCurveTo(0.044, 0.003, 0.011, -0.022);
-      noseShape.quadraticCurveTo(0, -0.028, -0.011, -0.022);
-      noseShape.quadraticCurveTo(-0.044, 0.003, -0.040, 0.011);
-      const noseMesh = new THREE.Mesh(new THREE.ShapeGeometry(noseShape, 10), this.noseMat);
-      noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + 0.024);
-      noseMesh.renderOrder = 12;
-
-      const mouth = new TaperTube3D(24, 4, this.mouthMat, 12);
-      mouth.update(
-        (t, out) => {
-          const x = mix(-0.064, 0.064, t);
-          const y = NY - 0.032 - 0.020 * Math.sin((Math.abs(x) / 0.064) * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.024);
-        },
-        () => 0.0050,
-      );
-      this.faceGroup.add(noseMesh, mouth.mesh);
-      this.headMount.add(this.faceGroup);
+    this.cattaFace=new CattaFace3D(this.headMount);
+    for(const s of [-1,1] as const)for(let i=0;i<3;i++){
+      const pivot=new THREE.Group();
+      const x=s*.4,y=CATTA_SHAPE.eyeY*.35-.2+CATTA_SHAPE.whiskY-i*.085;
+      const z=.7*Math.sqrt(Math.max(.03,1-(x/.86)**2-(y/.66)**2));
+      pivot.position.set(x,y,z+.008);pivot.rotation.set(0,-s*.52,s*(.2-i*.2));
+      const pts=new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,0,0),new THREE.Vector3(s*.24,.005,0),new THREE.Vector3(s*.44,-.075,0)).getPoints(14);
+      pivot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0,7)),8,.008,5),this.whiskerMat));
+      pivot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(6)),10,.008,5),this.whiskerMat));
+      pivot.scale.setScalar(.78);
+      this.cattaFace.root.add(pivot);
     }
 
     // 8b) Sculpted 3D Gaming Headset (auto-equipped on PC game detection or manual toggle!)
@@ -1023,26 +918,13 @@ export class KuroCatEngine3D {
       'catmullrom',
       0.5,
     );
-    this.tailLimb = createCleanLimb(this.scene, {
-      segments: 28,
-      radial: 14,
-      fill: this.furSystem.createMaterial('TAIL'),
-      capStart: false,
-      capEnd: false,
-    });
+    this.tailLimb=createCattaLimb(this.scene,this.furSystem.createMaterial('TAIL'),1,true);
 
     // 10) Sleek Unified KuroCat Arms + Soft Sculpted Plush Paws (tuck neatly onto front belly when idle!)
     const toeGeo = new THREE.PlaneGeometry(0.024, 0.28);
     toeGeo.rotateX(-Math.PI / 2);
     for (const s of [-1, 1] as const) {
-      const limb = createCleanLimb(this.scene, {
-        segments: 22,
-        radial: 16,
-        fill: this.furSystem.createMaterial('ARM', s),
-        order: 18,
-        capStart: false,
-        capEnd: false,
-      });
+      const limb=createCattaLimb(this.scene,this.furSystem.createMaterial('ARM',s),18);
       const paw = new THREE.Mesh(pawGeo, this.pawMat);
       paw.renderOrder = 20;
       for (const tx of [-0.28, 0.28]) {
@@ -1068,7 +950,7 @@ export class KuroCatEngine3D {
         paw,
         tuckArc: tuckArc.mesh,
         // Cozy mid-lower plush flank shoulder (matches approved 2D 0.65/±43 proportions — shorter, cuter arms!)
-        shoulderLocal: new THREE.Vector3(s * 0.43, 0.78, 0.18),
+        shoulderLocal: new THREE.Vector3(s*.25*CATTA_SHAPE.legGap*CATTA_UNIT,1.5*CATTA_SHAPE.bodyH*CATTA_UNIT,.19*CATTA_UNIT),
         shoulder: new THREE.Vector3(),
         c1: new THREE.Vector3(),
         c2: new THREE.Vector3(),
@@ -1271,17 +1153,8 @@ export class KuroCatEngine3D {
     this.headMount.add(this.headsetGroup);
   }
 
-  private makePlushPawGeo(): THREE.SphereGeometry {
-    const g = new THREE.SphereGeometry(1, 28, 18);
-    const q = g.attributes.position;
-    for (let i = 0; i < q.count; i++) {
-      const x = q.getX(i);
-      const y = q.getY(i);
-      const z = q.getZ(i);
-      q.setXYZ(i, x * (1 + 0.10 * z), y < 0 ? y * 0.48 : y, z);
-    }
-    g.computeVertexNormals();
-    return g;
+  private makePlushPawGeo():THREE.SphereGeometry{
+    return new THREE.SphereGeometry(1,40,28);
   }
 
   /** Exact piecewise-linear radius of our continuous KuroCat Lathe profile at body-local height y ∈ [0, BODY_H]. */
@@ -1496,7 +1369,10 @@ export class KuroCatEngine3D {
     this.tuckLineMat.color.set(p.isDarkFur ? '#b2b8c4' : '#7b6e64');
     this.tuckLineMat.opacity = p.isDarkFur ? 0.36 : 0.24;
 
-    this.faceGroup.visible = Boolean(p.nose);
+    this.cattaFace.setPalette(p);
+    this.cattaEarOuter.color.set(p.earOuter||p.fur);
+    this.cattaEarInner.color.set(p.inner||p.fur);
+    this.faceGroup.visible=false;
     if (p.nose) this.noseMat.color.set(p.nose);
     if (p.mouth) this.mouthMat.color.set(p.mouth);
 
@@ -2097,7 +1973,7 @@ export class KuroCatEngine3D {
       !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown &&
       this.tailHeld.size === 0
     ) {
-      const kinds: IdleAct3D['kind'][] = ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail', 'stretch'];
+      const kinds: IdleAct3D['kind'][] = ['tilt','ear','slowBlink','look','tail','stretch','lick','lick','yawn'];
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const durMap: Record<IdleAct3D['kind'], number> = {
         tilt: 1.9,
@@ -2106,6 +1982,8 @@ export class KuroCatEngine3D {
         look: 2.1,
         tail: 1.1,
         stretch: 2.4,
+        lick:3.2,
+        yawn:1.9,
       };
       this.idleAct = { kind, t0: t, dur: durMap[kind], side: Math.random() < 0.5 ? -1 : 1 };
       this.nextIdleAct = t + 3.8 + Math.random() * 4.5;
@@ -2119,6 +1997,8 @@ export class KuroCatEngine3D {
     this.stretchWeight += (stretchTarget - this.stretchWeight) * approach(stretchTarget > this.stretchWeight ? 7 : 12, dt);
     if (this.stretchWeight < 0.001 && stretchTarget === 0) this.stretchWeight = 0;
     const stretch = this.stretchWeight * (1 - this.sleepAmt);
+    const licking=act?.kind==='lick'&&!this.asleep&&!this.privacyMode&&!petActive&&this.keyHeld.size===0;
+    const yawn=act?.kind==='yawn'&&!this.asleep&&!this.privacyMode&&!petActive?Math.pow(Math.max(0,Math.sin(actU*Math.PI)),.7):0;
 
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
@@ -2205,7 +2085,9 @@ export class KuroCatEngine3D {
     }
 
     // 伸展時胸口前移、頭部輕抬，沒有另外替換模型或切換外觀。
-    targetPitch -= stretch * 0.12;
+    targetPitch -= stretch*.18;
+    if(licking){targetPitch=.34+Math.sin(t*1000/140)*.09;targetRoll=-.12;}
+    if(yawn>0)targetPitch=-.30*yawn;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
     targetPitch=mix(targetPitch,.43,this.sleepAmt);
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
@@ -2228,7 +2110,7 @@ export class KuroCatEngine3D {
       const dropOffset = (1 - settled) * 0.42;
       const sc = mix(0.84, 1.0, settled) + Math.max(0, hsVal - 1) * 0.14;
       this.headsetGroup.position.set(0, dropOffset, 0);
-      this.headsetGroup.scale.setScalar(sc);
+      this.headsetGroup.scale.set(sc*CAT_HEAD_RADII.x/.745,sc*CAT_HEAD_RADII.y/.525,sc*CAT_HEAD_RADII.z/.605);
       const rgbMix = 0.5 + 0.5 * Math.sin(t * 2.3 + this.excite * 2.0);
       // Smoothly breathe between KuroCat neon-lime (#d4f53d) and electric gaming cyan (#3df2e8)
       const pulse = 0.88 + 0.12 * Math.sin(t * 5.2) + this.excite * 0.16;
@@ -2259,7 +2141,7 @@ export class KuroCatEngine3D {
       const airplaneFold = cross * 0.56;
       e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
       e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10;
-      e.group.position.set(e.s*(.35+cross*.06),.32-cross*.045,-.025);
+      e.group.position.set(e.s*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x+e.s*cross*.035,.3*CATTA_HEAD_SCALE.y-cross*.035,-.04*CATTA_HEAD_SCALE.z);
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs
@@ -2275,49 +2157,10 @@ export class KuroCatEngine3D {
     }
     blinkClose = Math.max(blinkClose, stretch * 0.82);
 
-    const sleepClose=smoothstep(0.08,0.92,this.sleepAmt);
-    const isSleepOrPrivacy = sleepClose > 0.985 || this.privacyClose > 0.45;
-    const isPetSquint = !isSleepOrPrivacy && this.squintAmt > 0.38 && blinkClose < 0.3;
-    const isBlinkClosed = !isSleepOrPrivacy && !isPetSquint && blinkClose > 0.58;
-    const showOpenEye = !isSleepOrPrivacy && !isPetSquint && !isBlinkClosed;
-
-    this.blushMat.opacity += ((petActive ? 0.46 : 0) - this.blushMat.opacity) * approach(8, dt);
-    catAudio.setPurrIntensity(petActive ? 0.85 : 0);
-
-    const pal = this.currentPalette;
-    // Match original KuroCat 2D: Black Cat shows NO permanent catchlights when calm, sparkling catchlights when Curious!
-    const shineAmt = pal?.eyeCatchlight ? 1.0 + curious * 0.20 : Math.min(1.16, curious * 1.25);
-
-    for (const e of this.eyes) {
-      e.mesh.visible = showOpenEye;
-      e.closedArc.visible = isSleepOrPrivacy || isBlinkClosed;
-      e.squintSlit.visible = isPetSquint;
-
-      if (showOpenEye) {
-        const irisRx = 0.156 * (1 + curious * 0.06);
-        const irisRy = Math.max(0.012, 0.136 * (1 + curious * 0.09) * (1 - blinkClose * 0.8) * (1-sleepClose));
-
-        const pRx = clamp(
-          (0.064 + curious * 0.048 + this.excite * 0.008) * (1 - cross * 0.32),
-          0.036,
-          irisRx - 0.018,
-        );
-        const pRy = Math.min(clamp((0.094 + curious * 0.020) * (1 - cross * 0.08), 0.052, 0.11),Math.max(0.004,irisRy-0.006));
-
-        const maxTx = Math.max(0.024, irisRx - pRx - 0.012);
-        const maxTy = Math.max(0.020, irisRy - pRy - 0.010);
-        const px = clamp(gazeX * maxTx, -maxTx, maxTx);
-        const py = clamp(gazeY * maxTy, -maxTy, maxTy);
-
-        (e.mat.uniforms.uScale.value as THREE.Vector2).set(irisRx / EYE_MAX_RX, irisRy / EYE_MAX_RY);
-        e.mat.uniforms.uTilt.value = e.s * -(0.06 + 0.06 * (typingActive ? 1 : 0));
-        (e.mat.uniforms.uPupilCenter.value as THREE.Vector2).set(px / irisRx, py / irisRy);
-        (e.mat.uniforms.uPupilRad.value as THREE.Vector2).set(pRx / irisRx, pRy / irisRy);
-        e.mat.uniforms.uCross.value = cross;
-        e.mat.uniforms.uCurious.value = curious;
-        e.mat.uniforms.uShineAmt.value = shineAmt;
-      }
-    }
+    const sleepClose=smoothstep(.08,.92,this.sleepAmt);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?.92:0,licking?1:0,yawn>.25?yawn:0);
+    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode);
+    catAudio.setPurrIntensity(petActive?.85:0);
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
     let targetThumpLift = 0;
@@ -2388,17 +2231,15 @@ export class KuroCatEngine3D {
 
     this.tailLimb.update(
       (u, out) => this.tailCurve.getPoint(u, out),
-      (u) => {
-        const roundedTip = Math.sqrt(Math.max(0, 1 - clamp((u-.92)/.08,0,1)**2));
-        return mix(0.068, 0.044, u) * (1 - 0.12 * Math.sin(u * Math.PI)) * roundedTip;
-      },
+      u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2),
     );
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws!
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForMouse = isLeft && mousing;
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
-      const wantTuck = !activeForMouse && !activeForKey ? 1 - stretch * 0.45 : 0;
+      const activeForLick=licking&&!isLeft&&!activeForKey&&!activeForMouse;
+      const wantTuck = !activeForMouse&&!activeForKey&&!activeForLick ? 1-stretch*.45 : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
@@ -2429,6 +2270,14 @@ export class KuroCatEngine3D {
         return;
       }
 
+      if(activeForLick){
+        // Catta 原始舔爪目標，換算至目前頭部世界座標。
+        this.headMount.updateWorldMatrix(true,false);
+        const goal=this.headMount.getWorldPosition(this.tmpV1);
+        goal.x+=.06*CATTA_UNIT;goal.y+=(-.5*CATTA_SHAPE.headSize-Math.sin(t*1000/140)*.06)*CATTA_UNIT;
+        goal.z+=.66*CATTA_SHAPE.headSize*CATTA_UNIT;
+        paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
+      }
       // Smoothly tuck sleek paws onto front tummy above the keyboard when calm/idle!
       paw.pos.copy(paw.spring.step(tuckHome, dt));
       paw.last.copy(paw.pos);
@@ -2461,39 +2310,25 @@ export class KuroCatEngine3D {
 
       const tuck = pawTrack.tuckWeight;
       const onMouse = arm.s < 0 && mousing;
-      const reach = arm.shoulder.distanceTo(arm.hand);
-      const lift = mix(0.24, 0.06, clamp((reach - 0.85) / 0.85, 0, 1)) * (1 - tuck * 0.65);
-
-      arm.c1
-        .copy(arm.shoulder)
-        .lerp(arm.hand, 0.36)
-        .add(new THREE.Vector3(arm.s * (onMouse ? 0.09 : 0.14 * (1 - tuck * 0.85)), -0.06 + lift * 0.32, mix(0.18, 0.02, tuck)));
-      arm.c2
-        .copy(arm.shoulder)
-        .lerp(arm.hand, 0.72)
-        .add(new THREE.Vector3(arm.s * (onMouse ? 0.05 : 0.05 * (1 - tuck)), lift * 0.85, mix(0.12, 0.02, tuck)));
-
-      arm.limb.update(
-        (u, out) => {
-          const m = 1 - u;
-          const m2 = m * m;
-          const u2 = u * u;
-          out.set(
-            m2 * m * arm.shoulder.x + 3 * m2 * u * arm.c1.x + 3 * m * u2 * arm.c2.x + u2 * u * arm.hand.x,
-            m2 * m * arm.shoulder.y + 3 * m2 * u * arm.c1.y + 3 * m * u2 * arm.c2.y + u2 * u * arm.hand.y,
-            m2 * m * arm.shoulder.z + 3 * m2 * u * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * u * arm.hand.z,
-          );
-        },
-        // Cute chubby plush kitten arms (matches approved 2D arm optimization — shorter & fuller!)
-        // 肩根藏於軀幹，半徑由內至外連續增加；末端嵌入腳掌，不畫獨立球形肩根。
-        (u) => mix(0.088,0.118,smoothstep(0,0.22,u)) *
-          mix(1,0.72,smoothstep(0.30,1,u)) * mix(1,0.87,tuck*(1-u*0.4)),
-      );
+      // Catta drawLimb 原始二次曲線：伸手距離及垂直落差共同決定手肘彎曲。
+      const tip=arm.hand.clone();tip.y+=.05*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.1*CATTA_SHAPE.footSize*CATTA_UNIT;
+      const dx=tip.x-arm.shoulder.x,dz=tip.z-arm.shoulder.z,drop=arm.shoulder.y-tip.y;
+      const slack=clamp(1-drop/(1.25*CATTA_UNIT),0,1),far=Math.hypot(dx,dz)/CATTA_UNIT;
+      arm.c1.set(arm.shoulder.x+dx*.5+arm.s*(.1*slack+.04*far)*CATTA_UNIT,
+        tip.y+drop*(.5-.35*slack)+.16*far*CATTA_UNIT,
+        arm.shoulder.z+dz*.5+(.08+.45*slack+.1*far)*CATTA_UNIT);
+      const out=smoothstep(.6,1,far),lifted=smoothstep(.25*CATTA_UNIT,.7*CATTA_UNIT,arm.hand.y);
+      arm.c1.z=mix(Math.max(arm.c1.z,tip.z+.32*CATTA_UNIT),arm.c1.z,Math.max(out,lifted));
+      arm.c2.copy(arm.c1).lerp(tip,.75);
+      arm.limb.update((u,out)=>{
+        const v=1-u;
+        out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
+      },u=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*mix(1.6,.8,smoothstep(0,.8,u)));
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm
       const pawScale = mix(1.0, 0.94, tuck);
       arm.paw.position.set(arm.hand.x, arm.hand.y - 0.010, arm.hand.z + 0.014);
-      arm.paw.scale.set(0.126 * pawScale, 0.080 * pawScale, 0.118 * pawScale);
+      arm.paw.scale.set(.2*CATTA_SHAPE.footSize*CATTA_UNIT*pawScale,.11*CATTA_SHAPE.footSize*CATTA_UNIT*pawScale,.31*CATTA_SHAPE.footSize*CATTA_UNIT*pawScale);
       arm.paw.rotation.y = Math.atan2(arm.hand.x - arm.c2.x, Math.max(0.1, arm.hand.z - arm.c2.z)) * 0.42;
 
       // Hide floating grey arc — the real sculpted 3D bean paws read cleanly on their own!

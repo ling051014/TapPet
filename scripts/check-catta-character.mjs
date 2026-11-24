@@ -1,0 +1,49 @@
+import {chromium} from 'playwright';
+import {mkdirSync,writeFileSync} from 'node:fs';
+mkdirSync('webgl-preview',{recursive:true});
+const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',msg=>{if(msg.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(msg.text()))errors.push(msg.text());});
+ const url='http://127.0.0.1:5173/kurocat/__catta-smoke';
+ await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="position:relative;width:540px;height:456px"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
+ await page.goto(url);
+ const result=await page.evaluate(async()=>{
+   const {RendererHost}=await import('/kurocat/src/previewExport.ts');
+   const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+   const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
+   if(await host.setRenderMode('3d')!=='3d')throw Error('Catta 3D 初始化失敗');
+   const e=host.three,shots={};
+   const frame=(n=8)=>{for(let i=0;i<n;i++)e.update(1/60);e.renderer.render(e.scene,e.camera);return e.renderer.domElement.toDataURL('image/png');};
+   if(e.bodyGeo.attributes.position.count!==45*57+1||e.headMesh.geometry.parameters.widthSegments!==40||e.headMesh.geometry.parameters.heightSegments!==28)throw Error('未使用 Catta 原始 56×44 軀幹和 40×28 頭部');
+   if(e.cattaFace.eyes.length!==2||e.cattaFace.eyes[0].iris.geometry.attributes.position.count!==193)throw Error('未接入 Catta 原始曲面眼睛');
+   if(e.tailLimb.fill.mesh.geometry.attributes.position.count!==54*14||e.arms.some(a=>a.limb.fill.mesh.geometry.attributes.position.count!==54*14))throw Error('未接入 Catta 圓頭連續肢體網格');
+   for(const skin of BUILTIN_WEB_CATS){host.setCatAppearance(skin.id,skin);shots['catta-3d-'+skin.id]=frame();}
+   const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
+   host.setCatAppearance(orange.id,orange);
+   if(!e.furSystem.uniforms.uCattaCoat.value)throw Error('Catta 原始 UV 紋路未啟用');
+   const h=e.headMesh.geometry.attributes.position,headBefore=Array.from(h.array);
+   e.headRot.yaw=.3;e.deformCatBody();e.placeHeadAndCollar();
+   if(headBefore.some((v,i)=>v!==h.array[i]))throw Error('頭部轉動牽扯網格');
+   shots['catta-turn']=frame(1);
+   e.clearHeldInputs();e.wake();e.idleAct={kind:'lick',t0:e.elapsed,dur:3.2,side:1};shots['catta-lick']=frame(60);
+   if(!e.cattaFace.tongue.visible)throw Error('舔爪動作未實際啟用');
+   host.onKeyDown(65,false,true);frame(1);
+   if(e.cattaFace.tongue.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
+   frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
+   host.onKeyUp(65);e.clearHeldInputs();e.wake();
+   e.idleAct={kind:'yawn',t0:e.elapsed,dur:1.9,side:1};shots['catta-yawn']=frame(48);
+   if(!e.cattaFace.mouth.visible)throw Error('哈欠未實際啟用');
+   host.setPrivacyMode(true);frame(30);
+   if(e.cattaFace.mouth.visible||e.cattaFace.eyes.some(x=>x.pupil.visible))throw Error('隱私模式五官未關閉');
+   host.setPrivacyMode(false);
+   for(const id of ['orange-tabby','calico','ragdoll']){
+     const skin=BUILTIN_WEB_CATS.find(s=>s.id===id);host.original.setCatAppearance(id,skin);host.original.render();shots['catta-2d-'+id]=host.original.canvas.toDataURL('image/png');
+   }
+   return shots;
+ });
+ for(const [name,data] of Object.entries(result))writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
+ if(errors.length)throw Error(errors.join('\n'));
+ console.log('Catta 原始建模、曲面眼睛、UV 花紋、肢體、舔爪、哈欠、持續按鍵與隱私檢查通過。');
+}finally{await browser.close();}

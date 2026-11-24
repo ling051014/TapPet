@@ -198,7 +198,7 @@ try {
         shots['coat-2d-'+skin.id]=original.canvas.toDataURL('image/png');
       }
     }
-    // 新增的 3D 伸展使用原本連續網格，實際逐幀測試動作及輸入打斷。
+    // 3D 伸展使用 Catta 角色與 TW 輸入狀態，實際逐幀測試動作及輸入打斷。
     host.clearHeldInputs();
     e.wake();
     e.idleAct = {kind:'stretch',t0:e.elapsed,dur:2.4,side:1};
