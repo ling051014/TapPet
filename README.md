@@ -48,7 +48,7 @@
 | :---: | :---: |
 | ![美短](assets/preview_shorthair.jpg) | ![橘白貓](assets/preview_orange_white.jpg) |
 
-3D 渲染與互動測試截圖可在 [WebGL 驗證紀錄](https://github.com/ling051014/KuroCat-TW/actions/workflows/webgl-check.yml) 查看。
+官網貓咪圖鑑另提供實際 3D 平塗模型的外觀預覽，保留原本 2D 全狀態圖鑑。3D 渲染與互動測試截圖可在 [WebGL 驗證紀錄](https://github.com/ling051014/KuroCat-TW/actions/workflows/webgl-check.yml) 查看。
 
 ## 取得與執行
 
@@ -56,12 +56,12 @@
 
 **Windows x64 開發版（供實機測試，非正式發布）**
 
-不需要在自己的電腦安裝 Node.js、Rust 或 C++ 建置工具。開啟 [Windows 開發版建置紀錄](https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml)，登入 GitHub，選擇最近一次綠色成功的建置，在頁面底部 Artifacts 下載：
+成功打包後由 GitHub Release 提供固定下載網址，不需登入或進入 Actions：
 
-- `kurocat-tw-windows-x64-installer`：解壓下載的 ZIP，再執行其中的 `KuroCat-TW-x64-setup.exe`。
-- `kurocat-tw-windows-x64-app`：解壓下載的 ZIP，執行 `KuroCat-TW.exe`（免安裝；設定仍依桌面版原有方式存於使用者資料目錄）。
+- [直接下載免安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip)：解壓縮後執行 `KuroCat-TW.exe`。
+- [直接下載安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip)：解壓縮後執行 `KuroCat-TW-x64-setup.exe`。
 
-需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。首次建置成功前不會有可下載的產物；GitHub Actions 產物保留 30 天，尚未完成桌面實機驗收，請勿視為穩定正式版。
+需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。首次公開建置成功前上述網址尚無檔案。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
 
 桌寵右鍵選單可切換 3D 渲染、效能模式及按鍵氣泡文字（自動／英文／注音）。
 

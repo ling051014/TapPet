@@ -53,7 +53,7 @@ export function initStateGallery(): void {
       return;
     }
     job.queued = false;
-    if (job.finished || job.shot.hidden || job.shot.closest('.state-skin-row')?.hasAttribute('hidden')) {
+    if (root.hidden || job.finished || job.shot.hidden || job.shot.closest('.state-skin-row')?.hasAttribute('hidden')) {
       window.requestAnimationFrame(renderNext);
       return;
     }
@@ -100,12 +100,72 @@ export function initStateGallery(): void {
     toolbar.appendChild(field);
     return select;
   };
+  const modeFilter = makeFilter('gallery-mode-filter', '模式', [{ id: '2d', name: '2D 手繪' }, { id: '3d', name: '3D 平塗' }], '2d');
   const skinFilter = makeFilter('gallery-skin-filter', '外觀', [{ id: 'all', name: '全部外觀' }, ...BUILTIN_WEB_CATS], 'all');
   const stateFilter = makeFilter('gallery-state-filter', '狀態', [{ id: 'all', name: '全部狀態' }, ...STATES], 'idle');
   const count = document.createElement('span');
   count.className = 'state-gallery-count';
   count.setAttribute('role', 'status');
   toolbar.appendChild(count);
+
+  // 3D 外觀與原本 2D 全狀態共用圖鑑位置，不再另展開八大列。
+  const grid3d = document.createElement('div');
+  grid3d.id = 'gallery-3d-grid';
+  grid3d.className = 'state-gallery-grid';
+  grid3d.setAttribute('aria-label', '3D 平塗貓咪外觀');
+  grid3d.hidden = true;
+  root.after(grid3d);
+  const cards3d = BUILTIN_WEB_CATS.map(skin => {
+    const card = document.createElement('article');
+    card.className = 'appearance3d-card';
+    const heading = document.createElement('h3');
+    heading.textContent = skin.name;
+    const button = document.createElement('button');
+    button.type = 'button'; button.disabled = true;
+    button.textContent = '預覽產生中';
+    button.setAttribute('aria-label', '放大 3D 預覽：' + skin.name);
+    card.append(heading, button); grid3d.append(card);
+    return { skin, card, button, source: '' };
+  });
+  let renderer3d: import('../../src/catEngine3d').KuroCatEngine3D | null = null;
+  let running3d = false;
+  const generate3d = async () => {
+    if (running3d || modeFilter.value !== '3d') return;
+    running3d = true;
+    try {
+      if (!renderer3d) {
+        const { KuroCatEngine3D } = await import('../../src/catEngine3d');
+        const stage3d = document.createElement('div');
+        stage3d.className = 'state-render-stage';
+        stage3d.setAttribute('aria-hidden', 'true');
+        const canvas3d = document.createElement('canvas');
+        canvas3d.style.width = '380px'; canvas3d.style.height = '390px';
+        stage3d.append(canvas3d); document.body.append(stage3d);
+        renderer3d = new KuroCatEngine3D(canvas3d, { embedded: true });
+      }
+      for (const item of cards3d) {
+        if (modeFilter.value !== '3d') break;
+        if (item.card.hidden || item.source) continue;
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        if (modeFilter.value !== '3d' || item.card.hidden) continue;
+        const source = renderer3d.captureAppearancePreview(item.skin);
+        item.source = source;
+        const img = document.createElement('img');
+        img.alt = item.skin.name + '的 3D 平塗外觀'; img.src = source;
+        item.button.replaceChildren(img); item.button.disabled = false;
+        item.button.addEventListener('click', () => {
+          large.src = source; large.alt = img.alt;
+          title.textContent = item.skin.name + ' · 3D 平塗';
+          dialog.showModal();
+        });
+      }
+    } catch (error) {
+      console.warn('3D 外觀預覽無法產生', error);
+      cards3d.forEach(item => { if (!item.source) item.button.textContent = '此裝置無法產生 3D 預覽'; });
+    } finally {
+      running3d = false;
+    }
+  };
 
   const rows: Array<{ row: HTMLElement; skinId: string; tasks: Task[] }> = [];
   const visibleRows = new Set<HTMLElement>();
@@ -163,6 +223,7 @@ export function initStateGallery(): void {
   });
 
   const scheduleVisible = () => {
+    if (root.hidden) return;
     rows.forEach(({ row, tasks }) => {
       if (row.hidden || !visibleRows.has(row)) return;
       tasks.forEach((task) => {
@@ -177,6 +238,16 @@ export function initStateGallery(): void {
   const updateGallery = () => {
     // 取消還沒開始、現在也不需要的工作；已產生的圖仍可重用。
     queue.splice(0).forEach((task) => { task.queued = false; });
+    const is3d = modeFilter.value === '3d';
+    root.hidden = is3d; grid3d.hidden = !is3d;
+    stateFilter.disabled = is3d;
+    stateFilter.closest('label')?.toggleAttribute('hidden', is3d);
+    if (is3d) {
+      cards3d.forEach(item => { item.card.hidden = skinFilter.value !== 'all' && skinFilter.value !== item.skin.id; });
+      count.textContent = cards3d.filter(item => !item.card.hidden).length + ' 款 3D 外觀 · 待機預覽';
+      void generate3d();
+      return;
+    }
     const allStates = stateFilter.value === 'all';
     root.classList.toggle('show-all-states', allStates);
     let catCount = 0;
@@ -192,6 +263,11 @@ export function initStateGallery(): void {
     count.textContent = `${catCount} 款外觀 · ${shotCount} 張預覽`;
     scheduleVisible();
   };
+  modeFilter.addEventListener('change', updateGallery);
+  document.getElementById('preview-3d-link')?.addEventListener('click', () => {
+    modeFilter.value = '3d';
+    updateGallery();
+  });
   skinFilter.addEventListener('change', updateGallery);
   stateFilter.addEventListener('change', updateGallery);
   updateGallery();

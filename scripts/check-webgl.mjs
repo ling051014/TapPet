@@ -29,8 +29,11 @@ try {
       return e.renderer.domElement.toDataURL('image/png');
     };
     const shots={};
+    if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
     for(const skin of BUILTIN_WEB_CATS){
-      host.setCatAppearance(skin.id,skin);shots[skin.id]=render();
+      host.setCatAppearance(skin.id,skin);
+      if(e.currentPalette.shade>0.20)throw Error('平塗材質未套用');
+      shots[skin.id]=render();
     }
     // 新增的 3D 伸展使用原本連續網格，實際逐幀測試動作及輸入打斷。
     host.clearHeldInputs();
@@ -94,6 +97,20 @@ try {
     assert(data.startsWith('data:image/png;base64,'));
     writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
   }
+  // 驗證正式官網圖鑑確實由新版 3D 引擎輸出圖片，而非另一套示意圖。
+  await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>route.fulfill({status:404,body:'{}'}));
+  await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
+  await page.locator('#gallery-mode-filter').selectOption('3d');
+  await page.locator('#gallery-skin-filter').selectOption('black');
+  await page.locator('#gallery-3d-grid .appearance3d-card:visible img').waitFor({timeout:30000});
+  assert.equal(await page.locator('#gallery-3d-grid .appearance3d-card:visible').count(),1);
+  assert(await page.locator('#gallery-3d-grid .appearance3d-card:visible img').evaluate(img=>img.src.startsWith('data:image/png;base64,')&&img.complete&&img.naturalWidth>0));
+  assert(!(await page.locator('#state-gallery-grid').isVisible()));
+  await page.locator('#gallery-skin-filter').selectOption('all');
+  await page.waitForFunction(()=>document.querySelectorAll('#gallery-3d-grid .appearance3d-card img').length===8,{},{timeout:30000});
+  await page.locator('#gallery-3d-grid').screenshot({path:'webgl-preview/website-3d-gallery.png'});
+  await page.locator('#gallery-mode-filter').selectOption('2d');
+  assert(await page.locator('#state-gallery-grid').isVisible());
   assert.deepEqual(errors,[]);
   console.log('八款 WebGL 實際圖像、三鍵後腳、隱私、尾巴、配件及回復 2D 通過');
 } finally { await browser.close(); }

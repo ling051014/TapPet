@@ -52,7 +52,7 @@
             <a class="btn-primary" href="#trial-controls">開始試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a class="btn-outline" href="#download">取得桌寵</a>
           </div>
-          <p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p>
+          <p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p><a id="preview-3d-link" class="inline-link" href="#state-gallery">查看新版 3D 貓咪外觀</a>
         </div>
         <div class="playground-card hero-preview">
           <div class="playground-bar">
@@ -89,7 +89,7 @@
           <div class="dock-row dock-row-split">
             <span class="dock-label">互動設定</span>
             <div class="seg-group">
-              <div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div><small id="web-render-status" role="status"></small>
+              <div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 平塗</button></div><small id="web-render-status" role="status"></small>
               <div class="seg-control" role="group" aria-label="鍵盤配置">
                 <button class="seg-btn active" data-layout="65" type="button" aria-pressed="true">65% 緊湊</button>
                 <button class="seg-btn" data-layout="108" type="button" aria-pressed="false">108 全尺寸</button>
@@ -137,7 +137,7 @@
     </section>
 
     <section class="section-block" id="download">
-      <div class="section-header"><div><p class="eyebrow">GET KUROCAT-TW</p><h2>取得 KuroCat-TW</h2></div><p class="section-sub">Windows 開發測試版透過 GitHub Actions 提供；正式版尚未發布。</p></div>
+      <div class="section-header"><div><p class="eyebrow">GET KUROCAT-TW</p><h2>取得 KuroCat-TW</h2></div><p class="section-sub">Windows 開發測試版提供直接下載，正式版尚未發布。</p></div>
       <div class="download-card">
         <div class="platform-tabs" role="tablist" aria-label="選擇作業系統">
           <button id="tab-windows" class="platform-tab active" type="button" data-platform="windows" role="tab" aria-selected="true" aria-controls="panel-windows"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg> <span>Windows</span></button>
@@ -146,13 +146,12 @@
         <div class="platform-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
           <div class="platform-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 8-1v8H3V4Zm10-1.3 8-1v9.3h-8V2.7ZM3 13h8v8l-8-1v-7Zm10 0h8v9.3l-8-1V13Z" fill="currentColor" stroke="none"/></svg></div><div class="panel-info"><h3>Windows 桌面版</h3><p>Windows 10／11 x64 · 原生鍵鼠監聽、注音氣泡、系統匣與透明桌寵。</p></div><span class="availability-label"><span class="status-dot"></span> 開發測試版</span>
           <div class="dev-download">
-            <div class="dev-download-heading"><h4>Windows 開發版下載</h4><a id="windows-dev-download" class="btn-primary" href="https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml" target="_blank" rel="noopener">前往下載 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></div>
-            <p class="dev-download-note">登入 GitHub，選擇最近一次成功的建置（綠色勾勾），在頁面底部 Artifacts 下載 ZIP。若尚無成功紀錄，代表安裝檔還未產生。</p>
+            <div class="dev-download-heading"><h4>Windows 開發版下載</h4><span id="windows-dev-status" class="dev-download-note" role="status">正在確認下載檔案…</span></div>
             <div class="dev-package-grid">
-              <div class="dev-package"><strong>免安裝版</strong><code>kurocat-tw-windows-x64-app</code><p>解壓縮後執行 KuroCat-TW.exe。</p></div>
-              <div class="dev-package"><strong>安裝版</strong><code>kurocat-tw-windows-x64-installer</code><p>解壓縮後執行 KuroCat-TW-x64-setup.exe。</p></div>
+              <div class="dev-package"><strong>免安裝版</strong><p>解壓縮後執行 KuroCat-TW.exe。</p><a id="windows-dev-app" class="btn-primary dev-direct-link" data-release-asset="KuroCat-TW-windows-x64-app.zip" aria-disabled="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> 下載免安裝版</a></div>
+              <div class="dev-package"><strong>安裝版</strong><p>解壓縮後執行 KuroCat-TW-x64-setup.exe。</p><a id="windows-dev-installer" class="btn-outline dev-direct-link" data-release-asset="KuroCat-TW-windows-x64-installer.zip" aria-disabled="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> 下載安裝版</a></div>
             </div>
-            <p class="dev-download-note">需 Microsoft Edge WebView2 Runtime。建置產物保留 30 天，尚未完成桌面實機驗收。</p>
+            <p class="dev-download-note">直接下載 ZIP，無須 GitHub 帳號。需 Microsoft Edge WebView2 Runtime；此為尚未完成實機驗收的開發測試版。</p>
           </div>
         </div>
         <div class="platform-panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" hidden>
@@ -177,7 +176,7 @@
     </section>
 
     <section class="section-block state-gallery-section" id="state-gallery">
-      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">切換外觀或互動狀態，比較八款貓咪。預覽由實際 2D 引擎產生，點選圖片即可放大。</p></div>
+      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">八款貓咪的 2D 全狀態圖鑑與新版 3D 平塗外觀。皆由實際引擎產生，點選圖片即可放大。</p></div>
       <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="圖鑑篩選"></div>
       <div class="state-gallery-grid" id="state-gallery-grid" aria-label="貓咪互動狀態預覽"></div>
     </section>
@@ -200,7 +199,7 @@
 
     <section class="section-block faq-section" id="faq">
       <div class="section-header"><div><p class="eyebrow">FAQ</p><h2>常見問題</h2></div><p class="section-sub">關於目前的開發版本、網頁試玩與桌面功能。</p></div>
-      <div class="faq-list"><details><summary>目前可以下載桌面程式嗎？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>正式版尚未發布。Windows 開發測試版可從本頁<a href="#download">下載區</a>前往 GitHub Actions，登入後下載最近一次成功建置的 Artifacts；若還沒有成功紀錄，便尚無可下載檔案。macOS 目前仍可從原始碼建置。</p></div></details>
+      <div class="faq-list"><details><summary>目前可以下載桌面程式嗎？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>正式版尚未發布。Windows 開發測試版可在本頁<a href="#download">下載區</a>直接下載 ZIP，不需登入。首次建置完成後下載按鈕才會啟用。macOS 目前仍可從原始碼建置。</p></div></details>
         <details><summary>網頁試玩和桌面版有什麼不同？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>網頁只會回應目前瀏覽器內的操作，不能監聽其他程式的全域鍵鼠輸入。桌面版另外提供原生鍵鼠監聽、系統匣、視窗設定、MCP 和 OBS。</p></div></details>
         <details><summary>如何切換注音氣泡？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>試玩區可直接選擇「注音氣泡」。桌面版提供自動偵測、英文與注音三種選項；實際輸入法相容性仍需驗證。</p></div></details>
         <details><summary>為什麼無法啟用 3D？<span class="faq-chevron"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary><div class="faq-answer"><p>3D 使用 WebGL。若瀏覽器或顯示晶片不支援相關功能，試玩會回到 2D，並顯示提示。</p></div></details>

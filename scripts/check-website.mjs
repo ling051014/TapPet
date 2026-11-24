@@ -9,6 +9,11 @@ try {
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'dark',reducedMotion:'no-preference'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    // 模擬發布端點，驗證公開下載按鈕；測試不依賴 GitHub 速率限制或建置時間。
+    await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev', route=>route.fulfill({json:{draft:false,assets:[
+      {name:'KuroCat-TW-windows-x64-app.zip',state:'uploaded'},
+      {name:'KuroCat-TW-windows-x64-installer.zip',state:'uploaded'}
+    ]}}));
     await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
@@ -74,11 +79,13 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-    const devDownload=page.locator('#windows-dev-download');
+    const devDownload=page.locator('#windows-dev-app');
+    await page.waitForFunction(()=>document.querySelector('#windows-dev-app').hasAttribute('href'));
     assert(await devDownload.isVisible());
-    assert.equal(await devDownload.getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/actions/workflows/windows-dev.yml');
+    assert.equal(await devDownload.getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip');
+    assert.equal(await page.locator('#windows-dev-installer').getAttribute('href'),'https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip');
+    assert.equal(await devDownload.getAttribute('target'),null);
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
-    assert.match(await page.locator('#panel-windows').innerText(),/kurocat-tw-windows-x64-app/);
     await page.locator('#tab-macos').click();
     assert(!(await devDownload.isVisible()));
     await checkThumb('.platform-tabs');

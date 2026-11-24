@@ -799,7 +799,8 @@ export class KuroCatEngine3D {
     catShadow.position.set(0, 0.003, 0.02);
     this.catRoot.add(catShadow);
 
-    // Exact measured KuroCat BODY_SLICES (forehead 49 -> cheeks 60 -> plush neck 52 -> chest 62 -> belly 70 -> thighs 73 -> base 46)
+    // 獨立設計的平塗 3D 比例：較圓寬的臉頰與額頭、稍收的肩頸。
+    // 保留原本一體連續網格及既有臉部曲面投影，不使用第三方角色資產。
     const bodyCurve = new THREE.CatmullRomCurve3(
       [
         [0.0, 0.0],
@@ -809,12 +810,12 @@ export class KuroCatEngine3D {
         [0.80, 0.43], // widest soft thighs!
         [0.76, 0.67], // plump belly
         [0.68, 0.91], // mid chest
-        [0.60, 1.12], // upper chest
-        [0.57, 1.32], // gentle plush neck (NO skinny KeyCat neck!)
-        [0.65, 1.50], // chubby cheeks widest
-        [0.61, 1.69], // eye line
-        [0.52, 1.87], // forehead
-        [0.34, 1.948], // crown shoulder
+        [0.55, 1.12], // 肩部柔和收攏
+        [0.54, 1.32], // 短而圓的頸部
+        [0.76, 1.50], // 更飽滿的臉頰
+        [0.72, 1.69], // 較寬的眼部曲面
+        [0.60, 1.87], // 圓潤額頭
+        [0.38, 1.948], // 頭頂圓弧
         [0.0, BODY_H], // smooth rounded crown peak
       ].map(([r, y]) => new THREE.Vector3(r, y, 0)),
       false,
@@ -945,7 +946,7 @@ export class KuroCatEngine3D {
 
     // 6) Curved Surface-Conforming KuroCat Eyes + Petting Lazy Slits + Closed Sleep Arcs + Soft Blush
     for (const s of [-1, 1] as const) {
-      const lx = s * 0.232;
+      const lx = s * 0.258;
       const ly = 0.105; // headMount local -> world y = 1.665 (exact KuroCat eye line!)
 
       const eyeGeo = this.makeCurvedFacePatchGeo(lx, ly, EYE_MAX_RX, EYE_MAX_RY, 0.024, 20);
@@ -1533,6 +1534,8 @@ export class KuroCatEngine3D {
   public setCatSkin(skin: CatSkinConfig): void {
     this.currentSkin = skin;
     const p = resolveFurPalette3D(skin, this.renderStyle);
+    // 保留八款既有花紋，減少塑膠高光與重陰影，呈現乾淨的平塗立體感。
+    if (this.renderStyle === '3d') p.shade *= 0.18;
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
     this.desk.setAccentColors(p.accent, p.accentRight);
@@ -1556,9 +1559,23 @@ export class KuroCatEngine3D {
       (e.mat.uniforms.uEyeBottom.value as THREE.Color).set(p.eyeBottom);
       (e.mat.uniforms.uPupilCol.value as THREE.Color).set(p.pupil);
       (e.mat.uniforms.uLashCol.value as THREE.Color).set(lashCol);
-      e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
+      e.mat.uniforms.uIs3D.value = 0.0; // 平塗虹膜，不加玻璃反光層
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
+  }
+
+  /** 官網使用同一個離屏 WebGL 引擎逐款產生外觀圖；不啟動全域事件或動畫迴圈。 */
+  public captureAppearancePreview(skin: CatSkinConfig): string {
+    this.setCatSkin(skin);
+    this.setKeyboardConfig('65', 'cat');
+    this.resize();
+    // 這個方法只供獨立預覽實例使用；保持待機，避免隨機動作影響外觀對照。
+    this.idleAct = null;
+    this.nextIdleAct = Number.POSITIVE_INFINITY;
+    this.nextBlink = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 8; i++) this.update(1 / 60);
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas.toDataURL('image/png');
   }
 
   public setRenderStyle(style: RenderStyle3D): void {
