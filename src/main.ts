@@ -179,6 +179,8 @@ function syncMenuUI(): void {
     btn.setAttribute('aria-pressed', String(btn.dataset.bubbleMode === bubbleMode));
   });
   engine.bubbleInputMode = bubbleMode;
+  const imeStatus = document.getElementById('ime-auto-status');
+  if (imeStatus) imeStatus.hidden = bubbleMode !== 'auto';
   const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
@@ -544,6 +546,13 @@ async function bootstrap(): Promise<void> {
     const p = ev.payload;
     switch (p.kind) {
       case 'keyDown':
+        if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine.privacyMode) {
+          const status = document.getElementById('ime-auto-status');
+          const label = p.imeZhuyin === true ? '最近偵測：注音'
+            : p.imeZhuyin === false ? '最近偵測：英文／非注音'
+              : '最近偵測：未辨識（暫顯示英文）';
+          if (status && status.textContent !== label) status.textContent = label;
+        }
         engine.onKeyDown(p.vk, p.repeat, p.imeZhuyin ?? null);
         break;
       case 'keyUp':
@@ -565,6 +574,7 @@ async function bootstrap(): Promise<void> {
         engine.onPrivacyTyping();
         break;
       case 'resetInputs':
+        { const status = document.getElementById('ime-auto-status'); if (status) status.textContent = '尚未偵測'; }
         engine.clearHeldInputs();
         break;
     }

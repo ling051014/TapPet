@@ -3,6 +3,8 @@
 mod cats;
 mod config;
 mod input_hook;
+#[cfg(windows)]
+mod ime;
 mod mcp;
 mod privacy;
 mod tray;

@@ -259,6 +259,8 @@ body {
 .bubble-mode-pills {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.ime-auto-status { display: block; font-size: 10px; color: #a9aebc; margin-top: 4px; line-height: 1.35; }
+.ime-auto-status[hidden] { display: none; }
 
 .kb-pill {
   border: 1px solid rgba(255, 255, 255, 0.12);
