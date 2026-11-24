@@ -29,6 +29,23 @@ try {
       return e.renderer.domElement.toDataURL('image/png');
     };
     const shots={};
+    // 驗證真實 Canvas 2D 鍵盤底板像素，不以示意圖取代渲染測試。
+    const original=host.original;
+    const c=document.createElement('canvas');c.width=540;c.height=456;
+    const ctx=c.getContext('2d');
+    const countColor=(r,g,b)=>{
+      const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+      let n=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]===r&&pixels[i+1]===g&&pixels[i+2]===b&&pixels[i+3]===255)n++;
+      return n;
+    };
+    original.setKeyboardConfig('65','cat');original.setKeyboardColors({});original.drawKeyboard(ctx);
+    if(countColor(212,214,209)>0)throw Error('2D 舊淺灰底板仍存在');
+    if(countColor(31,33,38)<10)throw Error('2D 深色底板沒有實際渲染');
+    shots['2d-keyboard-default']=c.toDataURL('image/png');
+    ctx.clearRect(0,0,c.width,c.height);original.setKeyboardColors({shell:'#123456'});original.drawKeyboard(ctx);
+    if(countColor(15,45,74)<10)throw Error('2D 自訂底板沒有實際渲染');
+    shots['2d-keyboard-custom']=c.toDataURL('image/png');
+    original.setKeyboardColors({});
     host.setKeyboardColors({shell:'#123456',key:'#abcdef',pressed:'#d9a4ec'});
     if(e.desk.chassis[0].material.color.getHexString()!=='123456')throw Error('3D 自訂底座未套用');
     if(e.desk.keyHitColor.getHexString()!=='d9a4ec')throw Error('3D 按下色未套用');

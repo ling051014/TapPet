@@ -250,7 +250,7 @@ function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.Canv
   return tex;
 }
 
-function makeRoundedSlab(w: number, d: number, h: number, r: number, color: string, y: number): THREE.Mesh {
+function makeRoundedSlab(w: number, d: number, h: number, r: number, color: string, y: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const s = new THREE.Shape();
   const x0 = -w / 2;
   const z0 = -d / 2;

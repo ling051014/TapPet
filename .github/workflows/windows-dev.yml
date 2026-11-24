@@ -38,6 +38,8 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Build Windows x64 desktop application and NSIS installer
+        env:
+          VITE_KUROCAT_BUILD_SHA: ${{ github.sha }}
         run: npm run tauri -- build --bundles nsis
       - name: Stage downloadable development preview
         shell: pwsh

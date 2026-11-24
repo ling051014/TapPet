@@ -431,3 +431,5 @@ body {
 .keyboard-color-actions button { flex:1; }
 .breed-pill .cat-choice-avatar { flex:0 0 30px;width:30px;height:30px;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.08); }
 .breed-pill span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+
+.menu-build-version { font-size:10px; color:#a9aebc; padding:0 10px 4px; letter-spacing:.15px; }

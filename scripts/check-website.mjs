@@ -68,6 +68,9 @@ try {
     assert.notEqual(light.track,light.thumb);
     assert.notEqual(light.active,light.idle);
     assert(light.duration>0,'一般模式需有滑動過渡');
+    // 配色與控制測試會自動捲動頁面；首屏驗收必須從頁首測量。
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    await page.waitForFunction(()=>window.scrollY===0);
     await page.screenshot({path:'website-preview/'+name+'-light.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 橫向溢出');
     if(name==='desktop'){

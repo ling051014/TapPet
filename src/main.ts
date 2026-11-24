@@ -81,6 +81,7 @@ interface UpdateProgressEvent {
 }
 
 let appVersion = '4.7.0';
+const buildCommit = String(import.meta.env.VITE_KUROCAT_BUILD_SHA || '').slice(0, 7);
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = null;
@@ -198,6 +199,8 @@ function syncMenuUI(): void {
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
 
+  const buildLabel=document.getElementById('menu-build-version');
+  if(buildLabel)buildLabel.textContent=buildCommit?`v${appVersion} · ${buildCommit}`:`v${appVersion} · 本機建置`;
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     const emoji = activeCat.emoji || '🐱';
