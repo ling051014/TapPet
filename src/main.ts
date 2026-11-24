@@ -128,9 +128,22 @@ const updateToastTextEl = document.getElementById('update-toast-text') as HTMLSp
 const btnToastInstallEl = document.getElementById('btn-toast-install') as HTMLButtonElement;
 const btnToastOpenEl = document.getElementById('btn-toast-open') as HTMLButtonElement;
 const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButtonElement;
-const engine = new RendererHost(canvas);
-const keyboardColorControls=isSettingsWindow?mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors});}):null;
+// 設定視窗不需要另建立桌寵渲染器；先顯示介面再初始化預覽。
 if(isSettingsWindow){menuEl.classList.remove('hidden');(document.getElementById('settings-brand') as HTMLImageElement).src=brandLogo;}
+const engine = isSettingsWindow ? null : new RendererHost(canvas);
+let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
+let settingsLoaded=false;
+function showSettingsStartupError(error:unknown):void{
+  console.error('KuroCat-TW settings:',error);
+  if(isSettingsWindow){
+    const status=document.getElementById('settings-startup-status');
+    if(status){status.hidden=false;status.textContent='設定載入失敗：'+String(error).slice(0,240);}
+  }
+  void invoke('report_ui_error',{message:String(error)}).catch(()=>{});
+}
+function hideSettingsStartupStatus():void{
+  const status=document.getElementById('settings-startup-status');if(status)status.hidden=true;
+}
 function selectSettingsTab(tab:string):void{
   for(const b of document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]')){
     const active=b.dataset.settingsTab===tab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
@@ -194,7 +207,7 @@ function syncMenuUI(): void {
     btn.classList.toggle('active', btn.dataset.bubbleMode === bubbleMode);
     btn.setAttribute('aria-pressed', String(btn.dataset.bubbleMode === bubbleMode));
   });
-  engine.bubbleInputMode = bubbleMode;
+  if(engine)engine.bubbleInputMode = bubbleMode;
   const imeStatus = document.getElementById('ime-auto-status');
   if (imeStatus) imeStatus.hidden = bubbleMode !== 'auto';
   const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : 'laptop';
@@ -216,19 +229,19 @@ function syncMenuUI(): void {
     headerEl.textContent = 'KuroCat-TW';
   }
 
-  engine.showKeyBubbles = settings.showKeyBubbles;
-  engine.setCatAppearance(activeCat?.id || 'black', activeCat);
-  engine.setKeyboardConfig(kbLayout, kbOrient);
-  const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine.setKeyboardColors(keyboardColors);keyboardColorControls?.sync(keyboardColors);
+  if(engine)engine.showKeyBubbles = settings.showKeyBubbles;
+  engine?.setCatAppearance(activeCat?.id || 'black', activeCat);
+  engine?.setKeyboardConfig(kbLayout, kbOrient);
+  const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine?.setKeyboardColors(keyboardColors);keyboardColorControls?.sync(keyboardColors);
   if (!sliderDragging || !isSettingsWindow) {
-    engine.setRenderScale(settings.scale);
+    engine?.setRenderScale(settings.scale);
   }
   catAudio.setEnabled(settings.soundEnabled);
-  engine.setPerformanceMode(settings.performanceMode || 'auto');
-  engine.setSleepDelay(settings.sleepDelaySeconds ?? 28);
-  engine.setCollar(settings.collarColor || 'none');
-  engine.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
-  engine.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || ['space','enter']);
+  engine?.setPerformanceMode(settings.performanceMode || 'auto');
+  engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
+  engine?.setCollar(settings.collarColor || 'none');
+  engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
+  engine?.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || ['space','enter']);
   const desired = settings.renderMode === '3d' ? '3d' : '2d';
   const status = document.getElementById('render-mode-status');
   const syncRender = (actual: RenderMode) => {
@@ -238,7 +251,7 @@ function syncMenuUI(): void {
     }
     if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2D';
   };
-  if(isSettingsWindow)syncRender(desired);else void engine.setRenderMode(desired).then(syncRender);
+  if(isSettingsWindow)syncRender(desired);else void engine?.setRenderMode(desired).then(syncRender);
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
     const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
     if(!el)continue;
@@ -262,6 +275,7 @@ function openContextMenu(clientX:number,clientY:number):void{
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+  if(isSettingsWindow&&!settingsLoaded){showSettingsStartupError('尚未讀取既有設定，未寫入任何資料。');return;}
   settings = { ...settings, ...patch };
   syncMenuUI();
   settings = await invoke<AppSettings>('update_settings', { patch: settings });
@@ -450,9 +464,22 @@ async function triggerManualUpdateCheck(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
-  if(!isSettingsWindow)engine.start();
+  if(isSettingsWindow){
+    const w=getCurrentWindow();
+    const buttons:[string,()=>Promise<void>][]=[
+      ['settings-minimize',()=>w.minimize()],
+      ['settings-maximize',()=>w.toggleMaximize()],
+      ['settings-close',()=>w.hide()],
+    ];
+    for(const [id,action] of buttons)document.getElementById(id)?.addEventListener('click',()=>{void action().catch(showSettingsStartupError);});
+    // 先讓原生視窗呈現 HTML，避免預覽建立阻擋首屏。
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+    try{
+      keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors}).catch(showSettingsStartupError);});
+    }catch(error){showSettingsStartupError(error);}
+  }else engine?.start();
   gameActive=await invoke<boolean>('get_game_active').catch(()=>false);
-  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
+  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
 
   // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
   if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
@@ -467,6 +494,7 @@ async function bootstrap(): Promise<void> {
       invoke<string>('get_app_version'),
     ]);
     settings = loadedSettings;
+    settingsLoaded=true;
     lastKnownLockState = settings.clickThroughLocked;
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
       catList = loadedCats;
@@ -477,7 +505,7 @@ async function bootstrap(): Promise<void> {
     }
     syncMenuUI();
   } catch (err) {
-    console.error('Failed to load settings or cats:', err);
+    if(isSettingsWindow)showSettingsStartupError(err);else console.error('Failed to load settings or cats:', err);
   }
 
   await listen<UpdateProgressEvent>('kuro-update-status', (ev) => {
@@ -511,7 +539,7 @@ async function bootstrap(): Promise<void> {
       sliderDragging = true;
       const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
       updateScaleSliderVisual(nextScale);
-      engine.setRenderScale(nextScale);
+      engine?.setRenderScale(nextScale);
       // 設定視窗本身不渲染桌寵，使用 change 事件持久化並同步主視窗。
     });
     const commitSliderScale = () => {
@@ -565,49 +593,49 @@ async function bootstrap(): Promise<void> {
     }
     switch (p.kind) {
       case 'keyDown':
-        if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine.privacyMode) {
+        if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine?.privacyMode) {
           const status = document.getElementById('ime-auto-status');
           const label = p.imeZhuyin === true ? '最近偵測：注音'
             : p.imeZhuyin === false ? '最近偵測：英文／非注音'
               : '最近偵測：未辨識（暫顯示英文）';
           if (status && status.textContent !== label) status.textContent = label;
         }
-        engine.onKeyDown(p.vk, p.repeat, p.imeZhuyin ?? null);
+        engine?.onKeyDown(p.vk, p.repeat, p.imeZhuyin ?? null);
         break;
       case 'keyUp':
-        engine.onKeyUp(p.vk);
+        engine?.onKeyUp(p.vk);
         break;
       case 'mouseMove':
-        engine.onGlobalMouseMove(p.nx, p.ny);
+        engine?.onGlobalMouseMove(p.nx, p.ny);
         break;
       case 'mouseDown':
-        engine.onMouseDown(p.button);
+        engine?.onMouseDown(p.button);
         break;
       case 'mouseUp':
-        engine.onMouseUp(p.button);
+        engine?.onMouseUp(p.button);
         break;
       case 'mouseWheel':
-        engine.onMouseWheel();
+        engine?.onMouseWheel();
         break;
       case 'privacyTyping':
-        engine.onPrivacyTyping();
+        engine?.onPrivacyTyping();
         break;
       case 'resetInputs':
         { const status = document.getElementById('ime-auto-status'); if (status) status.textContent = '尚未偵測'; }
-        engine.clearHeldInputs();
+        engine?.clearHeldInputs();
         break;
     }
   });
 
   await listen<boolean>('kuro-privacy', (ev) => {
-    engine.setPrivacyMode(Boolean(ev.payload));
+    engine?.setPrivacyMode(Boolean(ev.payload));
   });
 
   await listen<WindowCursorInfo>('kuro-cursor', (ev) => {
     if(isSettingsWindow)return;
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
-    engine.onWindowCursor(c.relX, c.relY, c.overCat);
+    engine?.onWindowCursor(c.relX, c.relY, c.overCat);
     const interactive = !settings.clickThroughLocked || altOverride;
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });
@@ -623,7 +651,7 @@ async function bootstrap(): Promise<void> {
         await getCurrentWindow().startDragging();
       } finally {
         canvas.classList.remove('pet-dragging');
-        engine.onMouseUp('left');
+        engine?.onMouseUp('left');
         void invoke('set_dragging', { dragging: false });
         void invoke('save_window_pos');
       }
@@ -756,8 +784,10 @@ async function reportStartupReady():Promise<void>{
     if(isSettingsWindow){
       const breeds=breedPillsEl.querySelectorAll('.breed-pill').length;
       const palettes=document.querySelectorAll('#keyboard-colors .keyboard-choice').length;
-      if(!menuEl.classList.contains('hidden')&&breeds>=8&&palettes>=8){
-        await invoke('report_ui_ready');return;
+      const rect=menuEl.getBoundingClientRect();
+      const images=[...menuEl.querySelectorAll<HTMLImageElement>('.cat-choice-avatar,.keyboard-choice-preview')];
+      if(settingsLoaded&&!menuEl.classList.contains('hidden')&&rect.width>100&&rect.height>100&&breeds>=8&&palettes>=8&&images.length>=15&&images.every(img=>img.complete&&img.naturalWidth>0)){
+        hideSettingsStartupStatus();await invoke('report_ui_ready');return;
       }
     }else if(canvas.width>0&&canvas.height>0){
       const context=canvas.getContext('2d');
@@ -769,7 +799,7 @@ async function reportStartupReady():Promise<void>{
       }
       // Existing users can start in 3D. A clean CI profile uses 2D, where actual
       // nontransparent pixels above are required before a ZIP is released.
-      if(engine.renderMode==='3d'&&document.querySelector('canvas[data-renderer="3d"]')){
+      if(engine?.renderMode==='3d'&&document.querySelector('canvas[data-renderer="3d"]')){
         await invoke('report_ui_ready');return;
       }
     }
@@ -777,7 +807,4 @@ async function reportStartupReady():Promise<void>{
   }
   throw Error('啟動後未成功呈現桌寵或設定內容');
 }
-void bootstrap().then(reportStartupReady).catch(error=>{
-  console.error('KuroCat-TW startup error',error);
-  void invoke('report_ui_error',{message:String(error)}).catch(()=>{});
-});
+void bootstrap().then(reportStartupReady).catch(showSettingsStartupError);

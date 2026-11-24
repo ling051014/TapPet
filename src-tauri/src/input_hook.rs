@@ -342,7 +342,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         // Shift、Win+Space 等切換後重新查詢實際狀態，不猜測每次 Shift 都切換輸入法。
                         #[cfg(windows)]
                         if matches!(vk, 0x10 | 0xA0 | 0xA1 | 0x11 | 0xA2 | 0xA3 | 0x12 | 0xA4 | 0xA5 | 0x5B | 0x5C | 0x20) {
-                            crate::ime::request_refresh();
+                            crate::ime::invalidate_mode();
                         }
                         if is_alt_vk(vk) { ALT_HELD.store(false, Ordering::Relaxed); }
                         let _ = dedup.on_key_up(vk, source);
@@ -359,7 +359,7 @@ pub fn start_global_hooks(app: AppHandle) {
                     }
                     RawHookMsg::MouseUp(btn) => {
                         #[cfg(windows)]
-                        crate::ime::request_refresh();
+                        crate::ime::invalidate_mode();
                         if let Some(i) = btn_index(btn) { mouse_down[i] = false; }
                         emit(InputEvent::MouseUp { button: btn.to_string() });
                     }

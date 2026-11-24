@@ -4,6 +4,12 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
+use windows::core::GUID;
+use windows::Win32::UI::TextServices::{
+    ITfInputProcessorProfileMgr, CLSID_TF_InputProcessorProfiles,
+    TF_INPUTPROCESSORPROFILE, TF_IPP_FLAG_ENABLED, TF_IPP_FLAG_SUBSTITUTEDBYINPUTPROCESSOR,
+    TF_PROFILETYPE_INPUTPROCESSOR, TF_PROFILETYPE_KEYBOARDLAYOUT, GUID_TFCAT_TIP_KEYBOARD,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
     COINIT_MULTITHREADED,
@@ -19,9 +25,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
-const MAX_SAMPLE_AGE: Duration = Duration::from_millis(900);
+const MAX_SAMPLE_AGE: Duration = Duration::from_millis(220);
+const MAX_TRAY_AGE: Duration = Duration::from_millis(800);
 const TW_LANG: usize = 0x0404;
 const MS_BOPOMOFO_LEGACY: usize = 0xe020_0404;
+const BOPOMOFO_CLSID: GUID = GUID::from_u128(0xb115690a_ea02_48d5_a231_e3578d2fdf80);
+const BOPOMOFO_PROFILE: GUID = GUID::from_u128(0xb2f9c502_1742_11d4_9790_0080c882687e);
 const WM_IME_CONTROL: u32 = 0x0283;
 const IMC_GETCONVERSIONMODE: usize = 0x0001;
 const IMC_GETOPENSTATUS: usize = 0x0005;
@@ -48,6 +57,13 @@ struct Sample {
 
 static SAMPLE: Mutex<Option<Sample>> = Mutex::new(None);
 static MONITOR: OnceLock<thread::Thread> = OnceLock::new();
+static TRAY_MONITOR: OnceLock<thread::Thread> = OnceLock::new();
+#[derive(Clone, Copy)]
+struct ProfileHint { layout: usize, profile: Profile, sole_bopomofo: bool, measured: Instant }
+#[derive(Clone, Copy)]
+struct TraySample { context: Context, state: TrayState, measured: Instant }
+static PROFILE_HINT: Mutex<Option<ProfileHint>> = Mutex::new(None);
+static TRAY_SAMPLE: Mutex<Option<TraySample>> = Mutex::new(None);
 
 fn context() -> Option<Context> {
     unsafe {
@@ -99,10 +115,10 @@ fn indicator_mode(name: &str) -> Option<bool> {
     let s = name.trim().to_lowercase();
     let s = s.trim_matches(|c: char| matches!(c, ':' | '：' | '.' | '。'));
     if matches!(s, "中" | "中文" | "中文模式" | "中文輸入" | "中文輸入模式" | "chinese" | "chinese mode" | "chinese input mode") ||
-        ["中 (", "中（", "中(", "中文模式 (", "中文模式（", "中文輸入模式 (", "中文輸入模式（", "chinese mode (", "chinese input mode (", "目前模式：中文", "目前為中文模式", "current mode: chinese"].iter().any(|p| s.starts_with(p)) {
+        ["中 (", "中（", "中(", "中，", "中,", "中文模式，", "中文模式,", "中文輸入模式，", "中文輸入模式,", "中文模式 (", "中文模式（", "中文輸入模式 (", "中文輸入模式（", "chinese mode (", "chinese input mode (", "目前模式：中文", "目前為中文模式", "current mode: chinese"].iter().any(|p| s.starts_with(p)) {
         Some(true)
     } else if matches!(s, "英" | "英文" | "英文模式" | "英數" | "英數模式" | "英文輸入" | "英文輸入模式" | "english" | "english mode" | "english input mode" | "alphanumeric mode") ||
-        ["英 (", "英（", "英(", "英文模式 (", "英文模式（", "英數模式 (", "英數模式（", "英文輸入模式 (", "英文輸入模式（", "english mode (", "english input mode (", "目前模式：英文", "目前為英文模式", "current mode: english"].iter().any(|p| s.starts_with(p)) {
+        ["英 (", "英（", "英(", "英，", "英,", "英文模式，", "英文模式,", "英數模式，", "英數模式,", "英文輸入模式，", "英文輸入模式,", "英文模式 (", "英文模式（", "英數模式 (", "英數模式（", "英文輸入模式 (", "英文輸入模式（", "english mode (", "english input mode (", "目前模式：英文", "目前為英文模式", "current mode: english"].iter().any(|p| s.starts_with(p)) {
         Some(false)
     } else { None }
 }
@@ -143,11 +159,91 @@ impl TrayState {
 fn resolve(profile: Profile, tray: TrayState, imm: Option<bool>) -> Option<bool> {
     if profile == Profile::Other { return Some(false); }
     // 工作列可能顯示其他繁中輸入法，例如倉頡；不可僅因為「中」就使用大千注音。
-    if tray.other_ime && !tray.bopomofo { return Some(false); }
+    if profile == Profile::Unknown && tray.other_ime && !tray.bopomofo { return Some(false); }
     let is_bopomofo = profile == Profile::Bopomofo || (tray.bopomofo && !tray.other_ime);
     if !is_bopomofo { return None; }
-    // Windows 11 的現代輸入法可能不經 IMM 相容層，優先使用明確的系統指示器。
+    // 避免其他輸入法的工作列資訊污染已確認的注音設定檔。
+    if tray.other_ime { return imm; }
     tray.mode().or(imm)
+}
+
+fn resolve_with_hint(profile: Profile, tray: TrayState, imm: Option<bool>, sole_bopomofo: bool) -> Option<bool> {
+    let result = resolve(profile, tray, imm);
+    if result.is_some() { return result; }
+    // 現代 TSF 可能沒有獨立 HKL。只有繁中唯一啟用的鍵盤文字服務確為微軟注音，
+    // 且實際模式查詢有回應，才採用該模式；不把 0404 直接當作注音。
+    if profile == Profile::Unknown && sole_bopomofo && !tray.other_ime {
+        return tray.mode().or(imm);
+    }
+    None
+}
+
+fn tsf_hint(layout: usize, mgr: &ITfInputProcessorProfileMgr) -> (Profile, bool) {
+    unsafe {
+        let Ok(items) = mgr.EnumProfiles(TW_LANG as u16) else { return (Profile::Unknown, false); };
+        let mut exact_bopo = false;
+        let mut exact_other = false;
+        let mut plain_match = false;
+        let mut bopo_enabled = false;
+        let mut other_enabled = false;
+        for _ in 0..128 {
+            let mut p = [TF_INPUTPROCESSORPROFILE::default()];
+            let mut fetched = 0;
+            if items.Next(&mut p, &mut fetched).is_err() || fetched == 0 { break; }
+            let p = p[0];
+            if p.dwFlags & TF_IPP_FLAG_ENABLED == 0 { continue; }
+            let same = |h: usize| h != 0 && (h as u32) == (layout as u32);
+            if p.dwProfileType == TF_PROFILETYPE_KEYBOARDLAYOUT {
+                if same(p.hkl.0 as usize) && p.dwFlags & TF_IPP_FLAG_SUBSTITUTEDBYINPUTPROCESSOR == 0 {
+                    plain_match = true;
+                }
+                continue;
+            }
+            if p.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR || p.catid != GUID_TFCAT_TIP_KEYBOARD { continue; }
+            let bopo = p.clsid == BOPOMOFO_CLSID && p.guidProfile == BOPOMOFO_PROFILE;
+            let matches = same(p.hklSubstitute.0 as usize) || same(p.hkl.0 as usize);
+            if bopo { bopo_enabled = true; exact_bopo |= matches; }
+            else { other_enabled = true; exact_other |= matches; }
+        }
+        let profile = match (exact_bopo, exact_other, plain_match) {
+            (true,false,false) => Profile::Bopomofo,
+            (false,true,false) => Profile::Other,
+            _ => Profile::Unknown,
+        };
+        // 其他文字服務或明確一般鍵盤不能被誤判為注音。
+        (profile, bopo_enabled && !other_enabled && !plain_match)
+    }
+}
+
+fn profile_evidence(c: Context) -> (Profile, bool) {
+    let direct = active_profile(c);
+    if direct != Profile::Unknown { return (direct, false); }
+    if let Ok(slot) = PROFILE_HINT.lock() {
+        if let Some(hint) = *slot {
+            if hint.layout == c.layout && hint.measured.elapsed() <= Duration::from_secs(3) {
+                return (hint.profile, hint.sole_bopomofo);
+            }
+        }
+    }
+    (Profile::Unknown, false)
+}
+
+fn tray_evidence(c: Context) -> TrayState {
+    if let Ok(slot) = TRAY_SAMPLE.lock() {
+        if let Some(sample) = *slot {
+            if sample.context == c && sample.measured.elapsed() <= MAX_TRAY_AGE { return sample.state; }
+        }
+    }
+    TrayState::default()
+}
+
+fn measure_mode(c: Context) -> Option<bool> {
+    if c.layout & 0xffff != TW_LANG { return Some(false); }
+    let (profile, sole) = profile_evidence(c);
+    if profile == Profile::Other { return Some(false); }
+    let tray = tray_evidence(c);
+    let native = if profile == Profile::Bopomofo || tray.bopomofo || sole { imm_mode(c) } else { None };
+    resolve_with_hint(profile, tray, native, sole)
 }
 
 fn imm_mode(c: Context) -> Option<bool> {
@@ -228,46 +324,68 @@ impl TrayReader {
 
 pub(crate) fn request_refresh() {
     if let Some(worker) = MONITOR.get() { worker.unpark(); }
+    if let Some(worker) = TRAY_MONITOR.get() { worker.unpark(); }
+}
+
+pub(crate) fn invalidate_mode() {
+    if let Ok(mut slot) = SAMPLE.lock() { *slot = None; }
+    if let Ok(mut slot) = TRAY_SAMPLE.lock() { *slot = None; }
+    request_refresh();
 }
 
 pub(crate) fn start_monitor() {
     static START: OnceLock<()> = OnceLock::new();
     START.get_or_init(|| {
+        // UI Automation 的跨行程查詢可能很慢，不能阻塞原生 IME/TSF 取樣或按鍵派送。
         thread::spawn(|| {
-            let _ = MONITOR.set(thread::current());
-            // UI Automation COM 呼叫可能較慢，必須與鍵盤事件的派送完全分離。
+            let _ = TRAY_MONITOR.set(thread::current());
             let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
             let mut tray = if initialized { TrayReader::new() } else { None };
             loop {
                 if crate::input_hook::ime_monitor_suspended() {
+                    if let Ok(mut slot) = TRAY_SAMPLE.lock() { *slot = None; }
+                } else if let Some(c) = context() {
+                    if c.layout & 0xffff == TW_LANG {
+                        let state = tray.as_mut().map(|r| r.read(c.layout)).unwrap_or_default();
+                        if context() == Some(c) && !crate::input_hook::ime_monitor_suspended() {
+                            if let Ok(mut slot) = TRAY_SAMPLE.lock() {
+                                *slot = Some(TraySample { context:c, state, measured:Instant::now() });
+                            }
+                        }
+                    } else if let Ok(mut slot) = TRAY_SAMPLE.lock() { *slot = None; }
+                }
+                thread::park_timeout(Duration::from_millis(180));
+            }
+        });
+        thread::spawn(|| {
+            let _ = MONITOR.set(thread::current());
+            let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+            let mgr: Option<ITfInputProcessorProfileMgr> = if initialized {
+                unsafe { CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER).ok() }
+            } else { None };
+            let mut last_hint: Option<(usize, Instant)> = None;
+            loop {
+                if crate::input_hook::ime_monitor_suspended() {
                     if let Ok(mut slot) = SAMPLE.lock() { *slot = None; }
-                    thread::park_timeout(POLL_INTERVAL);
-                    continue;
+                    thread::park_timeout(POLL_INTERVAL); continue;
                 }
                 let current = context();
-                let sample = current.and_then(|c| {
-                    let mode = if c.layout & 0xffff != TW_LANG { Some(false) }
-                    else {
-                        let profile = active_profile(c);
-                        if profile == Profile::Other { Some(false) }
-                        else {
-                            let indicator = tray.as_mut().map(|r| r.read(c.layout)).unwrap_or_default();
-                            let native = if profile == Profile::Bopomofo || indicator.bopomofo { imm_mode(c) } else { None };
-                            resolve(profile, indicator, native)
+                if let Some(c) = current {
+                    if c.layout & 0xffff == TW_LANG && last_hint.map_or(true, |(h,t)| h != c.layout || t.elapsed() > Duration::from_secs(2)) {
+                        let (profile, sole_bopomofo) = mgr.as_ref().map(|m| tsf_hint(c.layout,m)).unwrap_or((Profile::Unknown,false));
+                        last_hint = Some((c.layout,Instant::now()));
+                        if let Ok(mut slot) = PROFILE_HINT.lock() {
+                            *slot=Some(ProfileHint {layout:c.layout,profile,sole_bopomofo,measured:Instant::now()});
                         }
-                    };
-                    // 工作列切換或 UIA 查詢期間可能已換視窗；禁止將舊模式帶到新焦點。
-                    if context() != Some(c) || crate::input_hook::ime_monitor_suspended() {
-                        None
-                    } else { Some(Sample { context: c, mode, measured: Instant::now() }) }
+                    }
+                }
+                let sample = current.and_then(|c| {
+                    let mode = measure_mode(c);
+                    if context()!=Some(c) || crate::input_hook::ime_monitor_suspended() { None }
+                    else { Some(Sample{context:c,mode,measured:Instant::now()}) }
                 });
                 if let Ok(mut slot) = SAMPLE.lock() { *slot = sample; }
                 thread::park_timeout(POLL_INTERVAL);
-            }
-            #[allow(unreachable_code)]
-            {
-                drop(tray);
-                if initialized { unsafe { CoUninitialize(); } }
             }
         });
     });
@@ -277,21 +395,17 @@ pub(crate) fn current_mode() -> Option<bool> {
     if crate::input_hook::ime_monitor_suspended() { return None; }
     let c = context()?;
     if c.layout & 0xffff != TW_LANG { return Some(false); }
-    // 快路徑不等待 COM，也不讓高頻輸入阻塞；焦點或語系不合時不重用舊樣本。
     if let Ok(slot) = SAMPLE.lock() {
         if let Some(sample) = *slot {
-            if sample.context == c && sample.measured.elapsed() <= MAX_SAMPLE_AGE {
-                if sample.mode.is_some() { return sample.mode; }
+            if sample.context == c && sample.measured.elapsed() <= MAX_SAMPLE_AGE && sample.mode.is_some() {
+                return sample.mode;
             }
         }
     }
     request_refresh();
-    // 兼容舊版 Microsoft 注音：新焦點的第一個按鍵可立即查詢 IMM。
-    if active_profile(c) == Profile::Bopomofo {
-        let mode = imm_mode(c);
-        if context() == Some(c) && !crate::input_hook::ime_monitor_suspended() { return mode; }
-    }
-    None
+    // 焦點或模式切換後不等待 UIA；只有已辨識的文字服務才使用 IMM 查詢。
+    let mode=measure_mode(c);
+    if context()==Some(c) && !crate::input_hook::ime_monitor_suspended() { mode } else { None }
 }
 
 #[cfg(test)]
@@ -334,6 +448,13 @@ mod tests {
         assert_eq!(resolve(Profile::Unknown, TrayState::default(), Some(true)), None);
         assert_eq!(resolve(Profile::Bopomofo, TrayState::default(), Some(true)), Some(true));
         assert_eq!(resolve(Profile::Bopomofo, TrayState::default(), Some(false)), Some(false));
+        assert_eq!(resolve(Profile::Bopomofo, other, Some(true)), Some(true));
+        assert_eq!(resolve_with_hint(Profile::Unknown, TrayState::default(), Some(true), true), Some(true));
+        assert_eq!(resolve_with_hint(Profile::Unknown, TrayState::default(), None, true), None);
+        assert_eq!(resolve_with_hint(Profile::Unknown, TrayState::default(), Some(true), false), None);
+        assert_eq!(resolve_with_hint(Profile::Unknown, other, Some(true), true), Some(false));
+        assert_eq!(indicator_mode("中，按一下切換至英文模式"),Some(true));
+        assert_eq!(indicator_mode("英，按一下切換至中文模式"),Some(false));
     }
 
     #[test]

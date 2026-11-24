@@ -492,3 +492,14 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .ime-auto-status,.settings-window .scale-ticks{color:var(--muted)}
 .settings-window .scale-slider{background:linear-gradient(to right,var(--accent) var(--pct,61.5%),#e5e0da var(--pct,61.5%))}
 .settings-window .scale-slider::-webkit-slider-thumb{background:var(--accent);border:2px solid var(--paper);box-shadow:0 0 0 1px var(--accent)}
+
+/* 原有品牌／版本列直接作為無邊框設定視窗的自訂標題列。 */
+.settings-window .settings-header{position:sticky;top:-16px;z-index:20;margin:-16px -16px 14px;padding:12px 12px 10px 16px;background:#f7f5f1;gap:6px;min-height:58px;cursor:default}
+.settings-window .settings-title{min-width:0;flex:1}
+.settings-window .settings-window-actions{display:flex;align-items:center;gap:3px;flex:none}
+.settings-window .settings-window-actions button{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
+.settings-window .settings-window-actions button:hover{background:#eae6e0}
+.settings-window .settings-window-actions #settings-close:hover{background:#e8d5d7;color:#9a3f49}
+.settings-window .settings-window-actions svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;pointer-events:none}
+#settings-startup-status{padding:8px 10px;margin:0 0 10px;border:1px solid #d9cfe5;border-radius:8px;background:#fffefa;color:#4f405f;font-size:12px;overflow-wrap:anywhere}
+#settings-startup-status[hidden]{display:none!important}

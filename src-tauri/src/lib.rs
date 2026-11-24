@@ -185,11 +185,13 @@ pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
     // exactly the same browser arguments with the shared WebView2 environment.
     static OPEN_LOCK: Mutex<()> = Mutex::new(());
     let _guard=OPEN_LOCK.lock().map_err(|e|e.to_string())?;
+    startup_note("settings-open-requested");
     let win=if let Some(win)=app.get_webview_window("settings"){win}else{
         let cfg=app.config().app.windows.iter().find(|w|w.label=="settings").ok_or("找不到設定視窗配置")?;
         tauri::WebviewWindowBuilder::from_config(app,cfg).map_err(|e|e.to_string())?
             .build().map_err(|e|format!("無法建立設定視窗：{e}"))?
     };
+    if win.is_minimized().unwrap_or(false) { let _=win.unminimize(); }
     if win.is_visible().unwrap_or(false) { let _=win.set_focus(); return Ok(()); }
     if let Some(pet)=app.get_webview_window("main") {
         if let (Ok(p),Ok(ps),Ok(ws),Ok(Some(m)))=(pet.outer_position(),pet.outer_size(),win.outer_size(),pet.current_monitor()) {
@@ -206,6 +208,7 @@ pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
     }
     win.show().map_err(|e|e.to_string())?;
     let _=win.set_focus();
+    startup_note("settings-window-shown");
     Ok(())
 }
 
@@ -1393,6 +1396,10 @@ mod startup_window_tests {
         let main=windows.iter().find(|v|v["label"]=="main").unwrap();
         let settings=windows.iter().find(|v|v["label"]=="settings").unwrap();
         assert_eq!(settings["create"],false);
+        assert_eq!(settings["decorations"],false);
+        let html=include_str!("../../index.html");
+        assert!(html.contains("settings-minimize") && html.contains("settings-maximize") && html.contains("settings-close"));
+        assert!(html.contains("settings-header\" data-tauri-drag-region"));
         assert_eq!(settings["additionalBrowserArgs"],main["additionalBrowserArgs"]);
     }
 }

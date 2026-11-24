@@ -20,7 +20,15 @@
       <button type="button" id="quick-quit" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v9M6 5a9 9 0 1 0 12 0"/></svg>結束桌面寵物</button>
     </div>
     <div id="context-menu" class="context-menu hidden">
-      <header class="settings-header"><div class="settings-title"><img id="settings-brand" alt="" width="36" height="36"><div><div class="menu-header" id="menu-header">KuroCat-TW</div><div class="menu-build-version" id="menu-build-version"></div></div></div></header>
+      <header class="settings-header" data-tauri-drag-region>
+        <div class="settings-title" data-tauri-drag-region><img id="settings-brand" alt="" width="36" height="36" data-tauri-drag-region><div data-tauri-drag-region><div class="menu-header" id="menu-header" data-tauri-drag-region>KuroCat-TW</div><div class="menu-build-version" id="menu-build-version" data-tauri-drag-region></div></div></div>
+        <div class="settings-window-actions" aria-label="視窗操作">
+          <button id="settings-minimize" type="button" aria-label="最小化" title="最小化"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+          <button id="settings-maximize" type="button" aria-label="最大化或還原" title="最大化或還原"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx=".5"/></svg></button>
+          <button id="settings-close" type="button" aria-label="關閉設定" title="關閉設定"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </header>
+      <div id="settings-startup-status" hidden role="status">正在讀取設定…</div>
       <nav class="settings-tabs" aria-label="設定分類"><button class="active" type="button" data-settings-tab="appearance" aria-pressed="true">外觀</button><button type="button" data-settings-tab="interaction" aria-pressed="false">互動</button><button type="button" data-settings-tab="system" aria-pressed="false">系統</button></nav>
       <section id="settings-appearance" class="settings-pane">
       <div class="menu-scale-row">
@@ -143,6 +151,22 @@
       </section>
     </div>
 
+    <script>
+      (() => {
+        const tauri=window.__TAURI_INTERNALS__;
+        if(tauri?.metadata?.currentWindow?.label!=='settings')return;
+        document.body.classList.add('settings-window');
+        document.getElementById('context-menu').classList.remove('hidden');
+        const status=document.getElementById('settings-startup-status');
+        status.hidden=false;
+        const fail=(message)=>{
+          status.hidden=false;status.textContent='設定載入失敗：'+String(message).slice(0,240);
+          try{tauri.invoke('report_ui_error',{message:String(message)}).catch(()=>{});}catch{}
+        };
+        window.addEventListener('error',ev=>fail(ev.message||'無法載入設定介面'),true);
+        window.addEventListener('unhandledrejection',ev=>fail(ev.reason));
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
