@@ -1,3 +1,4 @@
+import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_65,
   KEYBOARD_KEYS_108,
@@ -94,6 +95,12 @@ export class KuroCatEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private rafId = 0;
+  private idleTimer = 0;
+  private running = false;
+  private lastRenderActivity = -100000;
+  private frameTick = (now: number) => this.tickFrame(now);
+  private performanceMode: RenderPerformance = 'auto';
+  private readonly petStroke = new PetStrokeGate();
   private lastTime = 0;
   private elapsed = 0;
 
@@ -112,6 +119,7 @@ export class KuroCatEngine {
   private lastDt = 1 / 60;
 
   public setPrivacyMode(active: boolean): void {
+    if (active !== this.privacyMode) this.wakeRender();
     this.privacyMode = active;
     if (active) {
       this.interaction.reset();
@@ -127,10 +135,12 @@ export class KuroCatEngine {
   }
 
   public onPrivacyTyping(): void {
+    this.wakeRender();
     this.privacyTypingAt = performance.now();
   }
 
   public setRenderScale(scale: number): void {
+    this.wakeRender();
     this.renderScale = Math.max(0.2, Math.min(1.5, scale));
   }
 
@@ -171,6 +181,7 @@ export class KuroCatEngine {
   }
 
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
+    this.wakeRender();
     if ((breedId === 'black' || breedId === 'ragdoll') && (!skin || skin.builtin)) {
       this.catBreed = breedId;
       this.customSkin = null;
@@ -191,8 +202,10 @@ export class KuroCatEngine {
     const orientationChanged = this.keyboardOrientation !== nextOrientation;
     this.keyboardLayout = nextLayout;
     this.keyboardOrientation = nextOrientation;
-    this.interaction.reset();
-    this.heldKeys = { left: null, right: null, hind: null };
+    if (layoutChanged || orientationChanged) {
+      this.clearHeldInputs();
+      this.wakeRender();
+    }
     // 變更配置或視角時，舊氣泡的位置已不再對應現有鍵帽。
     if (layoutChanged || orientationChanged) this.bubbles.length = 0;
 
@@ -369,20 +382,59 @@ export class KuroCatEngine {
     this.canvas.height = Math.round(cssH * dpr);
   }
 
+  public setPerformanceMode(mode: RenderPerformance): void {
+    this.performanceMode = mode === 'smooth' ? 'smooth' : 'auto';
+    this.wakeRender();
+  }
+
+  public setSleepDelay(seconds: number): void {
+    this.interaction.setSleepDelay(seconds);
+    this.wakeRender();
+  }
+
+  private wakeRender(): void {
+    this.lastRenderActivity = performance.now();
+    if (this.running && this.idleTimer) {
+      window.clearTimeout(this.idleTimer);
+      this.idleTimer = 0;
+      this.rafId = requestAnimationFrame(this.frameTick);
+    }
+  }
+
+  private tickFrame(now: number): void {
+    this.rafId = 0;
+    if (!this.running) return;
+    const dt = Math.min(0.2, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    // 閒置降頻也要保持物理穩定，且不能讓睡眠時間變慢。
+    const count = Math.max(1, Math.ceil(dt / 0.05));
+    for (let i = 0; i < count; i++) this.update(dt / count, now - dt * 1000 * (count - i - 1) / count);
+    this.render();
+    const busy = this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
+      this.mouseMiddleDown || this.bubbles.length > 0 || this.mouseBadges.length > 0 ||
+      this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
+      (this.sleepPose > 0.001 && this.sleepPose < 0.999);
+    const interval = frameIntervalMs(now - this.lastRenderActivity, this.sleepPose > 0.98, busy, this.performanceMode);
+    if (!interval) this.rafId = requestAnimationFrame(this.frameTick);
+    else this.idleTimer = window.setTimeout(() => {
+      this.idleTimer = 0;
+      if (this.running) this.rafId = requestAnimationFrame(this.frameTick);
+    }, Math.max(0, interval - 12));
+  }
+
   public start(): void {
+    if (this.running) return;
+    this.running = true;
     this.lastTime = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
-      this.lastTime = now;
-      this.update(dt, now);
-      this.render();
-      this.rafId = requestAnimationFrame(tick);
-    };
-    this.rafId = requestAnimationFrame(tick);
+    this.lastRenderActivity = this.lastTime;
+    this.rafId = requestAnimationFrame(this.frameTick);
   }
 
   public stop(): void {
+    this.running = false;
     cancelAnimationFrame(this.rafId);
+    window.clearTimeout(this.idleTimer);
+    this.rafId = this.idleTimer = 0;
   }
 
   /**
@@ -612,6 +664,7 @@ export class KuroCatEngine {
     const now = performance.now();
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
+    this.wakeRender();
     const keyPoint = this.getKeyWorldCenter(spec);
     this.interaction.keyDown(vk, spec, now, keyPoint.x / this.logicalW, keyPoint.y / this.logicalH);
 
@@ -732,10 +785,14 @@ export class KuroCatEngine {
     this.interaction.reset();
     this.heldKeys = { left: null, right: null, hind: null };
     for (const anim of this.keyAnims.values()) anim.pressed = false;
+    this.mouseLeftDown = this.mouseRightDown = this.mouseMiddleDown = false;
+    this.petStroke.reset();
+    this.wakeRender();
   }
 
   public onKeyUp(vk: number): void {
     this.interaction.keyUp(vk);
+    this.wakeRender();
     if (this.privacyMode) return;
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
@@ -745,7 +802,8 @@ export class KuroCatEngine {
 
   public onGlobalMouseMove(nx: number, ny: number): void {
     const now = performance.now();
-    this.interaction.mouseMove(nx, ny, now, this.logicalW, this.logicalH);
+    if (!this.interaction.mouseMove(nx, ny, now, this.logicalW, this.logicalH)) return;
+    this.wakeRender();
     this.mouseTargetOffsetX = (nx - 0.5) * 28;
     this.mouseTargetOffsetY = (ny - 0.5) * 20;
     this.lastMouseMoveAt = now;
@@ -798,6 +856,7 @@ export class KuroCatEngine {
   public onMouseDown(button: string): void {
     const now = performance.now();
     this.interaction.mouseClick(now);
+    this.wakeRender();
     if (button === 'left') {
       this.mouseLeftDown = true;
       this.mouseLeftPress = 1;
@@ -819,6 +878,7 @@ export class KuroCatEngine {
   }
 
   public onMouseUp(button: string): void {
+    this.wakeRender();
     if (button === 'left') this.mouseLeftDown = false;
     else if (button === 'right') this.mouseRightDown = false;
     else if (button === 'middle') this.mouseMiddleDown = false;
@@ -827,6 +887,7 @@ export class KuroCatEngine {
   public onMouseWheel(): void {
     const now = performance.now();
     this.interaction.mouseClick(now);
+    this.wakeRender();
     this.mouseScrollFlash = 1;
     this.lastMouseMoveAt = now;
     this.leftPaw.mode = 'mouse';
@@ -834,33 +895,32 @@ export class KuroCatEngine {
   }
 
   public onWindowCursor(relX: number, relY: number, overCat: boolean): void {
+    if (Math.hypot(relX - this.cursorRelX, relY - this.cursorRelY) > 0.003 ||
+      this.cursorOverCat !== overCat) this.wakeRender();
     this.cursorRelX = relX;
     this.cursorRelY = relY;
     this.cursorOverCat = overCat;
 
-    if (overCat && !this.mouseLeftDown && !this.mouseRightDown) {
+    if (overCat && !this.privacyMode && !this.mouseLeftDown && !this.mouseRightDown && !this.mouseMiddleDown) {
       const px = relX * this.logicalW;
       const py = relY * this.logicalH;
-      if (this.lastPetCursorX !== null && this.lastPetCursorY !== null) {
-        const dist = Math.hypot(px - this.lastPetCursorX, py - this.lastPetCursorY);
-        if (dist > 1.5 && dist < 80) {
-          const now = performance.now();
-          const energy = dist * 0.011;
-          this.petEnergy = Math.min(1, this.petEnergy + energy);
-          const headY = this.spinePoint(0.35, 0).y;
-          if (py < headY + 12) this.petHeadEnergy = Math.min(1, this.petHeadEnergy + energy * 1.25);
-          else this.petBodyEnergy = Math.min(1, this.petBodyEnergy + energy);
-          this.interaction.pet(now);
-          if (!this.privacyMode && now - this.lastPetSparkleAt > 145 && this.petSparkles.length < 10) {
-            this.lastPetSparkleAt = now;
-            this.petSparkles.push({
-              x: px + (Math.random() - 0.5) * 13,
-              y: py - 3,
-              age: 0,
-              life: 0.8 + Math.random() * 0.35,
-              radius: 1.3 + Math.random() * 1.5,
-            });
-          }
+      const now = performance.now();
+      const headY = this.spinePoint(0.35, 0).y;
+      const region = py < headY + 12 ? 'head' : 'back';
+      const dist = this.petStroke.sample(px, py, now, region);
+      if (dist > 0) {
+        const energy = dist * 0.011;
+        this.petEnergy = Math.min(1, this.petEnergy + energy);
+        if (region === 'head') this.petHeadEnergy = Math.min(1, this.petHeadEnergy + energy * 1.25);
+        else this.petBodyEnergy = Math.min(1, this.petBodyEnergy + energy);
+        this.interaction.pet(now);
+        this.wakeRender();
+        if (now - this.lastPetSparkleAt > 145 && this.petSparkles.length < 10) {
+          this.lastPetSparkleAt = now;
+          this.petSparkles.push({
+            x: px + (Math.random() - 0.5) * 13, y: py - 3, age: 0,
+            life: 0.8 + Math.random() * 0.35, radius: 1.3 + Math.random() * 1.5,
+          });
         }
       }
       this.lastPetCursorX = px;
@@ -868,6 +928,7 @@ export class KuroCatEngine {
     } else {
       this.lastPetCursorX = null;
       this.lastPetCursorY = null;
+      this.petStroke.reset();
     }
   }
 
@@ -1064,9 +1125,7 @@ export class KuroCatEngine {
     const targetHunch = isTypingRecently ? 0.45 + this.typingEnergy * 0.55 : 0;
     this.typingHunch += (targetHunch - this.typingHunch) * (1 - Math.exp(-10 * dt));
 
-    const rockAcc = -this.strikeRock * 140 - this.strikeRockVel * 14;
-    this.strikeRockVel += rockAcc * dt;
-    this.strikeRock = Math.max(-1, Math.min(1, this.strikeRock + this.strikeRockVel * dt));
+    [this.strikeRock, this.strikeRockVel] = dampedStep(this.strikeRock, this.strikeRockVel, 0, 140, 14, dt, 1);
 
     this.bodyBob = Math.max(0, this.bodyBob - dt * 11.5);
     this.kbBounce = Math.max(0, this.kbBounce - dt * 15);
@@ -1082,9 +1141,7 @@ export class KuroCatEngine {
       : this.leftPaw.mode === 'mouse' && isTypingRecently
         ? Math.sin(this.typingGroovePhase) * 0.16
         : 0;
-    const swayAcc = (targetTypingSway - this.typingSway) * 118 - this.typingSwayVel * 12.5;
-    this.typingSwayVel += swayAcc * dt;
-    this.typingSway = Math.max(-1.2, Math.min(1.2, this.typingSway + this.typingSwayVel * dt));
+    [this.typingSway, this.typingSwayVel] = dampedStep(this.typingSway, this.typingSwayVel, targetTypingSway, 118, 12.5, dt, 1.2);
 
     // 量測所得的脊椎剪切傾斜：頭部及胸口往左前方滑鼠移動，臀部保持固定
     let targetLean = 0;
@@ -1117,7 +1174,7 @@ export class KuroCatEngine {
     );
     this.huntIntensity = behavior.hunting;
     this.sleepiness = behavior.sleepiness;
-    // 沿用原入睡時序；喚醒時平滑回復骨架，輸入事件不延遲。
+    // 預設 28 秒無有效操作開始入睡；喚醒時平滑回復骨架，輸入事件不延遲。
     const sleepT = Math.max(0, Math.min(1, (this.sleepiness - 0.14) / 0.72));
     const sleepTarget = sleepT * sleepT * (3 - 2 * sleepT);
     this.sleepPose += (sleepTarget - this.sleepPose) * (1 - Math.exp(-(sleepTarget < this.sleepPose ? 18 : 7) * dt));

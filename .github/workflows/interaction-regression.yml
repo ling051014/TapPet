@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/interactionBehavior.ts'
+      - 'src/motion.ts'
       - 'src/catEngine.ts'
       - 'src/keyboardLayout.ts'
       - 'src/main.ts'
@@ -249,9 +250,11 @@ jobs:
         shell: bash
         run: |
           npx esbuild src/interactionBehavior.ts --bundle --platform=node --format=esm --outfile=.tmp-kurocat-behavior.mjs
+          npx esbuild src/motion.ts --bundle --platform=node --format=esm --outfile=.tmp-kurocat-motion.mjs
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { InteractionBehavior } from './.tmp-kurocat-behavior.mjs';
+          import { dampedStep, PetStrokeGate, frameIntervalMs } from './.tmp-kurocat-motion.mjs';
           const t = 100000;
           const make = (id, uStart) => ({id, uStart, uWidth:1, row:1});
           const a=make('a',1), s=make('s',2), d=make('d',3);
@@ -291,6 +294,27 @@ jobs:
           sleeper.keyDown(65,a,t+4000,.5,.7);
           sleepy=sleeper.update(1/60,t+4016,.5,.5,.5,.5,0,false,false);
           assert(sleepy.sleepiness<.80,'按鍵應喚醒貓咪');
+          const micro=new InteractionBehavior();
+          micro.begin(t-90000);
+          micro.mouseMove(.5,.5,t-90000,420,440);
+          for(let i=0;i<240;i++)micro.update(1/60,t+i*16,.5,.5,.5,.5,0,false,false);
+          assert.equal(micro.mouseMove(.501,.5,t+4000,420,440),false,'微震不應喚醒');
+          assert(micro.snapshot().sleepiness>.8,'睡眠不應被微震打斷');
+          assert.equal(micro.mouseMove(.6,.5,t+4020,420,440),true,'有效移動應喚醒');
+          const timer=new InteractionBehavior();timer.begin(t);
+          for(let i=0;i<60;i++)timer.update(1/60,t+27000+i*16,.5,.5,.5,.5,0,false,false);
+          assert.equal(timer.snapshot().sleepiness,0);
+          for(let i=0;i<240;i++)timer.update(1/60,t+31000+i*16,.5,.5,.5,.5,0,false,false);
+          assert(timer.snapshot().sleepiness>.8);
+          const pet=new PetStrokeGate();
+          assert.equal(pet.sample(0,0,t,'head'),0);assert.equal(pet.sample(15,0,t+30,'head'),0);
+          assert(pet.sample(3,0,t+60,'head')>0);assert.equal(pet.sample(8,0,t+90,'back'),0);
+          assert.equal(frameIntervalMs(4000,false,false),50);assert.equal(frameIntervalMs(4000,true,false),100);
+          assert.equal(frameIntervalMs(4000,true,true),0);assert.equal(frameIntervalMs(4000,true,false,'smooth'),0);
+          for(const fps of [10,20,60,144]){
+            let x=0,v=0;for(let i=0;i<fps*2;i++)[x,v]=dampedStep(x,v,1,78,12,1/fps,1);
+            assert(Math.abs(x-1)<.03 && Number.isFinite(v));
+          }
           console.log(JSON.stringify({heldKeys:'通過',thirdFoot:'通過',mouseKeyboardCombo:'通過',hunting:'通過',headTracking:'通過',sleep:'通過'}));
           NODE
       - name: Install Chromium

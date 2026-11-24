@@ -1,3 +1,4 @@
+import { dampedStep } from './motion';
 import type { KeySpec, KeyboardLayoutId } from './keyboardLayout';
 
 export interface InteractionKeys {
@@ -45,6 +46,11 @@ export class InteractionBehavior {
   private eyeAlert = 0;
   private lastKeyPoint = { x: 0.5, y: 0.7 };
   private combo = false;
+  private sleepAfterMs = 28_000;
+
+  setSleepDelay(seconds: number): void {
+    this.sleepAfterMs = seconds === 0 ? Infinity : Math.max(10, Math.min(600, Number.isFinite(seconds) ? seconds : 28)) * 1000;
+  }
 
   begin(now: number): void {
     this.lastActivity = now;
@@ -63,7 +69,10 @@ export class InteractionBehavior {
     this.held.delete(vk);
   }
 
-  mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): void {
+  mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): boolean {
+    const distance = Math.hypot((nx - this.lastMouseX) * logicalW, (ny - this.lastMouseY) * logicalH);
+    const threshold = this.sleepiness > 0.35 ? 2.6 : 1.0;
+    if (this.lastMouseTime > 0 && distance < threshold) return false;
     if (this.lastMouseTime > 0) {
       const dt = Math.max(0.008, (now - this.lastMouseTime) / 1000);
       if (dt < 0.45) {
@@ -84,6 +93,7 @@ export class InteractionBehavior {
     this.lastMouseMove = now;
     this.lastActivity = now;
     this.sleepiness = 0;
+    return true;
   }
 
   mouseClick(now: number): void {
@@ -155,7 +165,7 @@ export class InteractionBehavior {
     privacy: boolean,
     mouseDown: boolean,
   ): InteractionState {
-    const step = Math.min(0.05, Math.max(0.001, dt));
+    const step = Math.min(0.2, Math.max(0.001, dt));
     const smooth = (rate: number): number => 1 - Math.exp(-rate * step);
     this.velocity *= Math.exp(-5.5 * step);
     const petting = petEnergy > 0.25 || now - this.lastPetTime < 300;
@@ -169,8 +179,8 @@ export class InteractionBehavior {
     this.hunting = Math.max(0, Math.min(1, this.hunting));
 
     const idleMs = now - Math.max(this.lastActivity, this.lastKeyTime, this.lastMouseMove, this.lastPetTime);
-    const sleepTarget = this.held.size === 0 && !mouseDown && !privacy && idleMs > 45000
-      ? Math.min(1, (idleMs - 45000) / 35000)
+    const sleepTarget = this.held.size === 0 && !mouseDown && !privacy && !petting && idleMs > this.sleepAfterMs
+      ? Math.min(1, (idleMs - this.sleepAfterMs) / 2500)
       : 0;
     this.sleepiness += (sleepTarget - this.sleepiness) * smooth(sleepTarget > 0 ? 1.5 : 6.0);
 
@@ -189,12 +199,8 @@ export class InteractionBehavior {
     const targetYaw = this.sleepiness > 0.45 ? 0 : gazeX;
     const targetPitch = this.sleepiness > 0.45 ? this.sleepiness * 0.45 : gazeY;
     // 與參考實作相同的阻尼彈簧轉頭，捕獵時反應會更快。
-    const spring = (value: number, speed: number, target: number, stiffness: number, damping: number): [number, number] => {
-      const nextSpeed = (speed + (target - value) * stiffness * step) * Math.exp(-damping * step);
-      return [Math.max(-1, Math.min(1, value + nextSpeed * step)), nextSpeed];
-    };
-    [this.yaw, this.yawSpeed] = spring(this.yaw, this.yawSpeed, targetYaw, 78 + this.hunting * 80, 12.0);
-    [this.pitch, this.pitchSpeed] = spring(this.pitch, this.pitchSpeed, targetPitch, 78 + this.hunting * 80, 12.0);
+    [this.yaw, this.yawSpeed] = dampedStep(this.yaw, this.yawSpeed, targetYaw, 78 + this.hunting * 80, 12, step, 1);
+    [this.pitch, this.pitchSpeed] = dampedStep(this.pitch, this.pitchSpeed, targetPitch, 78 + this.hunting * 80, 12, step, 1);
     this.eyeAlert += (0 - this.eyeAlert) * smooth(4.2);
     this.combo = this.held.size > 0 && (recentMouse || mouseDown);
     return this.snapshot();

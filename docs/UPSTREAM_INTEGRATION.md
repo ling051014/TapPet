@@ -1,0 +1,16 @@
+# KuroCat-TW 上游整合紀錄
+
+基準：2026-11-24，[chanke17 v1.3.5](https://github.com/chanke17/KuroCat/tree/e30e0c15209939d1aee4f2692c8e9e422050fb1b)、[qianyiai v5.0.1](https://github.com/qianyiai/kurocat/tree/825fb7a5065c533c65feb495af2bdf8a2f6ba471)。
+
+維持 TW 的 Tauri／Rust、繁體中文、注音、既有 2D 美術與互動；不重新引入大肥魚，不發布未驗收的版本，UI 美化另行處理。
+
+| 項目 | 狀態 |
+|---|---|
+| 自適應重繪、微震過濾、28 秒開始入睡 | 已接入原始碼，CI 驗收待確認 |
+| 240Hz 數值子步進 | 已接入頭部追視、打字擺動與回彈；保留前後爪解析式阻尼 |
+| 撫摸往返／環形判定 | 已接入，保留頭部與背部獨立反應 |
+| 原生輸入補償、更新來源及 WinHTTP | 待接入 |
+| 3D、尾巴按鍵、配件、OBS、多螢幕、新皮膚 | 待接入及個別驗收 |
+| Raw Input、舊版 Windows、Linux、Android、簽章 | 待平台相容性評估 |
+
+網頁自動化不代表 Windows／macOS 桌面實機、更新安裝、遊戲與 OBS 已通過驗收。
