@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardAccentKey, isKeyboardBreathing, keyboardBreathingLevel, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -204,12 +204,15 @@ export class KuroCatEngine {
   /** 以實際 2D 鍵盤繪圖產生配色縮圖。 */
   public captureKeyboardPreview(colors:Partial<KeyboardColors>):string{
     this.setKeyboardConfig('laptop','viewer');this.setKeyboardColors(colors);
-    const image=document.createElement('canvas');image.width=320;image.height=128;
+    const image=document.createElement('canvas');image.width=320;image.height=96;
     const ctx=image.getContext('2d')!;
     const fit=Math.min(1,(image.width-16)/(this.kbWidth*1.10+8));
     ctx.translate(image.width/2,image.height/2);ctx.scale(fit,fit);
     ctx.translate(-this.kbCenterX,-this.kbCenterY);
-    this.drawKeyboard(ctx);return image.toDataURL('image/png');
+    const previous=this.elapsed;
+    if(isKeyboardBreathing(this.keyboardColors))this.elapsed=1.4;
+    this.drawKeyboard(ctx);this.elapsed=previous;
+    return image.toDataURL('image/png');
   }
   /** 從正式 2D 畫法裁切頭像，而不是使用 emoji 或另一套插畫。 */
   public captureHeadAvatar():string{
@@ -1165,10 +1168,8 @@ export class KuroCatEngine {
     // 保留各自獨立上浮、淡出的氣泡；高頻輸入時限制暫存數，避免無限累積。
     if (this.bubbles.length >= 48) this.bubbles.shift();
 
-    // 只在視窗邊緣做安全裁切；不可因其他按鍵或氣泡的出現改變 X。
-    const bubbleWidth = isSpace ? 40 : Math.max(24, label.length * 7.5 + 13);
-    const halfWidth = bubbleWidth / 2 + 6;
-    const anchorX = Math.max(halfWidth, Math.min(this.logicalW - halfWidth, keyX));
+    // 靠邊的數字鍵 Enter 也必須對準原鍵帽，不能以氣泡寬度推動定位。
+    const anchorX = Number.isFinite(keyX) ? keyX : this.logicalW / 2;
     this.bubbles.push({
       id: this.nextBubbleId++,
       label,
@@ -2853,6 +2854,8 @@ export class KuroCatEngine {
     const plate = this.keyboardRectangle(2.8, 2.8, camera.wallHeight);
     // 底座與內縮底板同色系；白色僅保留在鍵帽，不再出現淺灰底板。
     const colors=this.keyboardColors;
+    const breathing=isKeyboardBreathing(colors);
+    const breath=breathing?keyboardBreathingLevel(this.elapsed):0;
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
     ctx.shadowBlur = 9;
@@ -2905,11 +2908,17 @@ export class KuroCatEngine {
       const press = anim ? anim.pressAmount : 0;
       const quad = this.getKeyFootprint(key);
 
-      const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.id);
+      const breatheKey=breathing&&isKeyboardAccentKey(key.id)&&press<=.14;
+      const topColor=press>.14?colors.pressed:breatheKey
+        ?shadeKeyboardColor(colors.accent,.45+.60*breath):keyboardCapColor(colors,key.id);
       const sideColor=shadeKeyboardColor(topColor,.80);
-
-      // 鍵帽的頂面與側壁均以投影後的四個頂點繪製。
+      // 呼吸燈重點鍵帽有柔和光暈，按下時仍採用對比按下色。
+      if(breatheKey){
+        ctx.save();ctx.shadowColor=colors.accent;
+        ctx.shadowBlur=3+8*breath;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+      }
       const legendFace = this.drawRaisedKeycap(ctx, quad, topColor, sideColor, press);
+      if(breatheKey)ctx.restore();
 
       // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。
       const legend=key.id==='space'?'':key.id==='esc'?'Esc':key.label;
