@@ -173,11 +173,30 @@ try {
       shots['rgb-sidewall-single-key-'+layout]=testCanvas.toDataURL('image/png');
     }
     host.setKeyboardConfig('laptop','cat');host.setKeyboardColors({});
-    if(e.radiusAtY(1.50)<0.70)throw Error('新版 3D 圓臉比例未套用');
+    // 真正的獨立頭部與非旋轉對稱軀幹，不接受僅修改一體式 Lathe 的比例。
+    if(e.headMesh.parent!==e.headMount||e.bodyMesh.parent!==e.catRoot||
+      e.headMesh.geometry===e.bodyGeo||e.bodyGeo.type==='LatheGeometry'||
+      !e.headMesh.material.defines.CAT_HEAD||!e.bodyMesh.material.defines.CAT_TORSO)
+      throw Error('獨立頭身結構未整合');
+    const hpos=e.headMesh.geometry.attributes.position;
+    const headBefore=Array.from(hpos.array);
+    e.headRot.yaw=.24;e.deformCatBody();e.placeHeadAndCollar();
+    if(Math.abs(e.headMount.rotation.y-.24)>.001||headBefore.some((v,i)=>v!==hpos.array[i]))
+      throw Error('頭部轉動不應變形或牽動五官網格');
+    const bodyPos=e.bodyRestPos;let loZ=Infinity,hiZ=-Infinity;
+    for(let i=0;i<bodyPos.length;i+=3)if(Math.abs(bodyPos[i+1]-.55)<.035){
+      loZ=Math.min(loZ,bodyPos[i+2]);hiZ=Math.max(hiZ,bodyPos[i+2]);
+    }
+    if(!(Math.abs(loZ)-hiZ>.1))throw Error('軀幹前胸與後背未獨立成形');
+    e.headRot.yaw=0;e.deformCatBody();e.placeHeadAndCollar();
     for(const skin of BUILTIN_WEB_CATS){
       host.setCatAppearance(skin.id,skin);
       if(e.currentPalette.shade>0.20)throw Error('平塗材質未套用');
       shots[skin.id]=render();
+      if(skin.id==='black'||skin.id==='orange-tabby'||skin.id==='calico'){
+        ctx.clearRect(0,0,c.width,c.height);original.setCatAppearance(skin.id,skin);original.render();
+        shots['coat-2d-'+skin.id]=original.canvas.toDataURL('image/png');
+      }
     }
     // 新增的 3D 伸展使用原本連續網格，實際逐幀測試動作及輸入打斷。
     host.clearHeldInputs();

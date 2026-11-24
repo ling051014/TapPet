@@ -1,4 +1,5 @@
 import type {KeyboardColors} from './keyboardColors';
+import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
@@ -36,8 +37,8 @@ const COLLAR_COLORS: Record<Exclude<CollarColorId, 'none'>, string> = {
 const EYE_MAX_RX = 0.175;
 const EYE_MAX_RY = 0.160;
 const Z_SCALE = 0.82;
-const BODY_H = 1.98;
-const HEAD_CY = 1.56;
+const BODY_H = CAT_HEAD_CENTER_Y+CAT_HEAD_RADII.y;
+const HEAD_CY = CAT_HEAD_CENTER_Y;
 
 interface PawTrack3D {
   side: -1 | 1;
@@ -513,12 +514,12 @@ export class KuroCatEngine3D {
 
   private readonly catRoot = new THREE.Group();
   private readonly homePos = new THREE.Vector3(0.02, 0, -0.02);
-  private readonly bodyGeo: THREE.LatheGeometry;
+  private readonly bodyGeo: THREE.BufferGeometry;
   private readonly bodyMesh: THREE.Mesh;
   private readonly bodyRestPos: Float32Array;
-  private readonly outlineSamplePts: THREE.Vector3[];
+  private readonly headMesh: THREE.Mesh;
 
-  // Head mount tracks exact head pivot inside the continuous one-piece body mesh
+  // 獨立頭部與貼合曲面五官共用剛性頭部轉軸。
   private readonly headMount = new THREE.Group();
   private readonly headsetGroup = new THREE.Group();
   private readonly headsetShaderMats: THREE.ShaderMaterial[] = [];
@@ -529,7 +530,7 @@ export class KuroCatEngine3D {
   private readonly collarGroup = new THREE.Group();
   private readonly collarMat: THREE.MeshBasicMaterial;
   private readonly bellGroup = new THREE.Group();
-  private readonly collarY = 1.32;
+  private readonly collarY = 1.10;
   private readonly collarR: number;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
@@ -800,46 +801,10 @@ export class KuroCatEngine3D {
     catShadow.position.set(0, 0.003, 0.02);
     this.catRoot.add(catShadow);
 
-    // 獨立設計的平塗 3D 比例：較圓寬的臉頰與額頭、稍收的肩頸。
-    // 保留原本一體連續網格及既有臉部曲面投影，不使用第三方角色資產。
-    const bodyCurve = new THREE.CatmullRomCurve3(
-      [
-        [0.0, 0.0],
-        [0.46, 0.006],
-        [0.60, 0.06],
-        [0.74, 0.19],
-        [0.80, 0.43], // widest soft thighs!
-        [0.76, 0.67], // plump belly
-        [0.68, 0.91], // mid chest
-        [0.55, 1.12], // 肩部柔和收攏
-        [0.54, 1.32], // 短而圓的頸部
-        [0.76, 1.50], // 更飽滿的臉頰
-        [0.72, 1.69], // 較寬的眼部曲面
-        [0.60, 1.87], // 圓潤額頭
-        [0.38, 1.948], // 頭頂圓弧
-        [0.0, BODY_H], // smooth rounded crown peak
-      ].map(([r, y]) => new THREE.Vector3(r, y, 0)),
-      false,
-      'centripetal',
-    );
-    this.outlineSamplePts = bodyCurve.getSpacedPoints(360);
-    const profile = bodyCurve
-      .getSpacedPoints(64)
-      .map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
-    profile[0].x = 0;
-    profile[profile.length - 1].x = 0;
-
-    this.bodyGeo = new THREE.LatheGeometry(profile, 72);
-    // Bake Z_SCALE directly into geometry so 3D head-tilt vertex rotation has ZERO ellipse distortion!
-    const bPos = this.bodyGeo.attributes.position;
-    for (let i = 0; i < bPos.count; i++) {
-      bPos.setZ(i, bPos.getZ(i) * Z_SCALE);
-    }
-    this.bodyGeo.computeVertexNormals();
-    this.bodyGeo.setAttribute('rest', this.bodyGeo.attributes.position.clone());
-    this.bodyRestPos = Float32Array.from(this.bodyGeo.attributes.position.array);
-
-    this.bodyMesh = new THREE.Mesh(this.bodyGeo, this.furSystem.createMaterial('CAT_BODY'));
+    // 參數化非旋轉對稱軀幹：胸、背、頸部可獨立調整，頭部不再被軀幹網格拉扯。
+    this.bodyGeo=makeCatTorso();
+    this.bodyRestPos=Float32Array.from(this.bodyGeo.attributes.position.array);
+    this.bodyMesh=new THREE.Mesh(this.bodyGeo,this.furSystem.createMaterial('CAT_BODY',0,'torso'));
     this.catRoot.add(this.bodyMesh);
     this.petMeshes.push(this.bodyMesh);
 
@@ -861,7 +826,7 @@ export class KuroCatEngine3D {
     for (const cap of this.hindLimb.caps) cap.visible = false;
 
     // 3) Optional 3D Collar + Swinging Gold Bell (off by default to stay 100% pure original KuroCat!)
-    this.collarR = this.radiusAtY(this.collarY);
+    this.collarR = torsoSection(this.collarY).width;
     const COLLAR_LIFT = 0.055;
     this.collarMat = withTowardEye(
       new THREE.MeshBasicMaterial({ color: '#d9483b' }),
@@ -880,7 +845,7 @@ export class KuroCatEngine3D {
         out.set(
           Math.sin(a) * (this.collarR + 0.012),
           0.012 * (1 - Math.cos(a)),
-          Math.cos(a) * (this.collarR + 0.012) * Z_SCALE,
+          Math.cos(a) * (torsoSection(this.collarY).depth + 0.012),
         );
       },
       (t) => 0.032 * (0.28 + 0.72 * smoothstep(0, 0.22, Math.min(t, 1 - t))),
@@ -905,15 +870,18 @@ export class KuroCatEngine3D {
       hang.position.y = -(RB + 0.016);
       hang.add(ball, slit, glint, loop);
       this.bellGroup.add(hang);
-      this.bellGroup.position.set(0, -0.012, (this.collarR + 0.044) * Z_SCALE);
+      this.bellGroup.position.set(0, -0.012, torsoSection(this.collarY).depth + 0.044);
     }
     this.collarGroup.add(this.bellGroup);
     this.collarGroup.visible = false;
     this.catRoot.add(this.collarGroup);
 
-    // 4) Head Mount (tracks exact head center y=HEAD_CY inside continuous body mesh!)
-    this.headMount.position.set(0, HEAD_CY, 0);
+    // 獨立封閉頭部：眼睛、耳朵、鬍鬚、配件與頭部共享同一 transform。
+    this.headMount.position.set(0,HEAD_CY,CAT_HEAD_DEPTH_OFFSET);
+    this.headMesh=new THREE.Mesh(makeCatHead(),this.furSystem.createMaterial('CAT_BODY',0,'head'));
+    this.headMount.add(this.headMesh);
     this.catRoot.add(this.headMount);
+    this.petMeshes.push(this.headMesh);
 
     // 5) Compact Rounded KuroCat 3D Ears (snug, slightly upright triangular cat tips matching Panel 1!)
     const earPts: Array<[number, number]> = [
@@ -934,21 +902,21 @@ export class KuroCatEngine3D {
     earGeo.setAttribute('rest', earGeo.attributes.position.clone());
     for (const s of [-1, 1] as const) {
       const g = new THREE.Group();
-      g.position.set(s * 0.295, 0.255, -0.015);
-      g.rotation.set(-0.06, 0, -s * 0.06);
-      g.scale.set(1.0, 1.04, 1.0);
+      g.position.set(s * 0.35, 0.32, -0.025);
+      g.rotation.set(-0.06,0,-s*.15);
+      g.scale.set(1.08,1.13,1.0);
       const mesh = new THREE.Mesh(earGeo, this.furSystem.createMaterial('EAR', s));
       mesh.scale.set(1, 1, 0.56);
       g.add(mesh);
       this.headMount.add(g);
-      this.ears.push({ group: g, mesh, s, tilt: 0.06 });
+      this.ears.push({ group:g,mesh,s,tilt:.15 });
       this.petMeshes.push(mesh);
     }
 
     // 6) Curved Surface-Conforming KuroCat Eyes + Petting Lazy Slits + Closed Sleep Arcs + Soft Blush
     for (const s of [-1, 1] as const) {
       const lx = s * 0.258;
-      const ly = 0.105; // headMount local -> world y = 1.665 (exact KuroCat eye line!)
+      const ly = 0.14; // 獨立頭部的曲面眼位
 
       const eyeGeo = this.makeCurvedFacePatchGeo(lx, ly, EYE_MAX_RX, EYE_MAX_RY, 0.024, 20);
       const eyeMat = createEyeShaderMaterial(s);
@@ -1153,13 +1121,13 @@ export class KuroCatEngine3D {
     // 1) Main outer headband arch curving smoothly behind the upright cat ears!
     const archCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-0.675, 0.09, -0.015),
+        new THREE.Vector3(-0.745,0.09,-0.015),
         new THREE.Vector3(-0.635, 0.33, -0.068),
         new THREE.Vector3(-0.36, 0.495, -0.106),
-        new THREE.Vector3(0.0, 0.535, -0.114),
+        new THREE.Vector3(0.0,.62,-.114),
         new THREE.Vector3(0.36, 0.495, -0.106),
         new THREE.Vector3(0.635, 0.33, -0.068),
-        new THREE.Vector3(0.675, 0.09, -0.015),
+        new THREE.Vector3(0.745,0.09,-0.015),
       ],
       false,
       'centripetal',
@@ -1317,27 +1285,8 @@ export class KuroCatEngine3D {
   }
 
   /** Exact piecewise-linear radius of our continuous KuroCat Lathe profile at body-local height y ∈ [0, BODY_H]. */
-  private radiusAtY(y: number): number {
-    const cy = clamp(y, 0, BODY_H);
-    const pts = this.outlineSamplePts;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if ((cy >= a.y && cy <= b.y) || (cy <= a.y && cy >= b.y)) {
-        const span = b.y - a.y;
-        const t = Math.abs(span) > 1e-6 ? clamp((cy - a.y) / span, 0, 1) : 0;
-        return mix(a.x, b.x, t);
-      }
-    }
-    return pts[pts.length - 1].x;
-  }
-
-  /** Mathematically exact Z depth on the front face of our Lathe body at headMount-local (x, y). */
-  private surfaceZ(x: number, y: number): number {
-    const ly = HEAD_CY + y;
-    const R = Math.max(0.05, this.radiusAtY(ly));
-    const ux = clamp(x / R, -0.985, 0.985);
-    return R * Z_SCALE * Math.sqrt(Math.max(0, 1 - ux * ux));
+  private surfaceZ(x:number,y:number):number{
+    return catFaceDepth(x,y);
   }
 
   private makeCurvedFacePatchGeo(
@@ -1386,9 +1335,7 @@ export class KuroCatEngine3D {
   }
 
   /**
-   * Smoothly deforms the continuous one-piece KuroCat body+head mesh every frame:
-   * lower torso bends organically with spine & belly swell; upper head (y0 >= 1.44) locks
-   * rigidly to headMount's exact transform so forehead/cheeks NEVER shear forward over the eyes!
+   * 只變形軀幹。上頸部逐漸跟隨獨立頭部轉軸；頭部本身由 headMount 剛性變換。
    */
   private deformCatBody(): void {
     const pos = this.bodyGeo.attributes.position.array as Float32Array;
@@ -1404,7 +1351,7 @@ export class KuroCatEngine3D {
       const y0 = src[i + 1];
       const z0 = src[i + 2];
 
-      // Seamless C1 transition from flexible torso into 100% rigid head above the neck [1.14..1.44]
+      // 深入頭部內的上頸部共享頭部變換，外露胸腹仍可柔性前傾。
       const headW = smoothstep(1.14, 1.44, y0);
       const w = mix(this.spineWeight(y0), wHead, headW);
       const sw = this.sinkWeight(y0);
@@ -1429,7 +1376,7 @@ export class KuroCatEngine3D {
 
       pos[i] = px + bx * w;
       pos[i + 1] = mix(torsoY, headRigidY, headW);
-      pos[i + 2] = pz + bz * w;
+      pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW;
     }
 
     this.bodyGeo.attributes.position.needsUpdate = true;
@@ -1443,20 +1390,20 @@ export class KuroCatEngine3D {
     this.headMount.position.set(
       this.bend.x * wHead,
       HEAD_CY * (1 - this.bend.squash * sHead),
-      this.bend.z * wHead,
+      this.bend.z * wHead+CAT_HEAD_DEPTH_OFFSET,
     );
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
 
     if (!this.collarGroup.visible) return;
     const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
-    const s = this.radiusAtY(y) / Math.max(0.05, this.collarR);
-    this.collarGroup.scale.set(s, 1, s);
+    const section=torsoSection(y),rest=torsoSection(this.collarY);
+    this.collarGroup.scale.set(section.width/Math.max(.05,this.collarR),1,section.depth/Math.max(.05,rest.depth));
     const w = this.spineWeight(y);
     const dw = (this.spineWeight(y + 0.01) - this.spineWeight(y - 0.01)) / 0.02;
     this.collarGroup.position.set(
       this.bend.x * w,
       y * (1 - this.bend.squash * this.sinkWeight(y)),
-      this.bend.z * w,
+      this.bend.z * w+section.center,
     );
     const tx = clamp(Math.atan(this.bend.z * dw) * 0.45, -0.16, 0.16);
     const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
@@ -2200,7 +2147,7 @@ export class KuroCatEngine3D {
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
     const targetHunch = mix(awakeHunch + stretch * 0.11,0.10,this.sleepAmt);
     const targetSquash =
-      this.sleepAmt * 0.28 + stretch * 0.065 +
+      this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
       Math.sin(t * 2.0) * 0.014;
@@ -2260,7 +2207,7 @@ export class KuroCatEngine3D {
     // 伸展時胸口前移、頭部輕抬，沒有另外替換模型或切換外觀。
     targetPitch -= stretch * 0.12;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
-    targetPitch=mix(targetPitch,0.24,this.sleepAmt);
+    targetPitch=mix(targetPitch,.43,this.sleepAmt);
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
     targetYaw=mix(targetYaw,0,this.sleepAmt);
     targetGazeX=mix(targetGazeX,0,this.sleepAmt);
@@ -2269,7 +2216,7 @@ export class KuroCatEngine3D {
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll = this.sRoll.step(targetRoll, dt);
 
-    // Deform one-piece body+head smoothly & sync headMount + optional collar!
+    // 先變形軀幹，再獨立轉動頭部及更新配件。
     this.deformCatBody();
     this.placeHeadAndCollar();
 
@@ -2312,7 +2259,7 @@ export class KuroCatEngine3D {
       const airplaneFold = cross * 0.56;
       e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
       e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10;
-      e.group.position.set(e.s * (0.295 + cross * 0.06), 0.255 - cross * 0.045, -0.015);
+      e.group.position.set(e.s*(.35+cross*.06),.32-cross*.045,-.025);
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs

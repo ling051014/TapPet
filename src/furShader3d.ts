@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
+import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE} from './catCoatPatterns';
+import {CAT_HEAD_RADII,CAT_HEAD_CENTER_Y} from './catForm3d';
 
 const MAX_CUSTOM_SPOTS = 8;
 
@@ -410,8 +412,10 @@ export class FurShaderSystem {
     };
   }
 
-  public createMaterial(part: FurPart, side = 0): THREE.ShaderMaterial {
+  public createMaterial(part: FurPart, side = 0, region?:'head'|'torso'): THREE.ShaderMaterial {
     const defines: Record<string, number> = { [part]: 1 };
+    if(region==='head')defines.CAT_HEAD=1;
+    if(region==='torso')defines.CAT_TORSO=1;
     if (side < 0) defines.LEFT = 1;
 
     const vertexShader = `
@@ -462,6 +466,24 @@ export class FurShaderSystem {
         float r = w * mix(1.0, taper, h);
         return 1.0 - smoothstep(r * 0.84, r, length(p - a - ab * h));
       }
+      float softCurve(vec2 p,vec2 a,vec2 b,vec2 c,vec2 d,float w){
+        float mask=0.0;
+        vec2 prev=a;
+        for(int i=1;i<=8;i++){
+          float t=float(i)/8.0,k=1.0-t;
+          vec2 next=k*k*k*a+3.0*k*k*t*b+3.0*k*t*t*c+t*t*t*d;
+          float weight=smoothstep(0.0,.24,t)*(1.0-smoothstep(.78,1.0,t));
+          mask=max(mask,stroke(p,prev,next,w,0.90)*weight);
+          prev=next;
+        }
+        return mask;
+      }
+      float organicBlob3(vec3 p,vec3 center,float radius,float phase){
+        vec3 v=(p-center)/radius;
+        float a=atan(v.y,v.x);
+        float r=1.0+${COAT_PATCH_WAVE.a.toFixed(3)}*sin(3.0*a+phase)+${COAT_PATCH_WAVE.b.toFixed(3)}*cos(5.0*a-phase);
+        return 1.0-smoothstep(r*.92,r,length(v));
+      }
       float rings(float x, float n, float fill) {
         float f = fract(x * n);
         float d = abs(f - 0.5);
@@ -475,10 +497,15 @@ export class FurShaderSystem {
         float pa = 0.0, pb = 0.0;
 
         #ifdef CAT_BODY
-          // Unified one-piece KuroCat body+head rest coordinates (y: 0.0 desk -> 1.98 crown, head center at y=1.56)
-          vec3 hp = vec3(p.x / 0.62, (p.y - 1.56) / 0.44, p.z / 0.50);
-          float headZone = smoothstep(1.22, 1.42, p.y);
-          float torsoZone = 1.0 - smoothstep(1.18, 1.42, p.y);
+          // 頭部與軀幹分開，但花紋以各自不變形的 rest 座標取樣。
+          vec3 hp=vec3(p.x/${CAT_HEAD_RADII.x.toFixed(3)},(p.y-${CAT_HEAD_CENTER_Y.toFixed(3)})/${CAT_HEAD_RADII.y.toFixed(3)},p.z/${CAT_HEAD_RADII.z.toFixed(3)});
+          #ifdef CAT_HEAD
+            float headZone=1.0;
+            float torsoZone=0.0;
+          #else
+            float headZone=0.0;
+            float torsoZone=1.0-smoothstep(1.23,1.48,p.y);
+          #endif
 
           // 1) Head markings (Ragdoll bicolor mask, Siamese face mask, Tabby M, Tuxedo blaze, Calico crown)
           if (hp.z > -0.10) {
@@ -502,12 +529,10 @@ export class FurShaderSystem {
                             * smoothstep(0.12, 0.36, hp.z);
             light = max(light, max(m, blazePeak) * uTuxedo * headZone);
 
-            // Tabby forehead "M" & cheek whiskers-line streaks
-            float mk = stroke(q, vec2(0.0, 0.36), vec2(0.0, 0.82), 0.072, 0.52);
-            mk = max(mk, stroke(vec2(abs(q.x), q.y), vec2(0.16, 0.34), vec2(0.30, 0.80), 0.062, 0.44));
-            mk = max(mk, stroke(vec2(abs(q.x), q.y), vec2(0.66, 0.04), vec2(0.96, 0.14), 0.058, 0.42));
-            mk = max(mk, stroke(vec2(abs(q.x), q.y), vec2(0.68, -0.18), vec2(0.96, -0.12), 0.052, 0.42));
-            dark = max(dark, mk * uStripes * headZone * smoothstep(0.05, 0.30, hp.z));
+            // 和 2D 共用三條短額紋，不增加臉頰深色線。
+            float mk=0.0;
+            ${TABBY_FOREHEAD_GLSL}
+            dark=max(dark,mk*uStripes*headZone*smoothstep(.05,.30,hp.z));
           }
 
           // 2) Seamless chest bib & lower torso markings
@@ -522,21 +547,18 @@ export class FurShaderSystem {
             point = max(point, flank * 0.62);
           }
 
-          // Tabby continuous flank & back rings
-          float wave = p.y * 0.88 + 0.05 * sin(ang * 3.0);
-          float reach = smoothstep(0.55, 1.05, ang);
-          float band = rings(wave, 5.2, 0.36 * reach) * step(0.18, p.y) * torsoZone;
-          dark = max(dark, band * uStripes);
+          // 共用四條不等長曲線，背部延續至側腹，不再以等距環狀硬線取代毛流。
+          float band=0.0;
+          ${TABBY_FLANK_GLSL}
+          float backWave=p.y+.055*sin(ang*2.4);
+          float backBand=rings(backWave,5.0,.22)*smoothstep(1.95,2.5,ang)*smoothstep(.15,.25,p.y);
+          dark=max(dark,max(band,backBand*.55)*uStripes*torsoZone);
 
-          // Calico organic head + side flank patches wrapping seamlessly into 3D shoulders!
-          pa = max(
-            blob3(p, vec3(-0.38, 1.82, 0.14), 0.44),
-            blob3(p, vec3(-0.54, 0.76, 0.08), 0.62) * (1.0 - bib * 0.85)
-          );
-          pb = max(
-            blob3(p, vec3(0.44, 1.76, 0.06), 0.40),
-            blob3(p, vec3(0.56, 0.72, 0.06), 0.62) * (1.0 - bib * 0.85)
-          );
+          // 不規則圓潤的三花色塊，依頭與軀幹分區；轉頭時花紋不漂移。
+          pa=max(organicBlob3(p,vec3(-.38,1.82,.14),.44,.4)*headZone,
+            organicBlob3(p,vec3(-.54,.76,.08),.62,.4)*torsoZone*(1.0-bib*.85));
+          pb=max(organicBlob3(p,vec3(.44,1.76,.06),.40,2.1)*headZone,
+            organicBlob3(p,vec3(.56,.72,.06),.62,2.1)*torsoZone*(1.0-bib*.85));
         #endif
 
         #ifdef EAR

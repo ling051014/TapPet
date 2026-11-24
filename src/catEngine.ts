@@ -1,5 +1,6 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
+import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch} from './catCoatPatterns';
 import {
   KEYBOARD_KEYS_LAPTOP,
   KEYBOARD_KEYS_108,
@@ -3538,12 +3539,7 @@ export class KuroCatEngine {
       if (s.id === 'orange-tabby') {
         // 僅橘貓：參考圖中左右各四條短斜紋，沿身體微彎，絕不回勾。
         // 胸前的原始前腿輪廓維持不變。
-        const flankStripes = [
-          { t: 0.56, reach: 12, drop: 8,  bend: 1.7, width: 1.50, opacity: 0.56 },
-          { t: 0.68, reach: 17, drop: 11, bend: 2.2, width: 1.75, opacity: 0.64 },
-          { t: 0.80, reach: 19, drop: 10, bend: 1.9, width: 1.65, opacity: 0.61 },
-          { t: 0.91, reach: 13, drop: 6,  bend: 1.3, width: 1.45, opacity: 0.53 },
-        ] as const;
+        const flankStripes=TABBY_FLANKS;
         for (const sign of [-1, 1]) {
           for (const stripe of flankStripes) {
             const lower = BODY_SLICES.findIndex(slice => slice.t >= stripe.t);
@@ -3591,13 +3587,13 @@ export class KuroCatEngine {
       ctx.shadowColor = orangePatch;
       ctx.fillStyle = orangePatch;
       ctx.beginPath();
-      ctx.ellipse(midTorso.x + purrShift - 54, midTorso.y + 10, 38, 52 * (1 - 0.42 * this.sleepPose), -0.2, 0, Math.PI * 2);
+      traceCoatPatch(ctx,midTorso.x+purrShift-54,midTorso.y+10,38,52*(1-.42*this.sleepPose),-.2,.4);
       ctx.fill();
 
       ctx.shadowColor = darkPatch;
       ctx.fillStyle = darkPatch;
       ctx.beginPath();
-      ctx.ellipse(midTorso.x + purrShift + 56, midTorso.y - 4, 36, 56 * (1 - 0.42 * this.sleepPose), 0.18, 0, Math.PI * 2);
+      traceCoatPatch(ctx,midTorso.x+purrShift+56,midTorso.y-4,36,56*(1-.42*this.sleepPose),.18,2.1);
       ctx.fill();
       ctx.restore();
     }
@@ -3676,22 +3672,18 @@ export class KuroCatEngine {
       ctx.fillStyle = orangePatch;
       ctx.shadowColor = orangePatch;
       ctx.beginPath();
-      ctx.ellipse(-34 + maskShift * 0.4, -18, 34, 28, -0.25, 0, Math.PI * 2);
+      traceCoatPatch(ctx,-34+maskShift*.4,-18,34,28,-.25,.4);
       ctx.fill();
       ctx.fillStyle = darkPatch;
       ctx.shadowColor = darkPatch;
       ctx.beginPath();
-      ctx.ellipse(36 + maskShift * 0.4, -16, 32, 26, 0.25, 0, Math.PI * 2);
+      traceCoatPatch(ctx,36+maskShift*.4,-16,32,26,.25,2.1);
       ctx.fill();
       ctx.restore();
     } else if (s.pattern === 'tabby' && s.stripeColor) {
       if (s.id === 'orange-tabby') {
         // 額頭僅三條短小毛流；臉頰只保留既有淡色鬍鬚，不加深色刷痕。
-        const forehead = [
-          { from: [-10, -29], c1: [-10.1, -27.4], c2: [-8.7, -25.9], to: [-8, -24.5], width: 1.55, opacity: 0.68 },
-          { from: [0, -30],   c1: [0.5, -28.7], c2: [0.8, -27.4],    to: [0.6, -26],  width: 1.65, opacity: 0.72 },
-          { from: [10, -29],  c1: [10, -27.7],  c2: [8.8, -26],      to: [8.4, -24.8],width: 1.55, opacity: 0.67 },
-        ] as const;
+        const forehead=TABBY_FOREHEAD;
         for (const mark of forehead) {
           this.drawSoftTabbyCurve(
             ctx,
