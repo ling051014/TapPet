@@ -2421,81 +2421,87 @@ export class KuroCatEngine {
       const v = this.projectDeskPoint(p.x, p.depth, p.z, camera);
       return { x: this.kbCenterX + v.x - origin.mx, y: this.kbCenterY + v.y - origin.my, depth: p.depth * camera.cos + p.z * camera.sin };
     };
-    // 縱向剖面和橫向拱面組成實際鼠殼曲面；背光側和靠近觀眾的底殼有獨立的立體面。
-    const qs = [-1,-0.98,-0.94,-0.86,-0.74,-0.60,-0.45,-0.28,-0.10,0.04,0.20,0.38,0.55,0.70,0.82,0.91,0.97,1];
-    const us = Array.from({ length: 17 }, (_, i) => -Math.cos(i * Math.PI / 16));
+    // 曲面採用同一組投影後的輪廓及連續光影，不讓細分網格顯示在鼠殼表面。
+    const qs = Array.from({ length: 41 }, (_, i) => -Math.cos(i * Math.PI / 40));
+    const us = Array.from({ length: 25 }, (_, i) => -Math.cos(i * Math.PI / 24));
     const surface = (q: number, u: number) => {
       const x = this.mouseHalfWidth(q) * u;
       return point(x, q, this.mouseSurfaceHeight(x, q));
     };
-    const rim = (q: number, side: number, bottom: boolean) => {
-      const x = this.mouseHalfWidth(q) * side;
-      return point(bottom ? x * 0.965 : x, bottom ? q * 0.985 : q, bottom ? 0 : this.mouseSurfaceHeight(x, q));
+    const rim = (q: number, side: number) => point(this.mouseHalfWidth(q) * side * 0.965, q * 0.985, 0);
+    // 投影輪廓由實際三維取樣點求得；不使用固定螢幕橢圓。
+    const hull = (points: Vec2[]): Vec2[] => {
+      const sorted = [...points].sort((a,b)=>a.x-b.x || a.y-b.y);
+      const cross = (a:Vec2,b:Vec2,c:Vec2)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+      const chain = (p:Vec2[]) => {
+        const out:Vec2[]=[];
+        for(const v of p){
+          while(out.length>=2 && cross(out[out.length-2],out[out.length-1],v)<=0.000001) out.pop();
+          out.push(v);
+        }
+        return out;
+      };
+      const lo=chain(sorted), hi=chain([...sorted].reverse());
+      return [...lo.slice(0,-1),...hi.slice(0,-1)];
     };
-    const outline = [...qs.map(q => rim(q, 1, true)), ...[...qs].reverse().map(q => rim(q, -1, true))];
-    const faces: { pts: ReturnType<typeof point>[]; color: string; depth: number }[] = [];
-    const addFace = (pts: ReturnType<typeof point>[], color: string) => {
-      let area = 0;
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length];
-        area += a.x * b.y - a.y * b.x;
-      }
-      // 背面不應蓋住真正可見的曲面，尤其是低視角的遠側鼠殼。
-      if (area <= 0.001) return;
-      faces.push({ pts, color, depth: pts.reduce((sum, p) => sum + p.depth, 0) / pts.length });
-    };
-    const rgb = (r: number, g: number, b: number) => 'rgb(' + [r,g,b].map(v => Math.max(0, Math.min(255, Math.round(v)))).join(',') + ')';
-    const tint = (base: number[], color: string, weight: number) => {
-      const match = /^#([0-9a-f]{6})$/i.exec(color);
-      if (!match || weight <= 0) return rgb(base[0], base[1], base[2]);
-      const n = parseInt(match[1], 16);
-      const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-      const v = base.map((b, i) => b * (1 - weight) + c[i] * weight);
-      return rgb(v[0], v[1], v[2]);
-    };
-    for (let j = 0; j < qs.length - 1; j++) {
-      const q0 = qs[j], q1 = qs[j + 1], q = (q0 + q1) / 2;
-      for (let i = 0; i < us.length - 1; i++) {
-        const u0 = us[i], u1 = us[i + 1], u = (u0 + u1) / 2;
-        const normalUp = Math.sqrt(Math.max(0, 1 - u * u));
-        const screenSide = u * origin.sign;
-        const light = 0.78 + 0.19 * normalUp - 0.045 * screenSide - 0.045 * Math.max(0, q * origin.sign);
-        const glint = 6 * Math.exp(-4 * (q + 0.35) ** 2 - 6 * (screenSide + 0.35) ** 2);
-        const base = [250 * light + glint, 252 * light + glint, 248 * light + glint];
-        const press = q > 0.04 ? (u >= 0 ? this.mouseLeftPress : this.mouseRightPress) : 0;
-        addFace([surface(q0,u0),surface(q0,u1),surface(q1,u1),surface(q1,u0)], tint(base,u >= 0 ? colors.left : colors.right,0.55 * press));
-      }
-      for (const side of [-1, 1]) {
-        const a = side === 1 ? q0 : q1;
-        const b = side === 1 ? q1 : q0;
-        const shade = 0.82 - 0.07 * Math.max(0, side * origin.sign) - 0.08 * Math.max(0, q * origin.sign);
-        addFace([rim(a,side,true),rim(b,side,true),rim(b,side,false),rim(a,side,false)],rgb(219*shade,225*shade,221*shade));
-      }
-    }
+    const topSamples = qs.flatMap(q=>us.map(u=>surface(q,u)));
+    const bottomSamples = qs.flatMap(q=>[rim(q,-1),rim(q,1)]);
+    const shellTop = hull(topSamples);
+    const shellFull = hull([...topSamples,...bottomSamples]);
+    const shellBase = hull(bottomSamples);
+    const left = Math.min(...shellFull.map(p=>p.x));
+    const right = Math.max(...shellFull.map(p=>p.x));
+    const top = Math.min(...shellFull.map(p=>p.y));
+    const bottom = Math.max(...shellFull.map(p=>p.y));
+    const w = right-left, h = bottom-top;
 
     ctx.save();
     ctx.translate(origin.mx, origin.my);
     ctx.save();
-    this.roundedPolygon(ctx, outline, 0.4);
-    ctx.shadowColor = 'rgba(0,0,0,0.29)';
+    this.roundedPolygon(ctx, shellBase, 0.4);
+    ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetY = 3;
     ctx.fillStyle = '#a2aaa4';
     ctx.fill();
     ctx.restore();
-    faces.sort((a,b) => a.depth - b.depth);
-    // 平滑曲面細分後依相機深度排序，接縫以相同顏色覆蓋抗鋸齒微縫。
-    for (const face of faces) {
-      ctx.beginPath();
-      ctx.moveTo(face.pts[0].x,face.pts[0].y);
-      for (const p of face.pts.slice(1)) ctx.lineTo(p.x,p.y);
-      ctx.closePath();
-      ctx.fillStyle = face.color;
+
+    this.roundedPolygon(ctx, shellFull, 0.65);
+    const side = ctx.createLinearGradient(left,top,right,bottom);
+    side.addColorStop(0,'#d9ded9');
+    side.addColorStop(0.56,'#bec6c0');
+    side.addColorStop(1,'#8f9993');
+    ctx.fillStyle = side;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(64,76,69,0.32)';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+
+    this.roundedPolygon(ctx, shellTop, 0.65);
+    const dome = ctx.createRadialGradient(left+w*0.39,top+h*0.28,1,left+w*0.43,top+h*0.36,Math.max(w,h)*0.77);
+    dome.addColorStop(0,'#fffefa');
+    dome.addColorStop(0.46,'#f5f7f2');
+    dome.addColorStop(0.8,'#dce3dd');
+    dome.addColorStop(1,'#b3bdb6');
+    ctx.fillStyle = dome;
+    ctx.fill();
+
+    // 按鍵色只沿著該側實際曲面出現，與掌根分界和方向同步。
+    ctx.save();
+    this.roundedPolygon(ctx,shellTop,0.65);
+    ctx.clip();
+    for (const sign of [-1,1]) {
+      const press = sign === 1 ? this.mouseLeftPress : this.mouseRightPress;
+      if (press <= 0.015) continue;
+      const samples = Array.from({length:25},(_,i)=>0.04+0.96*i/24);
+      const boundary = hull(samples.flatMap(q=>us.filter(u=>u*sign>=-0.00001).map(u=>surface(q,u))));
+      this.roundedPolygon(ctx,boundary,0.55);
+      ctx.fillStyle = sign === 1 ? colors.left : colors.right;
+      ctx.globalAlpha = 0.5 * press;
       ctx.fill();
-      ctx.strokeStyle = face.color;
-      ctx.lineWidth = 0.35;
-      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
+    ctx.restore();
 
     // 分隔線和滾輪貼合鼠殼，而非在畫面上另外疊平面圖案。
     const trace = (pts: Vec2[]) => {
@@ -4092,16 +4098,20 @@ export class KuroCatEngine {
   }
 
   private roundedPolygon(ctx: CanvasRenderingContext2D, points: Vec2[], radius: number): void {
-    const last = points[points.length - 1];
-    const first = points[0];
+    // 以有限長度的切入/切出點做二次曲線。arcTo 在極小夾角會把切線
+    // 外推至任意遠處，造成鍵帽斜面出現飛線；此方法始終在原始頂點包絡內。
+    const clean = points.filter((p,i)=>i===0 || Math.hypot(p.x-points[i-1].x,p.y-points[i-1].y)>0.0001);
+    if(clean.length>1 && Math.hypot(clean[0].x-clean[clean.length-1].x,clean[0].y-clean[clean.length-1].y)<0.0001)clean.pop();
     ctx.beginPath();
-    ctx.moveTo((last.x + first.x) * 0.5, (last.y + first.y) * 0.5);
-    for (let i = 0; i < points.length; i++) {
-      const prev = points[(i + points.length - 1) % points.length];
-      const p = points[i];
-      const next = points[(i + 1) % points.length];
-      const r = Math.min(radius, Math.hypot(p.x - prev.x, p.y - prev.y) / 3, Math.hypot(next.x - p.x, next.y - p.y) / 3);
-      ctx.arcTo(p.x, p.y, next.x, next.y, r);
+    if(clean.length<3)return;
+    for(let i=0;i<clean.length;i++){
+      const p=clean[i], prev=clean[(i+clean.length-1)%clean.length], next=clean[(i+1)%clean.length];
+      const a=Math.hypot(prev.x-p.x,prev.y-p.y), b=Math.hypot(next.x-p.x,next.y-p.y);
+      const r=Math.min(radius,a*0.33,b*0.33);
+      const enter={x:p.x+(prev.x-p.x)*r/a,y:p.y+(prev.y-p.y)*r/a};
+      const exit={x:p.x+(next.x-p.x)*r/b,y:p.y+(next.y-p.y)*r/b};
+      if(i===0)ctx.moveTo(enter.x,enter.y); else ctx.lineTo(enter.x,enter.y);
+      ctx.quadraticCurveTo(p.x,p.y,exit.x,exit.y);
     }
     ctx.closePath();
   }
