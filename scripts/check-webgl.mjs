@@ -66,7 +66,44 @@ try {
     for(const id of ['w','a','s','d'])if(keyboardCapColor(rgb,id)!==rgb.accent||rgb.accent===rgb.key)throw Error('RGB WASD 缺少獨立鍵帽色');
     for(const id of ['q','left','down','up','right'])if(keyboardCapColor(rgb,id)!==rgb.key)throw Error('非 WASD 鍵帽不得套用強調色：'+id);
     if(normalizeKeyboardColors({...rgb,accent:rgb.key}).accent!==rgb.accent)throw Error('RGB 鍵帽色遷移錯誤');
+    // 實際滑鼠材質隨七款主題及自訂色切換，石墨白保留既有白鼠。
+    const {KEYBOARD_PRESETS,mouseTheme,MOUSE_ACTION_LABELS}=await import('/kurocat/src/previewExport.ts');
+    const appearance=new Set();
+    for(const {id,colors} of KEYBOARD_PRESETS){
+      host.setKeyboardColors(colors);
+      const m=mouseTheme(colors);
+      if(e.desk.mouseSkirtMat.color.getHexString()!==m.skirt3d.slice(1))throw Error('3D 滑鼠底殼未更新 '+id);
+      if(e.desk.leftBtnMat.color.getHexString()!==m.left.slice(1)||e.desk.rightBtnMat.color.getHexString()!==m.right.slice(1))throw Error('3D 滑鼠按下色未更新 '+id);
+      if(e.desk.mouseRgbMesh.visible!==(id==='breathe'))throw Error('滑鼠 RGB 啟用規則錯誤');
+      const vertex=e.desk.mouseDomeGeo.attributes.color;
+      appearance.add([vertex.getX(0),vertex.getY(0),vertex.getZ(0)].join(','));
+      if(id==='graphite'&&(!m.classic||m.top3d!=='#f7f7f2'||m.left!=='#d4f044'||m.right!=='#ff7b3b'))throw Error('經典滑鼠配色被修改');
+      ctx.clearRect(0,0,c.width,c.height);
+      original.setKeyboardColors(colors);original.drawMiniMouse(ctx);
+      shots['mouse-theme-2d-'+id]=c.toDataURL('image/png');
+    }
+    if(appearance.size!==KEYBOARD_PRESETS.length)throw Error('滑鼠上殼未套用不同主題');
     host.setKeyboardColors(rgb);
+    e.desk.breathingElapsed=0;render(1);
+    const initialRgb=e.desk.mouseRgbMat.color.getHexString(),initialOpacity=e.desk.mouseRgbMat.opacity,initialWheel=e.desk.wheelMat.color.getHexString();
+    shots['mouse-rgb-3d']=render(84);
+    if(e.desk.mouseRgbMat.color.getHexString()===initialRgb||e.desk.mouseRgbMat.opacity<=initialOpacity||e.desk.wheelMat.color.getHexString()===initialWheel)throw Error('滑鼠下裙或滾輪沒有實際呼吸動畫');
+    if(Object.values(MOUSE_ACTION_LABELS).join(',')!=='左鍵,右鍵,中鍵,滾輪')throw Error('滑鼠氣泡文字錯誤');
+    e.clearHeldInputs();
+    for(const action of ['left','right','middle']){host.onMouseDown(action);host.onMouseUp(action);}
+    host.onMouseWheel();
+    if(['left','right','middle','wheel'].some(a=>!e.popups.some(p=>p.keyId==='mouse:'+a)))throw Error('3D 滑鼠氣泡缺漏');
+    e.clearHeldInputs();
+    original.mouseBadges.length=0;
+    original.onMouseDown('left');original.onMouseUp('left');
+    if(original.mouseBadges.at(-1)?.label!=='左鍵')throw Error('2D 左鍵氣泡錯誤');
+    original.onMouseDown('right');original.onMouseUp('right');
+    if(original.mouseBadges.at(-1)?.label!=='右鍵')throw Error('2D 右鍵氣泡錯誤');
+    original.onMouseDown('middle');original.onMouseUp('middle');
+    if(original.mouseBadges.at(-1)?.label!=='中鍵')throw Error('2D 中鍵氣泡錯誤');
+    original.onMouseWheel();
+    if(original.mouseBadges.at(-1)?.label!=='滾輪')throw Error('2D 滾輪氣泡錯誤');
+    original.clearHeldInputs();
     for(const layout of ['laptop','108']){
       host.setKeyboardConfig(layout,'viewer');
       e.update(1/60);

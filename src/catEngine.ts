@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, MOUSE_ACTION_LABELS, type MouseAction, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, PetStrokeGate, type RenderPerformance } from './motion';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -206,12 +206,13 @@ export class KuroCatEngine {
     this.setKeyboardConfig('laptop','viewer');this.setKeyboardColors(colors);
     const image=document.createElement('canvas');image.width=320;image.height=96;
     const ctx=image.getContext('2d')!;
-    const fit=Math.min(1,(image.width-16)/(this.kbWidth*1.10+8));
+    // 以正式曲面渲染鍵鼠組合，維持既有縮圖尺寸及選單排列。
+    const fit=Math.min(1,(image.width-12)/this.logicalW,(image.height-8)/106);
     ctx.translate(image.width/2,image.height/2);ctx.scale(fit,fit);
-    ctx.translate(-this.kbCenterX,-this.kbCenterY);
+    ctx.translate(-this.logicalW/2,-this.kbCenterY);
     const previous=this.elapsed;
     if(isKeyboardBreathing(this.keyboardColors))this.elapsed=phase;
-    this.drawKeyboard(ctx);this.elapsed=previous;
+    this.drawMiniMouse(ctx);this.drawKeyboard(ctx);this.elapsed=previous;
     return image.toDataURL('image/png');
   }
   /** 從正式 2D 畫法裁切頭像，而不是使用 emoji 或另一套插畫。 */
@@ -907,29 +908,16 @@ export class KuroCatEngine {
     this.leftPaw.lastActiveAt = now;
   }
 
-  private getMouseButtonColors(): { left: string; right: string; middle: string } {
-    const primary = this.customSkin
-      ? this.customSkin.accentColor
-        : this.catBreed === 'ragdoll'
-          ? '#7ac7ff'
-          : '#d4f044';
-    const scroll = this.customSkin
-      ? this.customSkin.accentSideColor
-        : this.catBreed === 'ragdoll'
-          ? '#4690d8'
-          : '#92ba12';
-
-    // 替滑鼠右鍵挑選對比鮮明的互補色，確保所有外觀都能區分左右鍵
-    const isWarmAccent = /^#(f[a-f0-9][89a-c]|ff[789a-c]|e[89a-f][789a])/i.test(primary);
-    const rightColor = isWarmAccent ? '#58c7ff' : '#ff7b3b';
-    return { left: primary, right: rightColor, middle: scroll };
-  }
-
-  private spawnMouseBadge(button: 'left' | 'right' | 'middle', now: number): void {
-    if (!this.showKeyBubbles) return;
-    const colors = this.getMouseButtonColors();
-    const label = button === 'left' ? 'LMB' : button === 'right' ? 'RMB' : 'MMB';
-    const color = button === 'left' ? colors.left : button === 'right' ? colors.right : colors.middle;
+  private spawnMouseBadge(button:MouseAction,now:number):void{
+    if(!this.showKeyBubbles||this.privacyMode)return;
+    const colors=mouseTheme(this.keyboardColors);
+    const label=MOUSE_ACTION_LABELS[button];
+    const color=button==='wheel'?colors.middle:colors[button];
+    // 滾輪持續轉動時刷新同一氣泡，而不是堆疊大量重複文字。
+    if(button==='wheel'&&this.mouseBadges.at(-1)?.label===label){
+      this.mouseBadges[this.mouseBadges.length-1].createdAt=now;
+      return;
+    }
     const mx = this.mouseBaseX + this.mouseOffsetX;
     const my = this.mouseBaseY + this.mouseOffsetY;
     const buttonPoint = this.projectMouseSurfacePoint(button === 'left' ? 9 : button === 'right' ? -9 : 0, 0.52);
@@ -984,6 +972,7 @@ export class KuroCatEngine {
     this.interaction.mouseClick(now);
     this.wakeRender();
     this.mouseScrollFlash = 1;
+    this.spawnMouseBadge('wheel',now);
     this.lastMouseMoveAt = now;
     this.leftPaw.mode = 'mouse';
     this.leftPaw.lastActiveAt = now;
@@ -2731,7 +2720,8 @@ export class KuroCatEngine {
   private drawMiniMouse(ctx: CanvasRenderingContext2D): void {
     const camera = this.getDeskCamera();
     const origin = this.getMouseDeskOrigin(camera);
-    const colors = this.getMouseButtonColors();
+    const colors=mouseTheme(this.keyboardColors);
+    const level=colors.rgb?keyboardBreathingLevel(this.elapsed):0;
     const point = (x: number, q: number, z: number) => {
       const p = this.mouseWorldPoint(x, q, z, origin);
       const v = this.projectDeskPoint(p.x, p.depth, p.z, camera);
@@ -2778,27 +2768,40 @@ export class KuroCatEngine {
     ctx.shadowColor = 'rgba(0,0,0,0.28)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetY = 3;
-    ctx.fillStyle = '#a2aaa4';
+    ctx.fillStyle = colors.base;
     ctx.fill();
     ctx.restore();
 
     this.roundedPolygon(ctx, shellFull, 0.65);
     const side = ctx.createLinearGradient(left,top,right,bottom);
-    side.addColorStop(0,'#d9ded9');
-    side.addColorStop(0.56,'#bec6c0');
-    side.addColorStop(1,'#8f9993');
+    side.addColorStop(0,colors.side[0]);
+    side.addColorStop(0.56,colors.side[1]);
+    side.addColorStop(1,colors.side[2]);
     ctx.fillStyle = side;
     ctx.fill();
     ctx.strokeStyle = 'rgba(64,76,69,0.32)';
     ctx.lineWidth = 0.65;
     ctx.stroke();
 
+    // 光帶只沿鼠殼薄底座的立體側壁，先畫後遮擋；不使用桌面發光平面。
+    if(colors.rgb){
+      ctx.save();
+      this.roundedPolygon(ctx,shellFull,.65);ctx.clip();
+      ctx.globalAlpha=.25+.75*level;
+      ctx.fillStyle=keyboardRainbowColor(.78,this.elapsed);
+      for(const sign of [-1,1]){
+        const lower=qs.map(q=>point(this.mouseHalfWidth(q)*sign*.96,q*.985,.8));
+        const upper=qs.map(q=>point(this.mouseHalfWidth(q)*sign*.96,q*.985,2.8));
+        this.roundedPolygon(ctx,[...upper,...lower.reverse()],.15);ctx.fill();
+      }
+      ctx.restore();
+    }
     this.roundedPolygon(ctx, shellTop, 0.65);
     const dome = ctx.createRadialGradient(left+w*0.39,top+h*0.28,1,left+w*0.43,top+h*0.36,Math.max(w,h)*0.77);
-    dome.addColorStop(0,'#fffefa');
-    dome.addColorStop(0.46,'#f5f7f2');
-    dome.addColorStop(0.8,'#dce3dd');
-    dome.addColorStop(1,'#b3bdb6');
+    dome.addColorStop(0,colors.dome[0]);
+    dome.addColorStop(0.46,colors.dome[1]);
+    dome.addColorStop(0.8,colors.dome[2]);
+    dome.addColorStop(1,colors.dome[3]);
     ctx.fillStyle = dome;
     ctx.fill();
 
@@ -2826,7 +2829,7 @@ export class KuroCatEngine {
       for (const p of pts.slice(1)) ctx.lineTo(p.x,p.y);
       ctx.stroke();
     };
-    ctx.strokeStyle = 'rgba(55,63,67,0.35)';
+    ctx.strokeStyle = colors.classic?'rgba(55,63,67,0.35)':colors.seam;
     ctx.lineWidth = 0.72;
     ctx.lineCap = 'round';
     trace(Array.from({length:17},(_,i)=>surface(0.04,-0.91 + 1.82*i/16)));
@@ -2842,9 +2845,15 @@ export class KuroCatEngine {
     ctx.fillStyle = '#2d2f36';
     this.roundRect(ctx,-2.4,-3.4,4.8,6.8,2);
     ctx.fill();
-    ctx.fillStyle = Math.max(this.mouseMiddlePress,this.mouseScrollFlash)>0.12 ? colors.middle : '#727780';
+    const wheelActive=Math.max(this.mouseMiddlePress,this.mouseScrollFlash)>0.12;
+    ctx.fillStyle = wheelActive?colors.middle:colors.wheel;
     this.roundRect(ctx,-1.55,-2.55,3.1,5.1,1.4);
     ctx.fill();
+    if(colors.rgb){
+      ctx.save();ctx.globalAlpha=.25+.75*level;
+      ctx.fillStyle=keyboardRainbowColor(.94,this.elapsed);
+      this.roundRect(ctx,-1.2,-2.2,2.4,4.4,1);ctx.fill();ctx.restore();
+    }
     ctx.strokeStyle = 'rgba(255,255,255,0.48)';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
@@ -3467,7 +3476,8 @@ export class KuroCatEngine {
       ctx.translate(b.x, b.y - liftY);
       ctx.scale(scale, scale);
 
-      const boxW = 34;
+      ctx.font='700 10px "Microsoft JhengHei UI", "Segoe UI", system-ui, sans-serif';
+      const boxW=Math.max(34,Math.ceil(ctx.measureText(b.label).width)+12);
       const boxH = 19;
       const bx = -boxW / 2;
       const by = -boxH / 2;
@@ -3488,8 +3498,8 @@ export class KuroCatEngine {
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = b.label === 'RMB' && b.color === '#ff7b3b' ? '#ffffff' : '#14161a';
+      ctx.font = '700 10px "Microsoft JhengHei UI", "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = keyboardLegendColor(b.color);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, 0, -0.3);

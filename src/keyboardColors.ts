@@ -53,3 +53,33 @@ export function keyboardLegendColor(hex:string):string{
   const v=Number.parseInt(hex.slice(1),16);
   return ((v>>16&255)*.299+(v>>8&255)*.587+(v&255)*.114)>145?'#23262d':'#ffffff';
 }
+
+/** 滑鼠與鍵盤使用同一份四色設定；石墨白保留原經典白鼠外觀。 */
+export type MouseAction='left'|'right'|'middle'|'wheel';
+export const MOUSE_ACTION_LABELS:Record<MouseAction,string>={left:'左鍵',right:'右鍵',middle:'中鍵',wheel:'滾輪'};
+export function mixKeyboardColor(a:string,b:string,t:number):string{
+  const av=parseInt(a.slice(1),16),bv=parseInt(b.slice(1),16);
+  return '#'+[16,8,0].map(s=>Math.round(((av>>s)&255)*(1-t)+((bv>>s)&255)*t).toString(16).padStart(2,'0')).join('');
+}
+export function mouseTheme(colors:KeyboardColors){
+  const classic=keyboardColorsEqual(colors,KEYBOARD_PRESETS.find(p=>p.id==='graphite')!.colors);
+  const rgb=isKeyboardBreathing(colors);
+  const body=rgb?'#202126':mixKeyboardColor(colors.key,colors.accent,.18);
+  const shade=rgb?'#101116':shadeKeyboardColor(body,.76);
+  const base=rgb?'#0d0e11':colors.shell;
+  return {
+    classic,rgb,
+    base:classic?'#a2aaa4':base,
+    skirt3d:classic?'#b7b5ac':base,
+    side:classic?['#d9ded9','#bec6c0','#8f9993']:[shadeKeyboardColor(base,1.45),shadeKeyboardColor(base,1.14),shadeKeyboardColor(base,.75)],
+    dome:classic?['#fffefa','#f5f7f2','#dce3dd','#b3bdb6']:[mixKeyboardColor(body,'#ffffff',rgb?.10:.22),body,shadeKeyboardColor(body,.87),shade],
+    top3d:classic?'#f7f7f2':body,
+    side3d:classic?'#cbc8be':shade,
+    seam:classic?'#8e9099':shadeKeyboardColor(body,.50),
+    wheel:classic?'#727780':rgb?'#202126':colors.accent,
+    wheel3d:classic?'#555966':rgb?'#202126':colors.accent,
+    left:classic?'#d4f044':colors.pressed,
+    right:classic?'#ff7b3b':colors.accent,
+    middle:classic?'#92ba12':colors.pressed,
+  };
+}

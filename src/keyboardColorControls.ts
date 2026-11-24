@@ -21,7 +21,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   const grid=document.createElement('div');
   grid.className='keyboard-choice-grid';
   grid.setAttribute('role','group');
-  grid.setAttribute('aria-label','鍵盤配色');
+  grid.setAttribute('aria-label','鍵鼠配色');
   const cards=new Map<string,HTMLButtonElement>();
   const card=(id:string,label:string,colors:KeyboardColors)=>{
     const b=document.createElement('button');
@@ -52,7 +52,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
     return normalizeKeyboardColors(value);
   };
   const image=document.createElement('img');
-  image.alt='自訂鍵盤配色預覽';image.className='keyboard-custom-preview';
+  image.alt='自訂鍵鼠配色預覽';image.className='keyboard-custom-preview';
   image.width=320;image.height=96;
   const refreshPreview=()=>{
     if(panel.hidden)return;
@@ -75,7 +75,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   const apply=document.createElement('button');apply.type='button';apply.className='kb-pill';
   apply.textContent='套用';apply.dataset.keyboardApply='true';
   actions.append(reset,apply);
-  // 標題緊貼單行四色選色器；鍵盤大預覽只在自訂配色展開時呈現。
+  // 鍵鼠大預覽只在自訂配色展開時呈現。
   panel.append(header,fields,image,actions);
   for(const preset of KEYBOARD_PRESETS.filter(p=>p.id!=='breathe'))
     card(preset.id,preset.name,preset.colors).addEventListener('click',()=>{showCustom(false);commit({...preset.colors});});

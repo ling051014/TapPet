@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,mouseTheme,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -311,8 +311,7 @@ export class KeyboardAndMouse3D {
   private keys = new Map<string, KeyEntry3D>();
   private layoutId: KeyboardLayoutId = 'laptop';
   private orientation: KeyboardOrientation = 'cat';
-  private hitColor = new THREE.Color('#d4f044');
-  private rightBtnColor = new THREE.Color('#ff7b3b');
+  private mouseColors=mouseTheme(this.keyboardColors);
   private boardH = 0.115;
   private capH = 0.056;
   private boardWidth = 2.4;
@@ -320,6 +319,11 @@ export class KeyboardAndMouse3D {
   // Cordless 3D KuroCat Mini Mouse
   private readonly mouseShape = new THREE.Group();
   private readonly mouseBodyMat: THREE.MeshBasicMaterial;
+  private readonly mouseDomeGeo: THREE.SphereGeometry;
+  private readonly mouseSkirtMat: THREE.MeshBasicMaterial;
+  private readonly mouseSeamMat: THREE.MeshBasicMaterial;
+  private readonly mouseRgbMat: THREE.MeshBasicMaterial;
+  private readonly mouseRgbMesh: THREE.Mesh;
   private readonly leftBtnMat: THREE.MeshBasicMaterial;
   private readonly rightBtnMat: THREE.MeshBasicMaterial;
   private readonly wheelMat: THREE.MeshBasicMaterial;
@@ -355,6 +359,7 @@ export class KeyboardAndMouse3D {
     const MH = 0.098;
     const ML = 0.228;
     const domeGeo = new THREE.SphereGeometry(1, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2);
+    this.mouseDomeGeo=domeGeo;
     const q = domeGeo.attributes.position;
     const colors: number[] = [];
     const topC = new THREE.Color('#f7f7f2');
@@ -379,10 +384,17 @@ export class KeyboardAndMouse3D {
     mouseShadow.position.set(0, 0.002, 0.012);
 
     // Subtle dark recessed lower skirt (gives real floating desk height without cartoon white halo)
+    this.mouseSkirtMat=new THREE.MeshBasicMaterial({color:'#b7b5ac'});
     const baseSkirt = new THREE.Mesh(
       new THREE.CylinderGeometry(MW * 0.96, MW * 0.92, 0.018, 32),
-      new THREE.MeshBasicMaterial({ color: '#b7b5ac' }),
+      this.mouseSkirtMat,
     );
+    // 與鼠殼下裙共享橢圓截面；不覆蓋頂殼或底板。
+    this.mouseRgbMat=new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0,depthWrite:false,side:THREE.FrontSide});
+    this.mouseRgbMesh=new THREE.Mesh(new THREE.CylinderGeometry(MW*.951,MW*.940,.006,48,1,true),this.mouseRgbMat);
+    this.mouseRgbMesh.scale.set(1,1,ML/MW);
+    this.mouseRgbMesh.position.y=.008;
+    this.mouseRgbMesh.visible=false;
     baseSkirt.scale.set(1, 1, ML / MW);
     baseSkirt.position.y = 0.008;
 
@@ -398,7 +410,7 @@ export class KeyboardAndMouse3D {
         Math.sqrt(Math.max(0, 1 - (x / (MW * (1 - (0.07 * z) / ML))) ** 2 - (z / ML) ** 2));
 
     // Crisp horizontal palm-to-button seam + vertical L|R split seam (KuroCat signature mouse look!)
-    const seamMat = new THREE.MeshBasicMaterial({ color: '#8e9099', depthTest: true });
+    const seamMat = this.mouseSeamMat=new THREE.MeshBasicMaterial({ color: '#8e9099', depthTest: true });
     const vSeam = new TaperTube3D(14, 4, seamMat, 6);
     vSeam.update(
       (t, out) => {
@@ -487,6 +499,7 @@ export class KeyboardAndMouse3D {
     this.mouseShape.add(
       mouseShadow,
       baseSkirt,
+      this.mouseRgbMesh,
       dome,
       leftBtn,
       rightBtn,
@@ -502,11 +515,25 @@ export class KeyboardAndMouse3D {
     this.rebuildBoard('laptop', 'cat');
   }
 
-  public setAccentColors(primaryHex: string, rightHex: string): void {
-    this.hitColor.set(primaryHex);
-    this.rightBtnColor.set(rightHex);
-    this.leftBtnMat.color.set(primaryHex);
-    this.rightBtnMat.color.set(rightHex);
+  private applyMouseTheme():void{
+    const colors=this.mouseColors=mouseTheme(this.keyboardColors);
+    const pos=this.mouseDomeGeo.attributes.position;
+    const rgb=this.mouseDomeGeo.attributes.color;
+    const top=new THREE.Color(colors.top3d),side=new THREE.Color(colors.side3d),out=new THREE.Color();
+    for(let i=0;i<pos.count;i++){
+      const y=pos.getY(i)/(1-.12*pos.getZ(i));
+      out.copy(side).lerp(top,smoothstep(.08,.76,y));
+      rgb.setXYZ(i,out.r,out.g,out.b);
+    }
+    rgb.needsUpdate=true;
+    this.mouseBodyMat.color.set('#ffffff');
+    this.mouseSkirtMat.color.set(colors.skirt3d);
+    this.mouseSeamMat.color.set(colors.seam);
+    this.leftBtnMat.color.set(colors.left);
+    this.rightBtnMat.color.set(colors.right);
+    this.wheelMat.color.set(colors.wheel3d);
+    this.mouseRgbMesh.visible=colors.rgb;
+    if(!colors.rgb)this.mouseRgbMat.opacity=0;
   }
 
   public setKeyboardColors(value:Partial<KeyboardColors>):void{
@@ -515,6 +542,7 @@ export class KeyboardAndMouse3D {
   }
   private applyKeyboardColors(replaceTextures:boolean):void{
     const colors=this.keyboardColors;
+    this.applyMouseTheme();
     this.chassis.forEach((mesh,i)=>mesh.material.color.set([colors.shell,shadeKeyboardColor(colors.shell,1.16),shadeKeyboardColor(colors.shell,.86)][i]));
     this.sideBaseMat.color.set(shadeKeyboardColor(colors.key,.8));this.sidePressedMat.color.set(shadeKeyboardColor(colors.pressed,.8));this.sideOrangeMat.color.set(shadeKeyboardColor(colors.accent,.8));this.capBottomMat.color.set(shadeKeyboardColor(colors.shell,.68));this.keyHitColor.set(colors.pressed);
     if(replaceTextures)for(const k of this.keys.values()){
@@ -529,7 +557,7 @@ export class KeyboardAndMouse3D {
   public setStyle(style: '3d' | '2d'): void {
     const is3D = style === '3d';
     this.mouseBodyMat.vertexColors = is3D;
-    this.mouseBodyMat.color.set(is3D ? '#ffffff' : '#f4f4f0');
+    this.mouseBodyMat.color.set(is3D?'#ffffff':this.mouseColors.top3d);
     this.mouseBodyMat.needsUpdate = true;
   }
 
@@ -784,7 +812,14 @@ export class KeyboardAndMouse3D {
     // Since mouseShape already rotates 180° when switching cat/viewer orientation, L plate is always LMB!
     this.leftBtnMat.opacity = 0.88 * this.leftPress;
     this.rightBtnMat.opacity = 0.88 * this.rightPress;
-    this.wheelMat.color.set('#555966').lerp(this.hitColor, this.wheelGlow);
+    const wheelColor=new THREE.Color(this.mouseColors.wheel3d);
+    this.mouseRgbMesh.visible=breathing;
+    if(breathing){
+      this.mouseRgbMat.color.setStyle(keyboardRainbowColor(.78,this.breathingElapsed));
+      this.mouseRgbMat.opacity=.25+.75*breath;
+      wheelColor.lerp(new THREE.Color().setStyle(keyboardRainbowColor(.94,this.breathingElapsed)),.25+.75*breath);
+    }
+    this.wheelMat.color.copy(wheelColor).lerp(new THREE.Color(this.mouseColors.middle),this.wheelGlow*.60);
 
     const anyPress = Math.max(this.leftPress, this.rightPress);
     this.mouseShape.scale.set(1 + 0.03 * anyPress, 1 - 0.10 * anyPress, 1);
