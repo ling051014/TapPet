@@ -725,26 +725,34 @@ pub fn win_restart_as_admin(app: AppHandle) {
 fn win_wait_for_previous_pid_if_requested() {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
-
     const PROCESS_SYNCHRONIZE: u32 = 0x0010_0000;
-    let mut args = std::env::args();
+    let mut wait_pid: Option<u32> = None;
+    let mut cleanup = false;
+    let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--wait-pid" {
-            if let Some(pid_str) = args.next() {
-                if let Ok(pid) = pid_str.parse::<u32>() {
-                    if pid != 0 && pid != std::process::id() {
-                        unsafe {
-                            let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-                            if !handle.is_null() {
-                                let _ = WaitForSingleObject(handle, 4000);
-                                let _ = CloseHandle(handle);
-                            }
-                        }
-                        std::thread::sleep(Duration::from_millis(150));
-                    }
+            wait_pid = args.next().and_then(|s| s.parse().ok());
+        } else if arg == "--cleanup-tw-backup" {
+            cleanup = true;
+        }
+    }
+    let mut previous_exited = false;
+    if let Some(pid) = wait_pid {
+        if pid != 0 && pid != std::process::id() {
+            unsafe {
+                let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+                if !handle.is_null() {
+                    previous_exited = WaitForSingleObject(handle, 5000) == 0;
+                    let _ = CloseHandle(handle);
                 }
             }
-            break;
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    }
+    // 僅能清理本程式固定命名的上一版備份，禁止傳入任意檔案路徑。
+    if cleanup && previous_exited {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::fs::remove_file(exe.with_extension("exe.kurocat-tw-old"));
         }
     }
 }
