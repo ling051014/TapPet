@@ -17,6 +17,7 @@
 
     <div id="quick-menu" class="quick-menu hidden" role="menu">
       <button type="button" id="open-settings" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.5-2 .9L5 5l-2 3.5 2 1.8v3.4l-2 1.8L5 19l2.4-1.4 2 .9L10 21h4l.6-2.5 2-.9L19 19l2-3.5-2-1.8v-3.4l2-1.8L19 5l-2.4 1.4-2-.9L14 3z"/></svg>開啟設定視窗</button>
+      <button type="button" id="reset-orbit" role="menuitem">重設 3D 視角</button>
       <button type="button" id="quick-quit" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v9M6 5a9 9 0 1 0 12 0"/></svg>結束桌面寵物</button>
     </div>
     <div id="context-menu" class="context-menu hidden">
@@ -42,7 +43,7 @@
       <div class="menu-scale-row">
         <span class="menu-scale-label">渲染模式</span>
         <div class="kb-pills"><button class="kb-pill active" data-render-mode="2d" type="button">2.5D 手繪</button><button class="kb-pill" data-render-mode="3d" type="button">3D 立體</button></div>
-        <small id="render-mode-status" role="status"></small>
+        <small id="render-mode-status" role="status"></small><small>3D：Shift＋左鍵拖曳旋轉，右鍵選單可重設視角。</small>
       </div>
       <div class="menu-scale-row">
         <span class="menu-scale-label">鍵盤配列與方向</span>
@@ -84,6 +85,7 @@
         <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
         <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
         <label>3D 項圈 <select id="collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option></select></label>
+        <small id="game-detection-status" role="status">目前未辨識遊戲</small><small id="input-detection-status" role="status">正在讀取輸入狀態</small>
         <label>3D 耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
          <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧</option><option value="edge">邊緣</option><option value="custom">自訂</option></select></label>
         <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="space, enter" style="width:110px"></label>

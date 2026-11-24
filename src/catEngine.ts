@@ -1,5 +1,5 @@
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
-import { dampedStep, frameIntervalMs, FramePacer, PetStrokeGate, type RenderPerformance } from './motion';
+import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
 import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf,PAW_COAT_BLEND} from './catCoatPatterns';
 import {
   KEYBOARD_KEYS_LAPTOP,
@@ -106,6 +106,8 @@ export class KuroCatEngine {
   private performanceMode: RenderPerformance = 'auto';
   private gameActive=false;
   private readonly framePacer=new FramePacer();
+  private readonly frameWatchdog=new DesktopFrameWatchdog();
+  private requestFrame():number{return this.frameWatchdog.request(this.frameTick,this.renderInterval,!this.embedded);}
   private renderInterval=1000/60;
   private readonly petStroke = new PetStrokeGate();
   private lastTime = 0;
@@ -430,7 +432,7 @@ export class KuroCatEngine {
     if (this.running && this.idleTimer) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = 0;
-      this.rafId = requestAnimationFrame(this.frameTick);
+      this.rafId = this.requestFrame();
     }
   }
 
@@ -438,7 +440,7 @@ export class KuroCatEngine {
     this.rafId = 0;
     if(!this.running)return;
     if(!this.framePacer.ready(now,this.renderInterval)){
-      this.rafId=requestAnimationFrame(this.frameTick);return;
+      this.rafId=this.requestFrame();return;
     }
     const dt = Math.min(0.2, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
@@ -452,10 +454,10 @@ export class KuroCatEngine {
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
     this.renderInterval=frameIntervalMs(now-this.lastRenderActivity,this.sleepPose>.98,busy,this.performanceMode,this.gameActive);
     const wait=Math.max(0,this.renderInterval-17-(performance.now()-now));
-    if(wait<=1)this.rafId=requestAnimationFrame(this.frameTick);
+    if(wait<=1)this.rafId=this.requestFrame();
     else this.idleTimer=window.setTimeout(()=>{
       this.idleTimer=0;
-      if(this.running)this.rafId=requestAnimationFrame(this.frameTick);
+      if(this.running)this.rafId=this.requestFrame();
     },wait);
   }
 
@@ -466,12 +468,13 @@ export class KuroCatEngine {
     this.framePacer.reset();
     this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
     this.lastRenderActivity=this.lastTime;
-    this.rafId = requestAnimationFrame(this.frameTick);
+    this.rafId = this.requestFrame();
   }
 
   public stop(): void {
     this.running = false;
     cancelAnimationFrame(this.rafId);
+    this.frameWatchdog.clear();
     window.clearTimeout(this.idleTimer);
     this.rafId = this.idleTimer = 0;
   }

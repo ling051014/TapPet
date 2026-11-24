@@ -97,6 +97,10 @@ let altOverride = false;
 let lastKnownLockState: boolean | null = null;
 
 let gameActive=false;
+let gameName:string|null=null;
+let lastInputAt=0;
+function syncGameStatus(){const el=document.getElementById('game-detection-status');if(el)el.textContent=gameActive?'已辨識：'+(gameName??'遊戲'):'目前未辨識遊戲';}
+
 let settings: AppSettings = {
   x: null,
   y: null,
@@ -511,9 +515,15 @@ async function bootstrap(): Promise<void> {
       keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors}).catch(showSettingsStartupError);});
     }catch(error){showSettingsStartupError(error);}
   }else engine?.start();
-  gameActive=await invoke<boolean>('get_game_active').catch(()=>false);
-  engine?.setGameActive(gameActive);
-  await listen<{active:boolean}>('kuro-game-active', ev=>{gameActive=Boolean(ev.payload.active);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
+  const applyGame=(p:{active:boolean;gameName?:string|null})=>{gameActive=Boolean(p.active);gameName=p.gameName??null;engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};
+  await listen<{active:boolean;gameName?:string|null}>('kuro-game-active',ev=>applyGame(ev.payload));
+  applyGame(await invoke<{active:boolean;gameName?:string|null}>('get_game_status').catch(()=>({active:false})));
+  if(isSettingsWindow){
+    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean}>('get_input_diagnostics').catch(()=>null);
+      const el=document.getElementById('input-detection-status');
+      if(el&&s)el.textContent=s.paused?'已暫停監聽':`鍵盤：${s.keyboardRaw?'Raw Input':'非 Raw Input'} · 滑鼠：${s.mouseRaw?'Raw Input':'非 Raw Input'} · ${s.elevated?'系統管理員':'一般權限'} · ${performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入'}`;
+    };void update();window.setInterval(()=>void update(),1500);
+  }
 
   // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
   if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
@@ -629,6 +639,7 @@ async function bootstrap(): Promise<void> {
 
   await listen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
+    if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
     if(isSettingsWindow){
       const status=document.getElementById('ime-auto-status');
       if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文／非注音':'尚未辨識目前輸入法';
@@ -685,8 +696,15 @@ async function bootstrap(): Promise<void> {
   });
 
   // 按住滑鼠左鍵拖曳，移動透明視窗位置
+  let orbitPointer:number|null=null,orbitX=0,orbitY=0;
+  canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!e.shiftKey||engine?.renderMode!=='3d'||(settings.clickThroughLocked&&!altOverride&&!e.altKey))return;orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;canvas.setPointerCapture(e.pointerId);e.preventDefault();});
+  canvas.addEventListener('pointermove',e=>{if(orbitPointer!==e.pointerId)return;engine?.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;});
+  const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left');}};
+  canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',stopOrbit);
+  document.getElementById('reset-orbit')?.addEventListener('click',()=>{engine?.resetOrbit();closeContextMenu();});
   canvas.addEventListener('mousedown', async (e) => {
     if (e.button === 0) {
+      if(e.shiftKey&&engine?.renderMode==='3d')return;
       closeContextMenu();
       if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
       canvas.classList.add('pet-dragging');

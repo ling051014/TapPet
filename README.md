@@ -150,3 +150,8 @@ npm run tauri:build
 ## 授權
 
 本專案以 [MIT License](LICENSE) 提供。相關第三方程式碼與授權聲明集中於 [第三方授權](docs/THIRD_PARTY_NOTICES.md)。
+
+
+### 3D 視角操作
+
+桌面端：Shift＋滑鼠左鍵拖曳旋轉視角，右鍵選單可重設；一般左鍵拖曳仍移動桌寵。官網 3D 試玩可直接拖曳旋轉。2.5D／3D 共用尺寸設定。

@@ -42,6 +42,8 @@ export class RendererHost {
     window.addEventListener('resize', () => this.resize());
   }
   get renderMode(): RenderMode { return this.active; }
+  addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
+  resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
   set showKeyBubbles(value: boolean) {
     this._show = value; this.original.showKeyBubbles = value;

@@ -384,6 +384,10 @@ fn list_displays(app:AppHandle)->Vec<displays::DisplayChoice>{
 #[tauri::command]
 fn get_game_active()->bool{game_detect::is_game_active()}
 #[tauri::command]
+fn get_game_status()->game_detect::GameActivePayload{game_detect::current_status()}
+#[tauri::command]
+fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagnostics()}
+#[tauri::command]
 fn get_obs_source_url() -> Result<String,String> { obs::source_url() }
 
 #[tauri::command]
@@ -1331,6 +1335,8 @@ pub fn run() {
             get_obs_source_url,
             list_displays,
             get_game_active,
+            get_game_status,
+            get_input_diagnostics,
             get_app_version,
             update_settings,
             preview_pet_scale,

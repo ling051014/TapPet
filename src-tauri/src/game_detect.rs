@@ -14,6 +14,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
+static GAME_NAME: Mutex<Option<String>> = Mutex::new(None);
+pub fn current_status()->GameActivePayload{GameActivePayload{active:is_game_active(),game_name:GAME_NAME.lock().ok().and_then(|v|v.clone())}}
 
 pub fn is_game_active() -> bool {
     GAME_ACTIVE.load(Ordering::Relaxed)
@@ -422,6 +424,7 @@ pub fn start_game_detection_watcher(
                     active = false;
                     active_name = None;
                     clear_streak = 0;
+                    if let Ok(mut name)=GAME_NAME.lock(){*name=None;}
                     GAME_ACTIVE.store(false, Ordering::Relaxed);
                     let _ = app.emit(
                         "kuro-game-active",
@@ -450,6 +453,7 @@ pub fn start_game_detection_watcher(
                 if !active || active_name.as_deref() != Some(game_name.as_str()) {
                     active = true;
                     active_name = Some(game_name.clone());
+                    if let Ok(mut name)=GAME_NAME.lock(){*name=Some(game_name.clone());}
                     GAME_ACTIVE.store(true, Ordering::Relaxed);
                     let _ = app.emit(
                         "kuro-game-active",
@@ -465,6 +469,7 @@ pub fn start_game_detection_watcher(
                     active = false;
                     active_name = None;
                     clear_streak = 0;
+                    if let Ok(mut name)=GAME_NAME.lock(){*name=None;}
                     GAME_ACTIVE.store(false, Ordering::Relaxed);
                     let _ = app.emit(
                         "kuro-game-active",
@@ -493,6 +498,17 @@ mod win_impl {
         GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
     };
 
+    // 權限不足時只接受明確的已知遊戲標題，不把所有全螢幕視窗認定為遊戲。
+    unsafe fn known_game_title(fg:windows_sys::Win32::Foundation::HWND)->Option<String>{
+        let mut buf=[0u16;160];
+        let len=GetWindowTextW(fg,buf.as_mut_ptr(),buf.len() as i32);
+        if len<=0{return None;}
+        let title=String::from_utf16_lossy(&buf[..len as usize]);
+        match title.trim().to_ascii_lowercase().as_str(){
+            "the sims 4"|"the sims™ 4"|"模擬市民4"|"模擬市民 4"=>Some("The Sims 4".into()),
+            _=>None,
+        }
+    }
     pub fn detect_foreground_game() -> Option<String> {
         unsafe {
             let fg = GetForegroundWindow();
@@ -508,7 +524,7 @@ mod win_impl {
 
             let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if hproc.is_null() {
-                return None;
+                return known_game_title(fg);
             }
 
             let mut path_buf = [0u16; 512];
@@ -516,7 +532,7 @@ mod win_impl {
             let ok = QueryFullProcessImageNameW(hproc, 0, path_buf.as_mut_ptr(), &mut path_len);
             CloseHandle(hproc);
             if ok == 0 || path_len == 0 {
-                return None;
+                return known_game_title(fg);
             }
             let exe_path = String::from_utf16_lossy(&path_buf[..path_len as usize]);
 

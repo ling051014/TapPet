@@ -10,7 +10,7 @@ import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInpu
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
-import { PetStrokeGate, frameIntervalMs, FramePacer, type RenderPerformance } from './motion';
+import { PetStrokeGate, frameIntervalMs, FramePacer, DesktopFrameWatchdog, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {
   FurShaderSystem,
@@ -694,6 +694,8 @@ export class KuroCatEngine3D {
   private performanceMode: RenderPerformance = 'auto';
   private gameActive=false;
   private readonly framePacer=new FramePacer();
+  private readonly frameWatchdog=new DesktopFrameWatchdog();
+  private requestFrame(cb:FrameRequestCallback):number{return this.frameWatchdog.request(cb,this.renderInterval,!this.embedded);}
   private renderInterval=1000/60;
   private middleMouseDown = false;
   private petHead = true;
@@ -1327,7 +1329,7 @@ export class KuroCatEngine3D {
       this.rafId=null;
       if(!this.tickFrame)return;
       if(!this.framePacer.ready(nowMs,this.renderInterval)){
-        this.rafId=requestAnimationFrame(tick);return;
+        this.rafId=this.requestFrame(tick);return;
       }
       const dt = Math.min(0.15, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
       this.lastFrameMs = nowMs;
@@ -1355,20 +1357,21 @@ export class KuroCatEngine3D {
 
       this.renderInterval=frameIntervalMs((this.elapsed-this.lastInput)*1000,this.sleepAmt>.98,busy,this.performanceMode,this.gameActive);
       const wait=Math.max(0,this.renderInterval-17-(performance.now()-nowMs));
-      if(wait<=1)this.rafId=requestAnimationFrame(tick);
+      if(wait<=1)this.rafId=this.requestFrame(tick);
       else this.idleTimer=window.setTimeout(()=>{
         this.idleTimer=null;
-        if(this.tickFrame)this.rafId=requestAnimationFrame(tick);
+        if(this.tickFrame)this.rafId=this.requestFrame(tick);
       },wait);
     };
     this.tickFrame = tick;
     this.behavior.begin(this.elapsed * 1000);
     this.lastInput = this.elapsed;
-    this.rafId = requestAnimationFrame(tick);
+    this.rafId = this.requestFrame(tick);
   }
 
   public stop(): void {
     this.tickFrame = null;
+    this.frameWatchdog.clear();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -1579,7 +1582,7 @@ export class KuroCatEngine3D {
     this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
     if(this.idleTimer!==null&&this.tickFrame){
       window.clearTimeout(this.idleTimer);this.idleTimer=null;
-      this.rafId=requestAnimationFrame(this.tickFrame);
+      this.rafId=this.requestFrame(this.tickFrame);
     }
   }
   public setSleepDelay(seconds: number): void {
@@ -1617,13 +1620,15 @@ export class KuroCatEngine3D {
   }
 
   public addOrbitDelta(dAzDeg: number, dElDeg: number): void {
-    this.orbitAzimuthTarget = clamp(this.orbitAzimuthTarget + dAzDeg, -165, 165);
+    this.orbitAzimuthTarget += dAzDeg;
+    this.refreshRenderPacing();
     this.orbitElevTarget = clamp(this.orbitElevTarget + dElDeg, 6, 58);
   }
 
   public resetOrbit(): void {
-    this.orbitAzimuthTarget = 0;
+    this.orbitAzimuthTarget = Math.round(this.sOrbitAz.x/360)*360;
     this.orbitElevTarget = 24.5;
+    this.refreshRenderPacing();
   }
 
   public triggerCuriousDemo(durSec = 3.6): void {

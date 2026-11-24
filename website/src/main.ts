@@ -327,7 +327,10 @@ function initPlayground(): void {
   });
 
   // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
+  let orbitPointer:number|null=null,orbitX=0,orbitY=0;
+  document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
   viewport.addEventListener('pointermove', (e) => {
+    if(orbitPointer===e.pointerId){engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
     const rect = viewport.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
@@ -358,11 +361,15 @@ function initPlayground(): void {
 
   viewport.addEventListener('pointerdown', (e) => {
     if (autoDemoRunning) stopAutoDemo();
+    if(e.button===0&&engine.renderMode==='3d'){orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;viewport.setPointerCapture(e.pointerId);return;}
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseDown(btnName);
   });
 
+  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;engine.onMouseUp('left');});
+  viewport.addEventListener('lostpointercapture',()=>{orbitPointer=null;});
   window.addEventListener('pointerup', (e) => {
+    if(orbitPointer===e.pointerId){orbitPointer=null;return;}
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseUp(btnName);
   });

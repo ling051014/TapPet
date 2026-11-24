@@ -107,6 +107,16 @@ static RAW_KEYBOARD_ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 static RAW_MOUSE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+#[derive(serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool}
+pub fn input_diagnostics()->InputDiagnostics{
+    #[cfg(windows)]
+    let (keyboard_raw,mouse_raw,elevated)=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire),RAW_MOUSE_ACTIVE.load(Ordering::Acquire),crate::win_is_elevated());
+    #[cfg(not(windows))]
+    let (keyboard_raw,mouse_raw,elevated)=(false,false,false);
+    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:HOOKS_PAUSED.load(Ordering::Relaxed)}
+}
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
 }

@@ -58,6 +58,19 @@ export function frameIntervalMs(idleMs:number,sleeping:boolean,busy:boolean,mode
 /** 使用單調的下一幀期限，而不是每幀 setTimeout(16) 後再等待 rAF。
  *  高更新率螢幕仍遵守上限，長幀不追趕、不累積 backlog。
  */
+// rAF 被 WebView 暫停時，桌面端用有界計時器補上一幀；兩條路徑只執行一次。
+export class DesktopFrameWatchdog{
+  private timer=0;
+  request(callback:FrameRequestCallback,interval:number,enabled:boolean):number{
+    this.clear();
+    let id=0;
+    const finish=(now:number)=>{this.clear();callback(now);};
+    id=requestAnimationFrame(finish);
+    if(enabled)this.timer=window.setTimeout(()=>{cancelAnimationFrame(id);finish(performance.now());},Math.max(80,interval*2));
+    return id;
+  }
+  clear():void{if(this.timer)window.clearTimeout(this.timer);this.timer=0;}
+}
 export class FramePacer{
   private period=0;
   private next=0;
