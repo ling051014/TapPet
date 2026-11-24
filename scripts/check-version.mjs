@@ -1,0 +1,12 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const read=(file)=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+const pkg=JSON.parse(read('package.json'));
+const lock=JSON.parse(read('package-lock.json'));
+const tauri=JSON.parse(read('src-tauri/tauri.conf.json'));
+const cargo=read('src-tauri/Cargo.toml').match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+const cargoLock=read('src-tauri/Cargo.lock').match(/name = "kuro-cat-pet"\s*\nversion = "([^"]+)"/)?.[1];
+const uiVersion=read('src/main.ts').match(/let appVersion = '([^']+)'/)?.[1];
+assert.match(pkg.version,/^0\.\d+\.\d+$/,'開發版本必須使用 KuroCat-TW 自有的 0.x.x 編號');
+for(const [name,v] of Object.entries({npmLock:lock.version,npmRoot:lock.packages[''].version,tauri:tauri.version,cargo,cargoLock,uiVersion}))assert.equal(v,pkg.version,name+' 版本不一致');
+console.log('KuroCat-TW v'+pkg.version+'：版本欄位一致');

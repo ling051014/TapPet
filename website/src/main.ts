@@ -8,8 +8,7 @@ import { BUILTIN_WEB_CATS } from './builtinCats';
 import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
-import { initPublishedWindowsVersion } from './publishedWindowsVersion';
-
+ 
 function initPlayground(): void {
   const canvas = document.getElementById('kurocat-canvas') as HTMLCanvasElement | null;
   const viewport = document.getElementById('canvas-viewport') as HTMLDivElement | null;
@@ -451,5 +450,4 @@ initSiteControls();
 initPlayground();
 initStateGallery();
 initMcp();
-initSelectionMotion();
-initPublishedWindowsVersion();
+initSelectionMotion(); 

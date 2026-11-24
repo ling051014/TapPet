@@ -92,15 +92,19 @@ try {
     const devDownload=page.locator('#windows-dev-app');
     const versionLabel=page.locator('#windows-published-version');
     await page.waitForFunction(()=>document.getElementById('windows-published-version')?.dataset.status==='published');
-    assert.match(await versionLabel.innerText(),/^v\d+\.\d+\.\d+ · \d{4}/);
+    assert.match(await versionLabel.innerText(),/^(?:舊版開發建置|v\d+\.\d+\.\d+) · \d{4}/);
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
+    // 版本及直連必須已存在於 HTML，不依賴瀏覽器 JS。
+    const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();
+    assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
+    assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);
     assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
-    assert.match(await devDownload.getAttribute('download'),/^KuroCat-TW-windows-x64-app(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('download'),/^KuroCat-TW-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert(await devDownload.isVisible());
-    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-app(-[a-f0-9]{7,40})?\.zip$/);
-    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-installer(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert.equal(await devDownload.getAttribute('target'),null);
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
     await page.locator('#tab-macos').click();

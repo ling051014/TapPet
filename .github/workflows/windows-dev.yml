@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: windows-dev-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   windows-preview:
@@ -52,8 +52,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path preview/app,preview/installer | Out-Null
           Copy-Item -LiteralPath $binary -Destination preview/app/KuroCat-TW.exe
           Copy-Item -LiteralPath $installer.FullName -Destination preview/installer/KuroCat-TW-x64-setup.exe
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           @(
-            'KuroCat-TW Windows x64 開發版（非正式發布）'
+            "KuroCat-TW v$version Windows x64（開發測試版）"
             "Commit: $env:GITHUB_SHA"
             '系統需求：Windows 10 / 11 x64、Microsoft Edge WebView2 Runtime。'
             '免安裝版：解壓縮後執行 KuroCat-TW.exe。設定仍儲存在原應用程式資料目錄。'
@@ -94,21 +95,64 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $short = $env:GITHUB_SHA.Substring(0,7)
+          $appAsset = "KuroCat-TW-windows-x64-app-v$version-$short.zip"
+          $installerAsset = "KuroCat-TW-windows-x64-installer-v$version-$short.zip"
+          Copy-Item KuroCat-TW-windows-x64-app.zip $appAsset
+          Copy-Item KuroCat-TW-windows-x64-installer.zip $installerAsset
+          $title = "KuroCat-TW v$version 開發測試版"
           $notes = @"
-          KuroCat-TW Windows x64 開發測試版，尚未完成桌面實機驗收，不是正式發行版。
+          KuroCat-TW v$version Windows x64 開發測試版，尚未完成桌面實機驗收，不是正式發行版。
 
           本次建置 commit: $env:GITHUB_SHA
 
-          免安裝版：下載 KuroCat-TW-windows-x64-app.zip，解壓後執行 KuroCat-TW.exe。
-          安裝版：下載 KuroCat-TW-windows-x64-installer.zip，解壓後執行安裝程式。
+          免安裝版：下載 $appAsset，解壓後執行 KuroCat-TW.exe。
+          安裝版：下載 $installerAsset，解壓後執行安裝程式。
           需要 Windows 10／11 x64 和 Microsoft Edge WebView2 Runtime。
           "@
           gh release view windows-dev --repo $env:GITHUB_REPOSITORY --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload windows-dev KuroCat-TW-windows-x64-app.zip KuroCat-TW-windows-x64-installer.zip --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload windows-dev $appAsset $installerAsset KuroCat-TW-windows-x64-app.zip KuroCat-TW-windows-x64-installer.zip --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw '更新下載檔失敗' }
-            gh release edit windows-dev --title 'Windows 開發測試版' --notes "$notes" --prerelease --draft=false --latest=false --repo $env:GITHUB_REPOSITORY
+            gh release edit windows-dev --title "$title" --notes "$notes" --prerelease --draft=false --latest=false --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create windows-dev KuroCat-TW-windows-x64-app.zip KuroCat-TW-windows-x64-installer.zip --target $env:GITHUB_SHA --title 'Windows 開發測試版' --notes "$notes" --prerelease --latest=false --repo $env:GITHUB_REPOSITORY
+            gh release create windows-dev $appAsset $installerAsset KuroCat-TW-windows-x64-app.zip KuroCat-TW-windows-x64-installer.zip --target $env:GITHUB_SHA --title "$title" --notes "$notes" --prerelease --latest=false --repo $env:GITHUB_REPOSITORY
           }
           if ($LASTEXITCODE -ne 0) { throw '發布公開開發版失敗' }
+          # 真正的公開 ZIP 與 SHA-256 都核對後，才讓網站標示新版。
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/windows-dev" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.draft -or $release.body -notmatch [regex]::Escape($env:GITHUB_SHA)) { throw '公開版本驗證失敗' }
+          $assets = @()
+          foreach ($name in @($appAsset,$installerAsset)) {
+            $asset = $release.assets | Where-Object { $_.name -eq $name -and $_.state -eq 'uploaded' } | Select-Object -First 1
+            if (-not $asset -or $asset.size -ne (Get-Item $name).Length) { throw "公開下載檔不完整：$name" }
+            $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.digest -and $asset.digest -ne "sha256:$hash") { throw "公開下載檔雜湊不符：$name" }
+            $assets += $asset
+          }
+          $metadata = [ordered]@{
+            version = $version
+            commit = $env:GITHUB_SHA
+            publishedAt = ($assets | Sort-Object updated_at | Select-Object -Last 1).updated_at
+            app = $appAsset
+            installer = $installerAsset
+          }
+          $json = $metadata | ConvertTo-Json -Depth 4
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for ($attempt=0; $attempt -lt 3; $attempt++) {
+            git fetch origin main
+            if ($LASTEXITCODE -ne 0) { throw '無法讀取 main' }
+            git checkout --detach --force FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw '無法更新網站資料' }
+            $json | Set-Content website/src/windowsRelease.json -Encoding utf8NoBOM
+            git add website/src/windowsRelease.json
+            git diff --cached --quiet
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            git commit -m "docs: record published Windows v$version ($short)"
+            if ($LASTEXITCODE -ne 0) { throw '無法提交下載資訊' }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+          }
+          throw '已發布公開 ZIP，但網站版本資料同步失敗'
