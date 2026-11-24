@@ -32,6 +32,8 @@ on:
       - 'src/extraBuiltinCats.json'
       - 'src-tauri/src/cats.rs'
       - '.github/workflows/interaction-regression.yml'
+      - '.github/workflows/webgl-check.yml'
+      - 'scripts/check-webgl.mjs'
   workflow_dispatch:
 permissions:
   contents: write
