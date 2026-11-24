@@ -49,7 +49,29 @@
 | :---: | :---: |
 | ![美短](assets/preview_shorthair.jpg) | ![橘白貓](assets/preview_orange_white.jpg) |
 
-官網圖鑑共用模式、外觀與狀態篩選器。2.5D 支援 16 種、3D 支援 19 種狀態（增加伸懶腰、舔爪與打哈欠）。README 的 3D 圖片將在 [預覽圖生成驗證](https://github.com/ling051014/KuroCat-TW/actions/workflows/readme-previews.yml) 成功產出並確認後加入，不使用示意圖或空白佔位圖。
+官網圖鑑共用模式、外觀與狀態篩選器。2.5D 支援 16 種、3D 支援 19 種狀態（增加伸懶腰、舔爪與打哈欠）。兩種模式的預覽採用相同畫布與顯示尺寸基準。
+
+<!-- previews-3d:start -->
+
+### 3D 立體全狀態預覽
+
+| 經典小黑貓 | 暖奶茶布偶貓 |
+| :---: | :---: |
+| ![小黑貓 3D](assets/preview_black_3d.jpg) | ![布偶貓 3D](assets/preview_ragdoll_3d.jpg) |
+
+| 大橘貓 | 三花貓 |
+| :---: | :---: |
+| ![大橘貓 3D](assets/preview_orange_3d.jpg) | ![三花貓 3D](assets/preview_calico_3d.jpg) |
+
+| 乳牛貓 | 暹羅貓 |
+| :---: | :---: |
+| ![乳牛貓 3D](assets/preview_tuxedo_3d.jpg) | ![暹羅貓 3D](assets/preview_siamese_3d.jpg) |
+
+| 美短（銀虎斑加白） | 橘白貓 |
+| :---: | :---: |
+| ![美短 3D](assets/preview_shorthair_3d.jpg) | ![橘白貓 3D](assets/preview_orange_white_3d.jpg) |
+
+<!-- previews-3d:end -->
 
 ## 取得與執行
 
