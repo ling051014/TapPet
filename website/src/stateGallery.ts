@@ -100,7 +100,7 @@ export function initStateGallery(): void {
     toolbar.appendChild(field);
     return select;
   };
-  const modeFilter = makeFilter('gallery-mode-filter', '模式', [{ id: '2d', name: '2D 手繪' }, { id: '3d', name: '3D 平塗' }], '2d');
+  const modeFilter = makeFilter('gallery-mode-filter', '模式', [{ id: '2d', name: '2.5D 手繪' }, { id: '3d', name: '3D 立體' }], '2d');
   const skinFilter = makeFilter('gallery-skin-filter', '外觀', [{ id: 'all', name: '全部外觀' }, ...BUILTIN_WEB_CATS], 'all');
   const stateFilter = makeFilter('gallery-state-filter', '狀態', [{ id: 'all', name: '全部狀態' }, ...STATES], 'idle');
   const count = document.createElement('span');
@@ -108,11 +108,11 @@ export function initStateGallery(): void {
   count.setAttribute('role', 'status');
   toolbar.appendChild(count);
 
-  // 3D 外觀與原本 2D 全狀態共用圖鑑位置，不再另展開八大列。
+  // 3D 外觀與原本 2.5D 全狀態共用圖鑑位置，不再另展開八大列。
   const grid3d = document.createElement('div');
   grid3d.id = 'gallery-3d-grid';
   grid3d.className = 'state-gallery-grid';
-  grid3d.setAttribute('aria-label', '3D 平塗貓咪外觀');
+  grid3d.setAttribute('aria-label', '3D 立體貓咪外觀');
   grid3d.hidden = true;
   root.after(grid3d);
   const cards3d = BUILTIN_WEB_CATS.map(skin => {
@@ -151,11 +151,11 @@ export function initStateGallery(): void {
         const source = renderer3d.captureAppearancePreview(item.skin);
         item.source = source;
         const img = document.createElement('img');
-        img.alt = item.skin.name + '的 3D 平塗外觀'; img.src = source;
+        img.alt = item.skin.name + '的 3D 立體外觀'; img.src = source;
         item.button.replaceChildren(img); item.button.disabled = false;
         item.button.addEventListener('click', () => {
           large.src = source; large.alt = img.alt;
-          title.textContent = item.skin.name + ' · 3D 平塗';
+          title.textContent = item.skin.name + ' · 3D 立體';
           dialog.showModal();
         });
       }

@@ -114,7 +114,7 @@ export class RendererHost {
         return this.active;
       } catch (error) {
         if (version !== this.generation) return this.active;
-        console.warn('WebGL 無法初始化，維持 2D 模式',error);
+        console.warn('WebGL 無法初始化，維持 2.5D 模式',error);
         this.desired = '2d';
       }
     }

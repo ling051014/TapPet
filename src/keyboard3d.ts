@@ -183,7 +183,7 @@ interface KeyEntry3D {
 
 const legendTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function makeKeyLegendTexture(label: string, color: string, rotated180: boolean, legendColor=keyboardLegendColor(color)): THREE.CanvasTexture {
+function makeKeyLegendTexture(label:string,color:string,rotated180:boolean,aspect=1,legendColor=keyboardLegendColor(color)):THREE.CanvasTexture{
 
   const c = document.createElement('canvas');
   c.width = 128;
@@ -202,7 +202,10 @@ function makeKeyLegendTexture(label: string, color: string, rotated180: boolean,
   if (label) {
     g.save();
     g.translate(64, 64);
-    if (rotated180) g.rotate(Math.PI);
+    if(rotated180)g.rotate(Math.PI);
+    // 正方形圖集映射至長形或直向鍵帽時反向補償字元比例，避免字型被拉寬或拉高。
+    const ratio=Math.max(.01,aspect);
+    g.scale(Math.min(1,1/ratio),Math.min(1,ratio));
     const fontSize = label.length >= 4 ? 32 : label.length === 3 ? 38 : label.length === 2 ? 46 : 56;
     g.font = `600 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
     const measured=g.measureText(label).width;
@@ -238,6 +241,7 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
 
 // 與原本四面梯形鍵帽共用相同截面及斜度；四個側壁的窄環帶，沒有頂蓋、底蓋或水平面。
 const KEYCAP_TOP_RATIO=.80;
+const KEYBOARD_CHASSIS_HEIGHT=.058;
 function makeKeycapRgbSidewall():THREE.CylinderGeometry{
   const low=KEYCAP_RGB_WALL_LOW,high=KEYCAP_RGB_WALL_HIGH;
   // 微小外移避免與原側壁重合閃爍，仍緊貼鍵帽而非擴張成底板光暈。
@@ -327,7 +331,7 @@ export class KeyboardAndMouse3D {
   private layoutId: KeyboardLayoutId = 'laptop';
   private orientation: KeyboardOrientation = 'cat';
   private mouseColors=mouseTheme(this.keyboardColors);
-  private boardH = 0.115;
+  private boardH = KEYBOARD_CHASSIS_HEIGHT;
   private capH = 0.056;
   private boardWidth = 2.4;
 
@@ -358,7 +362,19 @@ export class KeyboardAndMouse3D {
   constructor(scene: THREE.Scene) {
     this.capGeo = new THREE.CylinderGeometry(Math.SQRT1_2 * KEYCAP_TOP_RATIO, Math.SQRT1_2, 1, 4, 1);
     this.capGeo.rotateY(Math.PI / 4);
-    this.capGeo.translate(0, 0.5, 0);
+    this.capGeo.translate(0,0.5,0);
+    // 四邊形 CylinderGeometry 的原始頂面 UV 是菱形；旋轉模型不會同步旋轉 UV。
+    // 用旋轉後的 X/Z 實體角點映射整個正方形頂面，文字與鍵帽邊緣對齊。
+    // 只修正頂面，保留原側壁、底面、RGB 光帶、幾何與 InstancedMesh。
+    const pos=this.capGeo.attributes.position,uv=this.capGeo.attributes.uv,index=this.capGeo.index!;
+    for(const group of this.capGeo.groups){
+      if(group.materialIndex!==1)continue;
+      for(let i=group.start;i<group.start+group.count;i++){
+        const v=index.getX(i);
+        uv.setXY(v,.5+pos.getX(v)/KEYCAP_TOP_RATIO,.5-pos.getZ(v)/KEYCAP_TOP_RATIO);
+      }
+    }
+    uv.needsUpdate=true;
 
     // Subtle playful KuroCat keyboard tilt matching original catEngine.ts
     this.boardGroup.position.set(0.24, 0.015, 1.08);
@@ -563,8 +579,9 @@ export class KeyboardAndMouse3D {
     if(replaceTextures)for(const k of this.keys.values()){
       const label=k.spec.id==='space'?'':k.spec.id==='esc'?'Esc':k.spec.label;
       k.idleMap.dispose();k.pressedMap.dispose();
-      k.idleMap=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.id),this.orientation==='cat');
-      k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat',keyboardLegendColor(isKeyboardBreathing(colors)?colors.key:colors.pressed));
+      const size=k.holder.children[0].scale,aspect=size.x/size.z;
+      k.idleMap=makeKeyLegendTexture(label,keyboardCapColor(colors,k.spec.id),this.orientation==='cat',aspect);
+      k.pressedMap=makeKeyLegendTexture(label,colors.pressed,this.orientation==='cat',aspect,keyboardLegendColor(isKeyboardBreathing(colors)?colors.key:colors.pressed));
       k.topMat.map=k.down?k.pressedMap:k.idleMap;k.topMat.needsUpdate=true;
       k.breatheGlowMat?.color.set(colors.accent);
     }
@@ -611,7 +628,8 @@ export class KeyboardAndMouse3D {
     const W = layout.totalUnits * U + 0.14;
     const D = layout.totalRows * U + 0.14;
     this.boardWidth = W;
-    this.boardH = 0.112;
+    // 底座減薄 48.2%，鍵帽高度及按壓行程保持不變。
+    this.boardH=KEYBOARD_CHASSIS_HEIGHT;
     this.capH = is108 ? 0.048 : 0.042;
 
     this.boardGroup.position.set(is108 ? 0.24 : 0.24, 0.015, 1.08);
@@ -651,19 +669,18 @@ export class KeyboardAndMouse3D {
       const z = (screenR - layout.totalRows * 0.5) * U;
       const accent = isKeyboardAccentKey(spec.id) ? 'orange' : 'base';
 
-      const legendText = spec.id === 'space' ? '' : spec.id === 'esc' ? 'Esc' : spec.label;
-      const tex = makeKeyLegendTexture(legendText, keyboardCapColor(this.keyboardColors,spec.id), isCatFacing);
-      const pressedMap = makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing,keyboardLegendColor(isKeyboardBreathing(this.keyboardColors)?this.keyboardColors.key:this.keyboardColors.pressed));
+      const capWidth=Math.max(is108 ? .06 : .025,spec.uWidth*U-(U-CAP));
+      const capDepth=Math.max(is108 ? .06 : .025,rSpan*U-(U-CAP));
+      const aspect=capWidth/capDepth;
+      const legendText=spec.id==='space'?'':spec.id==='esc'?'Esc':spec.label;
+      const tex=makeKeyLegendTexture(legendText,keyboardCapColor(this.keyboardColors,spec.id),isCatFacing,aspect);
+      const pressedMap=makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing,aspect,keyboardLegendColor(isKeyboardBreathing(this.keyboardColors)?this.keyboardColors.key:this.keyboardColors.pressed));
       const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone() });
       const sideMat =
         accent === 'orange' ? this.sideOrangeMat : this.sideBaseMat;
 
       const cap = new THREE.Mesh(this.capGeo, [sideMat, topMat, this.capBottomMat]);
-      cap.scale.set(
-        Math.max(is108?0.06:0.025, spec.uWidth * U - (U - CAP)),
-        this.capH,
-        Math.max(is108?0.06:0.025, rSpan * U - (U - CAP)),
-      );
+      cap.scale.set(capWidth,this.capH,capDepth);
 
       const holder = new THREE.Group();
       holder.position.set(x, this.boardH + 0.008, z);
@@ -775,7 +792,7 @@ export class KeyboardAndMouse3D {
       shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
         '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv=instanceAtlasRect.xy+vMapUv*instanceAtlasRect.zw;\n#endif');
     };
-    topMat.customProgramCacheKey=()=> 'tw-keycap-atlas-v1';
+    topMat.customProgramCacheKey=()=> 'tw-keycap-atlas-v2';
     const batches:THREE.InstancedMesh[]=[
       new THREE.InstancedMesh(this.faceGeometry(0),new THREE.MeshBasicMaterial({color:'#ffffff'}),n),
       new THREE.InstancedMesh(topGeo,topMat,n),

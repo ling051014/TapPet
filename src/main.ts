@@ -255,7 +255,7 @@ function syncMenuUI(): void {
       el.classList.toggle('active',el.dataset.renderMode===actual);
       el.setAttribute('aria-pressed',String(el.dataset.renderMode===actual));
     }
-    if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2D';
+    if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2.5D';
   };
   if(isSettingsWindow)syncRender(desired);else void engine?.setRenderMode(desired).then(syncRender);
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
@@ -841,7 +841,7 @@ async function reportStartupReady():Promise<void>{
         for(let i=3;i<pixels.length;i+=4){if(pixels[i]>32&&++opaque>50)break;}
         if(opaque>50){await invoke('report_ui_ready');return;}
       }
-      // Existing users can start in 3D. A clean CI profile uses 2D, where actual
+      // Existing users can start in 3D. A clean CI profile uses 2.5D, where actual
       // nontransparent pixels above are required before a ZIP is released.
       if(engine?.renderMode==='3d'&&document.querySelector('canvas[data-renderer="3d"]')){
         await invoke('report_ui_ready');return;

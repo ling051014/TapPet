@@ -43,7 +43,7 @@ function initPlayground(): void {
       const actual=await engine.setRenderMode(mode);
       document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
       const status=document.getElementById('web-render-status');
-      if(status)status.textContent=actual!==mode?'此瀏覽器無法啟用 3D，已回到 2D。':'';
+      if(status)status.textContent=actual!==mode?'此瀏覽器無法啟用 3D，已回到 2.5D。':'';
     });
   });
   const ro = new ResizeObserver(() => engine.resize());

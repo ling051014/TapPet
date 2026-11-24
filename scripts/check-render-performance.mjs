@@ -29,16 +29,53 @@ try{
    const rgb={shell:'#17212b',key:'#2b3948',accent:'#347c91',pressed:'#7045a0'};
    for(const layout of ['laptop','108']){
      host.setKeyboardConfig(layout,'cat');host.setKeyboardColors({});
-     step(3);const n=desk.keys.size,k=desk.keys.get('w');
+     step(3);const n=desk.keys.size;let k=desk.keys.get('w');
      need(n>0&&desk.capBatches.length===4&&desk.capBatches.every(m=>m.isInstancedMesh&&m.count===n),'每鍵未批次化');
      need([...desk.keys.values()].every(x=>!x.holder.visible),'仍逐鍵送出 draw call');
      const idle=draw('perf-'+layout+'-idle');
      need(idle.keyDraws===3,'非 RGB 鍵帽必須只有三次實際繪製: '+JSON.stringify(idle));
+     // 實際送至 GPU 的批次頂面 UV 必須與鍵帽邊線對齊，且完整覆蓋 0..1。
+     const verifyTopUV=()=>{
+       const geo=desk.capBatches[1].geometry,p=geo.attributes.position,uv=geo.attributes.uv;
+       let loU=1,hiU=0,loV=1,hiV=0;
+       for(let i=0;i<geo.index.count;i++){
+         const n=geo.index.getX(i),u=uv.getX(n),v=uv.getY(n);
+         need(Math.abs(u-(.5+p.getX(n)/.8))<1e-5&&Math.abs(v-(.5-p.getZ(n)/.8))<1e-5,'鍵帽 UV 仍與實體邊緣斜交');
+         loU=Math.min(loU,u);hiU=Math.max(hiU,u);loV=Math.min(loV,v);hiV=Math.max(hiV,v);
+       }
+       need(Math.abs(loU)<1e-5&&Math.abs(loV)<1e-5&&Math.abs(hiU-1)<1e-5&&Math.abs(hiV-1)<1e-5,'頂面紋理未完整映射');
+     };
+     const verifyGlyphs=()=>{
+       // 預設淺色鍵帽上的深色字元：從實際貼圖量測像素，再乘實體鍵帽尺寸。
+       const glyphRatio=id=>{
+         const key=desk.keys.get(id);if(!key)return null;
+         const c=key.idleMap.image,p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+         let x0=c.width,y0=c.height,x1=-1,y1=-1;
+         for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+           const i=(y*c.width+x)*4;
+           if(p[i]<100&&p[i+1]<100&&p[i+2]<100){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+         }
+         need(x1>x0&&y1>y0,'鍵帽字元遺失：'+id);
+         const scale=key.holder.children[0].scale;
+         return ((x1-x0+1)/c.width*scale.x)/((y1-y0+1)/c.height*scale.z);
+       };
+       for(const [a,b] of [['lshift','rshift'],['enter','np_ent']]){
+         const x=glyphRatio(a),y=glyphRatio(b);
+         if(x!==null&&y!==null)need(Math.abs(x/y-1)<.30,'長形鍵帽字元比例不一致：'+a+'/'+b+' '+x+'/'+y);
+       }
+     };
+     need(Math.abs(desk.boardH-.058)<1e-6&&Math.abs(desk.capH-(layout==='108'?.048:.042))<1e-6,'底座未減薄或鍵帽厚度被改動');
+     verifyTopUV();verifyGlyphs();
+     draw('slim-'+layout+'-cat');
+     host.setKeyboardConfig(layout,'viewer');step(3);
+     verifyTopUV();verifyGlyphs();draw('slim-'+layout+'-viewer');
+     host.setKeyboardConfig(layout,'cat');step(3);k=desk.keys.get('w');
      const slot=()=>Array.from(desk.atlasRects.array.slice(k.batchIndex*4,k.batchIndex*4+4));
      const old=slot(),oldY=desk.capBatches[1].instanceMatrix.array[k.batchIndex*16+13];
      host.onKeyDown(0x57,false,false);step(8);
      need(k.batchActive&&slot().some((v,i)=>v!==old[i]),'按下時未切換圖集區域');
      need(desk.capBatches[1].instanceMatrix.array[k.batchIndex*16+13]<oldY,'實際鍵帽批次未下沉');
+     need(k.depth<=.032001,'鍵帽按壓行程被意外修改');
      const pressed=draw('perf-'+layout+'-pressed');need(pressed.keyDraws===3,'按下增加了逐鍵 draw call');
      host.onKeyUp(0x57);step(90);need(!k.batchActive&&slot().every((v,i)=>v===old[i]),'放開後圖集未復原');
      host.setKeyboardColors(rgb);step(3);
