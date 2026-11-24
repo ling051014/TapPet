@@ -37,6 +37,8 @@ try {
       const skin=BUILTIN_WEB_CATS.find(s=>s.id===id);
       host.setCatAppearance(id,skin);
       host.clearHeldInputs();
+      // 讓真正的行為時計越過上一款的輸入時間，不直接寫入睡眠狀態。
+      e.elapsed += 90;
       e.behavior.begin(e.elapsed*1000-90000);
       e.lastInput=e.elapsed-90;
       for(let i=0;i<180;i++)e.update(1/60);

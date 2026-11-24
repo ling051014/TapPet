@@ -207,7 +207,8 @@ jobs:
             !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
             '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
           assert(engine.includes('const traceArmPath = () =>\n      this.traceConnectedFrontPawPath(') &&
-            engine.includes('coat.addColorStop(0, s.armColor);') &&
+            engine.includes('coat.addColorStop(0, this.transparentFur(s.armColor));') &&
+            engine.includes('coat.addColorStop(0.28, s.armColor);') &&
             engine.includes('coat.addColorStop(0.72, s.armColor);') &&
             engine.includes('coat.addColorStop(0.94, s.pawColor);'),
             '自訂前腳應以既有毛色到腳掌色的連續輪廓接合，不得再疊一顆腳掌');
@@ -232,12 +233,15 @@ jobs:
           assert(engine.includes("const pawDrop = this.keyboardLayout === '108' ? 23 : 19;") &&
             forelegCode.includes('ctx.bezierCurveTo(') &&
             !forelegCode.includes('ctx.ellipse(tip.x, tip.y') &&
-            !forelegCode.includes('ctx.stroke();'),
+            forelegCode.includes('if(w>0){') &&
+            forelegCode.includes('ctx.globalAlpha *= w;'),
             '待機前腳必須由單一路徑連接扁圓腳掌，不能留下橢圓陰影或方形中斷');
           assert(forelegCode.includes('const outerAtBody = base.x + sign * 35;') &&
             forelegCode.includes('const innerAtBody = base.x + sign * 9.5;') &&
-            forelegCode.includes('ctx.quadraticCurveTo(outerControlX, bendY, pawOuter, tip.y - 2);') &&
-            forelegCode.includes('ctx.quadraticCurveTo(innerControlX, bendY, innerAtBody, joinY);'),
+            forelegCode.includes('const rootOuterX = mix(outerAtBody,') &&
+            forelegCode.includes('const rootInnerX = mix(innerAtBody,') &&
+            forelegCode.includes('ctx.quadraticCurveTo(ctrlOuterX, ctrlOuterY, pawOuter, tip.y - mix(2,1));') &&
+            forelegCode.includes('ctx.quadraticCurveTo(ctrlInnerX, ctrlInnerY, rootInnerX, rootInnerY);'),
             '身體外前臂僅保留自然一體輪廓，胸口線條不得變形');
           assert(!engine.includes('private drawForelegHindOverlapEdge(') &&
             !engine.includes('this.drawForelegHindOverlapEdge('),
@@ -977,6 +981,8 @@ jobs:
                 const sample=document.createElement('canvas');sample.width=240;sample.height=220;
                 const ctx=sample.getContext('2d');
                 engine.drawCustomPlumpArm(ctx,s,side,50,70,170,170,0,false);
+                const shoulderPixel=ctx.getImageData(53,72,1,1).data;
+                if(shoulderPixel[3]>110)throw Error(skin.id+'/'+side+' 肩根仍是硬切色塊');
                 const pixel=[...ctx.getImageData(110,120,1,1).data];
                 const expected=rgb(s.armColor);
                 if(pixel[3]<220 || expected.some((v,i)=>Math.abs(v-pixel[i])>10)){
