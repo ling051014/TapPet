@@ -1,16 +1,26 @@
 <!doctype html>
-<html lang="zh-Hant-TW">
+<html lang="zh-Hant-TW" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#13141a">
+  <meta name="theme-color" content="#f5f4f8">
   <title>KuroCat-TW｜L1nG</title>
   <meta name="description" content="KuroCat-TW 是由 L1nG 維護的繁體中文互動式貓咪桌寵，支援 2D、3D、台灣注音鍵盤及八款外觀。目前開發中。">
   <meta property="og:title" content="KuroCat-TW｜互動式貓咪桌寵">
   <meta property="og:description" content="陪你打字，也陪你發呆。">
   <meta property="og:type" content="website">
   <link rel="icon" href="/kurocat/assets/favicon.ico" sizes="any">
+  <link rel="icon" href="/kurocat/assets/kurocat-logo.svg" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="/kurocat/assets/apple-touch-icon.png">
+  <script>
+    // 首次造訪使用淺色；在樣式載入前套用手動儲存的偏好，避免閃爍。
+    try {
+      if (localStorage.getItem('kurocat-tw-site-theme') === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+        document.querySelector('meta[name="theme-color"]').content = '#13141a';
+      }
+    } catch { /* 無法讀取儲存空間時維持淺色 */ }
+  </script>
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
@@ -18,14 +28,14 @@
   <header class="global-nav">
     <div class="nav-inner">
       <a class="brand-current" href="#top">
-        <img src="/kurocat/assets/kurocat-icon.png" alt="" width="36" height="36">
+        <img src="/kurocat/assets/kurocat-logo.svg" alt="" width="36" height="36">
         <span class="brand-text"><strong>KuroCat-TW</strong><small>by L1nG</small></span>
       </a>
       <nav class="nav-links" aria-label="主要導覽">
         <a href="#playground">試玩</a><a href="#features">功能</a><a href="#state-gallery">貓咪圖鑑</a><a href="#download">下載</a><a href="#faq">常見問題</a>
       </nav>
       <div class="nav-actions">
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切換淺色主題" title="切換淺色主題"><span class="theme-sun"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><span class="theme-moon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></span></button>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切換深色主題" title="切換深色主題"><span class="theme-sun"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><span class="theme-moon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></span></button>
         <a class="nav-github" href="https://github.com/ling051014/KuroCat-TW" target="_blank" rel="noopener">GitHub <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
       </div>
     </div>
@@ -158,9 +168,9 @@
     </section>
 
     <section class="section-block state-gallery-section" id="state-gallery">
-      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">八款外觀、完整互動狀態。使用真實 2D 引擎即時產生圖片，可篩選動作並放大查看。</p></div>
-      <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="預覽狀態篩選"></div>
-      <div class="state-gallery-grid" id="state-gallery-grid" aria-label="八款貓咪全狀態預覽"></div>
+      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">切換外觀或互動狀態，比較八款貓咪。預覽由實際 2D 引擎產生，點選圖片即可放大。</p></div>
+      <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="圖鑑篩選"></div>
+      <div class="state-gallery-grid" id="state-gallery-grid" aria-label="貓咪互動狀態預覽"></div>
     </section>
 
     <section class="section-block" id="mcp">

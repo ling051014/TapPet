@@ -404,8 +404,8 @@ function initSiteControls(): void {
     toggle?.setAttribute('title', label);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#13141a' : '#f5f4f8');
   };
-  let initial: 'dark' | 'light' = 'dark';
-  try { if (localStorage.getItem('kurocat-tw-site-theme') === 'light') initial = 'light'; } catch { /* 不影響試玩 */ }
+  let initial: 'dark' | 'light' = 'light';
+  try { if (localStorage.getItem('kurocat-tw-site-theme') === 'dark') initial = 'dark'; } catch { /* 不影響試玩 */ }
   applyTheme(initial);
   toggle?.addEventListener('click', () => {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';

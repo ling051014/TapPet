@@ -41,7 +41,7 @@ export function initStateGallery(): void {
   dialog.append(close, large, title);
   document.body.appendChild(dialog);
 
-  type Task = { img: HTMLImageElement; skinId: string; stateId: PreviewId };
+  type Task = { img: HTMLImageElement; trigger: HTMLButtonElement; shot: HTMLElement; skinId: string; stateId: PreviewId; queued: boolean; finished: boolean };
   const queue: Task[] = [];
   let working = false;
 
@@ -49,8 +49,12 @@ export function initStateGallery(): void {
     const job = queue.shift();
     if (!job) {
       working = false;
-      // 未進入畫面的貓咪仍會稍後需要這塊 DOM 畫布；全部完成才釋放。
-      if (rows.every((item) => item.started)) stage.remove();
+      // 保留離屏畫布，以便切換到尚未產生的狀態。
+      return;
+    }
+    job.queued = false;
+    if (job.finished || job.shot.hidden || job.shot.closest('.state-skin-row')?.hasAttribute('hidden')) {
+      window.requestAnimationFrame(renderNext);
       return;
     }
     const skin = BUILTIN_WEB_CATS.find((item) => item.id === job.skinId);
@@ -65,11 +69,14 @@ export function initStateGallery(): void {
       engine.renderStatePreview(job.stateId);
       job.img.src = canvas.toDataURL('image/webp', 0.86);
       job.img.classList.add('ready');
-      job.img.closest('.state-shot')?.classList.add('ready');
+      job.shot.classList.add('ready');
+      job.trigger.disabled = false;
     } catch (error) {
       console.error('預覽渲染失敗', skin.id, job.stateId, error);
       job.img.alt += '（產生失敗）';
+      job.shot.classList.add('failed');
     }
+    job.finished = true;
     window.requestAnimationFrame(renderNext);
   };
   const schedule = () => {
@@ -79,29 +86,29 @@ export function initStateGallery(): void {
     }
   };
 
-  // 全部狀態與單一狀態：前者比姿態，後者一次比較全部八款皮膚。
-  const filters = [{ id: 'all', name: '全部狀態' }, ...STATES];
-  filters.forEach((filter) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'state-filter' + (filter.id === 'all' ? ' active' : '');
-    btn.textContent = filter.name;
-    btn.dataset.filter = filter.id;
-    btn.setAttribute('aria-pressed', String(filter.id === 'all'));
-    btn.addEventListener('click', () => {
-      toolbar.querySelectorAll<HTMLButtonElement>('.state-filter').forEach((item) => {
-        const selected = item.dataset.filter === filter.id;
-        item.classList.toggle('active', selected);
-        item.setAttribute('aria-pressed', String(selected));
-      });
-      root.querySelectorAll<HTMLElement>('.state-shot').forEach((shot) => {
-        shot.hidden = filter.id !== 'all' && shot.dataset.stateId !== filter.id;
-      });
-    });
-    toolbar.appendChild(btn);
-  });
+  // 預設只比較八款待機外觀；需要時再切換其他狀態或完整圖鑑。
+  const makeFilter = (id: string, label: string, options: readonly { id: string; name: string }[], initial: string) => {
+    const field = document.createElement('label');
+    field.className = 'state-gallery-field';
+    const text = document.createElement('span');
+    text.textContent = label;
+    const select = document.createElement('select');
+    select.id = id;
+    options.forEach((option) => select.add(new Option(option.name, option.id)));
+    select.value = initial;
+    field.append(text, select);
+    toolbar.appendChild(field);
+    return select;
+  };
+  const skinFilter = makeFilter('gallery-skin-filter', '外觀', [{ id: 'all', name: '全部外觀' }, ...BUILTIN_WEB_CATS], 'all');
+  const stateFilter = makeFilter('gallery-state-filter', '狀態', [{ id: 'all', name: '全部狀態' }, ...STATES], 'idle');
+  const count = document.createElement('span');
+  count.className = 'state-gallery-count';
+  count.setAttribute('role', 'status');
+  toolbar.appendChild(count);
 
-  const rows: Array<{ row: HTMLElement; tasks: Task[]; started: boolean }> = [];
+  const rows: Array<{ row: HTMLElement; skinId: string; tasks: Task[] }> = [];
+  const visibleRows = new Set<HTMLElement>();
   BUILTIN_WEB_CATS.forEach((skin) => {
     const row = document.createElement('article');
     row.className = 'state-skin-row';
@@ -123,6 +130,7 @@ export function initStateGallery(): void {
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'state-shot-trigger';
+      trigger.disabled = true;
       trigger.setAttribute('aria-label', `放大預覽：${skin.name}－${state.name}`);
       const img = document.createElement('img');
       img.alt = `${skin.name}的${state.name}狀態`;
@@ -146,25 +154,56 @@ export function initStateGallery(): void {
       caption.append(stateName, description);
       shot.append(trigger, caption);
       grid.appendChild(shot);
-      tasks.push({ img, skinId: skin.id, stateId: state.id });
+      tasks.push({ img, trigger, shot, skinId: skin.id, stateId: state.id, queued: false, finished: false });
     });
 
     row.append(header, grid);
     root.appendChild(row);
-    rows.push({ row, tasks, started: false });
+    rows.push({ row, skinId: skin.id, tasks });
   });
+
+  const scheduleVisible = () => {
+    rows.forEach(({ row, tasks }) => {
+      if (row.hidden || !visibleRows.has(row)) return;
+      tasks.forEach((task) => {
+        if (task.shot.hidden || task.queued || task.finished) return;
+        task.queued = true;
+        queue.push(task);
+      });
+    });
+    schedule();
+  };
+
+  const updateGallery = () => {
+    // 取消還沒開始、現在也不需要的工作；已產生的圖仍可重用。
+    queue.splice(0).forEach((task) => { task.queued = false; });
+    const allStates = stateFilter.value === 'all';
+    root.classList.toggle('show-all-states', allStates);
+    let catCount = 0;
+    let shotCount = 0;
+    rows.forEach(({ row, skinId, tasks }) => {
+      row.hidden = skinFilter.value !== 'all' && skinFilter.value !== skinId;
+      if (!row.hidden) catCount++;
+      tasks.forEach((task) => {
+        task.shot.hidden = !allStates && task.stateId !== stateFilter.value;
+        if (!row.hidden && !task.shot.hidden) shotCount++;
+      });
+    });
+    count.textContent = `${catCount} 款外觀 · ${shotCount} 張預覽`;
+    scheduleVisible();
+  };
+  skinFilter.addEventListener('change', updateGallery);
+  stateFilter.addEventListener('change', updateGallery);
+  updateGallery();
 
   const observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      const target = rows.find((item) => item.row === entry.target);
-      if (!target || target.started) return;
-      target.started = true;
-      queue.push(...target.tasks);
-      observer.unobserve(target.row);
-      schedule();
+      const row = entry.target as HTMLElement;
+      if (entry.isIntersecting) visibleRows.add(row);
+      else visibleRows.delete(row);
     });
-  }, { rootMargin: '600px 0px' });
+    scheduleVisible();
+  }, { rootMargin: '240px 0px' });
   rows.forEach(({ row }) => observer.observe(row));
 
   dialog.addEventListener('click', (event) => {
