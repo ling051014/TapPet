@@ -81,7 +81,7 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
-let appVersion = '0.0.1';
+let appVersion = '0.0.8';
 const buildCommit = String(import.meta.env.VITE_KUROCAT_BUILD_SHA || '').slice(0, 7);
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;

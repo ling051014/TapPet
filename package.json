@@ -1,12 +1,13 @@
 {
   "name": "kuro-cat-pet",
-  "version": "0.0.1",
+  "version": "0.0.8",
   "private": true,
   "description": "KuroCat-TW — interactive desktop cat companion, maintained by L1nG",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/check-version.mjs && tsc && vite build",
+    "icons:brand": "node scripts/prepare-brand-icon.mjs && tauri icon src-tauri/icons/brand-source.svg --output src-tauri/icons && node scripts/sync-tray-icon.mjs",
     "build:web": "vite build --config vite.web.config.ts",
     "preview": "vite preview",
     "tauri": "tauri",

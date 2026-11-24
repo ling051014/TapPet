@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "KuroCat-TW",
-  "version": "0.0.1",
+  "version": "0.0.8",
   "identifier": "com.l1ng.kurocat.tw",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run icons:brand && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run icons:brand && npm run build",
     "frontendDist": "../dist"
   },
   "app": {

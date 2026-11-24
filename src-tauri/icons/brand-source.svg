@@ -1,0 +1,11 @@
+<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="KuroCat-TW">
+  <rect x="1" y="1" width="62" height="62" rx="16" fill="#E8E4F3"/>
+  <path d="M13 29 12 15.5Q11.8 12.7 14.5 14L25 21.3Q32 19 39 21.3L49.5 14Q52.2 12.7 52 15.5L51 29Q55 34 55 40.2C55 48 45 51 32 51S9 48 9 40.2Q9 34 13 29Z" fill="#292731"/>
+  <path d="M16 19.7 22.4 24.4 16.6 27.1ZM48 19.7 41.6 24.4 47.4 27.1Z" fill="#746A8B"/>
+  <ellipse cx="23.5" cy="35.5" rx="3.5" ry="4.7" fill="#D7EB78"/>
+  <ellipse cx="40.5" cy="35.5" rx="3.5" ry="4.7" fill="#D7EB78"/>
+  <path d="M30.4 41Q32 39.9 33.6 41L32 42.5Z" fill="#C7B9D5"/>
+  <path d="M13.6 45.8H50.4Q52.2 45.8 53 47.4L56 53Q56.8 55.2 54 55.2H10Q7.2 55.2 8 53L11 47.4Q11.8 45.8 13.6 45.8Z" fill="#746A8B"/>
+  <path d="M17 51H21M27 51H37M43 51H47" stroke="#E8E4F3" stroke-width="2" stroke-linecap="round"/>
+  <path d="M15 46.6C15 43.9 16.7 42.1 20 42.1S25 43.9 25 46.6V48H15ZM39 46.6C39 43.9 40.7 42.1 44 42.1S49 43.9 49 46.6V48H39Z" fill="#292731"/>
+</svg>

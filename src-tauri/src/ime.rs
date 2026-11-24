@@ -19,7 +19,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
-const MAX_SAMPLE_AGE: Duration = Duration::from_millis(500);
+const MAX_SAMPLE_AGE: Duration = Duration::from_millis(900);
 const TW_LANG: usize = 0x0404;
 const MS_BOPOMOFO_LEGACY: usize = 0xe020_0404;
 const WM_IME_CONTROL: u32 = 0x0283;
@@ -71,9 +71,9 @@ fn context() -> Option<Context> {
 fn profile_name(text: &str) -> Profile {
     let s = text.trim().to_lowercase();
     if s.contains("bopomofo") || s.contains("注音") || s.contains("zhuyin") ||
-        s.contains("phonetic") || s == "注" {
+        s.contains("phonetic") || s == "注" || s == "ㄅ" || s.starts_with("ㄅ ") || s.starts_with("ㄅ（") || s.starts_with("ㄅ(") {
         Profile::Bopomofo
-    } else if ["changjie", "cangjie", "倉頡", "仓颉", "速成", "microsoft quick", "pinyin", "拼音", "wubi", "五筆", "五笔", "行列", "嘸蝦米"].iter().any(|x| s.contains(x)) {
+    } else if matches!(s.as_str(), "倉" | "速") || ["changjie", "cangjie", "倉頡", "仓颉", "速成", "microsoft quick", "pinyin", "拼音", "wubi", "五筆", "五笔", "行列", "嘸蝦米"].iter().any(|x| s.contains(x)) {
         Profile::Other
     } else { Profile::Unknown }
 }
@@ -99,10 +99,10 @@ fn indicator_mode(name: &str) -> Option<bool> {
     let s = name.trim().to_lowercase();
     let s = s.trim_matches(|c: char| matches!(c, ':' | '：' | '.' | '。'));
     if matches!(s, "中" | "中文" | "中文模式" | "中文輸入" | "中文輸入模式" | "chinese" | "chinese mode" | "chinese input mode") ||
-        ["中文模式 (", "中文模式（", "中文輸入模式 (", "中文輸入模式（", "chinese mode (", "chinese input mode (", "目前模式：中文", "目前為中文模式", "current mode: chinese"].iter().any(|p| s.starts_with(p)) {
+        ["中 (", "中（", "中(", "中文模式 (", "中文模式（", "中文輸入模式 (", "中文輸入模式（", "chinese mode (", "chinese input mode (", "目前模式：中文", "目前為中文模式", "current mode: chinese"].iter().any(|p| s.starts_with(p)) {
         Some(true)
     } else if matches!(s, "英" | "英文" | "英文模式" | "英數" | "英數模式" | "英文輸入" | "英文輸入模式" | "english" | "english mode" | "english input mode" | "alphanumeric mode") ||
-        ["英文模式 (", "英文模式（", "英數模式 (", "英數模式（", "英文輸入模式 (", "英文輸入模式（", "english mode (", "english input mode (", "目前模式：英文", "目前為英文模式", "current mode: english"].iter().any(|p| s.starts_with(p)) {
+        ["英 (", "英（", "英(", "英文模式 (", "英文模式（", "英數模式 (", "英數模式（", "英文輸入模式 (", "英文輸入模式（", "english mode (", "english input mode (", "目前模式：英文", "目前為英文模式", "current mode: english"].iter().any(|p| s.starts_with(p)) {
         Some(false)
     } else { None }
 }
@@ -190,15 +190,19 @@ impl TrayReader {
             let hwnd = FindWindowW(class.as_ptr(), std::ptr::null());
             if hwnd.is_null() { return; }
             let Ok(root) = self.automation.ElementFromHandle(HWND(hwnd)) else { return; };
-            let Ok(condition) = self.automation.ControlViewCondition() else { return; };
+            let Ok(condition) = self.automation.RawViewCondition() else { return; };
             let Ok(items) = root.FindAll(TreeScope_Descendants, &condition) else { return; };
-            let len = items.Length().unwrap_or(0).clamp(0, 400);
+            let len = items.Length().unwrap_or(0).clamp(0, 800);
             for i in 0..len {
                 let Ok(item) = items.GetElement(i) else { continue; };
+                if item.CurrentIsOffscreen().map(|v|v.as_bool()).unwrap_or(true) { continue; }
+                let name = item.CurrentName().map(|x|x.to_string()).unwrap_or_default();
+                let help = item.CurrentHelpText().map(|x|x.to_string()).unwrap_or_default();
                 let id = item.CurrentAutomationId().map(|x| x.to_string()).unwrap_or_default().to_lowercase();
                 let class = item.CurrentClassName().map(|x| x.to_string()).unwrap_or_default().to_lowercase();
                 let meta = format!("{id} {class}");
-                if ["systemtrayicon", "systemtray", "inputindicator", "languagebar", "imeindicator", "imemode", "inputmode", "traybutton", "inputswitch"].iter().any(|s| meta.contains(s)) {
+                let known = profile_name(&name)!=Profile::Unknown || profile_name(&help)!=Profile::Unknown || indicator_mode(&name).is_some();
+                if known || ["systemtrayicon", "inputindicator", "languagebar", "imeindicator", "imemode", "inputmode", "traybutton", "inputswitch", "languageindicator", "languagebutton"].iter().any(|s| meta.contains(s)) {
                     self.elements.push(item);
                 }
             }
@@ -242,7 +246,6 @@ pub(crate) fn start_monitor() {
                 }
                 let current = context();
                 let sample = current.and_then(|c| {
-                    let measured = Instant::now();
                     let mode = if c.layout & 0xffff != TW_LANG { Some(false) }
                     else {
                         let profile = active_profile(c);
@@ -254,9 +257,9 @@ pub(crate) fn start_monitor() {
                         }
                     };
                     // 工作列切換或 UIA 查詢期間可能已換視窗；禁止將舊模式帶到新焦點。
-                    if measured.elapsed() > MAX_SAMPLE_AGE || context() != Some(c) || crate::input_hook::ime_monitor_suspended() {
+                    if context() != Some(c) || crate::input_hook::ime_monitor_suspended() {
                         None
-                    } else { Some(Sample { context: c, mode, measured }) }
+                    } else { Some(Sample { context: c, mode, measured: Instant::now() }) }
                 });
                 if let Ok(mut slot) = SAMPLE.lock() { *slot = sample; }
                 thread::park_timeout(POLL_INTERVAL);
@@ -284,7 +287,7 @@ pub(crate) fn current_mode() -> Option<bool> {
     }
     request_refresh();
     // 兼容舊版 Microsoft 注音：新焦點的第一個按鍵可立即查詢 IMM。
-    if c.layout & 0xffff_ffff == MS_BOPOMOFO_LEGACY {
+    if active_profile(c) == Profile::Bopomofo {
         let mode = imm_mode(c);
         if context() == Some(c) && !crate::input_hook::ime_monitor_suspended() { return mode; }
     }
@@ -302,6 +305,11 @@ mod tests {
         assert_eq!(layout_profile(0xd001_0404, "Microsoft 注音"), Profile::Bopomofo);
         assert_eq!(layout_profile(0xd001_0404, "Microsoft Quick"), Profile::Other);
         assert_eq!(layout_profile(0x0404_0404, ""), Profile::Unknown);
+        assert_eq!(profile_name("ㄅ"), Profile::Bopomofo);
+        assert_eq!(profile_name("ㄅ Microsoft 注音"), Profile::Bopomofo);
+        assert_eq!(profile_name("倉"), Profile::Other);
+        assert_eq!(indicator_mode("中（中文模式）"), Some(true));
+        assert_eq!(indicator_mode("英 (English mode)"), Some(false));
         assert_eq!(indicator_mode("中文模式"), Some(true));
         assert_eq!(indicator_mode("英文模式"), Some(false));
         assert_eq!(indicator_mode("Chinese Mode"), Some(true));
@@ -312,11 +320,11 @@ mod tests {
     #[test]
     fn modern_indicator_overrides_legacy_imm_and_rejects_other_imes() {
         let mut tray = TrayState::default();
-        tray.add("Microsoft 注音", "");
+        tray.add("ㄅ", "");
         tray.add("中", "切換至英文模式");
         assert_eq!(resolve(Profile::Unknown, tray, Some(false)), Some(true));
         let mut english = TrayState::default();
-        english.add("Microsoft Bopomofo", "");
+        english.add("ㄅ", "");
         english.add("英", "切換至中文模式");
         assert_eq!(resolve(Profile::Unknown, english, Some(true)), Some(false));
         let mut other = TrayState::default();
