@@ -249,7 +249,7 @@ def build_nsis_sidebar(win_icon: Image.Image, out_path: str) -> None:
     font_title = load_font(22, bold=True)
     font_sub = load_font(11, bold=False)
 
-    title = "KuroCat-TW"
+    title = "TapPet"
     tb = draw.textbbox((0, 0), title, font=font_title)
     tw = tb[2] - tb[0]
     draw.text(((w - tw) // 2, 180), title, fill=(24, 25, 32, 255), font=font_title)
@@ -280,7 +280,7 @@ def build_nsis_header(win_icon: Image.Image, out_path: str) -> None:
 
     # 圖示旁的細微品牌強調色
     font_brand = load_font(16, bold=True)
-    text = "KuroCat-TW"
+    text = "TapPet"
     tb = draw.textbbox((0, 0), text, font=font_brand)
     tw = tb[2] - tb[0]
     th = tb[3] - tb[1]
@@ -315,7 +315,7 @@ def build_preview_sheet(win_icon: Image.Image, mac_icon: Image.Image, tray_icon:
         # 大型 200px 主視覺圖示
         hero = win_icon.resize((200, 200), Image.Resampling.LANCZOS)
         sheet.alpha_composite(hero, (ox + 48, 76))
-        draw.text((ox + 114, 286), "KuroCat-TW", fill=txt_col, font=f_hdr)
+        draw.text((ox + 114, 286), "TapPet", fill=txt_col, font=f_hdr)
 
         # 中、小型桌面及工作列圖示尺寸
         sizes_row = [(64, 280), (48, 364), (32, 428)]

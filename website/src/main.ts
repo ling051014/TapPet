@@ -397,7 +397,7 @@ function initPlayground(): void {
 }
 
 function initMcp(): void {
-  const snippet=JSON.stringify({mcpServers:{'kurocat-tw':{url:'http://127.0.0.1:27420/mcp'}}},null,2);
+  const snippet=JSON.stringify({mcpServers:{'tappet':{url:'http://127.0.0.1:27420/mcp'}}},null,2);
   const code=document.getElementById('mcp-code');
   if(code)code.textContent=snippet;
   const copy=async(value:string,el:HTMLElement,label:string)=>{

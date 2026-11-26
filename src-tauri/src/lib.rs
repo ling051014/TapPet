@@ -171,10 +171,10 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
     let port = state.settings.lock().unwrap().mcp_port;
     let exe = std::env::current_exe()
         .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "KuroCat-TW.exe".to_string());
+        .unwrap_or_else(|_| "TapPet.exe".to_string());
     serde_json::to_string_pretty(&serde_json::json!({
         "mcpServers": {
-            "kurocat-tw": {
+            "tappet": {
                 "command": exe,
                 "args": ["--mcp"],
                 "url": format!("http://127.0.0.1:{}/mcp", port)
@@ -293,7 +293,7 @@ fn startup_note(message:&str){
 fn start_startup_log(){
     let path=startup_log_path();
     if let Some(parent)=path.parent(){let _=std::fs::create_dir_all(parent);}
-    let _=std::fs::write(path,format!("KuroCat-TW v{} starting\n",updater::CURRENT_VERSION));
+    let _=std::fs::write(path,format!("TapPet v{} starting\n",updater::CURRENT_VERSION));
     let previous=std::panic::take_hook();
     std::panic::set_hook(Box::new(move|info|{
         startup_note(&format!("panic: {info}"));
@@ -1339,12 +1339,12 @@ pub fn run() {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             startup_note("instance-lock-already-held");
-            eprintln!("KuroCat-TW is already running.");
+            eprintln!("TapPet is already running.");
             return;
         }
         Err(error) => {
             startup_note(&format!("instance-lock-failed: {error}"));
-            eprintln!("Could not acquire KuroCat-TW instance lock: {error}");
+            eprintln!("Could not acquire TapPet instance lock: {error}");
             return;
         }
     };
@@ -1533,7 +1533,7 @@ pub fn run() {
             quit_app,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running KuroCat-TW");
+        .expect("error while running TapPet");
 }
 
 #[cfg(all(test, windows))]

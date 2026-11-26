@@ -1,4 +1,4 @@
-# KuroCat-TW local process-tree performance sampling. No input capture or upload.
+# TapPet local process-tree performance sampling. No input capture or upload.
 # Compatible with Windows PowerShell 5.1 and PowerShell 7 on Windows.
 [CmdletBinding()]
 param(
@@ -10,12 +10,12 @@ param(
 )
 $ErrorActionPreference='Stop'
 if($RootProcessId -eq 0){
-    $roots=@(Get-Process -Name 'KuroCat-TW' -ErrorAction SilentlyContinue)
-    if($roots.Count -ne 1){throw 'Start one KuroCat-TW desktop instance, or specify -RootProcessId.'}
+    $roots=@(Get-Process -Name 'TapPet' -ErrorAction SilentlyContinue)
+    if($roots.Count -ne 1){throw 'Start one TapPet desktop instance, or specify -RootProcessId.'}
     $RootProcessId=$roots[0].Id
 }
 $root=Get-Process -Id $RootProcessId
-if($root.ProcessName -ne 'KuroCat-TW'){throw 'Root process is not KuroCat-TW.'}
+if($root.ProcessName -ne 'TapPet'){throw 'Root process is not TapPet.'}
 $rootStart=$root.StartTime.ToUniversalTime().Ticks
 if([string]::IsNullOrWhiteSpace($OutputPath)){
     $OutputPath=Join-Path (Get-Location) ('kurocat-performance-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -27,7 +27,7 @@ $previous=@{}
 $lastSeconds=$null
 $gpuAvailable=$true
 $sample=0
-Write-Host "Sampling KuroCat-TW process tree for $Seconds s. Scenario: $Scenario"
+Write-Host "Sampling TapPet process tree for $Seconds s. Scenario: $Scenario"
 while($true){
     $root=Get-Process -Id $RootProcessId -ErrorAction SilentlyContinue
     if(!$root -or $root.StartTime.ToUniversalTime().Ticks -ne $rootStart){break}

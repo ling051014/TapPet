@@ -107,10 +107,10 @@ try {
     assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);
     assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
-    assert.match(await devDownload.getAttribute('download'),/^KuroCat-TW-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('download'),/^(?:TapPet|KuroCat-TW)-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert(await devDownload.isVisible());
-    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
-    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/(?:TapPet|KuroCat-TW)-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/(?:TapPet|KuroCat-TW)-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert.equal(await devDownload.getAttribute('target'),null);
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
     // Desktop and mobile: three platform tabs must stay on one equal-width row, each with an icon.

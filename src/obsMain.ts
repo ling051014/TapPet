@@ -29,7 +29,7 @@ function apply(){
   void host.setRenderMode(settings.renderMode==='3d'?'3d':'2d');
 }
 const token=new URLSearchParams(location.search).get('token');
-if(!token){status.textContent='請從 KuroCat-TW 複製 OBS 來源網址';}
+if(!token){status.textContent='請從 TapPet 複製 OBS 來源網址';}
 else{
   const es=new EventSource('/obs/events?token='+encodeURIComponent(token));
   es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);gameActive=Boolean(s.gameActive);host.setPrivacyMode(privateMode);apply();status.textContent='';});

@@ -387,7 +387,7 @@ pub fn set_windows_autostart(enabled:bool)->Result<(),String>{
     if !exe.is_absolute()||!exe.is_file(){return Err("找不到持久的執行檔路徑".into());}
     let exec=desktop_exec_quote(exe.to_str().ok_or("執行檔路徑不是 UTF-8")?)?;
     fs::create_dir_all(dir).map_err(|e|e.to_string())?;
-    fs::write(file,format!("[Desktop Entry]\nType=Application\nName=KuroCat-TW\nExec={exec}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")).map_err(|e|e.to_string())
+    fs::write(file,format!("[Desktop Entry]\nType=Application\nName=TapPet\nExec={exec}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")).map_err(|e|e.to_string())
 }
 #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
 pub fn set_windows_autostart(_enabled:bool)->Result<(),String>{Err("此平台尚不支援開機啟動".into())}
@@ -418,13 +418,13 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 
     let script = format!(
         "$desktop = [Environment]::GetFolderPath('Desktop'); \
-         $lnk = Join-Path $desktop 'KuroCat-TW.lnk'; \
+         $lnk = Join-Path $desktop 'TapPet.lnk'; \
          $ws = New-Object -ComObject WScript.Shell; \
          $s = $ws.CreateShortcut($lnk); \
          $s.TargetPath = '{exe}'; \
          $s.WorkingDirectory = '{wd}'; \
          $s.IconLocation = '{exe},0'; \
-         $s.Description = 'KuroCat-TW Desktop Companion'; \
+         $s.Description = 'TapPet Desktop Companion'; \
          $s.Save(); \
          Write-Output $lnk",
         exe = exe_str,

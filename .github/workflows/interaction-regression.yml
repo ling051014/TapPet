@@ -1,4 +1,4 @@
-name: Verify KuroCat Interaction Integration
+name: Verify TapPet Interaction Integration
 on:
   push:
     branches: [main]

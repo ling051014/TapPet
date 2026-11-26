@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$binary = (Resolve-Path 'src-tauri/target/release/KuroCat-TW.exe').Path
+$binary = (Resolve-Path 'src-tauri/target/release/TapPet.exe').Path
 $env:KUROCAT_STARTUP_SMOKE_DIR = Join-Path $env:RUNNER_TEMP "kurocat-startup-$env:GITHUB_RUN_ID"
 New-Item -ItemType Directory -Force $env:KUROCAT_STARTUP_SMOKE_DIR | Out-Null
 $log = Join-Path $env:KUROCAT_STARTUP_SMOKE_DIR 'startup.log'

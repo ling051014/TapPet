@@ -150,7 +150,7 @@ function applyRenderVisibility(visible:boolean):void{
 let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
 let settingsLoaded=false;
 function showSettingsStartupError(error:unknown):void{
-  console.error('KuroCat-TW settings:',error);
+  console.error('TapPet settings:',error);
   if(isSettingsWindow){
     const status=document.getElementById('settings-startup-status');
     if(status){status.hidden=false;status.textContent='設定載入失敗：'+String(error).slice(0,240);}
@@ -242,7 +242,7 @@ function syncMenuUI(): void {
   if(buildLabel)buildLabel.textContent=buildCommit?`v${appVersion} · ${buildCommit}`:`v${appVersion} · 本機建置`;
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
-    headerEl.textContent = 'KuroCat-TW';
+    headerEl.textContent = 'TapPet';
   }
 
   if(engine)engine.showKeyBubbles = settings.showKeyBubbles;
@@ -369,7 +369,7 @@ async function createDesktopShortcut(): Promise<void> {
       hint.textContent = '✓ 已建立';
       hint.classList.add('copied');
       setTimeout(() => {
-        hint.textContent = 'KuroCat-TW';
+        hint.textContent = 'TapPet';
         hint.classList.remove('copied');
       }, 1800);
     }

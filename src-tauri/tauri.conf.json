@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KuroCat-TW",
+  "productName": "TapPet",
   "version": "0.1.2",
   "identifier": "com.l1ng.kurocat.tw",
   "build": {
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "KuroCat-TW",
+        "title": "TapPet",
         "width": 420,
         "height": 440,
         "resizable": false,
@@ -29,7 +29,7 @@
       },
       {
         "label": "settings",
-        "title": "KuroCat-TW · 設定",
+        "title": "TapPet · 設定",
         "url": "index.html",
         "width": 440,
         "height": 690,
@@ -55,7 +55,7 @@
     "active": true,
     "targets": "all",
     "publisher": "L1nG",
-    "shortDescription": "KuroCat-TW desktop cat companion",
+    "shortDescription": "TapPet desktop pet companion",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -1,5 +1,6 @@
-# KuroCat-TW
+# TapPet
 
+原 KuroCat-TW，更名為 TapPet；現有桌寵功能與設定沿用。
 **陪你一起使用電腦的互動式貓咪桌寵。**
 
 由 [L1nG](https://github.com/ling051014) 維護的繁體中文桌面應用程式，為台灣鍵盤與輸入習慣設計。貓咪會跟著鍵盤、滑鼠和游標活動，也會回應撫摸，在沒有操作時休息。
@@ -41,7 +42,7 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 ## 貓咪與互動預覽
 
-官網採用 KuroCat-TW 自己的設計系統，提供深／淺色主題、首頁即時試玩、平台版本入口、貓咪圖鑑與常見問題。網站版面與桌寵美術引擎獨立；本機網頁試玩方式見下方「取得與執行」。
+官網採用 TapPet 自己的設計系統，提供深／淺色主題、首頁即時試玩、平台版本入口、貓咪圖鑑與常見問題。網站版面與桌寵美術引擎獨立；本機網頁試玩方式見下方「取得與執行」。
 
 八款貓咪的 2.5D 全狀態預覽由實際渲染引擎產生。狀態清單與網頁共用，圖片會隨開發進度重新生成。
 
@@ -93,8 +94,8 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 成功打包後由 GitHub Release 提供固定下載網址，不需登入或進入 Actions：
 
-- [直接下載免安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip)：解壓縮後執行 `KuroCat-TW.exe`。
-- [直接下載安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip)：解壓縮後執行 `KuroCat-TW-x64-setup.exe`。
+- [直接下載免安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip)：解壓縮後執行解壓縮後的桌寵程式（新建置為 `TapPet.exe`）。
+- [直接下載安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip)：解壓縮後執行解壓縮後的安裝程式。
 
 需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。下載網址已公開，無須經過 GitHub API 或 Actions。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
 

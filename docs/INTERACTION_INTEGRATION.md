@@ -1,4 +1,4 @@
-# KuroCat-TW 互動與動畫驗收紀錄
+# TapPet 互動與動畫驗收紀錄
 
 ## 開發原則
 
@@ -31,7 +31,7 @@
 
 ## 回歸驗證
 
-GitHub Actions：[Verify KuroCat Interaction Integration](../.github/workflows/interaction-regression.yml)。
+GitHub Actions：[Verify TapPet Interaction Integration](../.github/workflows/interaction-regression.yml)。
 
 測試包含：TypeScript 與網頁版建置、立體鍵帽與透視繪製回歸、持續按鍵／三鍵後腳／鍵鼠同時操作／捕獵／頭部追蹤／睡眠及喚醒的狀態機檢查，以及 Chromium 真實渲染截圖。
 

@@ -1,6 +1,6 @@
 # GPU／CPU 效能重構
 
-參考 [qianyiai/kurocat v5.1.0](https://github.com/qianyiai/kurocat/releases/tag/v5.1.0)，針對目前 KuroCat-TW 的 Catta 角色、筆電／108 鍵、RGB 側壁及獨立設定架構重新適配；不覆蓋現有造型與輸入系統。
+參考 [qianyiai/kurocat v5.1.0](https://github.com/qianyiai/kurocat/releases/tag/v5.1.0)，針對目前 TapPet 的 Catta 角色、筆電／108 鍵、RGB 側壁及獨立設定架構重新適配；不覆蓋現有造型與輸入系統。
 
 - 3D 鍵帽的頂面、側壁、底面改用三個 InstancedMesh，RGB 主題另使用第四個側壁批次。每顆鍵的字元與按下／放開配色由同一張圖集切換；鍵帽原有幾何及按鍵落點保留。布局或配色更新時釋放舊批次、圖集與不再使用的外殼／遮罩資源。
 - 軀幹變形移至 Vertex Shader，頂點、UV 與花紋的 rest 座標保持固定；原有 CPU 變形公式只保留給需要撫摸命中測試時的不可見代理。臉、尾巴、前後腳在每次真正繪製前更新幾何，物理子步進仍完整進行。
@@ -65,7 +65,7 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 
 ## v0.1.2 實機驗收入口（Windows）
 
-新增 [measure-windows-performance.ps1](../scripts/measure-windows-performance.ps1)，只讀取 KuroCat-TW 與其子程序的資源計數，輸出本機 CSV，不擷取鍵碼、視窗內容、滑鼠軌跡或上傳資料。不會改設定或要求管理員權限。
+新增 [measure-windows-performance.ps1](../scripts/measure-windows-performance.ps1)，只讀取 TapPet 與其子程序的資源計數，輸出本機 CSV，不擷取鍵碼、視窗內容、滑鼠軌跡或上傳資料。不會改設定或要求管理員權限。
 
 開啟桌寵後，在專案根目錄執行：
 
