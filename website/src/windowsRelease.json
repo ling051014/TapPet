@@ -1,7 +1,7 @@
 {
-  "version": "0.0.9",
-  "commit": "c89df40be77c2268cc48bf84001f4890a0ae90d4",
-  "publishedAt": "2026-11-26T18:58:17Z",
-  "app": "KuroCat-TW-windows-x64-app-v0.0.9-c89df40.zip",
-  "installer": "KuroCat-TW-windows-x64-installer-v0.0.9-c89df40.zip"
+  "version": "0.1.0",
+  "commit": "d6724a253391865eff70050c42baedd5a44ff243",
+  "publishedAt": "2026-11-26T19:10:48Z",
+  "app": "KuroCat-TW-windows-x64-app-v0.1.0-d6724a2.zip",
+  "installer": "KuroCat-TW-windows-x64-installer-v0.1.0-d6724a2.zip"
 }
