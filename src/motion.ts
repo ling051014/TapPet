@@ -61,15 +61,25 @@ export function frameIntervalMs(idleMs:number,sleeping:boolean,busy:boolean,mode
 // rAF 被 WebView 暫停時，桌面端用有界計時器補上一幀；兩條路徑只執行一次。
 export class DesktopFrameWatchdog{
   private timer=0;
+  private raf=0;
+  private generation=0;
   request(callback:FrameRequestCallback,interval:number,enabled:boolean):number{
     this.clear();
-    let id=0;
-    const finish=(now:number)=>{this.clear();callback(now);};
-    id=requestAnimationFrame(finish);
-    if(enabled)this.timer=window.setTimeout(()=>{cancelAnimationFrame(id);finish(performance.now());},Math.max(80,interval*2));
-    return id;
+    const generation=this.generation;
+    const finish=(now:number)=>{
+      if(generation!==this.generation)return;
+      this.clear();callback(now);
+    };
+    this.raf=requestAnimationFrame(finish);
+    if(enabled)this.timer=window.setTimeout(()=>finish(performance.now()),Math.max(80,interval*2));
+    return this.raf;
   }
-  clear():void{if(this.timer)window.clearTimeout(this.timer);this.timer=0;}
+  clear():void{
+    this.generation++;
+    if(this.timer)window.clearTimeout(this.timer);
+    if(this.raf)cancelAnimationFrame(this.raf);
+    this.timer=this.raf=0;
+  }
 }
 export class FramePacer{
   private period=0;

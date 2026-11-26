@@ -232,11 +232,11 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
 }
 
 /// 獨立設定視窗放在桌寵左側，左側不足時放右側；不改變桌寵的位置或縮放。
+static SETTINGS_OPEN_LOCK:Mutex<()>=Mutex::new(());
 pub(crate) fn show_settings_window(app: &AppHandle) -> Result<(), String> {
     // Only create on demand, outside synchronous UI handlers. Both WebViews use
     // exactly the same browser arguments with the shared WebView2 environment.
-    static OPEN_LOCK: Mutex<()> = Mutex::new(());
-    let _guard=OPEN_LOCK.lock().map_err(|e|e.to_string())?;
+    let _guard=SETTINGS_OPEN_LOCK.lock().map_err(|e|e.to_string())?;
     startup_note("settings-open-requested");
     let win=if let Some(win)=app.get_webview_window("settings"){win}else{
         let cfg=app.config().app.windows.iter().find(|w|w.label=="settings").ok_or("找不到設定視窗配置")?;
@@ -387,6 +387,13 @@ fn get_game_active()->bool{game_detect::is_game_active()}
 fn get_game_status()->game_detect::GameActivePayload{game_detect::current_status()}
 #[tauri::command]
 fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagnostics()}
+#[tauri::command]
+fn restart_as_admin(app:AppHandle){
+    #[cfg(windows)]
+    if !win_is_elevated(){win_restart_as_admin(app);}
+    #[cfg(not(windows))]
+    let _=app;
+}
 #[tauri::command]
 fn get_obs_source_url() -> Result<String,String> { obs::source_url() }
 
@@ -782,10 +789,13 @@ pub fn win_gentle_reassert_topmost(win: &tauri::WebviewWindow) {
 
 #[cfg(windows)]
 pub fn win_is_elevated() -> bool {
+    unsafe{win_process_elevation(windows_sys::Win32::System::Threading::GetCurrentProcess()).unwrap_or(false)}
+}
+
+#[cfg(windows)]
+pub(crate) unsafe fn win_process_elevation(process:windows_sys::Win32::Foundation::HANDLE)->Option<bool>{
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{BOOL, CloseHandle, HANDLE};
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-
     #[link(name = "advapi32")]
     extern "system" {
         fn OpenProcessToken(
@@ -812,8 +822,8 @@ pub fn win_is_elevated() -> bool {
 
     unsafe {
         let mut token: HANDLE = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 || token.is_null() {
-            return false;
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 || token.is_null() {
+            return None;
         }
         let mut elevation = TokenElevation {
             token_is_elevated: 0,
@@ -827,7 +837,7 @@ pub fn win_is_elevated() -> bool {
             &mut ret_len,
         );
         let _ = CloseHandle(token);
-        ok != 0 && elevation.token_is_elevated != 0
+        (ok != 0).then_some(elevation.token_is_elevated != 0)
     }
 }
 
@@ -1185,6 +1195,23 @@ fn start_hit_test_loop(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Retire an unused settings WebView only after it has stayed hidden for 30 seconds.
+fn start_settings_idle_reaper(app:AppHandle){
+    std::thread::spawn(move||{
+        let mut hidden_since:Option<Instant>=None;
+        loop{
+            std::thread::sleep(Duration::from_secs(5));
+            let Ok(_guard)=SETTINGS_OPEN_LOCK.lock()else{continue;};
+            let Some(win)=app.get_webview_window("settings")else{hidden_since=None;continue;};
+            if win.is_visible().unwrap_or(true){hidden_since=None;continue;}
+            let since=*hidden_since.get_or_insert_with(Instant::now);
+            if since.elapsed()>=Duration::from_secs(30){
+                let _=win.destroy();hidden_since=None;
+            }
+        }
+    });
+}
+
 pub fn run() {
     start_startup_log();
     #[cfg(windows)]
@@ -1280,6 +1307,7 @@ pub fn run() {
                 paused_for_setup,
             );
             start_storage_watcher(handle.clone());
+            start_settings_idle_reaper(handle.clone());
             updater::start_background_update_checker(handle.clone());
 
             let http_handle = handle.clone();
@@ -1337,6 +1365,7 @@ pub fn run() {
             get_game_active,
             get_game_status,
             get_input_diagnostics,
+            restart_as_admin,
             get_app_version,
             update_settings,
             preview_pet_scale,

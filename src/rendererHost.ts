@@ -17,6 +17,7 @@ export class RendererHost {
   private surface: HTMLCanvasElement | null = null;
   private loading: Promise<KuroCatEngine3D> | null = null;
   private generation = 0;
+  private releaseTimer:number|null=null;
   private desired: RenderMode = '2d';
   private active: RenderMode = '2d';
   private running = false;
@@ -63,6 +64,25 @@ export class RendererHost {
   resize(): void { this.original.resize(); this.three?.resize(); }
   getLogicalSize(): {w:number;h:number} { return this.original.getLogicalSize(); }
 
+  private cancel3DRelease():void{
+    if(this.releaseTimer!==null){window.clearTimeout(this.releaseTimer);this.releaseTimer=null;}
+  }
+  private release3D():void{
+    this.cancel3DRelease();
+    const engine=this.three,surface=this.surface;
+    this.three=null;this.surface=null;
+    // Unlink first: deliberate context loss must not trigger fallback again.
+    engine?.dispose();surface?.remove();
+  }
+  private schedule3DRelease():void{
+    this.cancel3DRelease();
+    if(!this.three)return;
+    this.releaseTimer=window.setTimeout(()=>{
+      this.releaseTimer=null;
+      if(this.desired==='2d'&&this.active==='2d')this.release3D();
+    },8000);
+  }
+
   private async load(): Promise<KuroCatEngine3D> {
     if (this.three) return this.three;
     if (!this.loading) this.loading = (async () => {
@@ -77,7 +97,9 @@ export class RendererHost {
         this.surface = surface;
         this.three = engine;
         surface.addEventListener('webglcontextlost', event => {
-          event.preventDefault(); void this.setRenderMode('2d');
+          event.preventDefault();
+          if(this.three!==engine)return;
+          this.release3D();void this.setRenderMode('2d');
         });
         return engine;
       } catch (e) { surface.remove(); throw e; }
@@ -86,13 +108,14 @@ export class RendererHost {
   }
 
   async setRenderMode(mode: RenderMode): Promise<RenderMode> {
-    if (mode === this.desired && (mode === this.active || this.loading)) return this.active;
+    if(mode==='3d')this.cancel3DRelease();
+    if (mode === this.desired && mode === this.active) return this.active;
     this.desired = mode;
     const version = ++this.generation;
     if (mode === '3d') {
       try {
         const engine = await this.load();
-        if (version !== this.generation) return this.active;
+        if (version !== this.generation) {if(this.desired==='2d')this.schedule3DRelease();return this.active;}
         this.clearHeldInputs();
         this.original.stop();
         engine.setCatSkin(this.skin);
@@ -130,6 +153,7 @@ export class RendererHost {
     catAudio.setPurrIntensity(0);
     this.original.setPrivacyMode(this._privacy);
     if (this.running) this.original.start();
+    this.schedule3DRelease();
     return this.active;
   }
   setCatAppearance(id:string,skin?:CatSkinConfig|null):void {

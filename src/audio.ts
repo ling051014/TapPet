@@ -4,6 +4,29 @@ class CatAudio {
   private graphReady = false;
   private masterGain: GainNode | null = null;
   private currentIntensity = 0;
+  private recoveryTimer:number|null=null;
+  private recoveryBound=false;
+  private resumePending=false;
+
+  private bindRecovery():void{
+    if(this.recoveryBound)return;this.recoveryBound=true;
+    navigator.mediaDevices?.addEventListener?.('devicechange',()=>this.scheduleRecovery());
+  }
+  private scheduleRecovery():void{
+    if(this.recoveryTimer!==null)window.clearTimeout(this.recoveryTimer);
+    this.recoveryTimer=window.setTimeout(()=>{
+      this.recoveryTimer=null;
+      const intensity=this.currentIntensity,old=this.ctx;
+      this.ctx=null;this.graphReady=false;this.masterGain=null;this.currentIntensity=0;this.resumePending=false;
+      if(old){old.onstatechange=null;if(old.state!=='closed')void old.close().catch(()=>{});}
+      if(this.enabled&&intensity>.01)this.setPurrIntensity(intensity);
+    },350);
+  }
+  private resumeContext():void{
+    const ctx=this.ctx;if(!ctx||this.resumePending||ctx.state==='running'||ctx.state==='closed')return;
+    this.resumePending=true;
+    void ctx.resume().catch(()=>{}).finally(()=>{if(this.ctx===ctx)this.resumePending=false;});
+  }
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -20,10 +43,10 @@ class CatAudio {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return false;
       this.ctx = new AC();
+      this.bindRecovery();
+      this.ctx.onstatechange=()=>{const state=String(this.ctx?.state);if(state==='closed'||state==='interrupted')this.scheduleRecovery();};
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
+    this.resumeContext();
     if (this.graphReady) return true;
 
     const ctx = this.ctx;
@@ -115,15 +138,14 @@ class CatAudio {
   public setPurrIntensity(intensity: number): void {
     const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
     if (target <= 0.01 && !this.graphReady) return;
-    if (Math.abs(target - this.currentIntensity) < 0.005) return;
+    if(target>.01&&this.ctx?.state==='closed'){this.scheduleRecovery();return;}
+    if (Math.abs(target - this.currentIntensity) < 0.005&&this.graphReady) {if(target>.01)this.resumeContext();return;}
     this.currentIntensity = target;
 
     if (target > 0.01 && !this.ensurePurrGraph()) return;
     if (!this.ctx || !this.masterGain) return;
 
-    if (target > 0.01 && this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
+    if (target > 0.01) this.resumeContext();
 
     const now = this.ctx.currentTime;
     const targetGain = target * 0.26;

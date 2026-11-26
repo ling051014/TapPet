@@ -98,8 +98,9 @@ let lastKnownLockState: boolean | null = null;
 
 let gameActive=false;
 let gameName:string|null=null;
+let gameNeedsAdmin=false,adminHintDismissed=false;
 let lastInputAt=0;
-function syncGameStatus(){const el=document.getElementById('game-detection-status');if(el)el.textContent=gameActive?'已辨識：'+(gameName??'遊戲'):'目前未辨識遊戲';}
+function syncGameStatus(){const el=document.getElementById('game-detection-status');if(el)el.textContent=gameActive?'已辨識：'+(gameName??'遊戲'):'目前未辨識遊戲';const hint=document.getElementById('game-admin-hint');if(hint)hint.hidden=!gameNeedsAdmin||adminHintDismissed;}
 
 let settings: AppSettings = {
   x: null,
@@ -521,10 +522,13 @@ async function bootstrap(): Promise<void> {
       keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors}).catch(showSettingsStartupError);});
     }catch(error){showSettingsStartupError(error);}
   }else engine?.start();
-  const applyGame=(p:{active:boolean;gameName?:string|null})=>{gameActive=Boolean(p.active);gameName=p.gameName??null;engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};
-  await listen<{active:boolean;gameName?:string|null}>('kuro-game-active',ev=>applyGame(ev.payload));
-  applyGame(await invoke<{active:boolean;gameName?:string|null}>('get_game_status').catch(()=>({active:false})));
+  type GameStatus={active:boolean;gameName?:string|null;needsAdmin?:boolean};
+  const applyGame=(p:GameStatus)=>{if(gameName!==p.gameName)adminHintDismissed=false;gameActive=Boolean(p.active);gameName=p.gameName??null;gameNeedsAdmin=Boolean(p.needsAdmin);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};
+  await listen<GameStatus>('kuro-game-active',ev=>applyGame(ev.payload));
+  applyGame(await invoke<GameStatus>('get_game_status').catch(()=>({active:false})));
   if(isSettingsWindow){
+    document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
+    document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
     const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
       if(el&&s)el.textContent=s.paused?'已暫停監聽':`鍵盤：${s.keyboardRaw?'Raw Input':'非 Raw Input'} · 滑鼠：${s.mouseRaw?'Raw Input':'非 Raw Input'} · ${s.elevated?'系統管理員':'一般權限'} · ${performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入'}`;

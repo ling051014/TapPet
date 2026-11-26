@@ -13,3 +13,11 @@
 `scripts/check-render-performance.mjs` 驗證實際 WebGL 繪製批次、按壓矩陣、圖集、RGB、隱私遮罩、GPU 軀幹靜態頂點與撫摸代理、2.5D 快取及配置切換，將 Draw Calls 等數值寫入 CI artifact 的 performance.json。舊版每鍵三個面各自提交，RGB 再增加一次側壁繪製；這是可從程式碼推導的結構性基準，而非上游顯卡實測。
 
 CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作 TW 的實測結果。Windows 實機 CPU／GPU 使用率、功耗與遊戲相容性仍須在相同解析度、主題、鍵盤配列、渲染模式及前景程式下量測。
+
+## 2026-11-26 相容與效能整合
+
+- 桌面 WebView2 的兩個視窗使用相同背景排程參數；保留有界動畫補償，不保證獨占全螢幕可見。
+- 2.5D 停留 8 秒後回收 3D WebGL context，context lost 不重用舊引擎；切回時重新套用既有設定。隱藏的設定視窗超過 30 秒回收，下次重新建立。
+- Windows 遊戲權限提示只讀取程序中繼資料與權杖；需使用者確認才提權。工作階段鎖定／解除與裝置切換清除過期輸入，不使用 1.4 秒或 2 秒強制釋放。
+- 音訊裝置切換重建呼嚕音訊圖；3D resize 同步新的螢幕 DPR。
+- 參考 [qianyiai/kurocat v5.1.2](https://github.com/qianyiai/kurocat/releases/tag/v5.1.2) 與 [權限提示](https://github.com/qianyiai/kurocat/commit/ed68be6802bec1ea8994a85b93642a55a7bf7c43)，以 TW 現有程式獨立適配；CI 及實機效能仍需驗證。

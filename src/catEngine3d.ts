@@ -1308,6 +1308,8 @@ export class KuroCatEngine3D {
 
   public resize(): void {
     const {w,h}=renderViewport(this.canvas,this.embedded);
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    if(this.renderer.getPixelRatio()!==dpr)this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w,h,false);
     this.viewW=w;this.viewH=h;this.camera.aspect=w/h;
     this.cameraFitKey='';
@@ -1374,6 +1376,25 @@ export class KuroCatEngine3D {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
+  }
+
+  /** Only used when the host retires this engine; all WebGL objects belong to its context. */
+  public dispose():void{
+    this.stop();
+    const geometries=new Set<THREE.BufferGeometry>();
+    const materials=new Set<THREE.Material>();
+    this.scene.traverse(obj=>{
+      const mesh=obj as THREE.Mesh;
+      if(mesh.geometry)geometries.add(mesh.geometry);
+      if(mesh.material){for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])materials.add(mat);}
+    });
+    for(const geo of geometries)geo.dispose();
+    for(const mat of materials)mat.dispose();
+    // Shared texture caches may still be used by another preview renderer. Losing only
+    // this context releases its GPU allocations without invalidating those other renderers.
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.scene.clear();
   }
 
   public setCatSkin(skin: CatSkinConfig): void {

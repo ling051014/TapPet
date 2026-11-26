@@ -15,7 +15,8 @@ use tauri::{AppHandle, Emitter};
 
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static GAME_NAME: Mutex<Option<String>> = Mutex::new(None);
-pub fn current_status()->GameActivePayload{GameActivePayload{active:is_game_active(),game_name:GAME_NAME.lock().ok().and_then(|v|v.clone())}}
+static NEEDS_ADMIN:AtomicBool=AtomicBool::new(false);
+pub fn current_status()->GameActivePayload{GameActivePayload{active:is_game_active(),game_name:GAME_NAME.lock().ok().and_then(|v|v.clone()),needs_admin:NEEDS_ADMIN.load(Ordering::Relaxed)}}
 
 pub fn is_game_active() -> bool {
     GAME_ACTIVE.load(Ordering::Relaxed)
@@ -26,6 +27,15 @@ pub fn is_game_active() -> bool {
 pub struct GameActivePayload {
     pub active: bool,
     pub game_name: Option<String>,
+    pub needs_admin:bool,
+}
+
+// 僅在有明確權限證據時提示；不因無法讀取程序就猜測管理員權限。
+pub fn should_suggest_admin(exe:&str,game:bool,target_elevated:bool,self_elevated:bool)->bool{
+    let lower=exe.replace('/',"\\").to_ascii_lowercase();
+    let name=lower.rsplit('\\').next().unwrap_or("");
+    game&&target_elevated&&!self_elevated&&!name.is_empty()&&
+        !matches!(name,"valorant-win64-shipping.exe"|"deltaforceclient-win64-shipping.exe"|"df_client.exe"|"league of legends.exe")
 }
 
 /// Known non-game apps (browsers, video players, office, chat, IDEs, streaming tools) that must
@@ -400,29 +410,28 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
 /// adaptive performance or automatic headphones are enabled, emitting `kuro-game-active` to the frontend and OBS.
 pub fn start_game_detection_watcher(
     app: AppHandle,
-    settings: Arc<Mutex<AppSettings>>,
+    _settings: Arc<Mutex<AppSettings>>,
     paused_guard: Arc<AtomicBool>,
 ) {
     std::thread::spawn(move || {
         let mut active = false;
         let mut active_name: Option<String> = None;
         let mut clear_streak: u8 = 0;
+        let mut active_needs_admin=false;
         // ~7.2s Alt-Tab grace window (4 ticks * 1800ms) so quick Alt-Tabs don't flicker headphones
         const CLEAR_GRACE_TICKS: u8 = 4;
 
         loop {
             std::thread::sleep(Duration::from_millis(1800));
 
-            let auto_enabled = !paused_guard.load(Ordering::Relaxed)
-                && settings
-                    .lock()
-                    .map(|s| s.performance_mode == "auto" || (s.headphone_auto && s.render_mode == "3d"))
-                    .unwrap_or(false);
+            // 診斷與遊戲權限提示不受選擇的 FPS／耳機模式影響。
+            let auto_enabled = !paused_guard.load(Ordering::Relaxed);
 
             if !auto_enabled {
                 if active {
                     active = false;
                     active_name = None;
+                    active_needs_admin=false;NEEDS_ADMIN.store(false,Ordering::Relaxed);
                     clear_streak = 0;
                     if let Ok(mut name)=GAME_NAME.lock(){*name=None;}
                     GAME_ACTIVE.store(false, Ordering::Relaxed);
@@ -430,7 +439,7 @@ pub fn start_game_detection_watcher(
                         "kuro-game-active",
                         GameActivePayload {
                             active: false,
-                            game_name: None,
+                            game_name: None,needs_admin:false,
                         },
                     );
                 }
@@ -438,32 +447,33 @@ pub fn start_game_detection_watcher(
             }
 
             #[cfg(windows)]
-            let detected = win_impl::detect_foreground_game();
+            let (detected,needs_admin)=win_impl::detect_foreground_game();
             #[cfg(target_os = "macos")]
-            let detected = {
+            let (detected,needs_admin) = {
                 let (tx,rx)=std::sync::mpsc::sync_channel(1);
                 let _=app.run_on_main_thread(move||{let _=tx.send(mac_impl::detect_foreground_game());});
-                rx.recv_timeout(Duration::from_millis(500)).ok().flatten()
+                (rx.recv_timeout(Duration::from_millis(500)).ok().flatten(),false)
             };
             #[cfg(all(not(windows), not(target_os = "macos")))]
-            let detected: Option<String> = None;
+            let (detected,needs_admin):(Option<String>,bool)=(None,false);
 
             if let Some(game_name) = detected {
                 clear_streak = 0;
-                if !active || active_name.as_deref() != Some(game_name.as_str()) {
+                if !active || active_name.as_deref() != Some(game_name.as_str())||active_needs_admin!=needs_admin {
                     active = true;
-                    active_name = Some(game_name.clone());
+                    active_name = Some(game_name.clone());active_needs_admin=needs_admin;NEEDS_ADMIN.store(needs_admin,Ordering::Relaxed);
                     if let Ok(mut name)=GAME_NAME.lock(){*name=Some(game_name.clone());}
                     GAME_ACTIVE.store(true, Ordering::Relaxed);
                     let _ = app.emit(
                         "kuro-game-active",
                         GameActivePayload {
                             active: true,
-                            game_name: Some(game_name),
+                            game_name: Some(game_name),needs_admin,
                         },
                     );
                 }
             } else if active {
+                if active_needs_admin{active_needs_admin=false;NEEDS_ADMIN.store(false,Ordering::Relaxed);let _=app.emit("kuro-game-active",current_status());}
                 clear_streak = clear_streak.saturating_add(1);
                 if clear_streak >= CLEAR_GRACE_TICKS {
                     active = false;
@@ -475,7 +485,7 @@ pub fn start_game_detection_watcher(
                         "kuro-game-active",
                         GameActivePayload {
                             active: false,
-                            game_name: None,
+                            game_name: None,needs_admin:false,
                         },
                     );
                 }
@@ -509,30 +519,29 @@ mod win_impl {
             _=>None,
         }
     }
-    pub fn detect_foreground_game() -> Option<String> {
+    pub fn detect_foreground_game() -> (Option<String>,bool) {
         unsafe {
             let fg = GetForegroundWindow();
             if fg.is_null() {
-                return None;
+                return (None,false);
             }
 
             let mut pid: u32 = 0;
             GetWindowThreadProcessId(fg, &mut pid);
             if pid == 0 {
-                return None;
+                return (None,false);
             }
 
             let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if hproc.is_null() {
-                return known_game_title(fg);
+                return (known_game_title(fg),false);
             }
 
             let mut path_buf = [0u16; 512];
             let mut path_len: u32 = path_buf.len() as u32;
             let ok = QueryFullProcessImageNameW(hproc, 0, path_buf.as_mut_ptr(), &mut path_len);
-            CloseHandle(hproc);
             if ok == 0 || path_len == 0 {
-                return known_game_title(fg);
+                CloseHandle(hproc);return (known_game_title(fg),false);
             }
             let exe_path = String::from_utf16_lossy(&path_buf[..path_len as usize]);
 
@@ -548,7 +557,11 @@ mod win_impl {
             let is_d3d_fs = SHQueryUserNotificationState(&mut quns) == 0
                 && quns == QUNS_RUNNING_D3D_FULL_SCREEN;
 
-            classify_windows_foreground(&exe_path, &window_title, is_d3d_fs)
+            let result=classify_windows_foreground(&exe_path, &window_title, is_d3d_fs);
+            let target_elevated=result.is_some()&&crate::win_process_elevation(hproc)==Some(true);
+            CloseHandle(hproc);
+            let needs_admin=super::should_suggest_admin(&exe_path,result.is_some(),target_elevated,crate::win_is_elevated());
+            (result,needs_admin)
         }
     }
 }

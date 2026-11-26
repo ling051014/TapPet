@@ -109,6 +109,12 @@ try{
    host.setKeyboardColors({shell:'#abcdef'});o.drawCachedKeyboard(ctx);need(calls===2,'配色沒有使快取失效');
    host.setKeyboardConfig('108','viewer');o.drawCachedKeyboard(ctx);need(calls===3,'配置沒有使快取失效');
    host.setKeyboardColors(rgb);o.drawCachedKeyboard(ctx);o.drawCachedKeyboard(ctx);need(calls===5,'RGB 被錯誤凍結在快取');
+   // 模式切換後可回收舊 WebGL context 並重建，而不是留著失效的引擎。
+   host.setCollar('#17d3b5');await host.setRenderMode('2d');host.release3D();
+   need(host.three===null&&host.surface===null,'WebGL 資源未釋放');
+   need(await host.setRenderMode('3d')==='3d'&&host.three!==e,'釋放後無法重建 3D');
+   need(host.three.collarMat.color.getHexString()==='17d3b5','重建 3D 遺失項圈設定');
+   await host.setRenderMode('2d');host.release3D();
    return {metrics,shots};
  });
  assert.equal(errors.length,0,errors.join('\n'));

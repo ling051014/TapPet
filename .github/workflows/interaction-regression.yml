@@ -71,7 +71,7 @@ jobs:
             engine.includes('x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5'),
             '後腳保持原版短圓腳掌大小，兩側必須清楚露出，不能新造長後腿');
           const restLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'resting')");
-          const keyboardLayer=engine.indexOf('this.drawKeyboard(ctx);', restLayer);
+          const keyboardLayer=engine.indexOf('this.drawCachedKeyboard(ctx);', restLayer);
           const activeLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", keyboardLayer);
           assert(restLayer>=0 && keyboardLayer>restLayer && activeLayer>keyboardLayer,
             '靜止前腳應在鍵盤後方，實際伸爪敲擊時才覆蓋鍵帽');

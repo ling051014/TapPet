@@ -85,7 +85,8 @@
         <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
         <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
         <label>項圈 <select id="collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input type="color" id="collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></label>
-        <small id="game-detection-status" role="status">目前未辨識遊戲</small><small id="input-detection-status" role="status">正在讀取輸入狀態</small>
+        <small id="game-detection-status" role="status">目前未辨識遊戲</small>
+        <div id="game-admin-hint" hidden><small>目前遊戲以系統管理員身分執行。如果鍵鼠無法同步，可選擇提升桌寵權限。受保護的遊戲請使用暫停監聽。</small><button type="button" id="game-admin-restart">以系統管理員身分重啟</button><button type="button" id="game-admin-dismiss">關閉提醒</button></div><small id="input-detection-status" role="status">正在讀取輸入狀態</small>
         <label>3D 耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
          <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧</option><option value="edge">邊緣</option><option value="custom">自訂</option></select></label>
         <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="space, enter" style="width:110px"></label>

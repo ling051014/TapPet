@@ -406,6 +406,8 @@ pub fn start_global_hooks(app: AppHandle) {
                 last_reconcile = Instant::now();
                 // Raw Input 自身回報 make/break；不能使用前景權限相關的 GetAsyncKeyState
                 // 覆寫仍按住的硬體按鍵（例如遊戲焦點或系統管理員視窗）。
+                // 僅在可確認前景程序權限時校正低階 Hook；Raw Input 永遠不以逾時釋放。
+                if !windows_can_reconcile_foreground(){continue;}
                 if !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
                 for (i,(vk,name)) in [(VK_LBUTTON,"left"),(VK_RBUTTON,"right"),(VK_MBUTTON,"middle")].iter().enumerate() {
                     if mouse_down[i] && unsafe { GetAsyncKeyState(*vk as i32) as u16 & 0x8000 == 0 } {
@@ -444,6 +446,21 @@ pub fn start_global_hooks(app: AppHandle) {
     std::thread::spawn(|| {
         macos_hook::run_macos_hook_loop();
     });
+}
+
+#[cfg(windows)]
+fn windows_can_reconcile_foreground()->bool{
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow,GetWindowThreadProcessId};
+    use windows_sys::Win32::System::Threading::{OpenProcess,PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe{
+        let fg=GetForegroundWindow();if fg.is_null(){return false;}
+        let mut pid=0;GetWindowThreadProcessId(fg,&mut pid);
+        let proc=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,pid);
+        if proc.is_null(){return false;}
+        let elevated=crate::win_process_elevation(proc);CloseHandle(proc);
+        elevated==Some(false)||(elevated==Some(true)&&crate::win_is_elevated())
+    }
 }
 
 #[cfg(windows)]
@@ -709,7 +726,7 @@ unsafe extern "system" fn raw_input_window_proc(
         if let Some(tx)=HOOK_TX.get(){
             if msg==WM_TIMER&&wparam==RAW_MOUSE_FLUSH_TIMER {
                 flush_raw_mouse(hwnd,tx);
-            }else if msg==WM_INPUT_DEVICE_CHANGE {
+            }else if msg==WM_INPUT_DEVICE_CHANGE || (msg==0x02B1 && matches!(wparam,1|2|3|4|7|8)) {
                 reset_raw_mouse(hwnd);
                 let _=tx.send(RawHookMsg::ResetDevices);
             }else if msg==WM_INPUT{
@@ -752,6 +769,13 @@ unsafe extern "system" fn raw_input_window_proc(
 }
 
 #[cfg(windows)]
+#[link(name="wtsapi32")]
+extern "system"{
+    fn WTSRegisterSessionNotification(hwnd:windows_sys::Win32::Foundation::HWND,flags:u32)->i32;
+    fn WTSUnRegisterSessionNotification(hwnd:windows_sys::Win32::Foundation::HWND)->i32;
+}
+
+#[cfg(windows)]
 fn run_windows_hook_loop() {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
@@ -763,6 +787,7 @@ fn run_windows_hook_loop() {
         let mut init_msg:MSG=std::mem::zeroed();
         PeekMessageW(&mut init_msg,std::ptr::null_mut(),0,0,PM_NOREMOVE);
         let hwnd=raw_window();
+        let session_registered=!hwnd.is_null()&&WTSRegisterSessionNotification(hwnd,0)!=0;
         WIN_HOOK_TID.store(GetCurrentThreadId(),Ordering::SeqCst);
         let hmod=GetModuleHandleW(std::ptr::null());
         let mut kb_hook:HHOOK=std::ptr::null_mut();
@@ -808,6 +833,7 @@ fn run_windows_hook_loop() {
         }
         configure(true);
         WIN_HOOK_TID.store(0,Ordering::SeqCst);
+        if session_registered{WTSUnRegisterSessionNotification(hwnd);}
         if !hwnd.is_null(){DestroyWindow(hwnd);}
     }
 }
