@@ -53,7 +53,8 @@ fn lock_file(path: &std::path::Path) -> std::io::Result<Option<DesktopLock>> {
 
 #[cfg(unix)]
 pub fn acquire() -> std::io::Result<Option<DesktopLock>> {
-    let dir = crate::config::app_data_dir();
+    // Keep the previous lock namespace to prevent old and new releases running together.
+    let dir = crate::config::legacy_app_data_dir();
     std::fs::create_dir_all(&dir)?;
     lock_file(&dir.join("kurocat-tw-instance.lock"))
 }
@@ -62,7 +63,7 @@ pub fn acquire() -> std::io::Result<Option<DesktopLock>> {
 mod tests {
     #[test]
     fn duplicate_lock_is_rejected_and_exit_releases_it() {
-        let dir = std::env::temp_dir().join(format!("kurocat-tw-lock-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tappet-lock-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("instance.lock");
         let first = super::lock_file(&path).unwrap().unwrap();

@@ -120,12 +120,12 @@ fn preview_pet_scale(app:AppHandle,state:State<'_,AppState>,window:tauri::Webvie
         };
         *preview=None;
         drop(preview);
-        let _=app.emit_to("main","kuro-scale-preview",serde_json::json!({"scale":scale,"committed":true}));
-        let _=app.emit("kuro-settings",updated);
+        let _=app.emit_to("main","tappet-scale-preview",serde_json::json!({"scale":scale,"committed":true}));
+        let _=app.emit("tappet-settings",updated);
     }else{
         *preview=Some(ScalePreview{scale,anchor});
         drop(preview);
-        let _=app.emit_to("main","kuro-scale-preview",serde_json::json!({"scale":scale,"committed":false}));
+        let _=app.emit_to("main","tappet-scale-preview",serde_json::json!({"scale":scale,"committed":false}));
     }
     Ok(scale)
 }
@@ -235,7 +235,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         *s = patch.clone();
         save_settings(&s);
     }
-    let _ = app.emit("kuro-settings", patch.clone());
+    let _ = app.emit("tappet-settings", patch.clone());
     patch
 }
 
@@ -279,7 +279,7 @@ async fn open_settings_window(app: AppHandle) -> Result<(), String> {
 
 // 僅保留啟動階段診斷；不記錄輸入內容。CI 透過環境變數使用獨立暫存目錄。
 fn startup_log_path() -> std::path::PathBuf {
-    std::env::var_os("KUROCAT_STARTUP_SMOKE_DIR").map(std::path::PathBuf::from)
+    std::env::var_os("TAPPET_STARTUP_SMOKE_DIR").map(std::path::PathBuf::from)
         .unwrap_or_else(config::app_data_dir).join("startup.log")
 }
 fn startup_note(message:&str){
@@ -316,7 +316,7 @@ fn report_ui_ready(app:AppHandle,window:tauri::WebviewWindow){
     }
     // The packaged-EXE smoke test also exercises the second WebView. Ordinary
     // users still open settings themselves; this branch never runs by default.
-    if window.label()=="main" && std::env::var_os("KUROCAT_STARTUP_SMOKE_DIR").is_some(){
+    if window.label()=="main" && std::env::var_os("TAPPET_STARTUP_SMOKE_DIR").is_some(){
         static ONCE:AtomicBool=AtomicBool::new(false);
         if !ONCE.swap(true,Ordering::SeqCst){
             std::thread::spawn(move||{
@@ -374,7 +374,7 @@ fn save_window_pos(app: AppHandle, state: State<'_, AppState>) {
             s.y = Some(pos.y);
             s.display_pin=None;
             save_settings(&s);
-            let _=app.emit("kuro-settings",s.clone());
+            let _=app.emit("tappet-settings",s.clone());
         }
     }
 }
@@ -434,7 +434,7 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
         save_settings(&s);
         s.clone()
     };
-    let _ = app.emit("kuro-settings", updated);
+    let _ = app.emit("tappet-settings", updated);
 }
 
 pub fn reload_and_emit_all(app: &AppHandle) {
@@ -468,8 +468,8 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         }
     }
 
-    let _ = app.emit("kuro-cats", cats);
-    let _ = app.emit("kuro-settings", disk_settings);
+    let _ = app.emit("tappet-cats", cats);
+    let _ = app.emit("tappet-settings", disk_settings);
 }
 
 fn file_mtime(path: &std::path::Path) -> Option<SystemTime> {
@@ -513,7 +513,7 @@ pub fn apply_scale_and_save(app: &AppHandle, scale: f64) {
         save_settings(&s);
         s.clone()
     };
-    let _ = app.emit("kuro-settings", updated);
+    let _ = app.emit("tappet-settings", updated);
 }
 
 pub fn apply_keyboard_layout_and_save(app: &AppHandle, layout: &str) {
@@ -533,7 +533,7 @@ pub fn apply_keyboard_layout_and_save(app: &AppHandle, layout: &str) {
         save_settings(&s);
         s.clone()
     };
-    let _ = app.emit("kuro-settings", updated);
+    let _ = app.emit("tappet-settings", updated);
 }
 
 pub fn apply_keyboard_orientation_and_save(app: &AppHandle, orientation: &str) {
@@ -545,7 +545,7 @@ pub fn apply_keyboard_orientation_and_save(app: &AppHandle, orientation: &str) {
         save_settings(&s);
         s.clone()
     };
-    let _ = app.emit("kuro-settings", updated);
+    let _ = app.emit("tappet-settings", updated);
 }
 
 pub fn reset_window_position(app: &AppHandle) {
@@ -968,7 +968,7 @@ pub fn win_restart_as_admin(app:AppHandle){
         })();
         if let Err(e)=outcome{
             startup_note(&format!("admin-restart-failed: {e}"));
-            let _=app.emit("kuro-admin-restart-failed",format!("{e}；原本桌寵仍在執行。"));
+            let _=app.emit("tappet-admin-restart-failed",format!("{e}；原本桌寵仍在執行。"));
         }
         PENDING.store(false,Ordering::Release);
     });
@@ -1104,7 +1104,7 @@ fn start_hit_test_loop(
             if resumed{
                 input_hook::reset_after_system_resume();
                 last_render_visible=None;last_ignore=None;last_cursor=(i32::MIN,i32::MIN);
-                let _=app.emit_to("main","kuro-system-resume",());
+                let _=app.emit_to("main","tappet-system-resume",());
                 startup_note("system-resume-input-reset");
             }
 
@@ -1113,7 +1113,7 @@ fn start_hit_test_loop(
             let render_visible=!paused_guard.load(Ordering::Relaxed)&&win.is_visible().unwrap_or(true);
             if last_render_visible!=Some(render_visible){
                 last_render_visible=Some(render_visible);
-                let _=app.emit_to("main","kuro-render-visible",render_visible);
+                let _=app.emit_to("main","tappet-render-visible",render_visible);
                 last_ignore=None;
                 last_cursor=(i32::MIN,i32::MIN);
             }
@@ -1291,7 +1291,7 @@ fn start_hit_test_loop(
                 last_alt_override = alt_override;
                 last_effective_locked = effective_locked;
                 let _ = app.emit(
-                    "kuro-cursor",
+                    "tappet-cursor",
                     WindowCursorInfo {
                         rel_x: pet_rx,
                         rel_y: pet_ry,
@@ -1352,6 +1352,8 @@ pub fn run() {
     #[cfg(target_os="linux")]
     linux_display::configure();
     let mut initial_settings = load_settings();
+    // Refresh the startup entry to the renamed executable if enabled.
+    if initial_settings.autostart { if let Err(e) = set_windows_autostart(true) { startup_note(&format!("autostart migration failed: {e}")); } }
     // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {
         initial_settings.click_through_locked = false;
@@ -1427,13 +1429,13 @@ pub fn run() {
             if let Err(e)=obs::sync(&handle,s.obs_enabled){
                 eprintln!("{e}"); let mut config=settings_for_setup.lock().unwrap();config.obs_enabled=false;save_settings(&config);
             }
-            for (native,event) in [("kuro-settings","settings"),("kuro-cats","cats"),("kuro-cursor","cursor")] {
+            for (native,event) in [("tappet-settings","settings"),("tappet-cats","cats"),("tappet-cursor","cursor")] {
                 handle.listen(native,move|ev|obs::broadcast(event,ev.payload()));
             }
             if let (Some(pin),Some(win))=(s.display_pin.as_deref(),handle.get_webview_window("main")){let _=displays::place(&win,pin);}
             displays::watch(handle.clone());
             game_detect::start_game_detection_watcher(handle.clone(),settings_for_setup.clone(),paused_for_setup.clone());
-            handle.listen("kuro-game-active", |ev| { if let Ok(data)=serde_json::from_str::<serde_json::Value>(ev.payload()){obs::broadcast("game",if data.get("active").and_then(|v|v.as_bool())==Some(true){"true"}else{"false"});} });
+            handle.listen("tappet-game-active", |ev| { if let Ok(data)=serde_json::from_str::<serde_json::Value>(ev.payload()){obs::broadcast("game",if data.get("active").and_then(|v|v.as_bool())==Some(true){"true"}else{"false"});} });
             startup_note("main-window-created");
             tray::setup_tray(&handle, &s)?;
             startup_note("tray-created");
@@ -1470,25 +1472,25 @@ pub fn run() {
                     let keys: &[u32] = &[0x46, 0x53, 0x41, 0x45, 0x20, 0xA0, 0x4B];
                     for &vk in keys {
                         let _ = demo_handle.emit(
-                            "kuro-input",
+                            "tappet-input",
                             serde_json::json!({ "kind": "keyDown", "vk": vk, "scan": 0, "repeat": false }),
                         );
                         std::thread::sleep(Duration::from_millis(100));
                         let _ = demo_handle.emit(
-                            "kuro-input",
+                            "tappet-input",
                             serde_json::json!({ "kind": "keyUp", "vk": vk, "scan": 0 }),
                         );
                     }
                     let _ = demo_handle.emit(
-                        "kuro-input",
+                        "tappet-input",
                         serde_json::json!({ "kind": "mouseMove", "x": 400, "y": 400, "nx": 0.25, "ny": 0.4 }),
                     );
                     let _ = demo_handle.emit(
-                        "kuro-input",
+                        "tappet-input",
                         serde_json::json!({ "kind": "mouseDown", "button": "left" }),
                     );
                     let _ = demo_handle.emit(
-                        "kuro-input",
+                        "tappet-input",
                         serde_json::json!({ "kind": "keyDown", "vk": 0x4B, "scan": 0, "repeat": false }),
                     );
                 });
@@ -1548,7 +1550,7 @@ mod windows_zorder_tests {
     #[test]
     fn detects_and_recovers_topmost_zorder_without_stealing_focus() {
         let class_name: Vec<u16> = "STATIC\0".encode_utf16().collect();
-        let title: Vec<u16> = "KuroCatZOrderTest\0".encode_utf16().collect();
+        let title: Vec<u16> = "TapPetZOrderTest\0".encode_utf16().collect();
         unsafe {
             let hinst = GetModuleHandleW(std::ptr::null());
             let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;

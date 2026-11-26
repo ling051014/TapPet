@@ -49,7 +49,7 @@ export const TABBY_FLANK_GLSL=TABBY_FLANKS.map(m=>{
   return 'band=max(band,softCurve(vec2(ang,p.y),'+[v2(start,y),v2(start-(start-end)*.23,y-dy*.15),v2(start-(start-end)*.71,y-dy*.66),v2(end,y-dy)].join(',')+','+n(m.width/90)+')*'+n(m.opacity)+');';
 }).join('\n');
 
-// Catta v1.1 paintCoat 葉狀筆觸：原始雙二次曲線，保留 KuroCat-TW 原有輪廓及淡出。
+// Catta v1.1 paintCoat 葉狀筆觸：原始雙二次曲線，保留 TapPet 原有輪廓及淡出。
 // Copyright (c) 2026 heavenambulance123 (Catta), https://github.com/heavenambulance123/Catta
 export function traceCattaLeaf(g:CanvasRenderingContext2D,x0:number,y0:number,x1:number,y1:number,thickness:number){
   const mx=(x0+x1)/2,my=(y0+y1)/2,len=Math.max(1e-6,Math.hypot(x1-x0,y1-y0));

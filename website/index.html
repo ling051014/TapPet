@@ -9,13 +9,13 @@
   <meta property="og:title" content="TapPet｜互動式桌寵">
   <meta property="og:description" content="陪你打字，也陪你發呆。">
   <meta property="og:type" content="website">
-  <link rel="icon" href="/kurocat/assets/favicon.ico" sizes="any">
-  <link rel="icon" href="/kurocat/assets/kurocat-logo.svg" type="image/svg+xml" sizes="any">
-  <link rel="apple-touch-icon" href="/kurocat/assets/apple-touch-icon.png">
+  <link rel="icon" href="/tappet/assets/favicon.ico" sizes="any">
+  <link rel="icon" href="/tappet/assets/tappet-logo.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/tappet/assets/apple-touch-icon.png">
   <script>
     // 首次造訪使用淺色；在樣式載入前套用手動儲存的偏好，避免閃爍。
     try {
-      if (localStorage.getItem('kurocat-tw-site-theme') === 'dark') {
+      if ((localStorage.getItem('tappet-site-theme') ?? localStorage.getItem('kurocat-tw-site-theme')) === 'dark') {
         document.documentElement.dataset.theme = 'dark';
         document.querySelector('meta[name="theme-color"]').content = '#13141a';
       }
@@ -28,7 +28,7 @@
   <header class="global-nav">
     <div class="nav-inner">
       <a class="brand-current" href="#top">
-        <img src="/kurocat/assets/kurocat-logo.svg" alt="" width="36" height="36">
+        <img src="/tappet/assets/tappet-logo.svg" alt="" width="36" height="36">
         <span class="brand-text"><strong>TapPet</strong><small>by L1nG</small></span>
       </a>
       <nav class="nav-links" aria-label="主要導覽">
@@ -63,7 +63,7 @@
             </div>
           </div>
         <div class="canvas-viewport backdrop-light" id="canvas-viewport">
-          <canvas id="kurocat-canvas" aria-label="TapPet 即時互動畫布"></canvas>
+          <canvas id="tappet-canvas" aria-label="TapPet 即時互動畫布"></canvas>
           <div class="stage-hint" id="stage-hint">
             <span>鍵盤輸入</span>
             <span>滑鼠操作</span>

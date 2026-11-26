@@ -2,7 +2,7 @@
  * Catta v1.1 cat3d.js：原始角色 buildBody、applyShape 與耳朵曲面的 TypeScript 適配。
  * Copyright (c) 2026 heavenambulance123 (Catta)
  * https://github.com/heavenambulance123/Catta
- * 場景尺度換算、封閉網格與 KuroCat-TW 接合為本專案適配。
+ * 場景尺度換算、封閉網格與 TapPet 接合為本專案適配。
  */
 import * as THREE from 'three';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));

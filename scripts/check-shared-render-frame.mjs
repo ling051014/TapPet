@@ -8,11 +8,11 @@ try{
   const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:dpr});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(m.text()))errors.push(m.text());});
-  const url='http://127.0.0.1:5173/kurocat/__shared-frame';
+  const url='http://127.0.0.1:5173/tappet/__shared-frame';
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div id="viewport" style="position:relative;width:100vw;height:100vh"><canvas id="pet" style="width:100%;height:100%"></canvas></div></body></html>'}));
   await page.goto(url);
   const result=await page.evaluate(async({embedded})=>{
-   const {RendererHost}=await import('/kurocat/src/previewExport.ts');
+   const {RendererHost}=await import('/tappet/src/previewExport.ts');
    const canvas=document.querySelector('#pet'),viewport=document.querySelector('#viewport');
    const host=new RendererHost(canvas,{embedded}),o=host.original,checks=[],shots={};
    const need=(ok,msg)=>{if(!ok)throw Error(msg);};

@@ -113,7 +113,7 @@ pub fn reset_after_system_resume(){
     #[cfg(windows)]
     {
         let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
-        if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_KURO_PAUSE_TOGGLE,0,0);}}
+        if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}}
     }
     #[cfg(target_os="macos")]
     macos_hook::request_reconnect_without_prompt();
@@ -132,7 +132,7 @@ pub fn set_password_privacy_active(active: bool) {
 #[cfg(windows)]
 static WIN_HOOK_TID: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
-const WM_KURO_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP 訊息偏移量 +7
+const WM_TAPPET_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP 訊息偏移量 +7
 #[cfg(windows)]
 static RAW_KEYBOARD_ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
@@ -196,7 +196,7 @@ pub fn set_hooks_paused(paused: bool) {
             unsafe {
                 windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
                     tid,
-                    WM_KURO_PAUSE_TOGGLE,
+                    WM_TAPPET_PAUSE_TOGGLE,
                     paused as usize,
                     0,
                 );
@@ -263,7 +263,7 @@ impl KeyDeduplicator {
 }
 
 /// 將 USB HID 使用代碼（用途頁 0x07，鍵盤／數字鍵盤）轉成
-/// KuroCat 前端鍵盤配置使用的 Windows 虛擬按鍵代碼
+/// TapPet 前端鍵盤配置使用的 Windows 虛擬按鍵代碼
 #[allow(dead_code)]
 pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
     let vk = match usage {
@@ -365,7 +365,7 @@ pub fn start_global_hooks(app: AppHandle) {
         let btn_index = |btn: &str| match btn {
             "left" => Some(0usize), "right" => Some(1), "middle" => Some(2), _ => None
         };
-        let emit = |ev: InputEvent| { crate::obs::broadcast_input(&ev); let _ = app.emit("kuro-input", ev); };
+        let emit = |ev: InputEvent| { crate::obs::broadcast_input(&ev); let _ = app.emit("tappet-input", ev); };
         loop {
             let timeout=if pending_mouse.is_some(){Duration::from_millis(16).saturating_sub(last_mouse_emit.elapsed())}else{Duration::from_millis(150)};
             let msg = match rx.recv_timeout(timeout) {
@@ -699,7 +699,7 @@ fn registered_raw_target(hwnd:windows_sys::Win32::Foundation::HWND,usage:u16)->b
 fn raw_window()->windows_sys::Win32::Foundation::HWND{
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW,RegisterClassW,WNDCLASSW,HWND_MESSAGE};
-    let class:Vec<u16>="KuroCatTwRawInputReceiver".encode_utf16().chain(Some(0)).collect();
+    let class:Vec<u16>="TapPetRawInputReceiver".encode_utf16().chain(Some(0)).collect();
     unsafe{
         let hmod=GetModuleHandleW(std::ptr::null());
         let mut wc:WNDCLASSW=std::mem::zeroed();
@@ -803,7 +803,7 @@ unsafe extern "system" fn raw_input_window_proc(
                 let _=tx.send(RawHookMsg::ResetDevices);
                 if msg==0x02B1&&matches!(wparam,1|3|5|8){
                     let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
-                    if tid!=0{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_KURO_PAUSE_TOGGLE,0,0);}
+                    if tid!=0{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}
                 }
             }else if msg==WM_INPUT{
                 // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
@@ -903,7 +903,7 @@ fn run_windows_hook_loop() {
         configure(HOOKS_PAUSED.load(Ordering::SeqCst));
         let mut msg:MSG=std::mem::zeroed();
         while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{
-            if msg.message==WM_KURO_PAUSE_TOGGLE{
+            if msg.message==WM_TAPPET_PAUSE_TOGGLE{
                 configure(HOOKS_PAUSED.load(Ordering::SeqCst));
             }else{
                 DispatchMessageW(&msg);
@@ -1282,7 +1282,7 @@ pub mod macos_hook {
             "未執行（需輸入監控權限）"
         };
         let tip = if !st.accessibility || !st.input_monitoring {
-            "若系統設定裡開關亮著但這裡顯示「未生效」，說明更新版本後系統快取過期：請在「輔助功能」和「輸入監控」中選中 KuroCat 點左下角「-」號刪除，再點「+」號重新新增並重啟。"
+            "若系統設定裡開關亮著但這裡顯示「未生效」，說明更新版本後系統快取過期：請在「輔助功能」和「輸入監控」中選中 TapPet 點左下角「-」號刪除，再點「+」號重新新增並重啟。"
         } else if st.key_events_received == 0 {
             "權限均已生效！請先隨便敲幾下鍵盤測試；若使用 Karabiner-Elements 仍無響應，可點選系統匣「重新連線鍵盤監聽」。"
         } else {
@@ -1298,7 +1298,7 @@ pub mod macos_hook {
             .replace('"', "\\\"")
             .replace('\n', "\\n");
         let script = format!(
-            "display dialog \"{}\" with title \"KuroCat 鍵盤監聽診斷\" buttons {{\"確定\"}} default button \"確定\"",
+            "display dialog \"{}\" with title \"TapPet 鍵盤監聽診斷\" buttons {{\"確定\"}} default button \"確定\"",
             escaped
         );
         let _ = std::process::Command::new("osascript")
@@ -1920,7 +1920,7 @@ pub mod macos_hook {
 
 // Linux XRecord and evdev-keycode mapping adapted from qianyiai/kurocat main@4bd3893 (MIT).
 /// Maps Linux evdev keycodes (`<linux/input-event-codes.h>`, also X11 evdev keycode - 8)
-/// to Windows VK codes used by the KuroCat frontend keyboard layout.
+/// to Windows VK codes used by the TapPet frontend keyboard layout.
 #[allow(dead_code)]
 pub fn linux_evdev_to_vk(code: u16) -> Option<u32> {
     let vk = match code {

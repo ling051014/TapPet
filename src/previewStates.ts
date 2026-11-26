@@ -1,6 +1,6 @@
 /**
  * 單一權威狀態清單：README 獨立 JPG、網站展示及引擎預覽共用。
- * 新增已實作互動時，請在此登錄並於 KuroCatEngine.renderStatePreview 補上對應模擬。
+ * 新增已實作互動時，請在此登錄並於 TapPetEngine.renderStatePreview 補上對應模擬。
  * 圖片產生器會依清單長度計算排版，絕不寫死「六態」或「九態」。
  */
 export const PREVIEW_STATES = [

@@ -1,4 +1,4 @@
-import brandLogo from '../website/public/assets/kurocat-logo.svg?url';
+import brandLogo from '../website/public/assets/tappet-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {mountKeyboardColorControls} from './keyboardColorControls';
 import {catAvatar} from './catAvatar';
@@ -82,7 +82,7 @@ interface UpdateProgressEvent {
 }
 
 let appVersion = '0.1.2';
-const buildCommit = String(import.meta.env.VITE_KUROCAT_BUILD_SHA || '').slice(0, 7);
+const buildCommit = String(import.meta.env.VITE_TAPPET_BUILD_SHA || '').slice(0, 7);
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = null;
@@ -530,10 +530,10 @@ async function bootstrap(): Promise<void> {
   }else{
     engine?.start();
     let visibilityEventSeen=false;
-    await listen<boolean>('kuro-render-visible',ev=>{visibilityEventSeen=true;applyRenderVisibility(ev.payload);});
+    await listen<boolean>('tappet-render-visible',ev=>{visibilityEventSeen=true;applyRenderVisibility(ev.payload);});
     const visible=await invoke<boolean>('get_render_visibility').catch(()=>true);
     if(!visibilityEventSeen)applyRenderVisibility(visible);
-    await listen('kuro-system-resume',()=>{
+    await listen('tappet-system-resume',()=>{
       if(!engine)return;
       engine.stop();engine.clearHeldInputs();
       if(renderVisible){engine.resize();engine.start();}
@@ -541,11 +541,11 @@ async function bootstrap(): Promise<void> {
   }
   type GameStatus={active:boolean;gameName?:string|null;needsAdmin?:boolean};
   const applyGame=(p:GameStatus)=>{if(gameName!==p.gameName)adminHintDismissed=false;gameActive=Boolean(p.active);gameName=p.gameName??null;gameNeedsAdmin=Boolean(p.needsAdmin);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};
-  await listen<GameStatus>('kuro-game-active',ev=>applyGame(ev.payload));
+  await listen<GameStatus>('tappet-game-active',ev=>applyGame(ev.payload));
   applyGame(await invoke<GameStatus>('get_game_status').catch(()=>({active:false})));
   if(isSettingsWindow){
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
-    await listen<string>('kuro-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
+    await listen<string>('tappet-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
     const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
@@ -585,7 +585,7 @@ async function bootstrap(): Promise<void> {
     if(isSettingsWindow)showSettingsStartupError(err);else console.error('Failed to load settings or cats:', err);
   }
 
-  await listen<UpdateProgressEvent>('kuro-update-status', (ev) => {
+  await listen<UpdateProgressEvent>('tappet-update-status', (ev) => {
     handleUpdateProgressEvent(ev.payload, false);
   });
 
@@ -642,14 +642,14 @@ async function bootstrap(): Promise<void> {
   }
 
   // 實際桌寵視窗即時套用，不在設定視窗建立另一隻貓，也不等待 change。
-  if(!isSettingsWindow)await listen<{scale:number;committed:boolean}>('kuro-scale-preview',ev=>{
+  if(!isSettingsWindow)await listen<{scale:number;committed:boolean}>('tappet-scale-preview',ev=>{
     const {scale,committed}=ev.payload;
     mainPreviewScale=committed?null:scale;
     if(committed)settings.scale=scale;
     engine?.setRenderScale(scale);
   });
 
-  await listen<AppSettings>('kuro-settings', (ev) => {
+  await listen<AppSettings>('tappet-settings', (ev) => {
     const prevLock = lastKnownLockState;
     settings = ev.payload;
     lastKnownLockState = settings.clickThroughLocked;
@@ -663,7 +663,7 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  await listen<CatSkinConfig[]>('kuro-cats', (ev) => {
+  await listen<CatSkinConfig[]>('tappet-cats', (ev) => {
     if (Array.isArray(ev.payload) && ev.payload.length > 0) {
       catList = ev.payload;
       syncMenuUI();
@@ -672,10 +672,10 @@ async function bootstrap(): Promise<void> {
 
   // Subscribe before the snapshot to avoid overriding a newer native privacy transition.
   let privacyEventSeen=false;
-  await listen<boolean>('kuro-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));});
+  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));});
   const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
   if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
-  await listen<InputEvent>('kuro-input', (ev) => {
+  await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
     if(isSettingsWindow){
@@ -721,7 +721,7 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  await listen<WindowCursorInfo>('kuro-cursor', (ev) => {
+  await listen<WindowCursorInfo>('tappet-cursor', (ev) => {
     if(isSettingsWindow||!renderVisible)return;
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);

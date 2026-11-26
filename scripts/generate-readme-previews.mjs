@@ -12,14 +12,14 @@ try{
  const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(m.text()))errors.push(m.text());});
- const url='http://127.0.0.1:5173/kurocat/__readme-previews';
+ const url='http://127.0.0.1:5173/tappet/__readme-previews';
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"></body></html>'}));
  await page.goto(url);await page.evaluate(()=>document.fonts.ready);
  const manifest=[];
  for(const [skin,stem] of cats){
   for(const mode of ['2d','3d']){
    const result=await page.evaluate(async({skin,mode})=>{
-    const {exportPreviewSheet,exportPreviewSheet3D}=await import('/kurocat/src/previewExport.ts');
+    const {exportPreviewSheet,exportPreviewSheet3D}=await import('/tappet/src/previewExport.ts');
     const result=mode==='3d'?await exportPreviewSheet3D(skin):exportPreviewSheet(skin);
     if(!result.dataUrl.startsWith('data:image/jpeg;base64,'))throw Error('無法產生 JPG');
     const img=new Image();img.src=result.dataUrl;await img.decode();

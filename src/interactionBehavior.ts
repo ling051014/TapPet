@@ -21,7 +21,7 @@ export interface InteractionState {
 
 /**
  * 將原生鍵盤、滑鼠與撫摸訊號協調成貓咪的行為狀態。
- * 參考 chanke17/KuroCat 的 CatPhysics 狀態機，保留原有 KuroCat-TW 的外型及事件介面。
+ * 參考 chanke17/KuroCat 的 CatPhysics 狀態機，保留原有 TapPet 的外型及事件介面。
  * 不記錄輸入文字，只在記憶體中暫存目前按住的虛擬鍵碼。
  */
 export class InteractionBehavior {

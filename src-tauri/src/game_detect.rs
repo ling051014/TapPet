@@ -1,4 +1,4 @@
-//! Lightweight, anti-cheat-safe automatic game detector for KuroCat gaming headphones.
+//! Lightweight, anti-cheat-safe automatic game detector for TapPet gaming headphones.
 //!
 //! - Read-only foreground window/executable metadata query ONLY (never injects DLLs, never opens
 //!   game memory, uses `PROCESS_QUERY_LIMITED_INFORMATION` on Windows).
@@ -41,8 +41,10 @@ pub fn should_suggest_admin(exe:&str,game:bool,target_elevated:bool,self_elevate
 /// Known non-game apps (browsers, video players, office, chat, IDEs, streaming tools) that must
 /// NEVER trigger gaming headphones even when playing fullscreen video or running hardware acceleration.
 const EXCLUDED_EXES: &[&str] = &[
+    "tappet.exe",
+    "kurocat-tw.exe",
     "kurocat.exe",
-    "kuro-cat-pet.exe",
+    "tappet-cat-pet.exe",
     "explorer.exe",
     "searchhost.exe",
     "shellexperiencehost.exe",
@@ -362,6 +364,7 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
         || bid.contains("obsproject")
         || bid.contains("videolan.vlc")
         || bid.contains("iina")
+        || bid.contains("tappet")
         || bid.contains("kurocat")
     {
         return None;
@@ -407,7 +410,7 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
 }
 
 /// Starts a super-lightweight background watcher that detects active PC games when
-/// adaptive performance or automatic headphones are enabled, emitting `kuro-game-active` to the frontend and OBS.
+/// adaptive performance or automatic headphones are enabled, emitting `tappet-game-active` to the frontend and OBS.
 pub fn start_game_detection_watcher(
     app: AppHandle,
     _settings: Arc<Mutex<AppSettings>>,
@@ -436,7 +439,7 @@ pub fn start_game_detection_watcher(
                     if let Ok(mut name)=GAME_NAME.lock(){*name=None;}
                     GAME_ACTIVE.store(false, Ordering::Relaxed);
                     let _ = app.emit(
-                        "kuro-game-active",
+                        "tappet-game-active",
                         GameActivePayload {
                             active: false,
                             game_name: None,needs_admin:false,
@@ -465,7 +468,7 @@ pub fn start_game_detection_watcher(
                     if let Ok(mut name)=GAME_NAME.lock(){*name=Some(game_name.clone());}
                     GAME_ACTIVE.store(true, Ordering::Relaxed);
                     let _ = app.emit(
-                        "kuro-game-active",
+                        "tappet-game-active",
                         GameActivePayload {
                             active: true,
                             game_name: Some(game_name),needs_admin,
@@ -473,7 +476,7 @@ pub fn start_game_detection_watcher(
                     );
                 }
             } else if active {
-                if active_needs_admin{active_needs_admin=false;NEEDS_ADMIN.store(false,Ordering::Relaxed);let _=app.emit("kuro-game-active",current_status());}
+                if active_needs_admin{active_needs_admin=false;NEEDS_ADMIN.store(false,Ordering::Relaxed);let _=app.emit("tappet-game-active",current_status());}
                 clear_streak = clear_streak.saturating_add(1);
                 if clear_streak >= CLEAR_GRACE_TICKS {
                     active = false;
@@ -482,7 +485,7 @@ pub fn start_game_detection_watcher(
                     if let Ok(mut name)=GAME_NAME.lock(){*name=None;}
                     GAME_ACTIVE.store(false, Ordering::Relaxed);
                     let _ = app.emit(
-                        "kuro-game-active",
+                        "tappet-game-active",
                         GameActivePayload {
                             active: false,
                             game_name: None,needs_admin:false,

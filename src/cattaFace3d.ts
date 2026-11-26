@@ -2,7 +2,7 @@
  * Catta v1.1 cat3d.js：makePatch、onHead、fillPatch、眼瞼及瞳孔的 TypeScript 適配。
  * Copyright (c) 2026 heavenambulance123 (Catta)
  * https://github.com/heavenambulance123/Catta
- * 保留 KuroCat-TW 色票、輸入、隱私與動畫狀態管理。
+ * 保留 TapPet 色票、輸入、隱私與動畫狀態管理。
  */
 import * as THREE from 'three';
 import type {FurPalette3D} from './furShader3d';

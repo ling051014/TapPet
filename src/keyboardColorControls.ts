@@ -2,14 +2,14 @@ import {
   DEFAULT_KEYBOARD_COLORS, KEYBOARD_COLOR_FIELDS, KEYBOARD_PRESETS,
   isKeyboardBreathing, keyboardColorsEqual, normalizeKeyboardColors, type KeyboardColors,
 } from './keyboardColors';
-import { KuroCatEngine } from './catEngine';
+import { TapPetEngine } from './catEngine';
 
 const thumbnails=new Map<string,string>();
-let snapshot:KuroCatEngine|undefined;
+let snapshot:TapPetEngine|undefined;
 function preview(colors:KeyboardColors):string{
   const key=JSON.stringify(colors),cached=thumbnails.get(key);
   if(cached)return cached;
-  snapshot??=new KuroCatEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
+  snapshot??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
   const src=snapshot.captureKeyboardPreview(colors);
   if(thumbnails.size>=32)thumbnails.delete(thumbnails.keys().next().value!);
   thumbnails.set(key,src);
@@ -105,7 +105,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
     if(document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches||!rgbCard.getClientRects().length)return;
     frame=(frame+1)%56;
     let src=frames.get(frame);
-    if(!src){snapshot??=new KuroCatEngine(document.createElement('canvas'),{embedded:true,snapshot:true});src=snapshot.captureKeyboardPreview(rgb.colors,frame*8.4/56);frames.set(frame,src);}
+    if(!src){snapshot??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});src=snapshot.captureKeyboardPreview(rgb.colors,frame*8.4/56);frames.set(frame,src);}
     rgbImage.src=src;
     if(!panel.hidden&&image.classList.contains('is-breathing'))image.src=src;
   },150);

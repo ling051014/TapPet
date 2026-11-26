@@ -105,7 +105,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         calico: 0,
         tuxedo: 0,
         points: 0,
-        // Subtle dark slate inner ear scoop in 3D mode (like kurocat-icon.png), pure black in 2D flat mode
+        // Subtle dark slate inner ear scoop in 3D mode (like tappet-icon.png), pure black in 2D flat mode
         innerAmt: is3D ? 0.42 : 0,
         shade: is3D ? 1.0 : 0,
         paw: '#0e0e11',

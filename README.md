@@ -111,7 +111,7 @@ Windows 使用原生 Raw Input（背景鍵鼠裝置事件），不依賴桌寵�
 
 ```bash
 git clone https://github.com/ling051014/KuroCat-TW.git
-cd KuroCat-TW
+cd KuroCat-TW  # 儲存庫更名後改為 cd TapPet
 npm ci
 npm run tauri:dev
 ```
@@ -122,7 +122,7 @@ npm run tauri:dev
 npm run dev -- --config vite.web.config.ts
 ```
 
-使用終端機顯示的本機網址開啟 `/kurocat/`。網頁只會回應瀏覽器內的鍵鼠操作。
+使用終端機顯示的本機網址開啟 `/tappet/`。網頁只會回應瀏覽器內的鍵鼠操作。
 
 建置：
 

@@ -198,7 +198,7 @@ impl Default for AppSettings {
     }
 }
 
-pub fn app_data_dir() -> PathBuf {
+pub(crate) fn legacy_app_data_dir() -> PathBuf {
     #[cfg(windows)]
     {
         let base = std::env::var("APPDATA")
@@ -221,6 +221,59 @@ pub fn app_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
         home.join(".config").join("kuro-cat-pet")
+    }
+}
+
+// Copy known user data once, preserving the old directory for rollback.
+fn migrate_data_files(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<()> {
+    if !old.is_dir() { return Ok(()); }
+    fs::create_dir_all(new)?;
+    for name in ["settings.json", "cats.json"] {
+        let src = old.join(name);
+        let dst = new.join(name);
+        if !src.is_file() || dst.exists() { continue; }
+        let tmp = new.join(format!(".{name}.migration-{}", std::process::id()));
+        fs::copy(&src, &tmp)?;
+        // A hard link publishes the complete copy without overwriting existing data.
+        let result = fs::hard_link(&tmp, &dst);
+        let _ = fs::remove_file(&tmp);
+        if let Err(e) = result { if !dst.exists() { return Err(e); } }
+    }
+    Ok(())
+}
+
+pub fn app_data_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let old = legacy_app_data_dir();
+        let new = old.with_file_name("tappet");
+        if let Err(e) = migrate_data_files(&old, &new) {
+            eprintln!("TapPet settings migration failed: {e}");
+            return old;
+        }
+        new
+    }).clone()
+}
+
+#[cfg(test)]
+mod migration_tests {
+    #[test]
+    fn copies_legacy_data_without_overwriting_new_settings() {
+        let root = std::env::temp_dir().join(format!("tappet-migration-test-{}", std::process::id()));
+        let old = root.join("old");
+        let new = root.join("new");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("settings.json"), "old").unwrap();
+        std::fs::write(old.join("cats.json"), "cats").unwrap();
+        super::migrate_data_files(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(new.join("settings.json")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(new.join("cats.json")).unwrap(), "cats");
+        std::fs::write(new.join("settings.json"), "new").unwrap();
+        super::migrate_data_files(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(new.join("settings.json")).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(old.join("settings.json")).unwrap(), "old");
+        let _ = std::fs::remove_dir_all(root);
     }
 }
 
@@ -274,7 +327,8 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     }
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    let value_name = to_wide("KuroCat-TW");
+    let value_name = to_wide("TapPet");
+    let legacy_name = to_wide("KuroCat-TW");
 
     unsafe {
         let mut hkey: HKEY = std::ptr::null_mut();
@@ -315,6 +369,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
             Ok(())
         };
 
+        if result.is_ok() { let _ = RegDeleteValueW(hkey, legacy_name.as_ptr()); }
         RegCloseKey(hkey);
         result
     }
@@ -324,7 +379,8 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     let home = std::env::var("HOME").map_err(|e| e.to_string())?;
     let agents_dir = PathBuf::from(home).join("Library").join("LaunchAgents");
-    let plist_path = agents_dir.join("com.l1ng.kurocat.tw.plist");
+    let plist_path = agents_dir.join("com.l1ng.tappet.plist");
+    let legacy = agents_dir.join("com.l1ng.kurocat.tw.plist");
 
     if enabled {
         fs::create_dir_all(&agents_dir).map_err(|e| e.to_string())?;
@@ -338,7 +394,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.l1ng.kurocat.tw</string>
+    <string>com.l1ng.tappet</string>
     <key>ProgramArguments</key>
     <array>
         <string>{}</string>
@@ -350,8 +406,11 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 "#,
             exe
         );
-        fs::write(plist_path, plist).map_err(|e| e.to_string())
+        fs::write(plist_path, plist).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(legacy);
+        Ok(())
     } else {
+        let _ = fs::remove_file(legacy);
         if plist_path.exists() {
             let _ = fs::remove_file(plist_path);
         }
@@ -378,8 +437,8 @@ fn desktop_exec_quote(exe:&str)->Result<String,String>{
 pub fn set_windows_autostart(enabled:bool)->Result<(),String>{
     let config=std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from)
         .filter(|p|p.is_absolute()).or_else(||std::env::var_os("HOME").map(|h|PathBuf::from(h).join(".config"))).ok_or("找不到使用者設定目錄")?;
-    let dir=config.join("autostart");let file=dir.join("com.l1ng.kurocat.tw.desktop");
-    if !enabled{return match fs::remove_file(file){Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.to_string())};}
+    let dir=config.join("autostart");let file=dir.join("com.l1ng.tappet.desktop");let legacy=dir.join("com.l1ng.kurocat.tw.desktop");
+    if !enabled{let _=fs::remove_file(legacy);return match fs::remove_file(file){Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.to_string())};}
     let exe=match std::env::var_os("APPIMAGE"){
         Some(path)=>PathBuf::from(path),
         None=>std::env::current_exe().map_err(|e|e.to_string())?,
@@ -387,7 +446,8 @@ pub fn set_windows_autostart(enabled:bool)->Result<(),String>{
     if !exe.is_absolute()||!exe.is_file(){return Err("找不到持久的執行檔路徑".into());}
     let exec=desktop_exec_quote(exe.to_str().ok_or("執行檔路徑不是 UTF-8")?)?;
     fs::create_dir_all(dir).map_err(|e|e.to_string())?;
-    fs::write(file,format!("[Desktop Entry]\nType=Application\nName=TapPet\nExec={exec}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")).map_err(|e|e.to_string())
+    fs::write(file,format!("[Desktop Entry]\nType=Application\nName=TapPet\nExec={exec}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")).map_err(|e|e.to_string())?;
+    let _=fs::remove_file(legacy);Ok(())
 }
 #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
 pub fn set_windows_autostart(_enabled:bool)->Result<(),String>{Err("此平台尚不支援開機啟動".into())}

@@ -286,7 +286,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
     let pause_guard_for_click = pause_guard.clone();
 
-    TrayIconBuilder::with_id("kuro-tray")
+    TrayIconBuilder::with_id("tappet-tray")
         .icon(icon)
         .tooltip(default_tray_tooltip())
         .menu(&menu)
@@ -343,7 +343,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                             .store(false, std::sync::atomic::Ordering::SeqCst);
                         crate::input_hook::set_hooks_paused(false);
                         let _ = pause_guard.set_checked(false);
-                        if let Some(tray) = app.tray_by_id("kuro-tray") {
+                        if let Some(tray) = app.tray_by_id("tappet-tray") {
                             let _ = tray.set_tooltip(Some(default_tray_tooltip()));
                         }
                         if let Some(win) = app.get_webview_window("main") {
@@ -374,7 +374,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         .store(next, std::sync::atomic::Ordering::SeqCst);
                     crate::input_hook::set_hooks_paused(next);
                     let _ = pause_guard.set_checked(next);
-                    if let Some(tray) = app.tray_by_id("kuro-tray") {
+                    if let Some(tray) = app.tray_by_id("tappet-tray") {
                         let tip = if next {
                             "TapPet（已暫停監聽 · 反作弊護航中）"
                         } else {
@@ -406,7 +406,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let locked = s.click_through_locked;
                     crate::config::save_settings(&s);
                     let _ = click_through.set_checked(locked);
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "key_bubbles" => {
                     let mut s = state.settings.lock().unwrap();
@@ -414,7 +414,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let enabled = s.show_key_bubbles;
                     crate::config::save_settings(&s);
                     let _ = key_bubbles.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "privacy_guard" => {
                     let mut s = state.settings.lock().unwrap();
@@ -422,7 +422,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let enabled = s.privacy_password_guard;
                     crate::config::save_settings(&s);
                     let _ = privacy_guard.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "sound_toggle" => {
                     let mut s = state.settings.lock().unwrap();
@@ -430,7 +430,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let enabled = s.sound_enabled;
                     crate::config::save_settings(&s);
                     let _ = sound_toggle.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "always_on_top" => {
                     let mut s = state.settings.lock().unwrap();
@@ -443,7 +443,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         #[cfg(target_os = "macos")]
                         crate::configure_macos_fullscreen_overlay(&win, on_top);
                     }
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "autostart" => {
                     let mut s = state.settings.lock().unwrap();
@@ -452,7 +452,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         s.autostart = next;
                         crate::config::save_settings(&s);
                         let _ = autostart.set_checked(next);
-                        let _ = app.emit("kuro-settings", s.clone());
+                        let _ = app.emit("tappet-settings", s.clone());
                     }
                 }
                 "mcp_toggle" => {
@@ -464,7 +464,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         .store(enabled, std::sync::atomic::Ordering::Relaxed);
                     crate::config::save_settings(&s);
                     let _ = mcp_toggle.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
+                    let _ = app.emit("tappet-settings", s.clone());
                 }
                 "breed_black" => apply_breed_and_save(app, "black"),
                 "breed_ragdoll" => apply_breed_and_save(app, "ragdoll"),
@@ -509,7 +509,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         let _ = win.show();
                     }
                     let _ = app_clone.emit(
-                        "kuro-update-status",
+                        "tappet-update-status",
                         crate::updater::UpdateProgressEvent {
                             stage: "checking".to_string(),
                             message: "正在檢查新版本...".to_string(),
@@ -524,7 +524,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                                 ("up_to_date", format!("已是最新版本 v{}", info.current_version))
                             };
                             let _ = app_clone.emit(
-                                "kuro-update-status",
+                                "tappet-update-status",
                                 crate::updater::UpdateProgressEvent {
                                     stage: stage.to_string(),
                                     message: msg,
@@ -534,7 +534,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                         }
                         Err(err) => {
                             let _ = app_clone.emit(
-                                "kuro-update-status",
+                                "tappet-update-status",
                                 crate::updater::UpdateProgressEvent {
                                     stage: "error".to_string(),
                                     message: err,

@@ -30,11 +30,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify actual 3D rendering and input dispatch
         run: |
-          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/kurocat-webgl.log 2>&1 &
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/tappet-webgl.log 2>&1 &
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/tappet/ >/dev/null; then break; fi
             sleep 1
           done
           node scripts/check-shared-render-frame.mjs
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kurocat-webgl-preview
+          name: tappet-webgl-preview
           path: |
             webgl-preview/*.png
             webgl-preview/*.json

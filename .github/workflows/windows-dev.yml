@@ -42,7 +42,7 @@ jobs:
         run: npm ci
       - name: Build Windows x64 desktop application and NSIS installer
         env:
-          VITE_KUROCAT_BUILD_SHA: ${{ github.sha }}
+          VITE_TAPPET_BUILD_SHA: ${{ github.sha }}
           CARGO_PROFILE_RELEASE_LTO: "false"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         run: npm run tauri -- build --bundles nsis
@@ -54,7 +54,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-startup-diagnostic
-          path: ${{ runner.temp }}/kurocat-startup-${{ github.run_id }}/startup.log
+          path: ${{ runner.temp }}/tappet-startup-${{ github.run_id }}/startup.log
           if-no-files-found: ignore
       - name: Stage downloadable development preview
         shell: pwsh

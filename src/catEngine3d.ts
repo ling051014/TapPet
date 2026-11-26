@@ -499,7 +499,7 @@ function createHeadsetMaterial(
  * Sculpted directly from KuroCat's iconic continuous BODY_SLICES mochi-pear silhouette
  * (NO KeyCat white sticker rim, NO bobblehead neck seam, NO tall KeyCat ears, NO wired mouse).
  */
-export class KuroCatEngine3D {
+export class TapPetEngine3D {
   public showKeyBubbles = true;
   public privacyMode = false;
 
@@ -2149,7 +2149,7 @@ export class KuroCatEngine3D {
     const act = this.idleAct;
     const actU = act ? clamp((t - act.t0) / act.dur, 0, 1) : 0;
     const actEnv = act ? smoothstep(0, 0.25, actU) * (1 - smoothstep(0.7, 1, actU)) : 0;
-    // KuroCat-TW 原生幾何上的伸展：同一姿態權重驅動胸腹、頭與兩隻前爪。
+    // TapPet 原生幾何上的伸展：同一姿態權重驅動胸腹、頭與兩隻前爪。
     // 輸入、睡眠、隱私或撫摸打斷時，保留一小段平滑回收，不跳回清醒位置。
     const stretchTarget = act?.kind === 'stretch' && !this.asleep && !this.privacyMode && !petActive ? actEnv : 0;
     this.stretchWeight += (stretchTarget - this.stretchWeight) * approach(stretchTarget > this.stretchWeight ? 7 : 12, dt);

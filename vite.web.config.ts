@@ -4,7 +4,7 @@ import release from './website/src/windowsRelease.json';
 
 export default defineConfig({
   root: path.resolve(__dirname, 'website'),
-  base: '/kurocat/',
+  base: '/tappet/',
   plugins: [{
     name: 'published-windows-download',
     transformIndexHtml(html) {

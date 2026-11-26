@@ -18,7 +18,7 @@ $root=Get-Process -Id $RootProcessId
 if($root.ProcessName -ne 'TapPet'){throw 'Root process is not TapPet.'}
 $rootStart=$root.StartTime.ToUniversalTime().Ticks
 if([string]::IsNullOrWhiteSpace($OutputPath)){
-    $OutputPath=Join-Path (Get-Location) ('kurocat-performance-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $OutputPath=Join-Path (Get-Location) ('tappet-performance-{0}.csv' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 }
 if(Test-Path -LiteralPath $OutputPath){throw 'Output already exists; choose a new -OutputPath.'}
 $cores=[Environment]::ProcessorCount

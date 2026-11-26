@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_DIR = os.path.join(ROOT, "src-tauri", "icons")
 SOURCE_ART = os.path.join(ICON_DIR, "source-artwork.png")
-PREVIEW_OUT = os.path.join(ICON_DIR, "kurocat-tw-icon-preview.png")
+PREVIEW_OUT = os.path.join(ICON_DIR, "tappet-tw-icon-preview.png")
 
 
 def make_squircle_mask(size: int, box_size: int, power: float = 4.6) -> Image.Image:

@@ -11,7 +11,7 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     let releaseRequests=0;
     await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
-    await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
+    await page.goto('http://127.0.0.1:5173/tappet/',{waitUntil:'domcontentloaded'});
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
     await page.waitForFunction(()=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(i=>i.complete&&i.naturalWidth===192));
@@ -39,11 +39,11 @@ try {
     assert.equal(await page.locator('.state-shot:visible').count(),8);
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f4f8');
-    assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('kurocat-logo.svg')));
-    const logoResponse=await page.request.get('http://127.0.0.1:5173/kurocat/assets/kurocat-logo.svg');
+    assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('tappet-logo.svg')));
+    const logoResponse=await page.request.get('http://127.0.0.1:5173/tappet/assets/tappet-logo.svg');
     assert(logoResponse.ok());
     await page.waitForFunction(()=>{
-      const c=document.getElementById('kurocat-canvas');
+      const c=document.getElementById('tappet-canvas');
       if(!c||!c.width||!c.height)return false;
       const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
       for(let i=3;i<pixels.length;i+=4)if(pixels[i]>100)return true;
@@ -102,7 +102,7 @@ try {
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
     // 版本及直連必須已存在於 HTML，不依賴瀏覽器 JS。
-    const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();
+    const source=await (await page.request.get('http://127.0.0.1:5173/tappet/')).text();
     assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
     assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);

@@ -1,15 +1,15 @@
-import { KuroCatEngine } from '../../src/catEngine';
+import { TapPetEngine } from '../../src/catEngine';
 import { PREVIEW_STATES,PREVIEW_STATES_3D } from '../../src/previewStates';
-import type {KuroCatEngine3D} from '../../src/catEngine3d';
+import type {TapPetEngine3D} from '../../src/catEngine3d';
 import { BUILTIN_WEB_CATS } from './builtinCats';
 
 // 供 Chromium 回歸驗證重用實際桌寵與鍵位投影邏輯。
-export { KuroCatEngine } from '../../src/catEngine';
+export { TapPetEngine } from '../../src/catEngine';
 export { getKeyboardLayout, normalizeKeyboardLayoutId, resolveKeyByVk, formatBubbleForVk, ZHUYIN_STANDARD_KEYS } from '../../src/keyboardLayout';
 
 /**
  * README 專用的「獨立圖片素材」，完全不截取網站或 HTML 元素。
- * 與正式桌寵共用 KuroCatEngine Canvas 畫法；每款貓產生一張 JPG。
+ * 與正式桌寵共用 TapPetEngine Canvas 畫法；每款貓產生一張 JPG。
  * 格數與高度直接讀取 PREVIEW_STATES，新增/刪除狀態不須修改排版常數。
  */
 const COLS = 3;
@@ -47,7 +47,7 @@ export function exportPreviewSheet(skinId: string): {
     const pose = document.createElement('canvas');
     pose.width = 420;
     pose.height = 440;
-    const engine = new KuroCatEngine(pose, { embedded: true, snapshot: true });
+    const engine = new TapPetEngine(pose, { embedded: true, snapshot: true });
     engine.setCatAppearance(skin.id, skin);
     engine.setKeyboardConfig('laptop', 'cat');
     engine.renderStatePreview(state.id);
@@ -89,7 +89,7 @@ export { RendererHost } from '../../src/rendererHost';
 export { KEYBOARD_PRESETS, KEYBOARD_COLOR_FIELDS, keyboardCapColor, normalizeKeyboardColors, mouseTheme } from '../../src/keyboardColors';
 
 /** README 專用 3D 真實引擎 JPG；所有品種共用一個離屏 WebGL context。 */
-let sheet3d:KuroCatEngine3D|null=null;
+let sheet3d:TapPetEngine3D|null=null;
 export async function exportPreviewSheet3D(skinId:string){
   const skin=BUILTIN_WEB_CATS.find(cat=>cat.id===skinId);
   if(!skin)throw new Error('找不到桌寵外觀：'+skinId);
@@ -98,10 +98,10 @@ export async function exportPreviewSheet3D(skinId:string){
   const ctx=sheet.getContext('2d',{alpha:false});if(!ctx)throw new Error('無法建立 3D 圖鑑畫布');
   ctx.fillStyle=BACKGROUND;ctx.fillRect(0,0,sheet.width,sheet.height);
   if(!sheet3d){
-    const {KuroCatEngine3D}=await import('../../src/catEngine3d');
+    const {TapPetEngine3D}=await import('../../src/catEngine3d');
     const pose=document.createElement('canvas');
     pose.style.cssText='position:fixed;left:-9999px;top:0;width:420px;height:440px;pointer-events:none';
-    document.body.append(pose);sheet3d=new KuroCatEngine3D(pose,{embedded:true});
+    document.body.append(pose);sheet3d=new TapPetEngine3D(pose,{embedded:true});
   }
   for(const [index,state] of states.entries()){
     const x=(index%COLS)*CELL_W,y=Math.floor(index/COLS)*CELL_H;

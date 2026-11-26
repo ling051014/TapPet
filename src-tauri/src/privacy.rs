@@ -39,14 +39,14 @@ pub fn start_password_privacy_watcher(
                     active = false;
                     clear_streak = 0;
                     input_hook::set_password_privacy_active(false);
-                    let _ = app.emit("kuro-privacy", false);
+                    let _ = app.emit("tappet-privacy", false);
                 }
                 continue;
             }
 
             // Wake with the guard closed until two fresh negative checks succeed.
             #[cfg(any(windows,target_os="macos"))]
-            if resumed{active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("kuro-privacy",true);}
+            if resumed{active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}
             #[cfg(not(any(windows,target_os="macos")))]
             let _=resumed;
             #[cfg(windows)]
@@ -61,7 +61,7 @@ pub fn start_password_privacy_watcher(
                 if !active {
                     active = true;
                     input_hook::set_password_privacy_active(true);
-                    let _ = app.emit("kuro-privacy", true);
+                    let _ = app.emit("tappet-privacy", true);
                 }
             } else if active {
                 // 結束隱私模式前先等待兩次檢查（約 280ms），避免登入表單焦點短暫跳動時眼睛反覆開合
@@ -70,7 +70,7 @@ pub fn start_password_privacy_watcher(
                     active = false;
                     clear_streak = 0;
                     input_hook::set_password_privacy_active(false);
-                    let _ = app.emit("kuro-privacy", false);
+                    let _ = app.emit("tappet-privacy", false);
                 }
             }
         }

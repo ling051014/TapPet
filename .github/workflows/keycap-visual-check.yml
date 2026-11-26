@@ -31,11 +31,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/kurocat-vite.log 2>&1 &
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/tappet-vite.log 2>&1 &
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/kurocat/ > /dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/tappet/ > /dev/null; then break; fi
             sleep 1
           done
           node --input-type=module <<'NODE'
@@ -46,8 +46,8 @@ jobs:
           const page = await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
           const errors=[];
           page.on('pageerror', error => errors.push(error.message));
-          await page.goto('http://127.0.0.1:5173/kurocat/', {waitUntil:'networkidle'});
-          await page.waitForSelector('#kurocat-canvas');
+          await page.goto('http://127.0.0.1:5173/tappet/', {waitUntil:'networkidle'});
+          await page.waitForSelector('#tappet-canvas');
           await page.evaluate(()=>document.fonts.ready);
           await page.waitForTimeout(2000);
           await page.locator('#canvas-viewport').screenshot({path:'keycap-preview/laptop-keycaps.png'});

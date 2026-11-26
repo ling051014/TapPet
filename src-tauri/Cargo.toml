@@ -6,7 +6,7 @@ authors = ["L1nG"]
 edition = "2021"
 
 [lib]
-name = "kuro_cat_pet_lib"
+name = "tappet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]

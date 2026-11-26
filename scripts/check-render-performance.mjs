@@ -7,11 +7,11 @@ try{
  const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(m.text()))errors.push(m.text());});
- const url='http://127.0.0.1:5173/kurocat/__performance';
+ const url='http://127.0.0.1:5173/tappet/__performance';
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="position:relative;width:540px;height:456px"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
  await page.goto(url);
  const result=await page.evaluate(async()=>{
-   const {RendererHost}=await import('/kurocat/src/previewExport.ts');
+   const {RendererHost}=await import('/tappet/src/previewExport.ts');
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    if(await host.setRenderMode('3d')!=='3d')throw Error('效能驗收：WebGL 初始化失敗');
    const e=host.three,desk=e.desk,shots={},metrics=[];

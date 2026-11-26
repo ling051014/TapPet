@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $binary = (Resolve-Path 'src-tauri/target/release/TapPet.exe').Path
-$env:KUROCAT_STARTUP_SMOKE_DIR = Join-Path $env:RUNNER_TEMP "kurocat-startup-$env:GITHUB_RUN_ID"
-New-Item -ItemType Directory -Force $env:KUROCAT_STARTUP_SMOKE_DIR | Out-Null
-$log = Join-Path $env:KUROCAT_STARTUP_SMOKE_DIR 'startup.log'
+$env:TAPPET_STARTUP_SMOKE_DIR = Join-Path $env:RUNNER_TEMP "tappet-startup-$env:GITHUB_RUN_ID"
+New-Item -ItemType Directory -Force $env:TAPPET_STARTUP_SMOKE_DIR | Out-Null
+$log = Join-Path $env:TAPPET_STARTUP_SMOKE_DIR 'startup.log'
 $p = Start-Process -FilePath $binary -PassThru
 try {
     $deadline = (Get-Date).AddSeconds(60)
@@ -26,5 +26,5 @@ try {
     if (Test-Path $log) { Get-Content $log }
     $p.Refresh()
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-    Remove-Item Env:KUROCAT_STARTUP_SMOKE_DIR -ErrorAction SilentlyContinue
+    Remove-Item Env:TAPPET_STARTUP_SMOKE_DIR -ErrorAction SilentlyContinue
 }

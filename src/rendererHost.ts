@@ -1,9 +1,9 @@
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {clampRenderScale} from './renderFrame';
-import { KuroCatEngine, type KeyboardOrientation } from './catEngine';
+import { TapPetEngine, type KeyboardOrientation } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
-import type { KuroCatEngine3D, CollarColorId } from './catEngine3d';
+import type { TapPetEngine3D, CollarColorId } from './catEngine3d';
 import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import type { TailKeyMode } from './tailKeys';
@@ -12,10 +12,10 @@ export type RenderMode = '2d' | '3d';
 
 /** One active renderer, same event contract. The original canvas remains the hit target. */
 export class RendererHost {
-  readonly original: KuroCatEngine;
-  private three: KuroCatEngine3D | null = null;
+  readonly original: TapPetEngine;
+  private three: TapPetEngine3D | null = null;
   private surface: HTMLCanvasElement | null = null;
-  private loading: Promise<KuroCatEngine3D> | null = null;
+  private loading: Promise<TapPetEngine3D> | null = null;
   private generation = 0;
   private releaseTimer:number|null=null;
   private desired: RenderMode = '2d';
@@ -38,7 +38,7 @@ export class RendererHost {
   private _privacy = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
-    this.original = new KuroCatEngine(canvas, options);
+    this.original = new TapPetEngine(canvas, options);
     canvas.dataset.renderMode = '2d';
     window.addEventListener('resize', () => this.resize());
   }
@@ -56,7 +56,7 @@ export class RendererHost {
     if (this.three) this.three.bubbleInputMode = value;
   }
   get privacyMode(): boolean { return this._privacy; }
-  private get current(): KuroCatEngine | KuroCatEngine3D {
+  private get current(): TapPetEngine | TapPetEngine3D {
     return this.active === '3d' && this.three ? this.three : this.original;
   }
   start(): void { this.running = true; this.current.start(); }
@@ -83,17 +83,17 @@ export class RendererHost {
     },8000);
   }
 
-  private async load(): Promise<KuroCatEngine3D> {
+  private async load(): Promise<TapPetEngine3D> {
     if (this.three) return this.three;
     if (!this.loading) this.loading = (async () => {
-      const { KuroCatEngine3D } = await import('./catEngine3d');
+      const { TapPetEngine3D } = await import('./catEngine3d');
       const surface = document.createElement('canvas');
       surface.dataset.renderer = '3d';
       surface.setAttribute('aria-hidden','true');
       Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
-        const engine = new KuroCatEngine3D(surface, this.options);
+        const engine = new TapPetEngine3D(surface, this.options);
         this.surface = surface;
         this.three = engine;
         surface.addEventListener('webglcontextlost', event => {

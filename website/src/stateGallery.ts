@@ -1,5 +1,5 @@
-import {KuroCatEngine} from '../../src/catEngine';
-import type {KuroCatEngine3D} from '../../src/catEngine3d';
+import {TapPetEngine} from '../../src/catEngine';
+import type {TapPetEngine3D} from '../../src/catEngine3d';
 import {BUILTIN_WEB_CATS} from './builtinCats';
 import {PREVIEW_STATES,PREVIEW_STATES_3D,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
 
@@ -20,7 +20,7 @@ export function initStateGallery():void{
     const canvas=document.createElement('canvas');canvas.style.width='380px';canvas.style.height='390px';
     stage.append(canvas);document.body.append(stage);return canvas;
   };
-  let canvas2d:HTMLCanvasElement|null=null,renderer3d:KuroCatEngine3D|null=null;
+  let canvas2d:HTMLCanvasElement|null=null,renderer3d:TapPetEngine3D|null=null;
   let renderer3dError:unknown=null;
   let releaseTimer:number|null=null;
   function cancelRelease(){if(releaseTimer!==null){window.clearTimeout(releaseTimer);releaseTimer=null;}}
@@ -71,17 +71,17 @@ export function initStateGallery():void{
       if(job.mode==='3d'){
         if(renderer3dError)throw renderer3dError;
         if(!renderer3d){
-          const {KuroCatEngine3D}=await import('../../src/catEngine3d');
+          const {TapPetEngine3D}=await import('../../src/catEngine3d');
           if(!needed(job))return;
           const canvas=makeCanvas();
-          try{renderer3d=new KuroCatEngine3D(canvas,{embedded:true});renderer3dCanvas=canvas;}
+          try{renderer3d=new TapPetEngine3D(canvas,{embedded:true});renderer3dCanvas=canvas;}
           catch(error){canvas.parentElement?.remove();renderer3dError=error;throw error;}
         }
         if(!needed(job))return;
         source=renderer3d.captureStatePreview(skin,job.stateId);
       }else{
         canvas2d??=makeCanvas();
-        const engine=new KuroCatEngine(canvas2d,{embedded:true,snapshot:true});
+        const engine=new TapPetEngine(canvas2d,{embedded:true,snapshot:true});
         engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig('laptop','cat');
         engine.renderStatePreview(job.stateId as PreviewStateId);source=canvas2d.toDataURL('image/webp',.86);
       }

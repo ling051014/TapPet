@@ -279,12 +279,12 @@ jobs:
       - name: Verify behavior state machine
         shell: bash
         run: |
-          npx esbuild src/interactionBehavior.ts --bundle --platform=node --format=esm --outfile=.tmp-kurocat-behavior.mjs
-          npx esbuild src/motion.ts --bundle --platform=node --format=esm --outfile=.tmp-kurocat-motion.mjs
+          npx esbuild src/interactionBehavior.ts --bundle --platform=node --format=esm --outfile=.tmp-tappet-behavior.mjs
+          npx esbuild src/motion.ts --bundle --platform=node --format=esm --outfile=.tmp-tappet-motion.mjs
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { InteractionBehavior } from './.tmp-kurocat-behavior.mjs';
-          import { dampedStep, PetStrokeGate, frameIntervalMs, FramePacer } from './.tmp-kurocat-motion.mjs';
+          import { InteractionBehavior } from './.tmp-tappet-behavior.mjs';
+          import { dampedStep, PetStrokeGate, frameIntervalMs, FramePacer } from './.tmp-tappet-motion.mjs';
           const t = 100000;
           const make = (id, uStart) => ({id, uStart, uWidth:1, row:1});
           const a=make('a',1), s=make('s',2), d=make('d',3);
@@ -365,11 +365,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/kurocat-vite.log 2>&1 &
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 > /tmp/tappet-vite.log 2>&1 &
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/tappet/ >/dev/null; then break; fi
             sleep 1
           done
           node --input-type=module <<'NODE'
@@ -383,8 +383,8 @@ jobs:
           page.setDefaultTimeout(60000);
           const errors=[];
           page.on('pageerror', e => errors.push(e.message));
-          await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'networkidle'});
-          await page.locator('#kurocat-canvas').waitFor();
+          await page.goto('http://127.0.0.1:5173/tappet/',{waitUntil:'networkidle'});
+          await page.locator('#tappet-canvas').waitFor();
           await page.evaluate(()=>document.fonts.ready);
           const auto=page.locator('#btn-auto-demo');
           if(await auto.count() && (await auto.getAttribute('class'))?.includes('active')) await auto.click();
@@ -405,13 +405,13 @@ jobs:
 
           // 橘貓身體條紋：兩側各四條、長度與彎曲程度不一致，且不改其他品種。
           const orangeStripeChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const orange=BUILTIN_WEB_CATS.find(x=>x.id==='orange-tabby');
             const results=[];
             for(const layout of ['laptop','108']){
               const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
-              const e=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+              const e=new TapPetEngine(canvas,{embedded:true,snapshot:true});
               e.setCatAppearance(orange.id,orange);e.setKeyboardConfig(layout,'cat');
               const marks=[],gradients=[],old=e.drawSoftTabbyCurve.bind(e);
               e.drawSoftTabbyCurve=(ctx,from,c1,c2,to,color,width,opacity)=>{
@@ -450,7 +450,7 @@ jobs:
                   stops[3].color.toLowerCase()!==orange.stripeColor.toLowerCase()+'00')
                   throw Error(layout+': 需保留鬍鬚式兩端淡出');
               }
-              const other=new KuroCatEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
+              const other=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
               other.setCatAppearance('custom-tabby',{...orange,id:'custom-tabby',name:'自訂虎斑'});
               let count=0;other.drawSoftTabbyCurve=()=>{count++;};
               other.drawCustomCatBody(other.ctx,other.customSkin,0,0);
@@ -464,8 +464,8 @@ jobs:
 
           // 台灣標準大千式注音 + 三模式顯示：字鍵切換時不得改到物理鍵位。
           const zhuyinBubbleChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/kurocat/src/previewExport.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/tappet/src/previewExport.ts');
             const entries=Object.entries(ZHUYIN_STANDARD_KEYS);
             if(entries.length!==41)throw Error('標準大千式應有 37 個注音符號加四個聲調鍵');
             for(const [vk,symbol] of entries){
@@ -483,7 +483,7 @@ jobs:
             for(const layout of ['laptop','108']){
               const canvas=document.createElement('canvas');
               canvas.width=540;canvas.height=456;
-              const e=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+              const e=new TapPetEngine(canvas,{embedded:true,snapshot:true});
               e.setKeyboardConfig(layout,'cat');
               for(const [mode,ime,vk,wanted] of [
                 ['auto',true,0x41,'ㄇ'],
@@ -523,15 +523,15 @@ jobs:
 
           // 八款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const results=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const side of ['left','right']){
                 for(const withCrease of [false,true]){
                   const canvas=document.createElement('canvas');
                   canvas.width=400;canvas.height=400;
-                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                   engine.setCatAppearance(skin.id,skin);
                   const ctx=canvas.getContext('2d');
                   const traces=[], arcCalls=[];
@@ -577,14 +577,14 @@ jobs:
           // 內建四色自訂外觀 × 兩種鍵盤：兩側耳根的末端 RGB 必須等於各耳底色，
           // 只有透明度降為零，不能重新混進黑色造成髒邊。
           const earFadeChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS.filter(x=>x.id!=='black'&&x.id!=='ragdoll')){
               for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig(layout,'cat');
                 const ctx=canvas.getContext('2d');
@@ -633,8 +633,8 @@ jobs:
           // 測試實際輪廓像素，而非只重複原始座標公式。
           // 8 品種 × 2 鍵盤 × 偏航俯仰、傾身打字、入睡姿態。
           const whiskerChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const seen=[];
             const poses=[
               {yaw:0,pitch:0,tilt:0,turn:0,lean:0,sway:0,sleep:0},
@@ -648,7 +648,7 @@ jobs:
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
                 const {w,h}=engine.getLogicalSize();canvas.width=w;canvas.height=h;
                 const ctx=canvas.getContext('2d');
@@ -689,8 +689,8 @@ jobs:
           console.log('鬍鬚實際臉部像素檢查：'+whiskerChecks.length+' 組通過');
 
           const headStress=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const poses=[
               {yaw:-0.92,tilt:-0.26},
               {yaw:0,tilt:0},
@@ -707,7 +707,7 @@ jobs:
               poses.forEach((pose,i)=>{
                 const canvas=document.createElement('canvas');
                 canvas.width=420;canvas.height=440;
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig('laptop','cat');
                 engine.headYaw=pose.yaw;
@@ -766,8 +766,8 @@ jobs:
           // 八款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
           // 且前爪永遠只有左右兩隻，不可把後腳畫成從肩膀接出的第三前臂。
           const limbChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const results=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
@@ -775,7 +775,7 @@ jobs:
                   const canvas=document.createElement('canvas');
                   canvas.style.width=(layout==='108'?540:420)+'px';
                   canvas.style.height=(layout==='108'?456:440)+'px';
-                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                   engine.setCatAppearance(skin.id,skin);
                   engine.setKeyboardConfig(layout,'cat');
                   const fronts=[], hindCalls=[], paintedForearms=[];
@@ -844,15 +844,15 @@ jobs:
           // 六外觀 × 雙鍵盤 × 四個透明度：原坐姿右腳掌只在未按鍵時存在。
           // 按鍵後必須是一條前景完整後腿，且不能另外疊出圓形腳掌。
           const hindPawChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const checked=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
                 const ctx=canvas.getContext('2d');
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig(layout,'cat');
                 const base=engine.getRightHindFootAnchor(0);
@@ -933,8 +933,8 @@ jobs:
           // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
           // 不以任意混色或在肩膀補大色塊來假裝接縫正常。
           const armColorChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const checked=[];
             const rgb=color=>{
               const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
@@ -944,7 +944,7 @@ jobs:
             for(const skin of BUILTIN_WEB_CATS){
               if(['black','ragdoll'].includes(skin.id))continue;
               const cv=document.createElement('canvas');cv.width=420;cv.height=440;
-              const engine=new KuroCatEngine(cv,{embedded:true,snapshot:true});
+              const engine=new TapPetEngine(cv,{embedded:true,snapshot:true});
               engine.setCatAppearance(skin.id,skin);
               const s=engine.customSkin;
               if(!s)throw Error(skin.id+' 缺少完整原始配色');
@@ -978,8 +978,8 @@ jobs:
           // 五種靜態狀態 × 八款外觀 × 雙鍵盤：
           // 沿用原後腳掌、讓鍵盤在前景稍微遮住前腳尖，不能把貓咪架高。
           const idlePoseChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const targetStates=['idle','pet-head','pet-back','sleep','privacy'];
             const result=[];
             for(const skin of BUILTIN_WEB_CATS){
@@ -988,7 +988,7 @@ jobs:
                   const canvas=document.createElement('canvas');
                   canvas.style.width=(layout==='108'?540:420)+'px';
                   canvas.style.height=(layout==='108'?456:440)+'px';
-                  const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                  const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                   engine.setCatAppearance(skin.id,skin);
                   engine.setKeyboardConfig(layout,'cat');
                   engine.renderStatePreview(state);
@@ -1067,15 +1067,15 @@ jobs:
           console.log('待機／撫摸／隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
           // 八款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const near=(a,b)=>Math.abs(a-b)<.02;
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');
                 canvas.width=540;canvas.height=456;
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);
                 engine.setKeyboardConfig(layout,'cat');
                 const ctx=canvas.getContext('2d');
@@ -1125,9 +1125,9 @@ jobs:
 
           // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移／振盪。
           const dampingChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
             const canvas=document.createElement('canvas');
-            const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+            const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
             const p={x:0,y:0},v={x:0,y:0},target={x:100,y:0};
             const positions=[];
             for(let i=0;i<90;i++){
@@ -1168,7 +1168,7 @@ jobs:
             }
             // 獨立 JPG 使用實際桌寵 Canvas 引擎在離屏畫布合成，不含網站 UI。
             const sheet=await page.evaluate(async id=>{
-              const {exportPreviewSheet}=await import('/kurocat/src/previewExport.ts');
+              const {exportPreviewSheet}=await import('/tappet/src/previewExport.ts');
               return exportPreviewSheet(id);
             },cats[i][0]);
             if(sheet.count!==stateCount) throw Error('JPG 狀態數不一致：'+cats[i][0]);
@@ -1183,13 +1183,13 @@ jobs:
           }
           // 實際鍵位驗收：兩種配列均不合併實體按鍵，檢查重疊與落點。
           const laptopChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
+            const {TapPetEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/tappet/src/previewExport.ts');
             if(normalizeKeyboardLayoutId('65')!=='laptop'||normalizeKeyboardLayoutId('108')!=='108')throw Error('鍵盤遷移錯誤');
             const laptop=getKeyboardLayout('laptop'),full=getKeyboardLayout('108');
             if(laptop.keys.length!==99||full.keys.length!==108)throw Error('鍵數不正確');
             const common=[[0x1b,'esc'],[0xc0,'grave'],[0x31,'1'],[0x60,'np_0'],[0x61,'np_1'],[0x6d,'np_sub'],[0xbd,'minus'],[0x0d,'enter'],[0x10d,'np_ent'],[0x08,'bs'],[0x2e,'del'],[0x2d,'ins'],[0xa3,'rctrl'],[0xa5,'ralt'],[0x25,'left'],[0x26,'up'],[0x27,'right'],[0x28,'down']];
             for(let i=0;i<12;i++)common.push([0x70+i,'f'+(i+1)]);
-            const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/kurocat/src/previewExport.ts');
+            const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/tappet/src/previewExport.ts');
             if(KEYBOARD_COLOR_FIELDS.map(x=>x[0]).join(',')!=='shell,key,accent,pressed'||KEYBOARD_PRESETS.length!==7)throw Error('四色欄位或七款色票錯誤');
             if(normalizeKeyboardColors({shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#c9b9f1'}).pressed!=='#edc45e')throw Error('舊色票遷移失敗');
             const accentIds=new Set(['w','a','s','d']);
@@ -1225,7 +1225,7 @@ jobs:
               }
               for(const [vk,keyId] of expected)if(resolveKeyByVk(vk,id)?.id!==keyId)throw Error(id+' 鍵碼錯誤 '+vk);
               const cv=document.createElement('canvas');cv.width=540;cv.height=456;
-              const engine=new KuroCatEngine(cv,{embedded:true,snapshot:true});
+              const engine=new TapPetEngine(cv,{embedded:true,snapshot:true});
               if(engine.keyboardLayout!=='laptop')throw Error('預設不是筆電鍵盤');
               for(const orientation of ['cat','viewer']){
                 engine.setKeyboardConfig(id,orientation);
@@ -1245,7 +1245,7 @@ jobs:
 
           // 回歸測試：新鍵帽氣泡的 X 必須與鍵位投影一致，之後按鍵不能推走舊氣泡。
           const bubbleResults=await page.evaluate(async()=>{
-            const {KuroCatEngine,resolveKeyByVk}=await import('/kurocat/src/previewExport.ts');
+            const {TapPetEngine,resolveKeyByVk}=await import('/tappet/src/previewExport.ts');
             const tests=[];
             for(const layout of ['laptop','108']){
               for(const orientation of ['cat','viewer']){
@@ -1253,7 +1253,7 @@ jobs:
                 canvas.style.width='540px';
                 canvas.style.height='456px';
                 document.body.appendChild(canvas);
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setKeyboardConfig(layout,orientation);
                 const projected=(vk)=>{
                   const spec=resolveKeyByVk(vk,layout);
@@ -1289,13 +1289,13 @@ jobs:
           // 八款 × 雙鍵盤：以真正引擎的連續影格核對睡眠尾巴只畫一次、
           // 根部仍埋在臀部，毛色不透明、逐幀位移有限，並輸出實際過渡圖。
           const sleepingTailChecks=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
             const cases=[],sheets={};
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
                 const canvas=document.createElement('canvas');canvas.width=540;canvas.height=456;
-                const engine=new KuroCatEngine(canvas,{embedded:true,snapshot:true});
+                const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
                 engine.renderStatePreview('idle');
                 const sheet=document.createElement('canvas');sheet.width=540*5;sheet.height=456;
@@ -1362,9 +1362,9 @@ jobs:
 
           // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
           const tail=await page.evaluate(async()=>{
-            const {KuroCatEngine}=await import('/kurocat/src/previewExport.ts');
+            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
             const c=document.createElement('canvas');c.width=540;c.height=456;
-            const e=new KuroCatEngine(c,{embedded:true,snapshot:true});
+            const e=new TapPetEngine(c,{embedded:true,snapshot:true});
             e.renderStatePreview('tail-key');
             if(e.tailPressWeight<0.8 || e.tailHeld.size!==1 || e.heldKeys.left || e.heldKeys.right || e.heldKeys.hind)throw Error('尾巴鍵位錯誤');
             e.onKeyUp(0x0d);for(let i=0;i<90;i++)e.update(1/60,performance.now()+i*1000/60);
@@ -1392,7 +1392,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kurocat-interaction-regression
+          name: tappet-interaction-regression
           path: |
             interaction-preview/*.png
             assets/preview_*.jpg

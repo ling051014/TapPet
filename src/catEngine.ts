@@ -96,7 +96,7 @@ const BODY_SLICES: Array<{ t: number; hw: number }> = [
   { t: 1.00, hw: 46 }, // 舒適的坐姿底端
 ];
 
-export class KuroCatEngine {
+export class TapPetEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private rafId = 0;
@@ -205,7 +205,7 @@ export class KuroCatEngine {
   private keyLayoutCacheKey='';
   private keyFootprints=new Map<KeySpec,KeyboardQuad>();
   private keyOrderCache:KeySpec[]=[];
-  private idleCapGeometries=new Map<KeyboardQuad,ReturnType<KuroCatEngine['computeKeycapGeometry']>>();
+  private idleCapGeometries=new Map<KeyboardQuad,ReturnType<TapPetEngine['computeKeycapGeometry']>>();
   private legendMetrics=new Map<string,{width:number;inkHeight:number}>();
   private rgbSidePaths=new WeakMap<KeyboardQuad,{lower:KeyboardQuad;paths:Path2D[]}>();
   private gradientCache=new WeakMap<CanvasRenderingContext2D,Map<string,CanvasGradient>>();
