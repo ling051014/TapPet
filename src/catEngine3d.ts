@@ -1314,8 +1314,9 @@ export class KuroCatEngine3D {
   public resize(): void {
     const {w,h}=renderViewport(this.canvas,this.embedded);
     const dpr=Math.min(2,window.devicePixelRatio||1);
-    if(this.renderer.getPixelRatio()!==dpr)this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w,h,false);
+    const ratioChanged=this.renderer.getPixelRatio()!==dpr;
+    if(ratioChanged)this.renderer.setPixelRatio(dpr);
+    if(ratioChanged||this.viewW!==w||this.viewH!==h)this.renderer.setSize(w,h,false);
     this.viewW=w;this.viewH=h;this.camera.aspect=w/h;
     this.cameraFitKey='';
     this.updateCameraFrame(this.sOrbitAz.x*Math.PI/180,this.sOrbitEl.x*Math.PI/180);
@@ -1384,7 +1385,9 @@ export class KuroCatEngine3D {
   }
 
   /** Only used when the host retires this engine; all WebGL objects belong to its context. */
+  private disposed=false;
   public dispose():void{
+    if(this.disposed)return;this.disposed=true;
     this.stop();
     const geometries=new Set<THREE.BufferGeometry>();
     const materials=new Set<THREE.Material>();

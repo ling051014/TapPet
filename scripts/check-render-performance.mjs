@@ -127,12 +127,32 @@ try{
    host.setKeyboardColors({shell:'#abcdef'});o.drawCachedKeyboard(ctx);need(calls===2,'配色沒有使快取失效');
    host.setKeyboardConfig('108','viewer');o.drawCachedKeyboard(ctx);need(calls===3,'配置沒有使快取失效');
    host.setKeyboardColors(rgb);o.drawCachedKeyboard(ctx);o.drawCachedKeyboard(ctx);need(calls===5,'RGB 被錯誤凍結在快取');
+   // Exact path geometry is reused without changing hue or brightness.
+   const spec=o.keyOrderCache[0],quad=o.getKeyFootprint(spec),cap=o.getKeycapGeometry(quad,0);
+   const upper=cap.wallSection(.46),lower=cap.wallSection(.18);
+   o.drawKeycapRgbSidewall(ctx,lower,upper,'#ff4080',.4);
+   const rgbPaths=o.rgbSidePaths.get(upper);
+   o.drawKeycapRgbSidewall(ctx,lower,upper,'#40ff80',.9);
+   need(rgbPaths?.paths.length===3&&o.rgbSidePaths.get(upper)===rgbPaths,'RGB 側壁路徑未重用');
+   work.rgbPathReuse=true;
    // 模式切換後可回收舊 WebGL context 並重建，而不是留著失效的引擎。
    host.setCollar('#17d3b5');await host.setRenderMode('2d');host.release3D();
    need(host.three===null&&host.surface===null,'WebGL 資源未釋放');
    need(await host.setRenderMode('3d')==='3d'&&host.three!==e,'釋放後無法重建 3D');
    need(host.three.collarMat.color.getHexString()==='17d3b5','重建 3D 遺失項圈設定');
    await host.setRenderMode('2d');host.release3D();
+   const cycles=[];
+   for(let i=0;i<4;i++){
+     need(await host.setRenderMode('3d')==='3d','連續模式切換無法重建 '+i);
+     const engine=host.three;
+     engine.update(1/60);engine.renderer.render(engine.scene,engine.camera);
+     cycles.push({...engine.renderer.info.memory});
+     need(document.querySelectorAll('canvas[data-renderer="3d"]').length===1,'遺留重複 3D 畫布');
+     await host.setRenderMode('2d');host.release3D();
+     need(host.three===null&&!document.querySelector('canvas[data-renderer="3d"]'),'3D 畫布未釋放');
+   }
+   need(cycles.every(c=>c.textures===cycles[0].textures&&c.geometries===cycles[0].geometries),'同配置重建資源數量不一致 '+JSON.stringify(cycles));
+   work.rebuildCycles=cycles;
    return {metrics,shots,work};
  });
  assert.equal(errors.length,0,errors.join('\n'));

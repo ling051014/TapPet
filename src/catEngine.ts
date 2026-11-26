@@ -207,6 +207,7 @@ export class KuroCatEngine {
   private keyOrderCache:KeySpec[]=[];
   private idleCapGeometries=new Map<KeyboardQuad,ReturnType<KuroCatEngine['computeKeycapGeometry']>>();
   private legendMetrics=new Map<string,{width:number;inkHeight:number}>();
+  private rgbSidePaths=new WeakMap<KeyboardQuad,{lower:KeyboardQuad;paths:Path2D[]}>();
   private gradientCache=new WeakMap<CanvasRenderingContext2D,Map<string,CanvasGradient>>();
   private fixedGradient(ctx:CanvasRenderingContext2D,x0:number,y0:number,x1:number,y1:number,stops:readonly (readonly [number,string])[]):CanvasGradient{
     let cache=this.gradientCache.get(ctx);if(!cache){cache=new Map();this.gradientCache.set(ctx,cache);}
@@ -2890,10 +2891,15 @@ export class KuroCatEngine {
     ctx.save();
     ctx.globalAlpha=.25+.75*level;
     ctx.fillStyle=color;
-    for(const [a,b] of [['tl','bl'],['tr','br'],['bl','br']] as const){
-      this.roundedPolygon(ctx,[upper[a],upper[b],lower[b],lower[a]],.14);
-      ctx.fill();
+    let cached=this.rgbSidePaths.get(upper);
+    if(!cached||cached.lower!==lower){
+      const paths:Path2D[]=[];
+      for(const [a,b] of [['tl','bl'],['tr','br'],['bl','br']] as const){
+        const path=new Path2D();this.traceRoundedPolygon(path,[upper[a],upper[b],lower[b],lower[a]],.14);paths.push(path);
+      }
+      cached={lower,paths};this.rgbSidePaths.set(upper,cached);
     }
+    for(const path of cached.paths)ctx.fill(path);
     ctx.restore();
   }
 
@@ -4423,11 +4429,13 @@ export class KuroCatEngine {
   }
 
   private roundedPolygon(ctx: CanvasRenderingContext2D, points: Vec2[], radius: number): void {
+    ctx.beginPath();this.traceRoundedPolygon(ctx,points,radius);
+  }
+  private traceRoundedPolygon(ctx: CanvasRenderingContext2D|Path2D, points: Vec2[], radius: number): void {
     // 以有限長度的切入/切出點做二次曲線。arcTo 在極小夾角會把切線
     // 外推至任意遠處，造成鍵帽斜面出現飛線；此方法始終在原始頂點包絡內。
     const clean = points.filter((p,i)=>i===0 || Math.hypot(p.x-points[i-1].x,p.y-points[i-1].y)>0.0001);
     if(clean.length>1 && Math.hypot(clean[0].x-clean[clean.length-1].x,clean[0].y-clean[clean.length-1].y)<0.0001)clean.pop();
-    ctx.beginPath();
     if(clean.length<3)return;
     for(let i=0;i<clean.length;i++){
       const p=clean[i], prev=clean[(i+clean.length-1)%clean.length], next=clean[(i+1)%clean.length];
