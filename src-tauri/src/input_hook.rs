@@ -102,6 +102,17 @@ pub fn set_linux_keyboard_guard(enabled:bool){
 }
 
 
+pub fn reset_after_system_resume(){
+    ALT_HELD.store(false,Ordering::Relaxed);
+    if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
+    #[cfg(windows)]
+    {
+        let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
+        if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_KURO_PAUSE_TOGGLE,0,0);}}
+    }
+    #[cfg(target_os="macos")]
+    macos_hook::request_reconnect_without_prompt();
+}
 pub fn password_privacy_active()->bool { PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) }
 
 pub fn set_password_privacy_active(active: bool) {
@@ -778,6 +789,10 @@ unsafe extern "system" fn raw_input_window_proc(
             }else if msg==WM_INPUT_DEVICE_CHANGE || (msg==0x02B1 && matches!(wparam,1|2|3|4|7|8)) {
                 reset_raw_mouse(hwnd);
                 let _=tx.send(RawHookMsg::ResetDevices);
+                if msg==0x02B1&&matches!(wparam,1|3|5|8){
+                    let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
+                    if tid!=0{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_KURO_PAUSE_TOGGLE,0,0);}
+                }
             }else if msg==WM_INPUT{
                 // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
                 let mut input:RAWINPUT=std::mem::zeroed();
@@ -1149,6 +1164,8 @@ pub mod macos_hook {
             key_events_received: KEY_EVENTS_RECEIVED.load(Ordering::Relaxed),
         }
     }
+
+    pub fn request_reconnect_without_prompt(){RECONNECT_REQUESTED.store(true,Ordering::Release);}
 
     pub fn trigger_macos_reconnect() {
         unsafe {

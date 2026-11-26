@@ -20,9 +20,11 @@ pub fn start_password_privacy_watcher(
 
         let mut active = input_hook::password_privacy_active();
         let mut clear_streak: u8 = 0;
+        let mut last_poll=std::time::SystemTime::now();
 
         loop {
             std::thread::sleep(Duration::from_millis(140));
+            let now=std::time::SystemTime::now();let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(5));last_poll=now;
 
             #[cfg(target_os="linux")]
             input_hook::set_linux_keyboard_guard(settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true));
@@ -42,6 +44,11 @@ pub fn start_password_privacy_watcher(
                 continue;
             }
 
+            // Wake with the guard closed until two fresh negative checks succeed.
+            #[cfg(any(windows,target_os="macos"))]
+            if resumed{active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("kuro-privacy",true);}
+            #[cfg(not(any(windows,target_os="macos")))]
+            let _=resumed;
             #[cfg(windows)]
             let is_pwd = win_impl::is_focused_password_field(uia.as_ref());
             #[cfg(target_os = "macos")]

@@ -533,6 +533,11 @@ async function bootstrap(): Promise<void> {
     await listen<boolean>('kuro-render-visible',ev=>{visibilityEventSeen=true;applyRenderVisibility(ev.payload);});
     const visible=await invoke<boolean>('get_render_visibility').catch(()=>true);
     if(!visibilityEventSeen)applyRenderVisibility(visible);
+    await listen('kuro-system-resume',()=>{
+      if(!engine)return;
+      engine.stop();engine.clearHeldInputs();
+      if(renderVisible){engine.resize();engine.start();}
+    });
   }
   type GameStatus={active:boolean;gameName?:string|null;needsAdmin?:boolean};
   const applyGame=(p:GameStatus)=>{if(gameName!==p.gameName)adminHintDismissed=false;gameActive=Boolean(p.active);gameName=p.gameName??null;gameNeedsAdmin=Boolean(p.needsAdmin);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};

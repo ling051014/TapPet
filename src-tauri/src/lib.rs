@@ -788,6 +788,56 @@ fn win_window_is_above(
     ctx.candidate_above
 }
 
+#[cfg(any(windows,test))]
+fn priority_window_class(class:&str)->bool{
+    matches!(class,"TscShellContainerClass"|"Windows.UI.Core.CoreWindow"|"XamlExplorerHostIslandWindow"|"ControlCenterWindow"|"TopLevelWindowForOverflowXamlIsland"|"NotifyIconOverflowWindow"|"MultitaskingViewFrame"|"TaskListThumbnailWnd"|"PopupHost")
+}
+#[cfg(any(windows,test))]
+fn remote_desktop_exe(name:&str)->bool{
+    matches!(name.to_ascii_lowercase().as_str(),"mstsc.exe"|"msrdc.exe"|"rdclient.exe"|"windowsapp.exe"|"rustdesk.exe"|"todesk.exe"|"sunloginclient.exe"|"parsec.exe"|"teamviewer.exe"|"anydesk.exe"|"wfica32.exe"|"vmware-view.exe")
+}
+#[cfg(windows)]
+fn win_priority_foreground(fg:windows_sys::Win32::Foundation::HWND)->bool{
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW,GetWindowThreadProcessId,IsWindowVisible};
+    if fg.is_null(){return false;}
+    unsafe{
+        if IsWindowVisible(fg)==0{return false;}
+        let mut class=[0u16;128];let n=GetClassNameW(fg,class.as_mut_ptr(),class.len() as i32);
+        if n>0&&priority_window_class(&String::from_utf16_lossy(&class[..n as usize])){return true;}
+        let mut pid=0;GetWindowThreadProcessId(fg,&mut pid);
+        if pid==0||pid==std::process::id(){return false;}
+        let p=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,pid);
+        if p.is_null(){return false;}
+        let mut buf=[0u16;512];let mut n=buf.len() as u32;
+        let ok=QueryFullProcessImageNameW(p,0,buf.as_mut_ptr(),&mut n)!=0;CloseHandle(p);
+        if !ok{return false;}
+        let path=String::from_utf16_lossy(&buf[..n as usize]);
+        remote_desktop_exe(path.rsplit('\\').next().unwrap_or(&path))
+    }
+}
+#[cfg(windows)]
+fn win_yield_to_priority(win:&tauri::WebviewWindow){
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos,HWND_NOTOPMOST,SWP_NOACTIVATE,SWP_NOMOVE,SWP_NOSIZE};
+    let Ok(raw)=win.hwnd()else{return;};let hwnd=raw.0 as windows_sys::Win32::Foundation::HWND;
+    let fg=win_foreground_hwnd();
+    if fg!=hwnd&&win_rects_overlap(fg,hwnd)&&win_priority_foreground(fg){
+        unsafe{let _=SetWindowPos(hwnd,HWND_NOTOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE);}
+    }
+}
+#[cfg(test)]
+mod foreground_priority_tests{
+    use super::*;
+    #[test]fn recognizes_remote_and_shell_without_games(){
+        assert!(remote_desktop_exe("MSTSC.EXE"));
+        assert!(remote_desktop_exe("rustdesk.exe"));
+        assert!(priority_window_class("NotifyIconOverflowWindow"));
+        assert!(!remote_desktop_exe("TS4_x64.exe"));
+        assert!(!priority_window_class("Chrome_WidgetWin_1"));
+    }
+}
+
 #[cfg(windows)]
 pub fn win_gentle_reassert_topmost(win: &tauri::WebviewWindow) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -797,6 +847,8 @@ pub fn win_gentle_reassert_topmost(win: &tauri::WebviewWindow) {
         return;
     };
     let hwnd = raw_hwnd.0 as windows_sys::Win32::Foundation::HWND;
+    let fg=win_foreground_hwnd();
+    if fg!=hwnd&&win_rects_overlap(fg,hwnd)&&win_priority_foreground(fg){win_yield_to_priority(win);return;}
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -1025,6 +1077,8 @@ fn start_hit_test_loop(
     std::thread::spawn(move || {
         let mut last_ignore: Option<bool> = None;
         let mut last_render_visible:Option<bool>=None;
+        let mut last_poll=SystemTime::now();
+        let mut last_geometry=None;
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_alt_override = false;
         let mut last_effective_locked = false;
@@ -1033,6 +1087,8 @@ fn start_hit_test_loop(
         #[cfg(windows)]
         let mut last_fg_hwnd: isize = 0;
         #[cfg(windows)]
+        let mut priority_foreground=false;
+        #[cfg(windows)]
         let mut topmost_check_ticks: u8 = 0;
         #[cfg(windows)]
         let mut fg_above_attempts: u8 = 0;
@@ -1040,7 +1096,15 @@ fn start_hit_test_loop(
         let mut last_topmost_reassert = Instant::now() - Duration::from_secs(5);
 
         loop {
-            std::thread::sleep(Duration::from_millis(25));
+            std::thread::sleep(if last_render_visible==Some(false){Duration::from_millis(150)}else{Duration::from_millis(25)});
+            let now=SystemTime::now();
+            let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(5));last_poll=now;
+            if resumed{
+                input_hook::reset_after_system_resume();
+                last_render_visible=None;last_ignore=None;last_cursor=(i32::MIN,i32::MIN);
+                let _=app.emit_to("main","kuro-system-resume",());
+                startup_note("system-resume-input-reset");
+            }
 
             let Some(win) = app.get_webview_window("main") else { continue; };
             // Only explicit native hide/pause; a foreground game occluding the pet is not a pause.
@@ -1064,8 +1128,10 @@ fn start_hit_test_loop(
             };
             let w = size.width.max(1) as f64;
             let h = size.height.max(1) as f64;
-            let rx = (cx - pos.x) as f64 / w;
-            let ry = (cy - pos.y) as f64 / h;
+            let geometry=(pos.x,pos.y,size.width,size.height,sf.to_bits());
+            if last_geometry!=Some(geometry){last_geometry=Some(geometry);last_cursor=(i32::MIN,i32::MIN);}
+            let rx = (cx as f64-pos.x as f64) / w;
+            let ry = (cy as f64-pos.y as f64) / h;
             let inside = rx >= 0.0 && rx <= 1.0 && ry >= 0.0 && ry <= 1.0;
             let (locked, always_on_top, is_108, cur_scale, layout_str) = {
                 let s = settings.lock().unwrap();
@@ -1093,6 +1159,7 @@ fn start_hit_test_loop(
                 let fg_id = fg_raw as isize;
                 if fg_id != last_fg_hwnd {
                     last_fg_hwnd = fg_id;
+                    priority_foreground=win_priority_foreground(fg_raw);
                     fg_above_attempts = 0;
                     topmost_check_ticks = 4; // 切換焦點約 50ms 後立即觸發 Z 順序檢查
                 }
@@ -1108,7 +1175,14 @@ fn start_hit_test_loop(
                                 && fg_raw != our_hwnd
                                 && win_window_is_above(fg_raw, our_hwnd);
 
-                            if !lost_topmost && !fg_above {
+                            let yield_now=priority_foreground&&fg_raw!=our_hwnd&&win_rects_overlap(fg_raw,our_hwnd);
+                            if yield_now {
+                                if !lost_topmost {
+                                    let app_for_top=app.clone();
+                                    let _=app.run_on_main_thread(move||{if let Some(w)=app_for_top.get_webview_window("main"){win_yield_to_priority(&w);}});
+                                }
+                                fg_above_attempts=0;
+                            } else if !lost_topmost && !fg_above {
                                 fg_above_attempts = 0;
                             } else if lost_topmost {
                                 if last_topmost_reassert.elapsed() >= Duration::from_millis(250) {
@@ -1233,13 +1307,15 @@ fn start_hit_test_loop(
 fn start_settings_idle_reaper(app:AppHandle){
     std::thread::spawn(move||{
         let mut hidden_since:Option<Instant>=None;
+        let mut last_poll=SystemTime::now();
         loop{
             std::thread::sleep(Duration::from_secs(5));
+            let now=SystemTime::now();let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(12));last_poll=now;
             let Ok(_guard)=SETTINGS_OPEN_LOCK.lock()else{continue;};
             let Some(win)=app.get_webview_window("settings")else{hidden_since=None;continue;};
             if win.is_visible().unwrap_or(true){hidden_since=None;continue;}
             let since=*hidden_since.get_or_insert_with(Instant::now);
-            if since.elapsed()>=Duration::from_secs(30){
+            if resumed||since.elapsed()>=Duration::from_secs(30){
                 let _=win.destroy();hidden_since=None;
             }
         }
