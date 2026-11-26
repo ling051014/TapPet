@@ -202,6 +202,11 @@ export class KuroCatEngine {
   }
 
   private keyboardColors=normalizeKeyboardColors();
+  private keyLayoutCacheKey='';
+  private keyFootprints=new Map<KeySpec,KeyboardQuad>();
+  private keyOrderCache:KeySpec[]=[];
+  private idleCapGeometries=new Map<KeyboardQuad,ReturnType<KuroCatEngine['computeKeycapGeometry']>>();
+  private legendMetrics=new Map<string,{width:number;inkHeight:number}>();
   private idleKeyboardCache:{key:string;canvas:HTMLCanvasElement}|null=null;
   private chassisCache:{key:string;canvas:HTMLCanvasElement;left:number;top:number;scale:number}|null=null;
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
@@ -407,14 +412,18 @@ export class KuroCatEngine {
     };
 
     this.resize();
-    if (!options?.snapshot) window.addEventListener('resize', () => this.resize());
+    if (!options?.snapshot) {
+      window.addEventListener('resize', () => this.resize());
+      document.fonts?.ready.then(()=>{this.legendMetrics.clear();this.idleKeyboardCache=null;});
+    }
   }
 
   public resize(): void {
     const dpr = Math.max(window.devicePixelRatio || 1, 1);
     const {w:cssW,h:cssH}=renderViewport(this.canvas,this.embedded);
-    this.canvas.width = Math.round(cssW * dpr);
-    this.canvas.height = Math.round(cssH * dpr);
+    const w=Math.round(cssW*dpr),h=Math.round(cssH*dpr);
+    if(this.canvas.width!==w)this.canvas.width=w;
+    if(this.canvas.height!==h)this.canvas.height=h;
   }
 
   public setPerformanceMode(mode: RenderPerformance): void {
@@ -1039,7 +1048,17 @@ export class KuroCatEngine {
   }
 
   // 這個四邊形是尚未投影的鍵帽實體底面，y 表示桌面深度。
+  private refreshKeyLayoutCache():void{
+    const id=[this.keyboardLayout,this.keyboardOrientation,this.kbWidth,this.kbHeight].join(':');
+    if(this.keyLayoutCacheKey===id)return;
+    this.keyLayoutCacheKey=id;this.keyFootprints.clear();this.idleCapGeometries.clear();
+    const layout=getKeyboardLayout(this.keyboardLayout),cat=this.keyboardOrientation==='cat';
+    const row=(k:KeySpec)=>cat?layout.totalRows-(k.rowY??k.row)-(k.rowSpan??1):(k.rowY??k.row);
+    this.keyOrderCache=[...layout.keys].sort((a,b)=>row(a)-row(b));
+  }
   private getKeyFootprint(key: KeySpec): KeyboardQuad {
+    this.refreshKeyLayoutCache();
+    const existing=this.keyFootprints.get(key);if(existing)return existing;
     const layout = getKeyboardLayout(this.keyboardLayout);
     const catFacing = this.keyboardOrientation === 'cat';
     const row = key.rowY ?? key.row;
@@ -1048,12 +1067,13 @@ export class KuroCatEngine {
     const screenU = catFacing ? layout.totalUnits - key.uStart - key.uWidth : key.uStart;
     const gapU = this.keyboardLayout === '108' ? 0.052 : 0.055;
     const gapRow = this.keyboardLayout === '108' ? 0.085 : 0.09;
-    return {
+    const quad={
       tl: this.keyboardPlanePoint(screenU + gapU / 2, screenRow + gapRow / 2),
       tr: this.keyboardPlanePoint(screenU + key.uWidth - gapU / 2, screenRow + gapRow / 2),
       br: this.keyboardPlanePoint(screenU + key.uWidth - gapU / 2, screenRow + span - gapRow / 2),
       bl: this.keyboardPlanePoint(screenU + gapU / 2, screenRow + span - gapRow / 2),
     };
+    this.keyFootprints.set(key,quad);return quad;
   }
 
   private keycapRise(press: number): number {
@@ -1061,6 +1081,14 @@ export class KuroCatEngine {
   }
 
   private getKeycapGeometry(footprint: KeyboardQuad, press: number) {
+    this.refreshKeyLayoutCache();
+    if(press!==0)return this.computeKeycapGeometry(footprint,press);
+    const cached=this.idleCapGeometries.get(footprint);if(cached)return cached;
+    const geo=this.computeKeycapGeometry(footprint,press);
+    if(this.idleCapGeometries.size<128)this.idleCapGeometries.set(footprint,geo);
+    return geo;
+  }
+  private computeKeycapGeometry(footprint: KeyboardQuad, press: number) {
     const camera = this.getDeskCamera();
     const lerp = (a: Vec2, b: Vec2, t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     const point = (u: number, v: number): Vec2 => lerp(lerp(footprint.tl, footprint.tr, u), lerp(footprint.bl, footprint.br, u), v);
@@ -2958,13 +2986,8 @@ export class KuroCatEngine {
 
     // 遠排先畫、近排後畫，前排鍵帽自然遮住後排鍵帽的部分立面。
     // 筆電鍵盤／全108鍵及兩個方向都保留各自實體鍵位與按壓事件。
-    const orderedKeys = [...layout.keys].sort((a, b) => {
-      const row = (k: KeySpec) => {
-        const y = k.rowY ?? k.row;
-        return isCatFacing ? layout.totalRows - y - (k.rowSpan ?? 1) : y;
-      };
-      return row(a) - row(b);
-    });
+    this.refreshKeyLayoutCache();
+    const orderedKeys=this.keyOrderCache;
     for (const key of orderedKeys) {
       const anim = this.keyAnims.get(key.id);
       const press = anim ? anim.pressAmount : 0;
@@ -2996,8 +3019,15 @@ export class KuroCatEngine {
           if(isCatFacing)ctx.rotate(Math.PI);
           const size=is108?5.0:5.5;
           ctx.font=`600 ${size}px "Segoe UI", system-ui, sans-serif`;
-          const metrics=ctx.measureText(legend);
-          const inkHeight=metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent;
+          const metricKey=ctx.font+'|'+legend;
+          let metrics=this.legendMetrics.get(metricKey);
+          if(!metrics){
+            const m=ctx.measureText(legend);
+            metrics={width:m.width,inkHeight:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent};
+            if(this.legendMetrics.size>=512)this.legendMetrics.clear();
+            this.legendMetrics.set(metricKey,metrics);
+          }
+          const inkHeight=metrics.inkHeight;
           const fitted=size*Math.min(1,width*.68/Math.max(1,metrics.width),height*.62/Math.max(1,inkHeight*depthScale));
           ctx.font=`600 ${fitted}px "Segoe UI", system-ui, sans-serif`;
           ctx.fillStyle=keyboardLegendColor(breathing?colors.key:topColor);ctx.textAlign='center';ctx.textBaseline='middle';

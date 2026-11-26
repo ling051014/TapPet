@@ -334,6 +334,7 @@ pub fn start_global_hooks(app: AppHandle) {
         let mut mouse_down = [false; 3];
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
         let mut last_mouse_xy: Option<(i32, i32)> = None;
+        let mut pending_mouse:Option<(i32,i32)>=None;
         let mut last_reconcile = Instant::now();
         let mut last_private_pulse = Instant::now() - Duration::from_secs(1);
         let mut was_private = false;
@@ -343,7 +344,8 @@ pub fn start_global_hooks(app: AppHandle) {
         };
         let emit = |ev: InputEvent| { crate::obs::broadcast_input(&ev); let _ = app.emit("kuro-input", ev); };
         loop {
-            let msg = match rx.recv_timeout(Duration::from_millis(150)) {
+            let timeout=if pending_mouse.is_some(){Duration::from_millis(16).saturating_sub(last_mouse_emit.elapsed())}else{Duration::from_millis(150)};
+            let msg = match rx.recv_timeout(timeout) {
                 Ok(m) => Some(m),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -352,6 +354,7 @@ pub fn start_global_hooks(app: AppHandle) {
             let paused = HOOKS_PAUSED.load(Ordering::SeqCst);
             if private != was_private || paused != was_paused {
                 // 使用不含鍵碼的重設事件；不把密碼按鍵或暫停中的輸入傳給前端。
+                pending_mouse=None;last_mouse_xy=None;
                 published.fill(false);
                 mouse_down.fill(false);
                 dedup = KeyDeduplicator::new();
@@ -364,6 +367,7 @@ pub fn start_global_hooks(app: AppHandle) {
             if let Some(msg) = msg {
                 match msg {
                     RawHookMsg::ResetDevices => {
+                        pending_mouse=None;last_mouse_xy=None;
                         published.fill(false); mouse_down.fill(false);
                         dedup=KeyDeduplicator::new();
                         ALT_HELD.store(false,Ordering::Relaxed);
@@ -422,14 +426,17 @@ pub fn start_global_hooks(app: AppHandle) {
                     }
                     RawHookMsg::MouseWheel(delta) => emit(InputEvent::MouseWheel { delta }),
                     RawHookMsg::MouseMove { x, y } => {
-                        let now = Instant::now();
-                        let moved = last_mouse_xy.map_or(true, |(lx,ly)| x.abs_diff(lx) > 1 || y.abs_diff(ly) > 1);
-                        if moved && now.duration_since(last_mouse_emit) >= Duration::from_millis(16) {
-                            last_mouse_emit = now;
-                            last_mouse_xy = Some((x,y));
-                            let (nx,ny) = normalize_screen_point(x,y);
-                            emit(InputEvent::MouseMove { x,y,nx,ny });
-                        }
+                        pending_mouse=Some((x,y));
+                    }
+                }
+            }
+            // Flush the last sample even if no subsequent packet arrives.
+            if last_mouse_emit.elapsed()>=Duration::from_millis(16){
+                if let Some((x,y))=pending_mouse.take(){
+                    if !HOOKS_PAUSED.load(Ordering::SeqCst)&&last_mouse_xy.map_or(true,|(lx,ly)|x.abs_diff(lx)>1||y.abs_diff(ly)>1){
+                        last_mouse_emit=Instant::now();last_mouse_xy=Some((x,y));
+                        let (nx,ny)=normalize_screen_point(x,y);
+                        emit(InputEvent::MouseMove{x,y,nx,ny});
                     }
                 }
             }
