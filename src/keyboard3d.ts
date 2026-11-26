@@ -751,6 +751,12 @@ export class KeyboardAndMouse3D {
   }
 
   /** 參考上游 v5.1.0 InstancedMesh/atlas；保留 TW 原有鍵帽各面、色票及側壁 RGB。 */
+  public dispose():void{
+    this.disposeKeyBatches();
+    for(const k of this.keys.values()){k.idleMap.dispose();k.pressedMap.dispose();k.topMat.dispose();k.breatheGlowMat?.dispose();}
+    this.shadowTex.dispose();this.privacyMat?.map?.dispose();this.capGeo.dispose();this.sharedRgbGeo.dispose();
+    this.keys.clear();
+  }
   private disposeKeyBatches():void{
     for(const m of this.capBatches){
       this.boardGroup.remove(m);m.dispose();m.geometry.dispose();

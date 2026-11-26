@@ -200,7 +200,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         (s.autostart, s.scale, s.keyboard_layout.clone(),s.display_pin.clone())
     };
     if patch.autostart != prev_autostart {
-        let _ = set_windows_autostart(patch.autostart);
+        if let Err(error)=set_windows_autostart(patch.autostart){startup_note(&format!("autostart-failed: {error}"));patch.autostart=prev_autostart;}
     }
 
     state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
@@ -1279,6 +1279,12 @@ pub fn run() {
     let banner_for_setup = update_banner_open.clone();
     let paused_for_setup = paused_guard.clone();
 
+    #[cfg(windows)]
+    if win_is_elevated()&&std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none(){
+        let dir=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+            .unwrap_or_else(config::app_data_dir).join("com.l1ng.kurocat.tw").join("EBWebView-Admin");
+        if std::fs::create_dir_all(&dir).is_ok(){std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",dir);}
+    }
     let builder=tauri::Builder::default();
     // Tao 的 DeviceEvent 未被本程式使用。Windows 同一進程的 Raw Input 每種裝置只允許一個接收窗，
     // 先停用 Tao 的裝置註冊，再由獨立原生輸入執行緒接收，不干擾 WebView 的一般鍵鼠事件。

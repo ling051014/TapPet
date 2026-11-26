@@ -794,6 +794,7 @@ export class FurShaderSystem {
     });
   }
 
+  public dispose():void{this.cattaCoat.body.t.dispose();this.cattaCoat.head.t.dispose();}
   public applyPalette(p: FurPalette3D, spots: CatSpot[] = []): void {
     const setColor = (key: string, hex: string) => {
       (this.uniforms[key].value as THREE.Color).set(hex);

@@ -83,7 +83,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app,
         "autostart",
         "開機自動啟動",
-        !cfg!(target_os="linux"),
+        true,
         initial.autostart,
         None::<&str>,
     )?;

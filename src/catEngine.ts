@@ -207,6 +207,14 @@ export class KuroCatEngine {
   private keyOrderCache:KeySpec[]=[];
   private idleCapGeometries=new Map<KeyboardQuad,ReturnType<KuroCatEngine['computeKeycapGeometry']>>();
   private legendMetrics=new Map<string,{width:number;inkHeight:number}>();
+  private gradientCache=new WeakMap<CanvasRenderingContext2D,Map<string,CanvasGradient>>();
+  private fixedGradient(ctx:CanvasRenderingContext2D,x0:number,y0:number,x1:number,y1:number,stops:readonly (readonly [number,string])[]):CanvasGradient{
+    let cache=this.gradientCache.get(ctx);if(!cache){cache=new Map();this.gradientCache.set(ctx,cache);}
+    const m=ctx.getTransform(),key=JSON.stringify([x0,y0,x1,y1,stops,m.a,m.b,m.c,m.d,m.e,m.f]);
+    const old=cache.get(key);if(old)return old;
+    const gradient=ctx.createLinearGradient(x0,y0,x1,y1);for(const [at,color] of stops)gradient.addColorStop(at,color);
+    if(cache.size>=512)cache.clear();cache.set(key,gradient);return gradient;
+  }
   private idleKeyboardCache:{key:string;canvas:HTMLCanvasElement}|null=null;
   private chassisCache:{key:string;canvas:HTMLCanvasElement;left:number;top:number;scale:number}|null=null;
   public setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.wakeRender();}
@@ -1104,18 +1112,21 @@ export class KuroCatEngine {
     const top = { tl: upper(inset, 0.20), tr: upper(1 - inset, 0.20), br: upper(1 - inset, 0.82), bl: upper(inset, 0.82) };
     // 在底面與頂面的原始三維角點之間切出指定高度的截面，再經過同一部相機投影。
     // 不用螢幕上的頂面輪廓描邊，也不在桌面平面貼一張 RGB 圖。
+    const sections=new Map<number,KeyboardQuad>();
     const wallSection=(t:number):KeyboardQuad=>{
+      const cached=sections.get(t);if(cached)return cached;
       const pz=camera.wallHeight+this.keycapRise(press)*t;
       const corner=(a:Vec2,u:number,v:number):Vec2=>{
         const p=lerp(a,point(u,v),t);
         return this.projectDeskPoint(p.x,p.y,pz,camera);
       };
-      return {
+      const section={
         tl:corner(footprint.tl,inset,.20),
         tr:corner(footprint.tr,1-inset,.20),
         br:corner(footprint.br,1-inset,.82),
         bl:corner(footprint.bl,inset,.82),
       };
+      sections.set(t,section);return section;
     };
     return {
       base, top, wallSection, center: upper(0.5, 0.51),
@@ -4363,9 +4374,7 @@ export class KuroCatEngine {
     this.roundedPolygon(ctx, [top.bl, top.br, base.br, base.bl], 0.48);
     ctx.fillStyle = sideColor;
     ctx.fill();
-    const wall = ctx.createLinearGradient(0, top.bl.y, 0, base.bl.y);
-    wall.addColorStop(0, 'rgba(23,27,32,0.10)');
-    wall.addColorStop(1, 'rgba(23,27,32,0.37)');
+    const wall = this.fixedGradient(ctx,0,top.bl.y,0,base.bl.y,[[0,'rgba(23,27,32,0.10)'],[1,'rgba(23,27,32,0.37)']]);
     ctx.fillStyle = wall;
     ctx.fill();
     ctx.beginPath();
@@ -4395,9 +4404,7 @@ export class KuroCatEngine {
     this.roundedPolygon(ctx, [top.tl, top.tr, top.br, top.bl], 0.82);
     ctx.fillStyle = topColor;
     ctx.fill();
-    const light = ctx.createLinearGradient(top.tl.x, top.tl.y, top.br.x, top.br.y);
-    light.addColorStop(0, 'rgba(255,255,255,0.48)');
-    light.addColorStop(1, 'rgba(29,34,38,0.10)');
+    const light = this.fixedGradient(ctx,top.tl.x,top.tl.y,top.br.x,top.br.y,[[0,'rgba(255,255,255,0.48)'],[1,'rgba(29,34,38,0.10)']]);
     ctx.fillStyle = light;
     ctx.fill();
     ctx.beginPath();

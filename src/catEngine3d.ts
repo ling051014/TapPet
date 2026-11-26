@@ -1397,6 +1397,7 @@ export class KuroCatEngine3D {
     for(const mat of materials)mat.dispose();
     // Shared texture caches may still be used by another preview renderer. Losing only
     // this context releases its GPU allocations without invalidating those other renderers.
+    this.desk.dispose();this.furSystem.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.scene.clear();

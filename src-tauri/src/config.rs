@@ -359,10 +359,118 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     }
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
-pub fn set_windows_autostart(_enabled: bool) -> Result<(), String> {
-    Ok(())
+#[cfg(target_os="linux")]
+pub fn set_windows_autostart(enabled:bool)->Result<(),String>{
+    let config=std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from)
+        .filter(|p|p.is_absolute()).or_else(||std::env::var_os("HOME").map(|h|PathBuf::from(h).join(".config"))).ok_or("找不到使用者設定目錄")?;
+    let dir=config.join("autostart");let file=dir.join("com.l1ng.kurocat.tw.desktop");
+    if !enabled {return match fs::remove_file(file){Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.to_string())};}
+    let exe=std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p|p.is_absolute()&&p.is_file())
+        .or_else(||std::env::current_exe().ok()).ok_or("找不到執行檔")?;
+    let exe=exe.to_str().ok_or("執行檔路徑不是 UTF-8")?;
+    if exe.contains('\n')||exe.contains('\r'){return Err("執行檔路徑含換行".into());}
+    let escaped=exe.replace('%',"%%").replace('\\',"\\\\").replace('"',"\\\"").replace('`',"\\`").replace('
+
+#[cfg(windows)]
+pub fn create_desktop_shortcut() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_str = exe_path.to_string_lossy().replace('\'', "''");
+    let work_dir = exe_path
+        .parent()
+        .map(|p| p.to_string_lossy().replace('\'', "''"))
+        .unwrap_or_default();
+
+    let script = format!(
+        "$desktop = [Environment]::GetFolderPath('Desktop'); \
+         $lnk = Join-Path $desktop 'KuroCat-TW.lnk'; \
+         $ws = New-Object -ComObject WScript.Shell; \
+         $s = $ws.CreateShortcut($lnk); \
+         $s.TargetPath = '{exe}'; \
+         $s.WorkingDirectory = '{wd}'; \
+         $s.IconLocation = '{exe},0'; \
+         $s.Description = 'KuroCat-TW Desktop Companion'; \
+         $s.Save(); \
+         Write-Output $lnk",
+        exe = exe_str,
+        wd = work_dir,
+    );
+
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to invoke PowerShell: {}", e))?;
+
+    if output.status.success() {
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok(path)
+    } else {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Err(if err.is_empty() {
+            "Failed to create desktop shortcut".to_string()
+        } else {
+            err
+        })
+    }
 }
+
+#[cfg(not(windows))]
+pub fn create_desktop_shortcut() -> Result<String, String> {
+    Ok("Desktop shortcut is managed via Applications on this OS".to_string())
+}
+
+#[cfg(test)]
+mod keyboard_color_tests {
+    use super::*;
+    #[test] fn old_color_settings_migrate_without_losing_custom_colors(){
+        let mut preset:KeyboardColors=serde_json::from_value(serde_json::json!({
+            "shell":"#353041","key":"#f5efff","modifier":"#ded3ef","accent":"#aa8fd5","pressed":"#c9b9f1"
+        })).unwrap();
+        preset.normalize();
+        assert_eq!(preset.pressed,"#edc45e");
+        let json=serde_json::to_value(&preset).unwrap();
+        assert_eq!(json.as_object().unwrap().len(),4);
+        assert!(json.get("modifier").is_none());
+        let mut custom:KeyboardColors=serde_json::from_value(serde_json::json!({
+            "shell":"#123456","key":"#abcdef","modifier":"#999999","accent":"#fedcba","pressed":"#fed123"
+        })).unwrap();
+        custom.normalize();
+        assert_eq!(custom.pressed,"#fed123");
+        assert_eq!(custom.shell,"#123456");
+    }
+    #[test] fn keyboard_colors_default_and_normalize(){
+        let mut s:AppSettings=serde_json::from_value(serde_json::to_value(AppSettings::default()).unwrap()).unwrap();
+        assert_eq!(s.keyboard_colors.shell,"#353041");
+        s.keyboard_colors.key="#AABBCC".into();s.keyboard_colors.shell="invalid".into();normalize_render_settings(&mut s);
+        assert_eq!(s.keyboard_colors.key,"#aabbcc");assert_eq!(s.keyboard_colors.shell,"#353041");
+        let mut old=serde_json::to_value(&s).unwrap();old.as_object_mut().unwrap().remove("keyboardColors");
+        let restored:AppSettings=serde_json::from_value(old).unwrap();assert_eq!(restored.keyboard_colors.key,"#f5efff");
+    }
+}
+
+#[cfg(test)]
+mod keyboard_layout_migration_tests {
+    use super::*;
+    #[test]
+    fn laptop_is_default_and_legacy_compact_migrates() {
+        assert_eq!(default_keyboard_layout(),"laptop");
+        assert_eq!(normalize_keyboard_layout("65"),"laptop");
+        assert_eq!(normalize_keyboard_layout("laptop"),"laptop");
+        assert_eq!(normalize_keyboard_layout("108"),"108");
+        assert_eq!(AppSettings::default().keyboard_layout,"laptop");
+    }
+}
+,"\\$");
+    fs::create_dir_all(dir).map_err(|e|e.to_string())?;
+    fs::write(file,format!("[Desktop Entry]\nType=Application\nName=KuroCat-TW\nExec=\"{}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",escaped)).map_err(|e|e.to_string())
+}
+#[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
+pub fn set_windows_autostart(_enabled:bool)->Result<(),String>{Err("此平台尚不支援開機啟動".into())}
 
 #[cfg(windows)]
 pub fn create_desktop_shortcut() -> Result<String, String> {

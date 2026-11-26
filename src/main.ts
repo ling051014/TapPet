@@ -549,7 +549,6 @@ async function bootstrap(): Promise<void> {
         const guard=document.querySelector<HTMLElement>('[data-action="toggle-privacy"]');
         const title=guard?.querySelector('span');if(title)title.textContent='停用全域鍵盤（防窺保護）';
         if(guard)guard.title='Linux 尚無可靠密碼欄位辨識；開啟時不派送全域鍵盤事件。關閉後須自行暫停敏感輸入。';
-        const auto=document.querySelector<HTMLButtonElement>('[data-action="toggle-autostart"]');if(auto){auto.disabled=true;auto.title='Linux 開機啟動尚未接入';}
       }
     };void update();window.setInterval(()=>void update(),1500);
   }
