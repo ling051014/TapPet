@@ -44,6 +44,8 @@ pub enum InputEvent {
 enum KeySource {
     Primary = 0, // Windows 低階 Hook 備援；macOS CGEventTap
     Hid = 1,     // Windows Raw Input；macOS IOHIDManager
+    #[cfg(target_os="macos")]
+    AppKit = 2,  // macOS 被動全域 NSEvent 備援
 }
 
 enum RawHookMsg {
@@ -73,6 +75,9 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 // 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     if HOOKS_PAUSED.load(Ordering::SeqCst) { return; }
+    // Secure Event Input 不可透過 HID 或任何備援管道繞過。
+    #[cfg(target_os="macos")]
+    if macos_hook::secure_input_enabled(){return;}
     #[cfg(target_os="linux")]
     if LINUX_KEY_GUARD.load(Ordering::SeqCst){return;}
     if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
@@ -114,6 +119,11 @@ pub fn reset_after_system_resume(){
     macos_hook::request_reconnect_without_prompt();
 }
 pub fn password_privacy_active()->bool { PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) }
+fn keyboard_publication_blocked()->bool{
+    #[cfg(target_os="macos")]
+    if macos_hook::secure_input_enabled(){return true;}
+    password_privacy_active()
+}
 
 pub fn set_password_privacy_active(active: bool) {
     PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
@@ -145,7 +155,7 @@ pub fn input_diagnostics()->InputDiagnostics{
     #[cfg(target_os="macos")]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)={
         let s=macos_hook::get_macos_input_status();
-        ("CoreGraphics / HID",(s.tap_active&&s.tap_has_keyboard)||s.hid_active,s.tap_active,false)
+        ("CoreGraphics / HID / AppKit",(s.tap_active&&s.tap_has_keyboard)||s.hid_active||s.appkit_active,s.tap_active,s.secure_input)
     };
     #[cfg(target_os="linux")]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)={
@@ -336,6 +346,8 @@ pub fn start_global_hooks(app: AppHandle) {
     crate::ime::start_monitor();
     let (tx, rx) = mpsc::channel::<RawHookMsg>();
     let _ = HOOK_TX.set(tx);
+    #[cfg(target_os="macos")]
+    macos_hook::start_appkit_fallback(app.clone());
 
     // 維持原本 TW 注音辨識、HID 去重及滑鼠事件限制。
     // 定期校正已發送的按鍵狀態；不發送未曾公開的按鍵。
@@ -361,7 +373,7 @@ pub fn start_global_hooks(app: AppHandle) {
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             };
-            let private = PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst);
+            let private = keyboard_publication_blocked();
             let paused = HOOKS_PAUSED.load(Ordering::SeqCst);
             if private != was_private || paused != was_paused {
                 // 使用不含鍵碼的重設事件；不把密碼按鍵或暫停中的輸入傳給前端。
@@ -395,13 +407,13 @@ pub fn start_global_hooks(app: AppHandle) {
                         if LINUX_KEY_GUARD.load(Ordering::SeqCst){continue;}
                         if is_alt_vk(vk) { ALT_HELD.store(true, Ordering::Relaxed); }
                         if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
-                            if private || PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+                            if private || keyboard_publication_blocked() {
                                 if !repeat { emit(InputEvent::PrivacyTyping); }
                             } else if (vk as usize) < published.len() {
                                 let repeat = repeat && published[vk as usize];
                                 // 偵測 IME 後再次確認隱私狀態，避免跨欄位切換的競態。
                                 let ime_zhuyin = if repeat { None } else { detect_active_bopomofo_ime() };
-                                if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) { continue; }
+                                if keyboard_publication_blocked() { continue; }
                                 published[vk as usize] = true;
                                 if !repeat { KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed); }
                                 emit(InputEvent::KeyDown { vk, scan, repeat, ime_zhuyin });
@@ -420,7 +432,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         let _ = dedup.on_key_up(vk, source);
                         if (vk as usize) < published.len() && published[vk as usize] {
                             published[vk as usize] = false;
-                            if !private && !PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
+                            if !private && !keyboard_publication_blocked() {
                                 emit(InputEvent::KeyUp { vk, scan });
                             }
                         }
@@ -1129,6 +1141,61 @@ pub mod macos_hook {
     static TAP_PORT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
     static TAP_HAS_KEYBOARD: AtomicBool = AtomicBool::new(false);
     static HID_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static TAP_ACTIVE:AtomicBool=AtomicBool::new(false);
+    static APPKIT_ACTIVE:AtomicBool=AtomicBool::new(false);
+    static APPKIT_PENDING:AtomicBool=AtomicBool::new(false);
+    static MAC_APP:std::sync::OnceLock<tauri::AppHandle>=std::sync::OnceLock::new();
+    #[link(name="Carbon",kind="framework")]
+    extern "C" { fn IsSecureEventInputEnabled()->u8; }
+    pub(super) fn secure_input_enabled()->bool{unsafe{IsSecureEventInputEnabled()!=0}}
+
+    // 參考 qianyiai/kurocat v5.1.3 (#63) 的被動 AppKit 鍵盤備援；
+    // 所有來源使用 TW 同一隱私閘門與去重器，從不抑制系統事件。
+    pub(super) fn start_appkit_fallback(app:tauri::AppHandle){
+        let _=MAC_APP.set(app);ensure_appkit_monitor();
+    }
+    fn ensure_appkit_monitor(){
+        use block2::RcBlock;
+        use objc2_app_kit::{NSEvent,NSEventMask,NSEventType};
+        use std::ptr::NonNull;
+        if !unsafe{AXIsProcessTrusted()}||APPKIT_ACTIVE.load(Ordering::Acquire){return;}
+        let Some(app)=MAC_APP.get()else{return;};
+        if APPKIT_PENDING.swap(true,Ordering::AcqRel){return;}
+        if app.run_on_main_thread(||{
+            let mask=NSEventMask::KeyDown|NSEventMask::KeyUp|NSEventMask::FlagsChanged;
+            let handler=RcBlock::new(|event:NonNull<NSEvent>|{
+                if secure_input_enabled(){return;}
+                let ev=unsafe{event.as_ref()};let kc=ev.keyCode();
+                let Some(vk)=macos_keycode_to_vk(kc)else{return;};
+                let Some(tx)=HOOK_TX.get()else{return;};
+                let down=match ev.r#type(){
+                    NSEventType::KeyDown=>true,
+                    NSEventType::KeyUp=>false,
+                    NSEventType::FlagsChanged=>{
+                        let flags=ev.modifierFlags().0 as u64;
+                        match kc{
+                            0x38|0x3C=>flags&FLAG_SHIFT!=0,
+                            0x3B|0x3E=>flags&FLAG_CONTROL!=0,
+                            0x3A|0x3D=>flags&FLAG_OPTION!=0,
+                            0x37|0x36=>flags&FLAG_COMMAND!=0,
+                            0x39=>flags&FLAG_CAPS_LOCK!=0,
+                            _=>return,
+                        }
+                    },
+                    _=>return,
+                };
+                let msg=if down{RawHookMsg::KeyDown{vk,scan:kc as u32,source:KeySource::AppKit}}
+                    else{RawHookMsg::KeyUp{vk,scan:kc as u32,source:KeySource::AppKit}};
+                send_key_event(tx,msg);
+            });
+            if let Some(monitor)=NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask,&handler){
+                // 單一監聽器與程序同壽命，重連不重複註冊。
+                std::mem::forget(monitor);APPKIT_ACTIVE.store(true,Ordering::Release);
+                crate::startup_note("input-appkit-ready");
+            }
+            APPKIT_PENDING.store(false,Ordering::Release);
+        }).is_err(){APPKIT_PENDING.store(false,Ordering::Release);}
+    }
     static SNAPSHOT_AX: AtomicBool = AtomicBool::new(false);
     static SNAPSHOT_LISTEN: AtomicBool = AtomicBool::new(false);
     static RECONNECT_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -1142,6 +1209,8 @@ pub mod macos_hook {
         pub tap_active: bool,
         pub tap_has_keyboard: bool,
         pub hid_active: bool,
+        pub appkit_active:bool,
+        pub secure_input:bool,
         pub key_events_received: u64,
     }
 
@@ -1153,14 +1222,16 @@ pub mod macos_hook {
     }
 
     pub fn get_macos_input_status() -> MacInputStatus {
-        let tap = TAP_PORT.load(Ordering::Acquire);
-        let tap_active = !tap.is_null() && unsafe { CGEventTapIsEnabled(tap) };
+        // Do not dereference a CF pointer from another thread while its worker may release it.
+        let tap_active=TAP_ACTIVE.load(Ordering::Acquire);
         MacInputStatus {
             accessibility: unsafe { AXIsProcessTrusted() },
             input_monitoring: unsafe { CGPreflightListenEventAccess() },
             tap_active,
             tap_has_keyboard: TAP_HAS_KEYBOARD.load(Ordering::Acquire),
             hid_active: HID_ACTIVE.load(Ordering::Acquire),
+            appkit_active:APPKIT_ACTIVE.load(Ordering::Acquire)&&unsafe{AXIsProcessTrusted()},
+            secure_input:secure_input_enabled(),
             key_events_received: KEY_EVENTS_RECEIVED.load(Ordering::Relaxed),
         }
     }
@@ -1219,8 +1290,8 @@ pub mod macos_hook {
         };
 
         let msg = format!(
-            "輔助功能權限：{}\n輸入監控權限：{}\nCGEventTap 通道：{}\nIOHIDManager 通道：{}\n已收到全域按鍵：{} 次\n\n{}",
-            ax_txt, listen_txt, tap_txt, hid_txt, st.key_events_received, tip
+            "輔助功能權限：{}\n輸入監控權限：{}\nCGEventTap 通道：{}\nIOHIDManager 通道：{}\nAppKit 備援：{}\n安全鍵盤輸入：{}\n已收到全域按鍵：{} 次\n\n{}",
+            ax_txt, listen_txt, tap_txt, hid_txt, if st.appkit_active{"執行中"}else{"未執行"}, if st.secure_input{"保護中"}else{"未啟用"}, st.key_events_received, tip
         );
         let escaped = msg
             .replace('\\', "\\\\")
@@ -1404,6 +1475,7 @@ pub mod macos_hook {
             let tap = TAP_PORT.load(Ordering::Acquire);
             if !tap.is_null() {
                 unsafe { CGEventTapEnable(tap, true) };
+                TAP_ACTIVE.store(unsafe{CGEventTapIsEnabled(tap)},Ordering::Release);
             }
             return event;
         }
@@ -1648,6 +1720,7 @@ pub mod macos_hook {
             let woke_from_sleep = prev_ms > 0 && now_ms.saturating_sub(prev_ms) > 12_000;
 
             let ax_now = AXIsProcessTrusted();
+            if ax_now{ensure_appkit_monitor();}
             let listen_now = CGPreflightListenEventAccess();
             let ax_upgraded = !SNAPSHOT_AX.load(Ordering::Acquire) && ax_now;
             let listen_upgraded = !SNAPSHOT_LISTEN.load(Ordering::Acquire) && listen_now;
@@ -1666,6 +1739,7 @@ pub mod macos_hook {
                 tap_dead = true;
             }
 
+            TAP_ACTIVE.store(!tap.is_null()&&CGEventTapIsEnabled(tap),Ordering::Release);
             let hid_needs_retry = !HID_ACTIVE.load(Ordering::Acquire)
                 && listen_now
                 && now_ms.saturating_sub(LAST_HID_RETRY_WALL_MS.load(Ordering::Acquire)) > 15_000;
@@ -1708,6 +1782,7 @@ pub mod macos_hook {
         loop {
             unsafe {
                 let ax_ok = AXIsProcessTrusted();
+                if ax_ok{ensure_appkit_monitor();}
                 let listen_ok = CGPreflightListenEventAccess();
                 if !ax_ok && !listen_ok {
                     TAP_PORT.store(std::ptr::null_mut(), Ordering::Release);
@@ -1765,6 +1840,7 @@ pub mod macos_hook {
                         TAP_HAS_KEYBOARD.store(tap_has_kb, Ordering::Release);
                         CFRunLoopAddSource(rl, tap_src, kCFRunLoopCommonModes);
                         CGEventTapEnable(tap, true);
+                        TAP_ACTIVE.store(CGEventTapIsEnabled(tap),Ordering::Release);
                     } else {
                         CFMachPortInvalidate(tap);
                         CFRelease(tap as *const c_void);
@@ -1811,6 +1887,7 @@ pub mod macos_hook {
                 }
 
                 CFRunLoopRun();
+                TAP_ACTIVE.store(false,Ordering::Release);
                 if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
 
                 // 重新初始化前清除舊有資源

@@ -13,6 +13,8 @@ mod obs;
 mod displays;
 mod game_detect;
 mod instance;
+#[cfg(any(target_os="linux",test))]
+mod linux_display;
 #[cfg(windows)]
 mod win_job;
 
@@ -1347,6 +1349,8 @@ pub fn run() {
         }
     };
     start_startup_log();
+    #[cfg(target_os="linux")]
+    linux_display::configure();
     let mut initial_settings = load_settings();
     // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {

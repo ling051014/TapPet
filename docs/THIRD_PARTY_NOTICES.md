@@ -85,3 +85,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+
+## macOS／Linux 相容性追加參考
+
+AppKit 被動 NSEvent 備援及 WebKitGTK DMA-BUF／SHM 選擇參考 [qianyiai/kurocat v5.1.3](https://github.com/qianyiai/kurocat/tree/v5.1.3)，沿用前述 KuroCat Contributors MIT 授權聲明。TW 另外套用原生隱私閘門、不繞過 Secure Event Input、不強制 XWayland，不使用 evdev 或 root 權限。
