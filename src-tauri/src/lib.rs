@@ -564,7 +564,12 @@ fn default_bottom_right_position(win_w: i32, win_h: i32, scale_factor: f64) -> (
     ((sw - win_w - pad_x).max(20), (sh - win_h - pad_y).max(20))
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(target_os="linux")]
+fn default_bottom_right_position(win_w:i32,win_h:i32,_scale_factor:f64)->(i32,i32){
+    let (w,h)=input_hook::linux_hook::primary_screen_size();
+    ((w-win_w-28).max(0),(h-win_h-68).max(0))
+}
+#[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
 fn default_bottom_right_position(_win_w: i32, _win_h: i32, _scale_factor: f64) -> (i32, i32) {
     (900, 500)
 }
@@ -593,7 +598,9 @@ fn get_cursor_pos(scale_factor: f64) -> Option<(i32, i32)> {
     })
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(target_os="linux")]
+fn get_cursor_pos(_scale_factor:f64)->Option<(i32,i32)>{input_hook::linux_hook::cursor_pos()}
+#[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
 fn get_cursor_pos(_scale_factor: f64) -> Option<(i32, i32)> {
     None
 }
@@ -1213,6 +1220,8 @@ fn start_settings_idle_reaper(app:AppHandle){
 }
 
 pub fn run() {
+    #[cfg(target_os="linux")]
+    input_hook::linux_hook::initialize_xlib();
     start_startup_log();
     #[cfg(windows)]
     win_wait_for_previous_pid_if_requested();
@@ -1292,6 +1301,8 @@ pub fn run() {
             startup_note("main-window-created");
             tray::setup_tray(&handle, &s)?;
             startup_note("tray-created");
+            #[cfg(target_os="linux")]
+            input_hook::set_linux_keyboard_guard(s.privacy_password_guard);
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),

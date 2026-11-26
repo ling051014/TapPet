@@ -58,7 +58,6 @@ enum RawHookMsg {
         source: KeySource,
     },
     PrivateActivity,
-    #[cfg(windows)]
     ResetDevices,
     MouseDown(&'static str),
     MouseUp(&'static str),
@@ -74,6 +73,8 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 // 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     if HOOKS_PAUSED.load(Ordering::SeqCst) { return; }
+    #[cfg(target_os="linux")]
+    if LINUX_KEY_GUARD.load(Ordering::SeqCst){return;}
     if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
         match event {
             RawHookMsg::KeyDown { vk, .. } => {
@@ -93,6 +94,13 @@ static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
 static ALT_HELD: AtomicBool = AtomicBool::new(false);
 static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os="linux")]
+static LINUX_KEY_GUARD:AtomicBool=AtomicBool::new(true);
+#[cfg(target_os="linux")]
+pub fn set_linux_keyboard_guard(enabled:bool){
+    if LINUX_KEY_GUARD.swap(enabled,Ordering::SeqCst)!=enabled{if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}}
+}
+
 
 pub fn set_password_privacy_active(active: bool) {
     PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
@@ -106,16 +114,34 @@ const WM_KURO_PAUSE_TOGGLE: u32 = 0x8007; // WM_APP 訊息偏移量 +7
 static RAW_KEYBOARD_ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 static RAW_MOUSE_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static WIN_KEY_HOOK_ACTIVE:AtomicBool=AtomicBool::new(false);
+#[cfg(windows)]
+static WIN_MOUSE_HOOK_ACTIVE:AtomicBool=AtomicBool::new(false);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool}
+pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool}
 pub fn input_diagnostics()->InputDiagnostics{
     #[cfg(windows)]
     let (keyboard_raw,mouse_raw,elevated)=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire),RAW_MOUSE_ACTIVE.load(Ordering::Acquire),crate::win_is_elevated());
     #[cfg(not(windows))]
     let (keyboard_raw,mouse_raw,elevated)=(false,false,false);
-    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:HOOKS_PAUSED.load(Ordering::Relaxed)}
+    #[cfg(windows)]
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)=("Windows",keyboard_raw||WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire),mouse_raw||WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire),false);
+    #[cfg(target_os="macos")]
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)={
+        let s=macos_hook::get_macos_input_status();
+        ("CoreGraphics / HID",(s.tap_active&&s.tap_has_keyboard)||s.hid_active,s.tap_active,false)
+    };
+    #[cfg(target_os="linux")]
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)={
+        let active=linux_hook::active();let guarded=LINUX_KEY_GUARD.load(Ordering::SeqCst);
+        (if linux_hook::is_x11_session(){"X11 / XRecord"}else{"Wayland / 未支援"},active&&!guarded,active,guarded)
+    };
+    #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)=("未支援",false,false,false);
+    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:HOOKS_PAUSED.load(Ordering::Relaxed),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded}
 }
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -130,6 +156,8 @@ pub fn is_alt_pressed() -> bool {
             return true;
         }
     }
+    #[cfg(target_os="linux")]
+    if linux_hook::is_alt_pressed(){return true;}
     ALT_HELD.load(Ordering::Relaxed)
 }
 
@@ -333,7 +361,6 @@ pub fn start_global_hooks(app: AppHandle) {
             if paused { continue; }
             if let Some(msg) = msg {
                 match msg {
-                    #[cfg(windows)]
                     RawHookMsg::ResetDevices => {
                         published.fill(false); mouse_down.fill(false);
                         dedup=KeyDeduplicator::new();
@@ -347,6 +374,8 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     RawHookMsg::KeyDown { vk, scan, source } => {
+                        #[cfg(target_os="linux")]
+                        if LINUX_KEY_GUARD.load(Ordering::SeqCst){continue;}
                         if is_alt_vk(vk) { ALT_HELD.store(true, Ordering::Relaxed); }
                         if let Some(repeat) = dedup.on_key_down(vk, source, Instant::now()) {
                             if private || PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
@@ -363,6 +392,8 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     RawHookMsg::KeyUp { vk, scan, source } => {
+                        #[cfg(target_os="linux")]
+                        if LINUX_KEY_GUARD.load(Ordering::SeqCst){continue;}
                         // Shift、Win+Space 等切換後重新查詢實際狀態，不猜測每次 Shift 都切換輸入法。
                         #[cfg(windows)]
                         if matches!(vk, 0x10 | 0xA0 | 0xA1 | 0x11 | 0xA2 | 0xA3 | 0x12 | 0xA4 | 0xA5 | 0x5B | 0x5C | 0x20) {
@@ -407,6 +438,8 @@ pub fn start_global_hooks(app: AppHandle) {
                 // Raw Input 自身回報 make/break；不能使用前景權限相關的 GetAsyncKeyState
                 // 覆寫仍按住的硬體按鍵（例如遊戲焦點或系統管理員視窗）。
                 // 僅在可確認前景程序權限時校正低階 Hook；Raw Input 永遠不以逾時釋放。
+                if RAW_MOUSE_ACTIVE.load(Ordering::Acquire)&&RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire){continue;}
+                if !mouse_down.iter().any(|v|*v)&&!published.iter().any(|v|*v){continue;}
                 if !windows_can_reconcile_foreground(){continue;}
                 if !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
                 for (i,(vk,name)) in [(VK_LBUTTON,"left"),(VK_RBUTTON,"right"),(VK_MBUTTON,"middle")].iter().enumerate() {
@@ -446,6 +479,8 @@ pub fn start_global_hooks(app: AppHandle) {
     std::thread::spawn(|| {
         macos_hook::run_macos_hook_loop();
     });
+    #[cfg(target_os="linux")]
+    std::thread::spawn(linux_hook::run_linux_hook_loop);
 }
 
 #[cfg(windows)]
@@ -488,7 +523,12 @@ fn normalize_screen_point(x: i32, y: i32) -> (f64, f64) {
     (nx, ny)
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(target_os="linux")]
+fn normalize_screen_point(x:i32,y:i32)->(f64,f64){
+    let (w,h)=linux_hook::primary_screen_size();
+    ((x as f64/w.max(1) as f64).clamp(0.,1.),(y as f64/h.max(1) as f64).clamp(0.,1.))
+}
+#[cfg(all(not(windows), not(target_os = "macos"),not(target_os="linux")))]
 fn normalize_screen_point(_x: i32, _y: i32) -> (f64, f64) {
     (0.5, 0.5)
 }
@@ -799,6 +839,7 @@ fn run_windows_hook_loop() {
                 if RAW_MOUSE_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,2,false);}
                 if !kb_hook.is_null(){UnhookWindowsHookEx(kb_hook);kb_hook=std::ptr::null_mut();}
                 if !ms_hook.is_null(){UnhookWindowsHookEx(ms_hook);ms_hook=std::ptr::null_mut();}
+                WIN_KEY_HOOK_ACTIVE.store(false,Ordering::Release);WIN_MOUSE_HOOK_ACTIVE.store(false,Ordering::Release);
                 reset_raw_mouse(hwnd);
             }else{
                 let raw_keyboard=raw_registration(hwnd,6,true)&&registered_raw_target(hwnd,6);
@@ -815,6 +856,7 @@ fn run_windows_hook_loop() {
                 }else if ms_hook.is_null(){
                     ms_hook=SetWindowsHookExW(WH_MOUSE_LL,Some(mouse_hook_proc),hmod,0);
                 }
+                WIN_KEY_HOOK_ACTIVE.store(!kb_hook.is_null(),Ordering::Release);WIN_MOUSE_HOOK_ACTIVE.store(!ms_hook.is_null(),Ordering::Release);
                 // 只記錄註冊狀態，絕不記錄鍵碼、輸入文字或滑鼠軌跡。
                 crate::startup_note(if raw_keyboard {"input-raw-keyboard-ready"} else if !kb_hook.is_null() {"input-keyboard-hook-fallback"} else {"input-keyboard-unavailable"});
                 crate::startup_note(if raw_mouse {"input-raw-mouse-ready"} else if !ms_hook.is_null() {"input-mouse-hook-fallback"} else {"input-mouse-unavailable"});
@@ -1743,6 +1785,7 @@ pub mod macos_hook {
                 }
 
                 CFRunLoopRun();
+                if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
 
                 // 重新初始化前清除舊有資源
                 if !timer.is_null() {
@@ -1769,6 +1812,621 @@ pub mod macos_hook {
             }
             std::thread::sleep(Duration::from_millis(500));
         }
+    }
+}
+
+// Linux XRecord and evdev-keycode mapping adapted from qianyiai/kurocat main@4bd3893 (MIT).
+/// Maps Linux evdev keycodes (`<linux/input-event-codes.h>`, also X11 evdev keycode - 8)
+/// to Windows VK codes used by the KuroCat frontend keyboard layout.
+#[allow(dead_code)]
+pub fn linux_evdev_to_vk(code: u16) -> Option<u32> {
+    let vk = match code {
+        1 => 0x1B,   // KEY_ESC
+        2..=10 => 0x31 + (code as u32 - 2), // KEY_1..KEY_9
+        11 => 0x30,  // KEY_0
+        12 => 0xBD,  // KEY_MINUS
+        13 => 0xBB,  // KEY_EQUAL
+        14 => 0x08,  // KEY_BACKSPACE
+        15 => 0x09,  // KEY_TAB
+        16 => 0x51,  // Q
+        17 => 0x57,  // W
+        18 => 0x45,  // E
+        19 => 0x52,  // R
+        20 => 0x54,  // T
+        21 => 0x59,  // Y
+        22 => 0x55,  // U
+        23 => 0x49,  // I
+        24 => 0x4F,  // O
+        25 => 0x50,  // P
+        26 => 0xDB,  // KEY_LEFTBRACE [
+        27 => 0xDD,  // KEY_RIGHTBRACE ]
+        28 => 0x0D,  // KEY_ENTER
+        29 => 0xA2,  // KEY_LEFTCTRL
+        30 => 0x41,  // A
+        31 => 0x53,  // S
+        32 => 0x44,  // D
+        33 => 0x46,  // F
+        34 => 0x47,  // G
+        35 => 0x48,  // H
+        36 => 0x4A,  // J
+        37 => 0x4B,  // K
+        38 => 0x4C,  // L
+        39 => 0xBA,  // KEY_SEMICOLON ;
+        40 => 0xDE,  // KEY_APOSTROPHE '
+        41 => 0xC0,  // KEY_GRAVE `
+        42 => 0xA0,  // KEY_LEFTSHIFT
+        43 => 0xDC,  // KEY_BACKSLASH \
+        44 => 0x5A,  // Z
+        45 => 0x58,  // X
+        46 => 0x43,  // C
+        47 => 0x56,  // V
+        48 => 0x42,  // B
+        49 => 0x4E,  // N
+        50 => 0x4D,  // M
+        51 => 0xBC,  // KEY_COMMA ,
+        52 => 0xBE,  // KEY_DOT .
+        53 => 0xBF,  // KEY_SLASH /
+        54 => 0xA1,  // KEY_RIGHTSHIFT
+        55 => 0x6A,  // KEY_KPASTERISK
+        56 => 0xA4,  // KEY_LEFTALT
+        57 => 0x20,  // KEY_SPACE
+        58 => 0x14,  // KEY_CAPSLOCK
+        59..=68 => 0x70 + (code as u32 - 59), // KEY_F1..KEY_F10
+        69 => 0x90,  // KEY_NUMLOCK
+        70 => 0x91,  // KEY_SCROLLLOCK
+        71 => 0x67,  // KEY_KP7
+        72 => 0x68,  // KEY_KP8
+        73 => 0x69,  // KEY_KP9
+        74 => 0x6D,  // KEY_KPMINUS
+        75 => 0x64,  // KEY_KP4
+        76 => 0x65,  // KEY_KP5
+        77 => 0x66,  // KEY_KP6
+        78 => 0x6B,  // KEY_KPPLUS
+        79 => 0x61,  // KEY_KP1
+        80 => 0x62,  // KEY_KP2
+        81 => 0x63,  // KEY_KP3
+        82 => 0x60,  // KEY_KP0
+        83 => 0x6E,  // KEY_KPDOT
+        87 => 0x7A,  // KEY_F11
+        88 => 0x7B,  // KEY_F12
+        96 => 0x10D, // KEY_KPENTER (distinguished Numpad Enter)
+        97 => 0xA3,  // KEY_RIGHTCTRL
+        98 => 0x6F,  // KEY_KPSLASH
+        99 => 0x2C,  // KEY_SYSRQ (PrintScreen)
+        100 => 0xA5, // KEY_RIGHTALT
+        102 => 0x24, // KEY_HOME
+        103 => 0x26, // KEY_UP
+        104 => 0x21, // KEY_PAGEUP
+        105 => 0x25, // KEY_LEFT
+        106 => 0x27, // KEY_RIGHT
+        107 => 0x23, // KEY_END
+        108 => 0x28, // KEY_DOWN
+        109 => 0x22, // KEY_PAGEDOWN
+        110 => 0x2D, // KEY_INSERT
+        111 => 0x2E, // KEY_DELETE
+        119 => 0x13, // KEY_PAUSE
+        125 => 0x5B, // KEY_LEFTMETA (Super/Win)
+        126 => 0x5C, // KEY_RIGHTMETA
+        127 => 0x5D, // KEY_COMPOSE (Menu)
+        _ => return None,
+    };
+    Some(vk)
+}
+
+#[cfg(target_os = "linux")]
+pub mod linux_hook {
+    use super::{linux_evdev_to_vk, send_key_event, KeySource, RawHookMsg, HOOK_TX, HOOKS_PAUSED, LINUX_KEY_GUARD};
+    use std::cell::RefCell;
+    use std::ffi::{c_char, c_int, c_uint, c_ulong, c_void};
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+
+    const RTLD_LAZY: c_int = 0x00001;
+    const RTLD_LOCAL: c_int = 0x00000;
+    const X_RECORD_ALL_CLIENTS: c_ulong = 3;
+    const X_RECORD_FROM_SERVER: c_int = 0;
+    const MOD1_MASK: c_uint = 1 << 3; // Alt key in X11 modifier mask
+
+    #[link(name = "dl")]
+    extern "C" {
+        fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    #[repr(C)]
+    struct XRecordRange8 {
+        first: u8,
+        last: u8,
+    }
+
+    #[repr(C)]
+    struct XRecordRange16 {
+        first: u16,
+        last: u16,
+    }
+
+    #[repr(C)]
+    struct XRecordExtRange {
+        ext_major: XRecordRange8,
+        ext_minor: XRecordRange16,
+    }
+
+    #[repr(C)]
+    struct XRecordRange {
+        core_requests: XRecordRange8,
+        core_replies: XRecordRange8,
+        ext_requests: XRecordExtRange,
+        ext_replies: XRecordExtRange,
+        delivered_events: XRecordRange8,
+        device_events: XRecordRange8,
+        errors: XRecordRange8,
+        client_started: c_int,
+        client_died: c_int,
+    }
+
+    #[repr(C)]
+    struct XRecordInterceptData {
+        id_base: c_ulong,
+        server_time: c_ulong,
+        client_seq: c_ulong,
+        category: c_int,
+        client_swapped: c_int,
+        data: *const u8,
+        data_len: c_ulong,
+    }
+
+    type XOpenDisplayFn = unsafe extern "C" fn(*const c_char) -> *mut c_void;
+    type XCloseDisplayFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+    type XDefaultScreenFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+    type XDefaultRootWindowFn = unsafe extern "C" fn(*mut c_void) -> c_ulong;
+    type XDisplayWidthFn = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+    type XDisplayHeightFn = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+    type XSyncFn = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+    type XFreeFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+    type XQueryPointerFn = unsafe extern "C" fn(
+        *mut c_void,
+        c_ulong,
+        *mut c_ulong,
+        *mut c_ulong,
+        *mut c_int,
+        *mut c_int,
+        *mut c_int,
+        *mut c_int,
+        *mut c_uint,
+    ) -> c_int;
+
+    type XRecordQueryVersionFn =
+        unsafe extern "C" fn(*mut c_void, *mut c_int, *mut c_int) -> c_int;
+    type XRecordAllocRangeFn = unsafe extern "C" fn() -> *mut XRecordRange;
+    type XRecordCreateContextFn = unsafe extern "C" fn(
+        *mut c_void,
+        c_int,
+        *mut c_ulong,
+        c_int,
+        *mut *mut XRecordRange,
+        c_int,
+    ) -> c_ulong;
+    type XRecordInterceptProc =
+        unsafe extern "C" fn(*mut c_void, *mut XRecordInterceptData);
+    type XRecordEnableContextFn = unsafe extern "C" fn(
+        *mut c_void,
+        c_ulong,
+        XRecordInterceptProc,
+        *mut c_void,
+    ) -> c_int;
+    type XRecordFreeContextFn = unsafe extern "C" fn(*mut c_void, c_ulong) -> c_int;
+    type XRecordFreeDataFn = unsafe extern "C" fn(*mut XRecordInterceptData);
+
+    struct X11Api {
+        open_display: XOpenDisplayFn,
+        close_display: XCloseDisplayFn,
+        default_screen: XDefaultScreenFn,
+        default_root_window: XDefaultRootWindowFn,
+        display_width: XDisplayWidthFn,
+        display_height: XDisplayHeightFn,
+        sync: XSyncFn,
+        xfree: XFreeFn,
+        query_pointer: XQueryPointerFn,
+    }
+
+    struct XRecordApi {
+        query_version: XRecordQueryVersionFn,
+        alloc_range: XRecordAllocRangeFn,
+        create_context: XRecordCreateContextFn,
+        enable_context: XRecordEnableContextFn,
+        free_context: XRecordFreeContextFn,
+        free_data: XRecordFreeDataFn,
+    }
+
+    static X11_API: OnceLock<Option<X11Api>> = OnceLock::new();
+    static XRECORD_API: OnceLock<Option<XRecordApi>> = OnceLock::new();
+    static XRECORD_FREE_DATA: OnceLock<XRecordFreeDataFn> = OnceLock::new();
+
+    static SCREEN_W: AtomicI32 = AtomicI32::new(0);
+    static SCREEN_H: AtomicI32 = AtomicI32::new(0);
+    static LAST_CURSOR_X: AtomicI32 = AtomicI32::new(0);
+    static LAST_CURSOR_Y: AtomicI32 = AtomicI32::new(0);
+    static HAS_CURSOR: AtomicBool = AtomicBool::new(false);
+    static X11_ALT_HELD: AtomicBool = AtomicBool::new(false);
+    static XRECORD_ACTIVE:AtomicBool=AtomicBool::new(false);
+    pub fn is_x11_session()->bool{
+        let session=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
+        std::env::var_os("DISPLAY").is_some()&&session!="wayland"&&(session=="x11"||std::env::var_os("WAYLAND_DISPLAY").is_none())
+    }
+    pub fn active()->bool{XRECORD_ACTIVE.load(Ordering::Acquire)}
+    pub fn initialize_xlib(){
+        if !is_x11_session(){return;}
+        unsafe{
+            let lib=dlopen(b"libX11.so.6\0".as_ptr().cast(),RTLD_LAZY|RTLD_LOCAL);
+            if !lib.is_null(){
+                if let Some(init)=load_sym::<unsafe extern "C" fn()->c_int>(lib,b"XInitThreads\0"){let _=init();}
+            }
+        }
+    }
+
+    unsafe fn load_sym<T>(lib: *mut c_void, name: &'static [u8]) -> Option<T> {
+        let ptr = dlsym(lib, name.as_ptr() as *const c_char);
+        if ptr.is_null() {
+            None
+        } else {
+            Some(std::mem::transmute_copy(&ptr))
+        }
+    }
+
+    fn x11_api() -> Option<&'static X11Api> {
+        X11_API
+            .get_or_init(|| unsafe {
+                let lib = dlopen(b"libX11.so.6\0".as_ptr() as *const c_char, RTLD_LAZY | RTLD_LOCAL);
+                if lib.is_null() {
+                    return None;
+                }
+                Some(X11Api {
+                    open_display: load_sym(lib, b"XOpenDisplay\0")?,
+                    close_display: load_sym(lib, b"XCloseDisplay\0")?,
+                    default_screen: load_sym(lib, b"XDefaultScreen\0")?,
+                    default_root_window: load_sym(lib, b"XDefaultRootWindow\0")?,
+                    display_width: load_sym(lib, b"XDisplayWidth\0")?,
+                    display_height: load_sym(lib, b"XDisplayHeight\0")?,
+                    sync: load_sym(lib, b"XSync\0")?,
+                    xfree: load_sym(lib, b"XFree\0")?,
+                    query_pointer: load_sym(lib, b"XQueryPointer\0")?,
+                })
+            })
+            .as_ref()
+    }
+
+    fn xrecord_api() -> Option<&'static XRecordApi> {
+        XRECORD_API
+            .get_or_init(|| unsafe {
+                let lib = dlopen(b"libXtst.so.6\0".as_ptr() as *const c_char, RTLD_LAZY | RTLD_LOCAL);
+                if lib.is_null() {
+                    return None;
+                }
+                Some(XRecordApi {
+                    query_version: load_sym(lib, b"XRecordQueryVersion\0")?,
+                    alloc_range: load_sym(lib, b"XRecordAllocRange\0")?,
+                    create_context: load_sym(lib, b"XRecordCreateContext\0")?,
+                    enable_context: load_sym(lib, b"XRecordEnableContext\0")?,
+                    free_context: load_sym(lib, b"XRecordFreeContext\0")?,
+                    free_data: load_sym(lib, b"XRecordFreeData\0")?,
+                })
+            })
+            .as_ref()
+    }
+
+    fn update_screen_size_from_display(api: &X11Api, dpy: *mut c_void) -> (i32, i32) {
+        unsafe {
+            let scr = (api.default_screen)(dpy);
+            let w = (api.display_width)(dpy, scr);
+            let h = (api.display_height)(dpy, scr);
+            if w > 0 && h > 0 {
+                SCREEN_W.store(w, Ordering::Relaxed);
+                SCREEN_H.store(h, Ordering::Relaxed);
+                (w, h)
+            } else {
+                (1920, 1080)
+            }
+        }
+    }
+
+    pub fn primary_screen_size() -> (i32, i32) {
+        let cw = SCREEN_W.load(Ordering::Relaxed);
+        let ch = SCREEN_H.load(Ordering::Relaxed);
+        if cw > 0 && ch > 0 {
+            return (cw, ch);
+        }
+        if !is_x11_session(){return (1920,1080);}
+        if let Some(api) = x11_api() {
+            unsafe {
+                let dpy = (api.open_display)(std::ptr::null());
+                if !dpy.is_null() {
+                    let size = update_screen_size_from_display(api, dpy);
+                    (api.close_display)(dpy);
+                    return size;
+                }
+            }
+        }
+        (1920, 1080)
+    }
+
+    struct X11QueryConn {
+        dpy: *mut c_void,
+        root: c_ulong,
+        close_fn: XCloseDisplayFn,
+    }
+
+    impl Drop for X11QueryConn {
+        fn drop(&mut self) {
+            if !self.dpy.is_null() {
+                unsafe {
+                    (self.close_fn)(self.dpy);
+                }
+            }
+        }
+    }
+
+    thread_local! {
+        static QUERY_CONN: RefCell<Option<Option<X11QueryConn>>> = const { RefCell::new(None) };
+    }
+
+    pub fn cursor_pos() -> Option<(i32, i32)> {
+        if !is_x11_session(){return None;}
+        if let Some(api) = x11_api() {
+            let queried = QUERY_CONN.with(|cell| {
+                let mut borrow = cell.borrow_mut();
+                if borrow.is_none() {
+                    let conn = unsafe {
+                        let dpy = (api.open_display)(std::ptr::null());
+                        if dpy.is_null() {
+                            None
+                        } else {
+                            let root = (api.default_root_window)(dpy);
+                            update_screen_size_from_display(api, dpy);
+                            Some(X11QueryConn {
+                                dpy,
+                                root,
+                                close_fn: api.close_display,
+                            })
+                        }
+                    };
+                    *borrow = Some(conn);
+                }
+                if let Some(Some(conn)) = borrow.as_ref() {
+                    let mut root_ret: c_ulong = 0;
+                    let mut child_ret: c_ulong = 0;
+                    let mut root_x: c_int = 0;
+                    let mut root_y: c_int = 0;
+                    let mut win_x: c_int = 0;
+                    let mut win_y: c_int = 0;
+                    let mut mask: c_uint = 0;
+                    let ok = unsafe {
+                        (api.query_pointer)(
+                            conn.dpy,
+                            conn.root,
+                            &mut root_ret,
+                            &mut child_ret,
+                            &mut root_x,
+                            &mut root_y,
+                            &mut win_x,
+                            &mut win_y,
+                            &mut mask,
+                        )
+                    };
+                    if ok != 0 {
+                        X11_ALT_HELD.store((mask & MOD1_MASK) != 0, Ordering::Relaxed);
+                        LAST_CURSOR_X.store(root_x, Ordering::Relaxed);
+                        LAST_CURSOR_Y.store(root_y, Ordering::Relaxed);
+                        HAS_CURSOR.store(true, Ordering::Relaxed);
+                        return Some((root_x, root_y));
+                    }
+                }
+                None
+            });
+            if queried.is_some() {
+                return queried;
+            }
+        }
+        if HAS_CURSOR.load(Ordering::Relaxed) {
+            Some((
+                LAST_CURSOR_X.load(Ordering::Relaxed),
+                LAST_CURSOR_Y.load(Ordering::Relaxed),
+            ))
+        } else {
+            None
+        }
+    }
+
+    pub fn is_alt_pressed() -> bool {
+        X11_ALT_HELD.load(Ordering::Relaxed)
+    }
+
+    thread_local!{static LAST_MOTION:std::cell::Cell<Option<Instant>>=const{std::cell::Cell::new(None)};}
+    unsafe extern "C" fn record_callback(
+        _closure: *mut c_void,
+        intercept: *mut XRecordInterceptData,
+    ) {
+        if intercept.is_null() {
+            return;
+        }
+        let data_ref = &*intercept;
+        if data_ref.category==4{XRECORD_ACTIVE.store(true,Ordering::Release);}
+        if !HOOKS_PAUSED.load(Ordering::SeqCst) && data_ref.category == X_RECORD_FROM_SERVER
+            && !data_ref.data.is_null()
+            && data_ref.data_len >= 8
+        {
+            let byte_len = (data_ref.data_len as usize).saturating_mul(4);
+            let full = std::slice::from_raw_parts(data_ref.data, byte_len);
+            let swapped = data_ref.client_swapped != 0;
+
+            if let Some(tx) = HOOK_TX.get() {
+                let mut off = 0usize;
+                while off + 32 <= full.len() {
+                    let raw = &full[off..off + 32];
+                    off += 32;
+                    let ev_type = raw[0] & 0x7F;
+                    let detail = raw[1];
+                    match ev_type {
+                        2 => {
+                            // X11 KeyPress (Xorg evdev keycodes are offset by +8)
+                            if detail >= 8 && !LINUX_KEY_GUARD.load(Ordering::SeqCst) {
+                                if let Some(vk) = linux_evdev_to_vk((detail - 8) as u16) {
+                                    send_key_event(tx,RawHookMsg::KeyDown {
+                                        vk,
+                                        scan: detail as u32,
+                                        source: KeySource::Primary,
+                                    });
+                                }
+                            }
+                        }
+                        3 => {
+                            // X11 KeyRelease
+                            if detail >= 8 && !LINUX_KEY_GUARD.load(Ordering::SeqCst) {
+                                if let Some(vk) = linux_evdev_to_vk((detail - 8) as u16) {
+                                    send_key_event(tx,RawHookMsg::KeyUp {
+                                        vk,
+                                        scan: detail as u32,
+                                        source: KeySource::Primary,
+                                    });
+                                }
+                            }
+                        }
+                        4 => {
+                            // X11 ButtonPress
+                            match detail {
+                                1 => {
+                                    let _ = tx.send(RawHookMsg::MouseDown("left"));
+                                }
+                                2 => {
+                                    let _ = tx.send(RawHookMsg::MouseDown("middle"));
+                                }
+                                3 => {
+                                    let _ = tx.send(RawHookMsg::MouseDown("right"));
+                                }
+                                4 => {
+                                    let _ = tx.send(RawHookMsg::MouseWheel(120));
+                                }
+                                5 => {
+                                    let _ = tx.send(RawHookMsg::MouseWheel(-120));
+                                }
+                                _ => {}
+                            }
+                        }
+                        5 => {
+                            // X11 ButtonRelease
+                            match detail {
+                                1 => {
+                                    let _ = tx.send(RawHookMsg::MouseUp("left"));
+                                }
+                                2 => {
+                                    let _ = tx.send(RawHookMsg::MouseUp("middle"));
+                                }
+                                3 => {
+                                    let _ = tx.send(RawHookMsg::MouseUp("right"));
+                                }
+                                _ => {}
+                            }
+                        }
+                        6 => {
+                            // X11 MotionNotify
+                            let mut rx = i16::from_ne_bytes([raw[20], raw[21]]);
+                            let mut ry = i16::from_ne_bytes([raw[22], raw[23]]);
+                            let mut state = u16::from_ne_bytes([raw[28], raw[29]]);
+                            if swapped {
+                                rx = rx.swap_bytes();
+                                ry = ry.swap_bytes();
+                                state = state.swap_bytes();
+                            }
+                            let x = rx as i32;
+                            let y = ry as i32;
+                            LAST_CURSOR_X.store(x, Ordering::Relaxed);
+                            LAST_CURSOR_Y.store(y, Ordering::Relaxed);
+                            HAS_CURSOR.store(true, Ordering::Relaxed);
+                            X11_ALT_HELD
+                                .store((state & (MOD1_MASK as u16)) != 0, Ordering::Relaxed);
+                            LAST_MOTION.with(|last|{let now=Instant::now();if last.get().map_or(true,|t|now.duration_since(t)>=Duration::from_millis(16)){last.set(Some(now));let _=tx.send(RawHookMsg::MouseMove{x,y});}});
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if let Some(free_fn) = XRECORD_FREE_DATA.get() {
+            free_fn(intercept);
+        }
+    }
+
+    fn try_run_xrecord_loop() -> bool {
+        let (Some(x11), Some(xrec)) = (x11_api(), xrecord_api()) else {
+            return false;
+        };
+        let _ = XRECORD_FREE_DATA.set(xrec.free_data);
+
+        unsafe {
+            let ctrl_dpy = (x11.open_display)(std::ptr::null());
+            if ctrl_dpy.is_null() {
+                return false;
+            }
+            let data_dpy = (x11.open_display)(std::ptr::null());
+            if data_dpy.is_null() {
+                (x11.close_display)(ctrl_dpy);
+                return false;
+            }
+
+            let mut major: c_int = 0;
+            let mut minor: c_int = 0;
+            if (xrec.query_version)(ctrl_dpy, &mut major, &mut minor) == 0 {
+                (x11.close_display)(data_dpy);
+                (x11.close_display)(ctrl_dpy);
+                return false;
+            }
+
+            update_screen_size_from_display(x11, ctrl_dpy);
+
+            let range = (xrec.alloc_range)();
+            if range.is_null() {
+                (x11.close_display)(data_dpy);
+                (x11.close_display)(ctrl_dpy);
+                return false;
+            }
+            // Capture KeyPress(2), KeyRelease(3), ButtonPress(4), ButtonRelease(5), MotionNotify(6)
+            (*range).device_events.first = 2;
+            (*range).device_events.last = 6;
+
+            let mut clients: c_ulong = X_RECORD_ALL_CLIENTS;
+            let mut range_ptr = range;
+            let ctx = (xrec.create_context)(ctrl_dpy, 0, &mut clients, 1, &mut range_ptr, 1);
+            (x11.xfree)(range as *mut c_void);
+
+            if ctx == 0 {
+                (x11.close_display)(data_dpy);
+                (x11.close_display)(ctrl_dpy);
+                return false;
+            }
+
+            // Flush context creation on control connection before enabling on data connection
+            (x11.sync)(ctrl_dpy, 0);
+
+            // Blocks until context is disabled or display disconnects
+            let ok = (xrec.enable_context)(data_dpy, ctx, record_callback, std::ptr::null_mut());
+            XRECORD_ACTIVE.store(false,Ordering::Release);
+            if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
+
+            (xrec.free_context)(ctrl_dpy, ctx);
+            (x11.close_display)(data_dpy);
+            (x11.close_display)(ctrl_dpy);
+            ok != 0
+        }
+    }
+
+    pub fn run_linux_hook_loop(){
+        if !is_x11_session(){crate::startup_note("linux-wayland-global-input-unavailable");return;}
+        // 不啟用 evdev，不要求 root 或 input 群組。XRecord 結束後有限次重試。
+        for _ in 0..3{
+            let _=try_run_xrecord_loop();
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        crate::startup_note("linux-xrecord-unavailable");
     }
 }
 

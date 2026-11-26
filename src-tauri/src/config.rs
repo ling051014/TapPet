@@ -246,6 +246,8 @@ pub fn load_settings() -> AppSettings {
 }
 
 pub fn save_settings(settings: &AppSettings) {
+    #[cfg(target_os="linux")]
+    crate::input_hook::set_linux_keyboard_guard(settings.privacy_password_guard);
     let path = config_path();
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);

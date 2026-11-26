@@ -529,14 +529,20 @@ async function bootstrap(): Promise<void> {
   if(isSettingsWindow){
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
-    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean}>('get_input_diagnostics').catch(()=>null);
+    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
-      if(el&&s)el.textContent=s.paused?'已暫停監聽':`鍵盤：${s.keyboardRaw?'Raw Input':'非 Raw Input'} · 滑鼠：${s.mouseRaw?'Raw Input':'非 Raw Input'} · ${s.elevated?'系統管理員':'一般權限'} · ${performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入'}`;
+      if(el&&s)el.textContent=s.paused?'已暫停監聽':`${s.backend} · 鍵盤：${s.keyboardGuarded?'防窺保護中':s.keyboardRaw?'Raw Input':s.keyboardAvailable?'已接入':'未接入'} · 滑鼠：${s.mouseRaw?'Raw Input':s.mouseAvailable?'已接入':'未接入'}${s.platform==='windows'?(s.elevated?' · 系統管理員':' · 一般權限'):''} · ${performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入'}`;
+      if(s?.platform==='linux'){
+        const guard=document.querySelector<HTMLElement>('[data-action="toggle-privacy"]');
+        const title=guard?.querySelector('span');if(title)title.textContent='停用全域鍵盤（防窺保護）';
+        if(guard)guard.title='Linux 尚無可靠密碼欄位辨識；開啟時不派送全域鍵盤事件。關閉後須自行暫停敏感輸入。';
+        const auto=document.querySelector<HTMLButtonElement>('[data-action="toggle-autostart"]');if(auto){auto.disabled=true;auto.title='Linux 開機啟動尚未接入';}
+      }
     };void update();window.setInterval(()=>void update(),1500);
   }
 
   // 在 macOS 隱藏僅供 Windows 使用的桌面捷徑按鈕
-  if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
+  if (!/Win/i.test(navigator.platform)) {
     const shortcutBtn = document.getElementById('btn-desktop-shortcut');
     if (shortcutBtn) shortcutBtn.style.display = 'none';
   }

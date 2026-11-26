@@ -24,6 +24,8 @@ pub fn start_password_privacy_watcher(
         loop {
             std::thread::sleep(Duration::from_millis(140));
 
+            #[cfg(target_os="linux")]
+            input_hook::set_linux_keyboard_guard(settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true));
             let guard_enabled = !paused_guard.load(Ordering::Relaxed)
                 && settings
                     .lock()
