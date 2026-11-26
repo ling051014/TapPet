@@ -35,7 +35,7 @@ jobs:
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/tappet/ > /dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/ > /dev/null; then break; fi
             sleep 1
           done
           node --input-type=module <<'NODE'
@@ -46,7 +46,7 @@ jobs:
           const page = await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
           const errors=[];
           page.on('pageerror', error => errors.push(error.message));
-          await page.goto('http://127.0.0.1:5173/tappet/', {waitUntil:'networkidle'});
+          await page.goto('http://127.0.0.1:5173/', {waitUntil:'networkidle'});
           await page.waitForSelector('#tappet-canvas');
           await page.evaluate(()=>document.fonts.ready);
           await page.waitForTimeout(2000);

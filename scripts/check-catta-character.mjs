@@ -6,12 +6,12 @@ try{
  const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error'&&/THREE.WebGLProgram|shader error/i.test(msg.text()))errors.push(msg.text());});
- const url='http://127.0.0.1:5173/tappet/__catta-smoke';
+ const url='http://127.0.0.1:5173/__catta-smoke';
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="position:relative;width:540px;height:456px"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
  await page.goto(url);
  const result=await page.evaluate(async()=>{
-   const {RendererHost}=await import('/tappet/src/previewExport.ts');
-   const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+   const {RendererHost}=await import('/src/previewExport.ts');
+   const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    // 不新增任何預覽狀態；驗證現有渲染器的共用項圈開關及自訂顏色。
    const canvas=document.querySelector('#pet');

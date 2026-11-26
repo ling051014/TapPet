@@ -369,7 +369,7 @@ jobs:
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/tappet/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
             sleep 1
           done
           node --input-type=module <<'NODE'
@@ -383,7 +383,7 @@ jobs:
           page.setDefaultTimeout(60000);
           const errors=[];
           page.on('pageerror', e => errors.push(e.message));
-          await page.goto('http://127.0.0.1:5173/tappet/',{waitUntil:'networkidle'});
+          await page.goto('http://127.0.0.1:5173/',{waitUntil:'networkidle'});
           await page.locator('#tappet-canvas').waitFor();
           await page.evaluate(()=>document.fonts.ready);
           const auto=page.locator('#btn-auto-demo');
@@ -405,8 +405,8 @@ jobs:
 
           // 橘貓身體條紋：兩側各四條、長度與彎曲程度不一致，且不改其他品種。
           const orangeStripeChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const orange=BUILTIN_WEB_CATS.find(x=>x.id==='orange-tabby');
             const results=[];
             for(const layout of ['laptop','108']){
@@ -464,8 +464,8 @@ jobs:
 
           // 台灣標準大千式注音 + 三模式顯示：字鍵切換時不得改到物理鍵位。
           const zhuyinBubbleChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/tappet/src/previewExport.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {ZHUYIN_STANDARD_KEYS,formatBubbleForVk}=await import('/src/previewExport.ts');
             const entries=Object.entries(ZHUYIN_STANDARD_KEYS);
             if(entries.length!==41)throw Error('標準大千式應有 37 個注音符號加四個聲調鍵');
             for(const [vk,symbol] of entries){
@@ -523,8 +523,8 @@ jobs:
 
           // 八款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const results=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const side of ['left','right']){
@@ -577,8 +577,8 @@ jobs:
           // 內建四色自訂外觀 × 兩種鍵盤：兩側耳根的末端 RGB 必須等於各耳底色，
           // 只有透明度降為零，不能重新混進黑色造成髒邊。
           const earFadeChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS.filter(x=>x.id!=='black'&&x.id!=='ragdoll')){
               for(const layout of ['laptop','108']){
@@ -633,8 +633,8 @@ jobs:
           // 測試實際輪廓像素，而非只重複原始座標公式。
           // 8 品種 × 2 鍵盤 × 偏航俯仰、傾身打字、入睡姿態。
           const whiskerChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const seen=[];
             const poses=[
               {yaw:0,pitch:0,tilt:0,turn:0,lean:0,sway:0,sleep:0},
@@ -689,8 +689,8 @@ jobs:
           console.log('鬍鬚實際臉部像素檢查：'+whiskerChecks.length+' 組通過');
 
           const headStress=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const poses=[
               {yaw:-0.92,tilt:-0.26},
               {yaw:0,tilt:0},
@@ -766,8 +766,8 @@ jobs:
           // 八款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
           // 且前爪永遠只有左右兩隻，不可把後腳畫成從肩膀接出的第三前臂。
           const limbChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const results=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
@@ -844,8 +844,8 @@ jobs:
           // 六外觀 × 雙鍵盤 × 四個透明度：原坐姿右腳掌只在未按鍵時存在。
           // 按鍵後必須是一條前景完整後腿，且不能另外疊出圓形腳掌。
           const hindPawChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const checked=[];
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
@@ -933,8 +933,8 @@ jobs:
           // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
           // 不以任意混色或在肩膀補大色塊來假裝接縫正常。
           const armColorChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const checked=[];
             const rgb=color=>{
               const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
@@ -978,8 +978,8 @@ jobs:
           // 五種靜態狀態 × 八款外觀 × 雙鍵盤：
           // 沿用原後腳掌、讓鍵盤在前景稍微遮住前腳尖，不能把貓咪架高。
           const idlePoseChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const targetStates=['idle','pet-head','pet-back','sleep','privacy'];
             const result=[];
             for(const skin of BUILTIN_WEB_CATS){
@@ -1067,8 +1067,8 @@ jobs:
           console.log('待機／撫摸／隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
           // 八款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const near=(a,b)=>Math.abs(a-b)<.02;
             const seen=[];
             for(const skin of BUILTIN_WEB_CATS){
@@ -1125,7 +1125,7 @@ jobs:
 
           // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移／振盪。
           const dampingChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
             const canvas=document.createElement('canvas');
             const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
             const p={x:0,y:0},v={x:0,y:0},target={x:100,y:0};
@@ -1168,7 +1168,7 @@ jobs:
             }
             // 獨立 JPG 使用實際桌寵 Canvas 引擎在離屏畫布合成，不含網站 UI。
             const sheet=await page.evaluate(async id=>{
-              const {exportPreviewSheet}=await import('/tappet/src/previewExport.ts');
+              const {exportPreviewSheet}=await import('/src/previewExport.ts');
               return exportPreviewSheet(id);
             },cats[i][0]);
             if(sheet.count!==stateCount) throw Error('JPG 狀態數不一致：'+cats[i][0]);
@@ -1183,13 +1183,13 @@ jobs:
           }
           // 實際鍵位驗收：兩種配列均不合併實體按鍵，檢查重疊與落點。
           const laptopChecks=await page.evaluate(async()=>{
-            const {TapPetEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/tappet/src/previewExport.ts');
+            const {TapPetEngine,getKeyboardLayout,normalizeKeyboardLayoutId,resolveKeyByVk}=await import('/src/previewExport.ts');
             if(normalizeKeyboardLayoutId('65')!=='laptop'||normalizeKeyboardLayoutId('108')!=='108')throw Error('鍵盤遷移錯誤');
             const laptop=getKeyboardLayout('laptop'),full=getKeyboardLayout('108');
             if(laptop.keys.length!==99||full.keys.length!==108)throw Error('鍵數不正確');
             const common=[[0x1b,'esc'],[0xc0,'grave'],[0x31,'1'],[0x60,'np_0'],[0x61,'np_1'],[0x6d,'np_sub'],[0xbd,'minus'],[0x0d,'enter'],[0x10d,'np_ent'],[0x08,'bs'],[0x2e,'del'],[0x2d,'ins'],[0xa3,'rctrl'],[0xa5,'ralt'],[0x25,'left'],[0x26,'up'],[0x27,'right'],[0x28,'down']];
             for(let i=0;i<12;i++)common.push([0x70+i,'f'+(i+1)]);
-            const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/tappet/src/previewExport.ts');
+            const {KEYBOARD_PRESETS,KEYBOARD_COLOR_FIELDS,keyboardCapColor,normalizeKeyboardColors}=await import('/src/previewExport.ts');
             if(KEYBOARD_COLOR_FIELDS.map(x=>x[0]).join(',')!=='shell,key,accent,pressed'||KEYBOARD_PRESETS.length!==7)throw Error('四色欄位或七款色票錯誤');
             if(normalizeKeyboardColors({shell:'#353041',key:'#f5efff',accent:'#aa8fd5',pressed:'#c9b9f1'}).pressed!=='#edc45e')throw Error('舊色票遷移失敗');
             const accentIds=new Set(['w','a','s','d']);
@@ -1245,7 +1245,7 @@ jobs:
 
           // 回歸測試：新鍵帽氣泡的 X 必須與鍵位投影一致，之後按鍵不能推走舊氣泡。
           const bubbleResults=await page.evaluate(async()=>{
-            const {TapPetEngine,resolveKeyByVk}=await import('/tappet/src/previewExport.ts');
+            const {TapPetEngine,resolveKeyByVk}=await import('/src/previewExport.ts');
             const tests=[];
             for(const layout of ['laptop','108']){
               for(const orientation of ['cat','viewer']){
@@ -1289,8 +1289,8 @@ jobs:
           // 八款 × 雙鍵盤：以真正引擎的連續影格核對睡眠尾巴只畫一次、
           // 根部仍埋在臀部，毛色不透明、逐幀位移有限，並輸出實際過渡圖。
           const sleepingTailChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
-            const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const cases=[],sheets={};
             for(const skin of BUILTIN_WEB_CATS){
               for(const layout of ['laptop','108']){
@@ -1362,7 +1362,7 @@ jobs:
 
           // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
           const tail=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/tappet/src/previewExport.ts');
+            const {TapPetEngine}=await import('/src/previewExport.ts');
             const c=document.createElement('canvas');c.width=540;c.height=456;
             const e=new TapPetEngine(c,{embedded:true,snapshot:true});
             e.renderStatePreview('tail-key');

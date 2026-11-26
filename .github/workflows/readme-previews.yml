@@ -37,7 +37,7 @@ jobs:
           VITE_PID=$!
           trap 'kill "$VITE_PID" || true' EXIT
           for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:5173/tappet/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
             sleep 1
           done
           node scripts/generate-readme-previews.mjs "$RUNNER_TEMP/tappet-readme-previews"

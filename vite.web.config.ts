@@ -4,7 +4,8 @@ import release from './website/src/windowsRelease.json';
 
 export default defineConfig({
   root: path.resolve(__dirname, 'website'),
-  base: '/tappet/',
+  // Cloudflare Pages serves dist-web at the preview site's root, not a project subdirectory.
+  base: '/',
   plugins: [{
     name: 'published-windows-download',
     transformIndexHtml(html) {

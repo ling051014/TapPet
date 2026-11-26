@@ -11,7 +11,23 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     let releaseRequests=0;
     await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
-    await page.goto('http://127.0.0.1:5173/tappet/',{waitUntil:'domcontentloaded'});
+    await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});
+    // Confirm the actual production bundles are served, not an HTML fallback for missing assets.
+    const bundles=await page.evaluate(()=>({
+      css:[...document.querySelectorAll('link[rel="stylesheet"]')].map(e=>e.href),
+      js:[...document.querySelectorAll('script[type="module"][src]')].map(e=>e.src),
+    }));
+    assert(bundles.css.length>0&&bundles.js.length>0,'網站缺少正式 CSS 或 JavaScript 建置資源');
+    for(const [kind,urls] of Object.entries(bundles)){
+      for(const url of urls){
+        assert(new URL(url).pathname.startsWith('/assets/'),'建置資源必須由網站根路徑提供：'+url);
+        const response=await page.request.get(url);
+        assert(response.ok(),'無法讀取建置資源：'+url);
+        const type=response.headers()['content-type']||'';
+        assert(kind==='css'?type.includes('text/css'):/javascript|ecmascript/.test(type),'建置資源 MIME 錯誤：'+url+' '+type);
+      }
+    }
+    assert(await page.evaluate(()=>document.styleSheets.length>0),'CSS 未載入');
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
     await page.waitForFunction(()=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(i=>i.complete&&i.naturalWidth===192));
@@ -40,7 +56,7 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f4f8');
     assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('tappet-logo.svg')));
-    const logoResponse=await page.request.get('http://127.0.0.1:5173/tappet/assets/tappet-logo.svg');
+    const logoResponse=await page.request.get('http://127.0.0.1:5173/assets/tappet-logo.svg');
     assert(logoResponse.ok());
     await page.waitForFunction(()=>{
       const c=document.getElementById('tappet-canvas');
@@ -111,7 +127,7 @@ try {
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
     // 版本及直連必須已存在於 HTML，不依賴瀏覽器 JS。
-    const source=await (await page.request.get('http://127.0.0.1:5173/tappet/')).text();
+    const source=await (await page.request.get('http://127.0.0.1:5173/')).text();
     assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
     assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);

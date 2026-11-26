@@ -122,7 +122,7 @@ npm run tauri:dev
 npm run dev -- --config vite.web.config.ts
 ```
 
-使用終端機顯示的本機網址開啟 `/tappet/`。網頁只會回應瀏覽器內的鍵鼠操作。
+使用終端機顯示的本機網址開啟首頁（`/`）。Cloudflare Pages 預覽站使用 `npm run build:web`，發布目錄為 `dist-web`，同樣由根路徑提供網站與資源。網頁只會回應瀏覽器內的鍵鼠操作。
 
 建置：
 

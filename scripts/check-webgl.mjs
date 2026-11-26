@@ -9,12 +9,12 @@ try {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   // 使用相同的 Vite origin 載入真正引擎，但不渲染整頁 128 張 2D 圖。
-  const url='http://127.0.0.1:5173/tappet/__webgl-smoke';
+  const url='http://127.0.0.1:5173/__webgl-smoke';
   await page.route(url,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="width:540px;height:456px;position:relative"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
   await page.goto(url);
   const result=await page.evaluate(async()=>{
-    const {RendererHost}=await import('/tappet/src/previewExport.ts');
-    const {BUILTIN_WEB_CATS}=await import('/tappet/src/builtinCats.ts');
+    const {RendererHost}=await import('/src/previewExport.ts');
+    const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
     const canvas=document.querySelector('#pet');
     const host=new RendererHost(canvas,{embedded:true});
     if(await host.setRenderMode('3d')!=='3d')throw Error('WebGL 初始化失敗');
@@ -62,12 +62,12 @@ try {
     if(accentKey.topMat.map!==accentKey.idleMap)throw Error('放開後未恢復強調色');
     // 驗證 RGB 只在實際斜側壁高度，不接受底板平面或鍵帽頂面光框。
     const rgb={shell:'#17212b',key:'#2b3948',accent:'#347c91',pressed:'#7045a0'};
-    const {keyboardCapColor,normalizeKeyboardColors}=await import('/tappet/src/previewExport.ts');
+    const {keyboardCapColor,normalizeKeyboardColors}=await import('/src/previewExport.ts');
     for(const id of ['w','a','s','d'])if(keyboardCapColor(rgb,id)!==rgb.accent||rgb.accent===rgb.key)throw Error('RGB WASD 缺少獨立鍵帽色');
     for(const id of ['q','left','down','up','right'])if(keyboardCapColor(rgb,id)!==rgb.key)throw Error('非 WASD 鍵帽不得套用強調色：'+id);
     if(normalizeKeyboardColors({...rgb,accent:rgb.key}).accent!==rgb.accent)throw Error('RGB 鍵帽色遷移錯誤');
     // 實際滑鼠材質隨七款主題及自訂色切換，石墨白保留既有白鼠。
-    const {KEYBOARD_PRESETS,mouseTheme}=await import('/tappet/src/previewExport.ts');
+    const {KEYBOARD_PRESETS,mouseTheme}=await import('/src/previewExport.ts');
     const appearance=new Set();
     for(const {id,colors} of KEYBOARD_PRESETS){
       host.setKeyboardColors(colors);
@@ -263,7 +263,7 @@ try {
     writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
   }
   // 驗證正式官網圖鑑確實由新版 3D 引擎輸出圖片，而非另一套示意圖。
-  await page.goto('http://127.0.0.1:5173/tappet/',{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});
   await page.locator('#gallery-mode-filter').selectOption('3d');
   await page.locator('#gallery-skin-filter').selectOption('black');
   const gallery=page.locator('#state-gallery-grid');
