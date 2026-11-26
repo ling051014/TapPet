@@ -511,6 +511,8 @@ export class KuroCatEngine3D {
   private viewW=1;
   private viewH=1;
   private cameraFitKey='';
+  private cameraPoseAz=NaN;
+  private cameraPoseEl=NaN;
   private readonly desk: KeyboardAndMouse3D;
   private readonly furSystem = new FurShaderSystem();
 
@@ -766,6 +768,9 @@ export class KuroCatEngine3D {
   private stretchWeight = 0;
   private nextIdleAct = 4.5;
 
+  private readonly tailAttached=new THREE.Vector3();
+  private readonly tailScratch=new THREE.Vector3();
+  private readonly armTipScratch=new THREE.Vector3();
   private readonly tmpV1 = new THREE.Vector3();
   private readonly tmpV2 = new THREE.Vector3();
   private readonly tmpV3 = new THREE.Vector3();
@@ -1210,7 +1215,7 @@ export class KuroCatEngine3D {
     const swell =
       1 +
       this.bend.bellySwell * smoothstep(1.30, 0.65, local.y) * smoothstep(0.0, 0.25, local.y);
-    this.catRoot.updateMatrixWorld();
+    this.catRoot.updateWorldMatrix(true,false);
     return out
       .set(
         local.x * swell + this.bend.x * w,
@@ -2009,6 +2014,7 @@ export class KuroCatEngine3D {
     const layout=this.desk.getLayoutId(),w=this.viewW,h=this.viewH;
     const dist=layout==='108'?9.7:8.7;
     const key=[layout,w,h,this.embedded,this.renderScale].join(':');
+    if(key===this.cameraFitKey&&az===this.cameraPoseAz&&el===this.cameraPoseEl)return;
     if(key!==this.cameraFitKey){
       const target=sharedRenderFrame(layout,w,h,this.embedded,this.renderScale);
       const c=this.calibrationCamera,neutralEl=24.5*Math.PI/180;
@@ -2032,6 +2038,7 @@ export class KuroCatEngine3D {
     this.camera.position.set(this.camAnchor.x+Math.sin(az)*Math.cos(el)*dist,
       this.camAnchor.y+Math.sin(el)*dist,this.camAnchor.z+Math.cos(az)*Math.cos(el)*dist);
     this.camera.lookAt(this.camAnchor);this.camera.updateMatrixWorld(true);
+    this.cameraPoseAz=az;this.cameraPoseEl=el;
   }
 
   private update(dt:number,updateGeometry=true):void {
@@ -2149,7 +2156,7 @@ export class KuroCatEngine3D {
 
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
-    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose);
+    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose,updateGeometry);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
     const mousing = this.isMousing();
@@ -2334,9 +2341,8 @@ export class KuroCatEngine3D {
     this.tailPhase += dt * swayRate;
     const tailSway = (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious) + (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
 
-    const attached = new THREE.Vector3();
-    const tmpTail = new THREE.Vector3();
-    this.catRoot.updateMatrixWorld();
+    const attached = this.tailAttached;
+    const tmpTail = this.tailScratch;
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
       const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
@@ -2461,7 +2467,7 @@ export class KuroCatEngine3D {
       const tuck = pawTrack.tuckWeight;
       const onMouse = arm.s < 0 && mousing;
       // Catta drawLimb 原始二次曲線：伸手距離及垂直落差共同決定手肘彎曲。
-      const tip=arm.hand.clone();tip.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
+      const tip=this.armTipScratch.copy(arm.hand);tip.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
       const dx=tip.x-arm.shoulder.x,dz=tip.z-arm.shoulder.z,drop=arm.shoulder.y-tip.y;
       const slack=clamp(1-drop/(1.25*CATTA_UNIT),0,1),far=Math.hypot(dx,dz)/CATTA_UNIT;
       arm.c1.set(arm.shoulder.x+dx*.5+arm.s*(.1*slack+.04*far)*CATTA_UNIT,
@@ -2507,7 +2513,7 @@ export class KuroCatEngine3D {
     if (cross > 0.25) {
       this.angerSprite.visible = true;
       const pulse = 1 + 0.10 * Math.sin(t * 14) + (t - this.lastSlam < 0.22 ? 0.16 : 0);
-      this.headMount.updateMatrixWorld();
+      this.headMount.updateWorldMatrix(true,false);
       const headWorld = new THREE.Vector3(-0.52, 0.44, 0.18).applyMatrix4(this.headMount.matrixWorld);
       this.angerSprite.position.copy(headWorld);
       this.angerSprite.scale.setScalar(0.30 * pulse * smoothstep(0.25, 0.65, cross));
@@ -2517,7 +2523,7 @@ export class KuroCatEngine3D {
 
     if (this.sleepAmt > 0.65 && t >= this.nextZ) {
       this.nextZ = t + 1.35;
-      this.headMount.updateMatrixWorld();
+      this.headMount.updateWorldMatrix(true,false);
       const zPos = new THREE.Vector3(0.46, 0.42, 0.16).applyMatrix4(this.headMount.matrixWorld);
       this.spawnFx('z', zPos, new THREE.Vector3(0.08, 0.36, 0), 0.22, 2.3);
     }

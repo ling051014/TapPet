@@ -878,7 +878,7 @@ export class KeyboardAndMouse3D {
 
   public keyTopWorld(id: string, out = new THREE.Vector3()): THREE.Vector3 {
     const k = this.keys.get(id);
-    this.boardGroup.updateMatrixWorld(true);
+    this.boardGroup.updateWorldMatrix(true,false);
     if (!k) return out.set(0.24, this.boardH + this.capH, 1.08);
     return out
       .set(k.x, this.boardH + 0.008 + this.capH - k.depth, k.z)
@@ -900,7 +900,7 @@ export class KeyboardAndMouse3D {
   }
 
   public mouseTopWorld(out = new THREE.Vector3()): THREE.Vector3 {
-    this.mouseGroup.updateMatrixWorld(true);
+    this.mouseShape.updateWorldMatrix(true,false);
     return out.set(0, 0.115, -0.05).applyMatrix4(this.mouseShape.matrixWorld);
   }
 
@@ -910,22 +910,26 @@ export class KeyboardAndMouse3D {
     rightDown: boolean,
     deskHopY: number,
     privacyAlpha: number,
+    syncVisuals=true,
   ): void {
     this.deskGroup.position.y = deskHopY;
     const breathing=isKeyboardBreathing(this.keyboardColors);
     if(breathing)this.breathingElapsed+=dt;
     const breath=breathing?keyboardBreathingLevel(this.breathingElapsed):0;
     const rgbVisible=breathing&&privacyAlpha<=.02;
-    if(this.rgbBatch)this.rgbBatch.visible=rgbVisible;
-    if(this.rgbBatchMat)this.rgbBatchMat.opacity=.25+.75*breath;
+    if(syncVisuals&&this.rgbBatch)this.rgbBatch.visible=rgbVisible;
+    if(syncVisuals&&this.rgbBatchMat)this.rgbBatchMat.opacity=.25+.75*breath;
     const totalUnits=getKeyboardLayout(this.layoutId).totalUnits;
 
     for (const k of this.keys.values()) {
+      // Settled non-RGB caps already match the GPU atlas and matrix.
+      if(!breathing&&!k.down&&k.depth===0&&k.glow===0&&k.batchDepth===0&&!k.batchActive&&!k.breatheGlowMesh?.visible)continue;
       const targetDepth = k.down ? 0.032 : 0;
       k.depth += (targetDepth - k.depth) * approach(k.down ? 62 : 24, dt);
       k.glow += ((k.down ? 1 : 0) - k.glow) * approach(k.down ? 44 : 6.5, dt);
       if(Math.abs(targetDepth-k.depth)<.00001)k.depth=targetDepth;
       if(!k.down&&k.glow<.0001)k.glow=0;
+      if(!syncVisuals)continue;
       k.holder.position.y = this.boardH + 0.008 - k.depth;
       // Replace the actual surface color instead of multiplying the old tinted texture.
       const active=k.down||k.glow>.14;
@@ -945,7 +949,7 @@ export class KeyboardAndMouse3D {
       cap.material[0]=active?this.sidePressedMat:isKeyboardAccentKey(k.spec.id)?this.sideOrangeMat:this.sideBaseMat;
     }
 
-    if(rgbVisible&&this.rgbBatch?.instanceColor)this.rgbBatch.instanceColor.needsUpdate=true;
+    if(syncVisuals&&rgbVisible&&this.rgbBatch?.instanceColor)this.rgbBatch.instanceColor.needsUpdate=true;
     if (this.privacyPlate && this.privacyMat) {
       this.privacyPlate.visible = privacyAlpha > 0.02;
       this.privacyMat.opacity = privacyAlpha;
@@ -962,6 +966,7 @@ export class KeyboardAndMouse3D {
     // Since mouseShape already rotates 180° when switching cat/viewer orientation, L plate is always LMB!
     this.leftBtnMat.opacity = 0.88 * this.leftPress;
     this.rightBtnMat.opacity = 0.88 * this.rightPress;
+    if(!syncVisuals)return;
     const wheelColor=this.batchWheelColor.set(this.mouseColors.wheel3d);
     this.mouseRgbMesh.visible=breathing;
     if(breathing){

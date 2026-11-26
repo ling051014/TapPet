@@ -15,6 +15,7 @@ try{
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    if(await host.setRenderMode('3d')!=='3d')throw Error('效能驗收：WebGL 初始化失敗');
    const e=host.three,desk=e.desk,shots={},metrics=[];
+    const work={idleKeySyncs:0,recursiveBoardUpdates:0,recursiveCatUpdates:0,closedEyeVertexWrites:0};
    const need=(ok,msg)=>{if(!ok)throw Error(msg);};
    const step=(n=1)=>{for(let i=0;i<n;i++)e.update(1/60);};
    const draw=(name)=>{
@@ -96,6 +97,23 @@ try{
    e.refreshBodyHitMesh();
    need(e.bodyHitMesh.visible===false&&e.bodyHitMesh.geometry.attributes.position.array.some((v,i)=>v!==rest[i]),'撫摸命中代理未變形');
    step();draw('perf-gpu-torso');
+   host.setKeyboardColors({});host.clearHeldInputs();step(120);
+   const oldSync=desk.syncKeyBatch.bind(desk);desk.syncKeyBatch=(...args)=>{work.idleKeySyncs++;return oldSync(...args);};
+   desk.update(1/60,false,false,0,0);desk.syncKeyBatch=oldSync;
+   need(work.idleKeySyncs===0,'靜止鍵帽仍逐顆同步：'+work.idleKeySyncs);
+   const oldBoard=desk.boardGroup.updateMatrixWorld.bind(desk.boardGroup);
+   desk.boardGroup.updateMatrixWorld=(...args)=>{work.recursiveBoardUpdates++;return oldBoard(...args);};
+   desk.keyTopWorld('w');desk.keyTopWorld('space');desk.boardGroup.updateMatrixWorld=oldBoard;
+   need(work.recursiveBoardUpdates===0,'鍵位查詢仍遞迴更新全部子物件');
+   const oldRoot=e.catRoot.updateMatrixWorld.bind(e.catRoot);
+   e.catRoot.updateMatrixWorld=(...args)=>{work.recursiveCatUpdates++;return oldRoot(...args);};
+   e.attachLocal(e.arms[0].shoulderLocal,e.tmpV1);e.catRoot.updateMatrixWorld=oldRoot;
+   need(work.recursiveCatUpdates===0,'肢體附著仍遞迴更新整隻貓');
+   const face=e.cattaFace;face.update(1,0,0,1,false,false,false,0,0,true);
+   const pupil=face.eyes[0].pupil.geometry.attributes.position,versionBefore=pupil.version;
+   face.update(1/60,.1,.2,1,false,false,false,0,1,true);
+   work.closedEyeVertexWrites=pupil.version-versionBefore;
+   need(work.closedEyeVertexWrites===0,'閉眼仍重建不可見瞳孔');
    const c=document.createElement('canvas');c.width=540;c.height=456;const ctx=c.getContext('2d');
    const o=host.original;host.setKeyboardColors({});host.setKeyboardConfig('laptop','cat');
    o.clearHeldInputs();for(const k of o.keyAnims.values()){k.pressed=false;k.pressAmount=0;}
@@ -115,10 +133,10 @@ try{
    need(await host.setRenderMode('3d')==='3d'&&host.three!==e,'釋放後無法重建 3D');
    need(host.three.collarMat.color.getHexString()==='17d3b5','重建 3D 遺失項圈設定');
    await host.setRenderMode('2d');host.release3D();
-   return {metrics,shots};
+   return {metrics,shots,work};
  });
  assert.equal(errors.length,0,errors.join('\n'));
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
- writeFileSync('webgl-preview/performance.json',JSON.stringify({environment:'Chromium SwiftShader (not hardware GPU benchmark)',layouts:result.metrics},null,2));
+ writeFileSync('webgl-preview/performance.json',JSON.stringify({environment:'Chromium SwiftShader (not hardware GPU benchmark)',layouts:result.metrics,work:result.work},null,2));
  console.log(JSON.stringify(result.metrics));
 }finally{await browser.close();}

@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 const SEG=48,SIDES=14,CAP=5,RINGS=SEG+1+CAP;
+const RING_COS=Array.from({length:SIDES},(_,k)=>Math.cos(k/SIDES*Math.PI*2));
+const RING_SIN=Array.from({length:SIDES},(_,k)=>Math.sin(k/SIDES*Math.PI*2));
 export function createCattaLimb(parent:THREE.Object3D,material:THREE.Material,order=0,tail=false){
   const geo=new THREE.BufferGeometry(),index:number[]=[];
   geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(RINGS*SIDES*3),3));
@@ -31,7 +33,7 @@ export function createCattaLimb(parent:THREE.Object3D,material:THREE.Material,or
       N.copy(ref).addScaledVector(T,-ref.dot(T));
       if(N.lengthSq()<1e-6){N.set(0,1,0).addScaledVector(T,-T.y);if(N.lengthSq()<1e-6)N.set(0,0,1).addScaledVector(T,-T.z);}
       N.normalize();B.crossVectors(T,N).normalize();
-      for(let k=0;k<SIDES;k++){const a=k/SIDES*Math.PI*2,c=Math.cos(a)*rad,d=Math.sin(a)*rad;
+      for(let k=0;k<SIDES;k++){const c=RING_COS[k]*rad,d=RING_SIN[k]*rad;
         pos.setXYZ(n++,P.x+N.x*c+B.x*d,P.y+N.y*c+B.y*d,P.z+N.z*c+B.z*d);}
     }
     pos.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();

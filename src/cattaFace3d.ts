@@ -11,6 +11,9 @@ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 const PR=6,PS=32;
+const PATCH_COS=Array.from({length:PS},(_,k)=>Math.cos(k/PS*Math.PI*2));
+const PATCH_SIN=Array.from({length:PS},(_,k)=>Math.sin(k/PS*Math.PI*2));
+const patchParameters=new WeakMap<THREE.BufferGeometry,number[]>();
 function onFace(color:string,k:number){
   return new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4*k,polygonOffsetUnits:-4*k});
 }
@@ -28,12 +31,15 @@ function onHead(x:number,y:number,z:number,lift:number,out:THREE.BufferAttribute
 }
 function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>,cx:number,cy:number,rx:number,ry:number,turn:number,lift:number,bend=0){
   cx=clamp(cx,-.78,.78);cy=clamp(cy,-.58,.58);
+  const values=[cx,cy,rx,ry,turn,lift,bend],previous=patchParameters.get(mesh.geometry);
+  if(previous&&values.every((v,i)=>v===previous[i]))return;
+  patchParameters.set(mesh.geometry,values);
   const pos=mesh.geometry.attributes.position,inside=Math.max(.03,1-(cx/HEAD_R[0])**2-(cy/HEAD_R[1])**2),cz=HEAD_R[2]*Math.sqrt(inside);
   let ax=1,az=-(cx/HEAD_R[0]**2)/(cz/HEAD_R[2]**2),al=Math.hypot(ax,az);ax/=al;az/=al;
   let by=1,bz=-(cy/HEAD_R[1]**2)/(cz/HEAD_R[2]**2),bl=Math.hypot(by,bz);by/=bl;bz/=bl;
   const co=Math.cos(turn),si=Math.sin(turn);onHead(cx,cy+bend,cz,lift,pos,0);
   for(let r=1;r<=PR;r++)for(let k=0;k<PS;k++){
-    const a=k/PS*Math.PI*2,u=Math.cos(a)*rx*r/PR,v=Math.sin(a)*ry*r/PR,lx=u*co-v*si,ly=u*si+v*co+bend*(1-(u/rx)**2);
+    const u=PATCH_COS[k]*rx*r/PR,v=PATCH_SIN[k]*ry*r/PR,lx=u*co-v*si,ly=u*si+v*co+bend*(1-(u/rx)**2);
     onHead(cx+ax*lx,cy+by*ly,cz+az*lx+bz*ly,lift,pos,1+(r-1)*PS+k);
   }
   pos.needsUpdate=true;
@@ -82,12 +88,12 @@ export class CattaFace3D{
       e.rim.visible=this.eyeRim&&!shut;
       if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,e.s*P.eyeTilt,.006);
       e.iris.material=this.M.eye;e.iris.visible=!shut;
-      fillPatch(e.iris,e.s*ex,eyc,er*(shut?(pet?.8:.92):1),h,e.s*P.eyeTilt,.008);
+      if(e.iris.visible)fillPatch(e.iris,e.s*ex,eyc,er,h,e.s*P.eyeTilt,.008);
       const prx=er*.3*widen,dx=clamp(gazeX*er*.42,-(er*.9-prx),er*.9-prx);
       const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx*.7)/er)**2));
       const pry=Math.min(er*.62,room*.68),dy=clamp(gazeY*iry*.34,-(room-pry),room-pry);
-      fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,e.s*P.eyeTilt*.5,.013);
       e.pupil.visible=c<.45&&!privateMode;e.lid.visible=shut;
+      if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,e.s*P.eyeTilt*.5,.013);
       if(shut)fillPatch(e.lid,e.s*ex,ey,er*.82,.012,e.s*P.eyeTilt,.014,pet?.042:-.038);
       const joy=pet?smooth(.5,1,c):0;e.blush.visible=joy>.02;
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
