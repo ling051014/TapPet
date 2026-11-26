@@ -113,6 +113,21 @@ try {
     assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/KuroCat-TW-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert.equal(await devDownload.getAttribute('target'),null);
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
+    // Desktop and mobile: three platform tabs must stay on one equal-width row, each with an icon.
+    const platformLayout=await page.locator('.platform-tabs').evaluate(group=>{
+      const tabs=[...group.querySelectorAll('button.platform-tab')];
+      return tabs.map(tab=>{const b=tab.getBoundingClientRect(),icon=tab.querySelector('svg.icon');
+        return {top:b.top,left:b.left,width:b.width,hasIcon:Boolean(icon&&icon.getBoundingClientRect().width>0),fits:tab.scrollWidth<=tab.clientWidth+1};});
+    });
+    assert.equal(platformLayout.length,3);
+    assert(platformLayout.every(t=>Math.abs(t.top-platformLayout[0].top)<1&&Math.abs(t.width-platformLayout[0].width)<1.1&&t.hasIcon&&t.fits),name+' 三個作業系統需同列等寬、圖示完整且不溢出');
+    assert(platformLayout[0].left<platformLayout[1].left&&platformLayout[1].left<platformLayout[2].left);
+    await page.locator('#tab-linux').click();
+    assert(await page.locator('#panel-linux .platform-icon svg').isVisible());
+    assert(!(await devDownload.isVisible()));
+    await checkThumb('.platform-tabs');
+    await page.locator('#tab-linux').press('ArrowLeft');
+    assert(await page.locator('#panel-macos').isVisible());
     await page.locator('#tab-macos').click();
     assert(!(await devDownload.isVisible()));
     await checkThumb('.platform-tabs');
