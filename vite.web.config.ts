@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { cpSync, mkdirSync, readdirSync } from 'node:fs';
 import release from './website/src/windowsRelease.json';
 
 export default defineConfig({
   root: path.resolve(__dirname, 'website'),
-  // Cloudflare Pages serves dist-web at the preview site's root, not a project subdirectory.
-  base: '/',
+  // Relative production asset URLs work at both / and the existing /kurocat/ preview URL.
+  base: './',
   plugins: [{
     name: 'published-windows-download',
     transformIndexHtml(html) {
@@ -33,6 +34,23 @@ export default defineConfig({
           'href="https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/' + asset + '" download="' + asset + '"');
       }
       return html;
+    },
+  }, {
+    name: 'existing-preview-entry',
+    apply: 'build',
+    writeBundle: {
+      order: 'post',
+      handler(outputOptions) {
+        // Publish a real static entry at the established preview URL as well as at /.
+        // Do not depend on a SPA fallback or on Cloudflare's directory layout.
+        const output = path.resolve(outputOptions.dir ?? path.resolve(__dirname, 'dist-web'));
+        const alias = path.join(output, 'kurocat');
+        mkdirSync(alias, { recursive: true });
+        for (const item of readdirSync(output)) {
+          if (item === 'kurocat') continue;
+          cpSync(path.join(output, item), path.join(alias, item), { recursive: true });
+        }
+      },
     },
   }],
   publicDir: path.resolve(__dirname, 'website/public'),

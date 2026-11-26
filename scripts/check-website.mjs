@@ -1,6 +1,9 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, existsSync } from 'node:fs';
+
+// A real static entry must exist; an SPA HTML fallback cannot satisfy this check.
+assert(existsSync('dist-web/index.html') && existsSync('dist-web/kurocat/index.html'),'預覽建置缺少首頁或 /kurocat/ 靜態入口');
 
 mkdirSync('website-preview',{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -11,23 +14,31 @@ try {
     page.on('pageerror',e=>errors.push(e.message));
     let releaseRequests=0;
     await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
-    await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});
-    // Confirm the actual production bundles are served, not an HTML fallback for missing assets.
-    const bundles=await page.evaluate(()=>({
-      css:[...document.querySelectorAll('link[rel="stylesheet"]')].map(e=>e.href),
-      js:[...document.querySelectorAll('script[type="module"][src]')].map(e=>e.src),
-    }));
-    assert(bundles.css.length>0&&bundles.js.length>0,'網站缺少正式 CSS 或 JavaScript 建置資源');
-    for(const [kind,urls] of Object.entries(bundles)){
-      for(const url of urls){
-        assert(new URL(url).pathname.startsWith('/assets/'),'建置資源必須由網站根路徑提供：'+url);
-        const response=await page.request.get(url);
-        assert(response.ok(),'無法讀取建置資源：'+url);
-        const type=response.headers()['content-type']||'';
-        assert(kind==='css'?type.includes('text/css'):/javascript|ecmascript/.test(type),'建置資源 MIME 錯誤：'+url+' '+type);
+    const verifyBundles=async (entry,prefix)=>{
+      const response=await page.goto(entry,{waitUntil:'domcontentloaded'});
+      assert(response?.ok(),'無法開啟預覽網址：'+entry);
+      assert.equal(new URL(page.url()).pathname,prefix);
+      const bundles=await page.evaluate(()=>({
+        css:[...document.querySelectorAll('link[rel="stylesheet"]')].map(e=>e.href),
+        js:[...document.querySelectorAll('script[type="module"][src]')].map(e=>e.src),
+        logo:document.querySelector('.brand-current img')?.src,
+      }));
+      assert(bundles.css.length>0&&bundles.js.length>0&&bundles.logo,'缺少正式建置資源');
+      for(const [kind,urls] of Object.entries({css:bundles.css,js:bundles.js,logo:[bundles.logo]})){
+        for(const url of urls){
+          assert(new URL(url).pathname.startsWith(prefix+'assets/'),'資源路徑錯誤：'+url);
+          const asset=await page.request.get(url);
+          assert(asset.ok(),'無法讀取建置資源：'+url);
+          const type=asset.headers()['content-type']||'';
+          assert(kind==='css'?type.includes('text/css'):kind==='js'?/javascript|ecmascript/.test(type):type.includes('image/svg+xml'),'建置資源 MIME 錯誤：'+url+' '+type);
+        }
       }
-    }
-    assert(await page.evaluate(()=>document.styleSheets.length>0),'CSS 未載入');
+      await page.waitForFunction(()=>[...document.styleSheets].some(s=>{try{return s.cssRules.length>0}catch{return false}}));
+      await page.waitForFunction(()=>{const img=document.querySelector('.brand-current img');return img?.complete&&img.naturalWidth>0});
+    };
+    await verifyBundles('http://127.0.0.1:5173/','/');
+    await verifyBundles('http://127.0.0.1:5173/kurocat/#download','/kurocat/');
+    assert.equal(new URL(page.url()).hash,'#download');
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
     await page.waitForFunction(()=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(i=>i.complete&&i.naturalWidth===192));
@@ -56,7 +67,7 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f4f8');
     assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('tappet-logo.svg')));
-    const logoResponse=await page.request.get('http://127.0.0.1:5173/assets/tappet-logo.svg');
+    const logoResponse=await page.request.get('http://127.0.0.1:5173/kurocat/assets/tappet-logo.svg');
     assert(logoResponse.ok());
     await page.waitForFunction(()=>{
       const c=document.getElementById('tappet-canvas');
@@ -127,7 +138,7 @@ try {
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
     // 版本及直連必須已存在於 HTML，不依賴瀏覽器 JS。
-    const source=await (await page.request.get('http://127.0.0.1:5173/')).text();
+    const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();
     assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
     assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);
