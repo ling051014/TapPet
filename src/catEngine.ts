@@ -2981,7 +2981,7 @@ export class KuroCatEngine {
       // 文字貼在實際頂面平面：先裁切，再依頂面左右與前後投影軸縮放。
       const legend=key.id==='space'?'':key.id==='esc'?'Esc':key.label;
       if(legend){
-        const face=this.getKeycapGeometry(quad,press).top;
+        const face=legendFace.top;
         const cx=legendFace.x,cy=legendFace.y;
         const ux={x:(face.tr.x-face.tl.x+face.br.x-face.bl.x)/2,y:(face.tr.y-face.tl.y+face.br.y-face.bl.y)/2};
         const vy={x:(face.bl.x-face.tl.x+face.br.x-face.tr.x)/2,y:(face.bl.y-face.tl.y+face.br.y-face.tr.y)/2};
@@ -4301,7 +4301,7 @@ export class KuroCatEngine {
     sideColor: string,
     press: number,
     rgbWall?: {color:string;level:number},
-  ): { x: number; y: number; width: number; height: number } {
+  ): { x: number; y: number; width: number; height: number; top:KeyboardQuad } {
     return this.drawOriginalRaisedKeycap(ctx, base, topColor, sideColor, press,rgbWall);
   }
 
@@ -4312,7 +4312,7 @@ export class KuroCatEngine {
     sideColor: string,
     press: number,
     rgbWall?: {color:string;level:number},
-  ): { x: number; y: number; width: number; height: number } {
+  ): { x: number; y: number; width: number; height: number; top:KeyboardQuad } {
     const { base, top, wallSection, center, width, height } = this.getKeycapGeometry(footprint, press);
     // 接觸陰影留在鍵盤平面；鍵帽頂面透過垂直投影獨立抬高。
     this.roundedPolygon(ctx, [base.tl, base.tr, base.br, base.bl], 0.8);
@@ -4382,7 +4382,7 @@ export class KuroCatEngine {
     ctx.strokeStyle = 'rgba(24,27,31,0.36)';
     ctx.lineWidth = 0.5;
     ctx.stroke();
-    return { x: center.x, y: center.y, width: Math.max(1, width - 1.4), height: Math.max(1, height - 0.65) };
+    return { x: center.x, y: center.y, width: Math.max(1, width - 1.4), height: Math.max(1, height - 0.65), top };
   }
 
   private roundedPolygon(ctx: CanvasRenderingContext2D, points: Vec2[], radius: number): void {

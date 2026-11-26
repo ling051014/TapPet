@@ -72,3 +72,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Wait only for a requested restart, not for ordinary duplicate launches.
+pub fn acquire_with_retry(timeout:std::time::Duration)->std::io::Result<Option<DesktopLock>>{
+    let deadline=std::time::Instant::now()+timeout;
+    loop{
+        match acquire()?{
+            Some(lock)=>return Ok(Some(lock)),
+            None if std::time::Instant::now()<deadline=>std::thread::sleep(std::time::Duration::from_millis(100)),
+            None=>return Ok(None),
+        }
+    }
+}

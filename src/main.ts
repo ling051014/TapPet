@@ -141,6 +141,12 @@ const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButton
 // 設定視窗不需要另建立桌寵渲染器；先顯示介面再初始化預覽。
 if(isSettingsWindow){menuEl.classList.remove('hidden');(document.getElementById('settings-brand') as HTMLImageElement).src=brandLogo;}
 const engine = isSettingsWindow ? null : new RendererHost(canvas);
+let renderVisible=true;
+function applyRenderVisibility(visible:boolean):void{
+  if(!engine||renderVisible===visible)return;
+  renderVisible=visible;engine.clearHeldInputs();
+  if(visible){engine.resize();engine.start();}else{engine.stop();}
+}
 let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
 let settingsLoaded=false;
 function showSettingsStartupError(error:unknown):void{
@@ -521,13 +527,20 @@ async function bootstrap(): Promise<void> {
     try{
       keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors}).catch(showSettingsStartupError);});
     }catch(error){showSettingsStartupError(error);}
-  }else engine?.start();
+  }else{
+    engine?.start();
+    let visibilityEventSeen=false;
+    await listen<boolean>('kuro-render-visible',ev=>{visibilityEventSeen=true;applyRenderVisibility(ev.payload);});
+    const visible=await invoke<boolean>('get_render_visibility').catch(()=>true);
+    if(!visibilityEventSeen)applyRenderVisibility(visible);
+  }
   type GameStatus={active:boolean;gameName?:string|null;needsAdmin?:boolean};
   const applyGame=(p:GameStatus)=>{if(gameName!==p.gameName)adminHintDismissed=false;gameActive=Boolean(p.active);gameName=p.gameName??null;gameNeedsAdmin=Boolean(p.needsAdmin);engine?.setGameActive(gameActive);engine?.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));syncGameStatus();};
   await listen<GameStatus>('kuro-game-active',ev=>applyGame(ev.payload));
   applyGame(await invoke<GameStatus>('get_game_status').catch(()=>({active:false})));
   if(isSettingsWindow){
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
+    await listen<string>('kuro-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
     const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
@@ -653,6 +666,11 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  // Subscribe before the snapshot to avoid overriding a newer native privacy transition.
+  let privacyEventSeen=false;
+  await listen<boolean>('kuro-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));});
+  const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
+  if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
   await listen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
@@ -662,6 +680,7 @@ async function bootstrap(): Promise<void> {
       if(status&&p.kind==='resetInputs')status.textContent='尚未偵測';
       return;
     }
+    if(!renderVisible&&p.kind!=='resetInputs')return;
     switch (p.kind) {
       case 'keyDown':
         if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine?.privacyMode) {
@@ -698,12 +717,8 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  await listen<boolean>('kuro-privacy', (ev) => {
-    engine?.setPrivacyMode(Boolean(ev.payload));
-  });
-
   await listen<WindowCursorInfo>('kuro-cursor', (ev) => {
-    if(isSettingsWindow)return;
+    if(isSettingsWindow||!renderVisible)return;
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
     engine?.onWindowCursor(c.relX, c.relY, c.overCat);

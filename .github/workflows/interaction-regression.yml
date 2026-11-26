@@ -215,10 +215,14 @@ jobs:
             !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
             '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
           assert(engine.includes('const traceArmPath = () =>\n      this.traceConnectedFrontPawPath(') &&
-            engine.includes('coat.addColorStop(0, this.transparentFur(s.armColor));') &&
+            engine.includes('coat.addColorStop(0, s.armColor);') &&
             engine.includes('coat.addColorStop(0.28, s.armColor);') &&
-            engine.includes('coat.addColorStop(0.72, s.armColor);') &&
-            engine.includes('coat.addColorStop(0.94, s.pawColor);'),
+            engine.includes('coat.addColorStop(PAW_COAT_BLEND.start, s.armColor);') &&
+            engine.includes('coat.addColorStop(PAW_COAT_BLEND.end, s.pawColor);') &&
+            !engine.includes('transparentFur(') &&
+            engine.includes("if (layer === 'resting' && resting)") &&
+            engine.includes("if (layer === 'active' && !resting && !curled)") &&
+            engine.includes('this.drawBentCurledArm(ctx, paw, breath, 1);'),
             '自訂前腳應以既有毛色到腳掌色的連續輪廓接合，不得再疊一顆腳掌');
           assert(!engine.slice(engine.indexOf('private drawCustomPlumpArm('),engine.indexOf('private drawCustomBentArm('))
             .includes('ctx.arc(sx, sy, rShoulder'),

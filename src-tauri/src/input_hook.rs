@@ -102,6 +102,8 @@ pub fn set_linux_keyboard_guard(enabled:bool){
 }
 
 
+pub fn password_privacy_active()->bool { PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) }
+
 pub fn set_password_privacy_active(active: bool) {
     PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
     crate::obs::set_privacy(active);

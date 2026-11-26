@@ -20,6 +20,8 @@
 
 Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件。僅在使用者關閉「停用全域鍵盤（防窺保護）」後才啟用，敏感輸入前請暫停監聽。Wayland 全域鍵鼠與透明置頂、Linux 開機啟動和自動注音尚未驗收；不要求 root，不加入 input 群組。正式支援以各平台實機驗收為準。
 
+**Windows 7／8.1：不支援。** 不使用停止安全維護的 WebView2 109，也不為舊系統降低主線 Rust／Tauri 版本；未提供 Legacy 安裝包。參考 [Microsoft WebView2 支援公告](https://blogs.windows.com/msedgedev/2022/12/09/microsoft-edge-and-webview2-ending-support-for-windows-7-and-windows-8-8-1/) 及 [Tauri 2.12](https://tauri.app/blog/tauri-2.12/)。
+
 ## 功能
 
 | 功能 | 說明 |

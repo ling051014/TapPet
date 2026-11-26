@@ -157,20 +157,22 @@ try {
       const cap=original.getKeycapGeometry(footprint,0);
       const lo=cap.wallSection(.18),hi=cap.wallSection(.46);
       const sampleBand={x:(lo.bl.x+lo.br.x+hi.bl.x+hi.br.x)/4,y:(lo.bl.y+lo.br.y+hi.bl.y+hi.br.y)/4};
-      const testCanvas=document.createElement('canvas');testCanvas.width=800;testCanvas.height=480;
-      const testCtx=testCanvas.getContext('2d');
-      const read=(p)=>[...testCtx.getImageData(Math.round(400+p.x*3),Math.round(240+p.y*3),1,1).data];
       const draw=(wall)=>{
-        testCtx.setTransform(1,0,0,1,0,0);testCtx.fillStyle='#17212b';testCtx.fillRect(0,0,800,480);
-        testCtx.setTransform(3,0,0,3,400,240);
-        original.drawRaisedKeycap(testCtx,footprint,rgb.key,'#232e3a',0,wall);
-        return {top:read(cap.center),side:read(sampleBand),outside:[...testCtx.getImageData(1,1,1,1).data]};
+        // Identical fresh readback contexts, not one context that may switch raster backends
+        // after repeated getImageData calls. The comparison remains exact RGBA equality.
+        const canvas=document.createElement('canvas');canvas.width=800;canvas.height=480;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.fillStyle='#17212b';ctx.fillRect(0,0,800,480);
+        ctx.setTransform(3,0,0,3,400,240);
+        original.drawRaisedKeycap(ctx,footprint,rgb.key,'#232e3a',0,wall);
+        const read=p=>[...ctx.getImageData(Math.round(400+p.x*3),Math.round(240+p.y*3),1,1).data];
+        return {top:read(cap.center),side:read(sampleBand),outside:[...ctx.getImageData(1,1,1,1).data],canvas};
       };
       const off=draw(undefined),on=draw({color:'#ff4080',level:1});
       if(off.top.join()!==on.top.join()||off.outside.join()!==on.outside.join())
-        throw Error('2D RGB 污染鍵帽頂面或底板 '+layout);
-      if(off.side.join()===on.side.join())throw Error('2D RGB 沒有實際照亮斜側壁 '+layout);
-      shots['rgb-sidewall-single-key-'+layout]=testCanvas.toDataURL('image/png');
+        throw Error('2D RGB 污染鍵帽頂面或底板 '+layout+' '+JSON.stringify({off:{top:off.top,outside:off.outside},on:{top:on.top,outside:on.outside}}));
+      if(off.side.join()===on.side.join())throw Error('2D RGB 沒有實際照亮斜側壁 '+layout+' '+JSON.stringify({off:off.side,on:on.side}));
+      shots['rgb-sidewall-single-key-'+layout]=on.canvas.toDataURL('image/png');
     }
     host.setKeyboardConfig('laptop','cat');host.setKeyboardColors({});
     // 真正的獨立頭部與非旋轉對稱軀幹，不接受僅修改一體式 Lathe 的比例。

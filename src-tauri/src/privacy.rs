@@ -18,7 +18,7 @@ pub fn start_password_privacy_watcher(
         #[cfg(windows)]
         let uia = win_impl::UiaDetector::new();
 
-        let mut active = false;
+        let mut active = input_hook::password_privacy_active();
         let mut clear_streak: u8 = 0;
 
         loop {
@@ -94,9 +94,11 @@ mod win_impl {
             unsafe {
                 let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
                 let com_inited = hr.is_ok();
-                let uia: IUIAutomation =
-                    CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-                Some(Self { uia, com_inited })
+                let automation: windows::core::Result<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER);
+                match automation {
+                    Ok(uia)=>Some(Self{uia,com_inited}),
+                    Err(_)=>{if com_inited{CoUninitialize();}None}
+                }
             }
         }
 

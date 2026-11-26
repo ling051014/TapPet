@@ -389,6 +389,12 @@ fn get_game_status()->game_detect::GameActivePayload{game_detect::current_status
 #[tauri::command]
 fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagnostics()}
 #[tauri::command]
+fn get_privacy_active()->bool{input_hook::password_privacy_active()}
+#[tauri::command]
+fn get_render_visibility(app:AppHandle,state:State<'_,AppState>)->bool{
+    !state.paused_guard.load(Ordering::Relaxed)&&app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(true))
+}
+#[tauri::command]
 fn restart_as_admin(app:AppHandle){
     #[cfg(windows)]
     if !win_is_elevated(){win_restart_as_admin(app);}
@@ -871,6 +877,8 @@ pub fn win_restart_as_admin(app: AppHandle) {
         return;
     };
     let current_pid = std::process::id();
+    static ADMIN_RESTART_PENDING:AtomicBool=AtomicBool::new(false);
+    if ADMIN_RESTART_PENDING.swap(true,Ordering::AcqRel){return;}
 
     std::thread::spawn(move || {
         let to_wide = |s: &std::ffi::OsStr| -> Vec<u16> {
@@ -896,6 +904,11 @@ pub fn win_restart_as_admin(app: AppHandle) {
         if result > 32 {
             crate::input_hook::set_hooks_paused(true);
             app.exit(0);
+        }else{
+            // UAC cancellation or launch failure leaves the existing instance running.
+            startup_note(&format!("admin-restart-cancelled-or-failed: {result}"));
+            ADMIN_RESTART_PENDING.store(false,Ordering::Release);
+            let _=app.emit("kuro-admin-restart-failed", "未完成管理員重啟，原本的桌寵仍在執行。");
         }
     });
 }
@@ -921,7 +934,7 @@ fn win_wait_for_previous_pid_if_requested() {
             unsafe {
                 let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
                 if !handle.is_null() {
-                    previous_exited = WaitForSingleObject(handle, 5000) == 0;
+                    previous_exited = WaitForSingleObject(handle, 15000) == 0;
                     let _ = CloseHandle(handle);
                 }
             }
@@ -999,6 +1012,7 @@ fn start_hit_test_loop(
 ) {
     std::thread::spawn(move || {
         let mut last_ignore: Option<bool> = None;
+        let mut last_render_visible:Option<bool>=None;
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_alt_override = false;
         let mut last_effective_locked = false;
@@ -1016,15 +1030,16 @@ fn start_hit_test_loop(
         loop {
             std::thread::sleep(Duration::from_millis(25));
 
-            if paused_guard.load(Ordering::Relaxed) {
-                continue;
+            let Some(win) = app.get_webview_window("main") else { continue; };
+            // Only explicit native hide/pause; a foreground game occluding the pet is not a pause.
+            let render_visible=!paused_guard.load(Ordering::Relaxed)&&win.is_visible().unwrap_or(true);
+            if last_render_visible!=Some(render_visible){
+                last_render_visible=Some(render_visible);
+                let _=app.emit_to("main","kuro-render-visible",render_visible);
+                last_ignore=None;
+                last_cursor=(i32::MIN,i32::MIN);
             }
-            let Some(win) = app.get_webview_window("main") else {
-                continue;
-            };
-            if !win.is_visible().unwrap_or(false) {
-                continue;
-            }
+            if !render_visible { continue; }
             let sf = win.scale_factor().unwrap_or(1.0);
             let Some((cx, cy)) = get_cursor_pos(sf) else {
                 continue;
@@ -1202,7 +1217,6 @@ fn start_hit_test_loop(
     });
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Retire an unused settings WebView only after it has stayed hidden for 30 seconds.
 fn start_settings_idle_reaper(app:AppHandle){
     std::thread::spawn(move||{
@@ -1220,6 +1234,7 @@ fn start_settings_idle_reaper(app:AppHandle){
     });
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os="linux")]
     input_hook::linux_hook::initialize_xlib();
@@ -1227,13 +1242,19 @@ pub fn run() {
     #[cfg(windows)]
     win_wait_for_previous_pid_if_requested();
 
-    let _desktop_lock = match instance::acquire() {
+    // A normal duplicate launch still exits immediately. A known restart may wait
+    // briefly for the previous process to release the OS-owned lock.
+    let restart_requested=std::env::args().any(|arg|arg=="--wait-pid");
+    let lock_result=if restart_requested{instance::acquire_with_retry(Duration::from_secs(5))}else{instance::acquire()};
+    let _desktop_lock = match lock_result {
         Ok(Some(lock)) => lock,
         Ok(None) => {
+            startup_note("instance-lock-already-held");
             eprintln!("KuroCat-TW is already running.");
             return;
         }
         Err(error) => {
+            startup_note(&format!("instance-lock-failed: {error}"));
             eprintln!("Could not acquire KuroCat-TW instance lock: {error}");
             return;
         }
@@ -1300,6 +1321,9 @@ pub fn run() {
                 }
             }
 
+            // Protect the first input events while the OS password detector initializes.
+            #[cfg(any(windows,target_os="macos"))]
+            input_hook::set_password_privacy_active(s.privacy_password_guard);
             if let Err(e)=obs::sync(&handle,s.obs_enabled){
                 eprintln!("{e}"); let mut config=settings_for_setup.lock().unwrap();config.obs_enabled=false;save_settings(&config);
             }
@@ -1388,6 +1412,8 @@ pub fn run() {
             get_game_active,
             get_game_status,
             get_input_diagnostics,
+            get_privacy_active,
+            get_render_visibility,
             restart_as_admin,
             get_app_version,
             update_settings,
