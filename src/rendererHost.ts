@@ -147,7 +147,7 @@ export class RendererHost {
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
-  setCollar(color:CollarColorId):void { this.collar=color;this.three?.setCollar(color); }
+  setCollar(color:CollarColorId):void { this.collar=color;this.original.setCollar(color);this.three?.setCollar(color); }
   setHeadphones(active:boolean):void { this.headphones=active;this.three?.setHeadphones(active); }
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
     this.tailMode=mode;this.tailIds=[...ids];this.original.setTailKeyConfig(mode,ids);this.three?.setTailKeyConfig(mode,ids);

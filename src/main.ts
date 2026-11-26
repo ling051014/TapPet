@@ -9,7 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { KeyboardOrientation } from './catEngine';
 import { RendererHost, type RenderMode } from './rendererHost';
 import type { RenderPerformance } from './motion';
-import type { CollarColorId } from './catEngine3d';
+import {isCustomCollarColor,normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 import type { TailKeyMode } from './tailKeys';
 import { catAudio } from './audio';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
@@ -265,8 +265,14 @@ function syncMenuUI(): void {
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones']) {
     const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
     if(!el)continue;
-    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':settings.collarColor||'none','tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)) }[id];
+    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':isCustomCollarColor(settings.collarColor)?'custom':normalizeCollarColor(settings.collarColor),'tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)) }[id];
     if(v!==undefined&&document.activeElement!==el) el.value=v;
+  }
+  const customCollar=document.getElementById('collar-custom-color') as HTMLInputElement|null;
+  if(customCollar){
+    const custom=isCustomCollarColor(settings.collarColor);
+    customCollar.hidden=!custom;
+    if(document.activeElement!==customCollar)customCollar.value=resolveCollarColor(settings.collarColor)??'#d9483b';
   }
 }
 
@@ -742,7 +748,13 @@ async function bootstrap(): Promise<void> {
     switch(el.id){
       case 'performance-mode': void applySettingsPatch({performanceMode:el.value==='smooth'?'smooth':'auto'});break;
       case 'sleep-delay': void applySettingsPatch({sleepDelaySeconds:Number(el.value)});break;
-      case 'collar-color': void applySettingsPatch({collarColor:el.value as CollarColorId});break;
+      case 'collar-color': {
+        const picker=document.getElementById('collar-custom-color') as HTMLInputElement|null;
+        const value=el.value==='custom'?(picker?.value??'#d9483b'):el.value;
+        if(picker)picker.hidden=el.value!=='custom';
+        void applySettingsPatch({collarColor:normalizeCollarColor(value)});break;
+      }
+      case 'collar-custom-color': void applySettingsPatch({collarColor:normalizeCollarColor(el.value)});break;
       case 'headphones': void applySettingsPatch({headphones:el.value==='true',headphoneAuto:el.value==='auto'});break;
       case 'display-pin': void applySettingsPatch({displayPin:el.value||null});break;
       case 'tail-key-mode': void applySettingsPatch({tailKeyMode:el.value as TailKeyMode});break;

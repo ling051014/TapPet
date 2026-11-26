@@ -13,7 +13,23 @@ try{
    const {RendererHost}=await import('/kurocat/src/previewExport.ts');
    const {BUILTIN_WEB_CATS}=await import('/kurocat/src/builtinCats.ts');
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
+   // 不新增任何預覽狀態；驗證現有渲染器的共用項圈開關及自訂顏色。
+   const canvas=document.querySelector('#pet');
+   const collarPixels=()=>{
+     const p=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+     let n=0;for(let i=0;i<p.length;i+=4)if(p[i]===23&&p[i+1]===211&&p[i+2]===181&&p[i+3]===255)n++;
+     return n;
+   };
+   for(const skin of BUILTIN_WEB_CATS){
+     host.setCatAppearance(skin.id,skin);host.setCollar('none');host.original.render();const baseline=collarPixels();
+     host.setCollar('#17d3b5');host.original.render();
+     if(collarPixels()<=baseline)throw Error('2.5D 項圈未繪製：'+skin.id);
+     host.setCollar('none');host.original.render();if(collarPixels()!==baseline)throw Error('2.5D 項圈未關閉：'+skin.id);
+   }
+   host.setCollar('#17d3b5');
    if(await host.setRenderMode('3d')!=='3d')throw Error('Catta 3D 初始化失敗');
+   if(!host.three.collarGroup.visible||host.three.collarMat.color.getHexString()!=='17d3b5')throw Error('切換模式遺失自訂項圈');
+   host.setCollar('none');
    const e=host.three,shots={};
    const frame=(n=8)=>{for(let i=0;i<n;i++)e.update(1/60);e.renderer.render(e.scene,e.camera);return e.renderer.domElement.toDataURL('image/png');};
    if(e.bodyGeo.attributes.position.count!==45*57+1||e.headMesh.geometry.parameters.widthSegments!==40||e.headMesh.geometry.parameters.heightSegments!==28)throw Error('未使用 Catta 原始 56×44 軀幹和 40×28 頭部');

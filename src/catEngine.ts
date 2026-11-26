@@ -17,6 +17,7 @@ import { InteractionBehavior, type InteractionKeys } from './interactionBehavior
 import type { PreviewStateId } from './previewStates';
 import {clampRenderScale,renderLayout,renderViewport,deskProjection,projectDesk,sharedRenderFrame} from './renderFrame';
 import { isTailKey, type TailKeyMode } from './tailKeys';
+import {normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -121,6 +122,11 @@ export class KuroCatEngine {
   public keyboardLayout: KeyboardLayoutId = 'laptop';
   public keyboardOrientation: KeyboardOrientation = 'cat';
   private renderScale = 1.0;
+  private collarColor:CollarColorId='none';
+  public setCollar(color:CollarColorId):void{
+    const next=normalizeCollarColor(color);if(next===this.collarColor)return;
+    this.collarColor=next;this.wakeRender();
+  }
   private embedded = false;
   private readonly interaction = new InteractionBehavior();
   private privacyClose = 0;
@@ -1943,6 +1949,37 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /** 項圈沿既有頸部變形繪製，獨立於毛色；不改動角色姿勢、五官或輪廓。 */
+  private drawCollar(ctx:CanvasRenderingContext2D,breath:number,purrShift:number,traceBodyPath:()=>void):void{
+    const color=resolveCollarColor(this.collarColor);if(!color)return;
+    const head=this.awakeSpinePoint(.24,breath),neck=this.awakeSpinePoint(.38,breath);
+    const ang=this.headTilt/3,cs=Math.cos(ang),sn=Math.sin(ang);
+    const awake=(side:number):Vec2=>{
+      const x=(neck.x-head.x+side*49)*(1-Math.abs(this.headYaw)*.11)+this.headYaw*4;
+      const y=neck.y-head.y;
+      return {x:head.x+purrShift+x*cs-y*sn,y:head.y+x*sn+y*cs};
+    };
+    const sleepHead={x:this.catCenterX-27+purrShift,y:this.catBaseY-34+breath*.75};
+    const w=this.sleepPose;
+    const lerp=(a:Vec2,b:Vec2):Vec2=>({x:a.x+(b.x-a.x)*w,y:a.y+(b.y-a.y)*w});
+    const left=lerp(awake(-1),{x:sleepHead.x+22,y:sleepHead.y-30});
+    const right=lerp(awake(1),{x:sleepHead.x+43,y:sleepHead.y+19});
+    const bend=lerp({x:(left.x+right.x)*.5+this.headYaw*3,y:(awake(-1).y+awake(1).y)*.5+17},{x:sleepHead.x+49,y:sleepHead.y-9});
+    const bell={x:(left.x+2*bend.x+right.x)*.25,y:(left.y+2*bend.y+right.y)*.25};
+    ctx.save();ctx.shadowBlur=0;ctx.shadowOffsetX=ctx.shadowOffsetY=0;
+    traceBodyPath();ctx.clip();
+    ctx.strokeStyle=color;ctx.lineWidth=6.2;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.quadraticCurveTo(bend.x,bend.y,right.x,right.y);ctx.stroke();
+    // 既有 3D 金色鈴鐺的 2.5D 對應；貼在項圈前緣，隨呼吸、低頭及睡姿移動。
+    ctx.strokeStyle='#a87b25';ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.ellipse(bell.x,bell.y+4,2.4,3,0,0,Math.PI*2);ctx.stroke();
+    const y=bell.y+10;
+    ctx.fillStyle='#edb938';ctx.beginPath();ctx.arc(bell.x,y,5.3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff0bd';ctx.beginPath();ctx.arc(bell.x-1.6,y-1.8,1.4,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#78551e';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(bell.x-2.5,y+2.1);ctx.lineTo(bell.x+2.5,y+2.1);ctx.stroke();
+    ctx.restore();
+  }
+
   private drawCatBody(ctx: CanvasRenderingContext2D, breath: number, purrShift: number): void {
     if (this.customSkin) {
       this.drawCustomCatBody(ctx, this.customSkin, breath, purrShift);
@@ -2145,6 +2182,8 @@ export class KuroCatEngine {
       ctx.fillStyle = catBlack;
       ctx.fill();
     }
+
+    this.drawCollar(ctx,breath,purrShift,traceBodyPath);
 
     // 3）圓潤的貓耳（依原始影片 0.3 秒比例，比兔耳更短更可愛）
     ctx.save();
@@ -3786,6 +3825,8 @@ export class KuroCatEngine {
       ctx.stroke();
       ctx.restore();
     }
+
+    this.drawCollar(ctx,breath,purrShift,traceBodyPath);
 
     // 4）頭部座標系統中的耳朵、臉部細節與眼睛
     ctx.save();

@@ -2,6 +2,7 @@ import {catAvatar} from '../../src/catAvatar';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
+import {normalizeCollarColor} from '../../src/collarColors';
 import { catAudio } from '../../src/audio';
 import type { KeyboardLayoutId } from '../../src/keyboardLayout';
 import { BUILTIN_WEB_CATS } from './builtinCats';
@@ -34,6 +35,14 @@ function initPlayground(): void {
   engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);
   engine.setKeyboardConfig(currentLayout, currentOrient);
   engine.start();
+  const collarSelect=document.getElementById('web-collar-color') as HTMLSelectElement|null;
+  const collarPicker=document.getElementById('web-collar-custom-color') as HTMLInputElement|null;
+  const applyCollar=()=>{
+    if(!collarSelect||!collarPicker)return;
+    collarPicker.hidden=collarSelect.value!=='custom';
+    engine.setCollar(normalizeCollarColor(collarSelect.value==='custom'?collarPicker.value:collarSelect.value));
+  };
+  collarSelect?.addEventListener('change',applyCollar);collarPicker?.addEventListener('input',applyCollar);applyCollar();
   const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors));
   updateStatusPill();
 

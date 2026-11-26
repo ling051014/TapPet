@@ -29,14 +29,8 @@ import {
   smoothstep,
 } from './keyboard3d';
 
-export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
-
-const COLLAR_COLORS: Record<Exclude<CollarColorId, 'none'>, string> = {
-  red: '#d9483b',
-  blue: '#3d7cc9',
-  pink: '#e57b98',
-  green: '#4fa368',
-};
+import {normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
+export type {CollarColorId} from './collarColors';
 
 const EYE_MAX_RX = 0.175;
 const EYE_MAX_RY = 0.160;
@@ -1508,12 +1502,13 @@ export class KuroCatEngine3D {
   }
 
   public setCollar(id: CollarColorId): void {
-    this.collarId = id;
-    if (id === 'none') {
+    this.collarId = normalizeCollarColor(id);
+    const color=resolveCollarColor(this.collarId);
+    if (!color) {
       this.collarGroup.visible = false;
     } else {
       this.collarGroup.visible = true;
-      this.collarMat.color.set(COLLAR_COLORS[id]);
+      this.collarMat.color.set(color);
       this.placeHeadAndCollar();
     }
   }

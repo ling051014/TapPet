@@ -162,7 +162,11 @@ pub fn normalize_render_settings(s: &mut AppSettings) {
     if s.render_mode != "3d" { s.render_mode = default_render_mode(); }
     if s.performance_mode != "smooth" { s.performance_mode = default_performance_mode(); }
     if s.sleep_delay_seconds != 0 { s.sleep_delay_seconds = s.sleep_delay_seconds.clamp(10,600); }
-    if !matches!(s.collar_color.as_str(), "none"|"red"|"blue"|"pink"|"green") { s.collar_color = default_collar_color(); }
+    if s.collar_color.len()==7 && s.collar_color.starts_with('#') && s.collar_color.as_bytes()[1..].iter().all(|b|b.is_ascii_hexdigit()) {
+        s.collar_color=s.collar_color.to_ascii_lowercase();
+    } else if !matches!(s.collar_color.as_str(), "none"|"red"|"blue"|"pink"|"green") {
+        s.collar_color=default_collar_color();
+    }
     if !matches!(s.tail_key_mode.as_str(),"smart"|"edge"|"custom"|"off") { s.tail_key_mode = default_tail_key_mode(); }
     s.tail_key_ids = s.tail_key_ids.iter().map(|v|v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty() && v.len()<=32 && v.chars().all(|c| c.is_ascii_alphanumeric() || c=='-' || c=='_')).take(108).collect();
     s.tail_key_ids.sort(); s.tail_key_ids.dedup();
