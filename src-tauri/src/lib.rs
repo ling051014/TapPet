@@ -312,7 +312,7 @@ fn report_ui_ready(app:AppHandle,window:tauri::WebviewWindow){
     startup_note(&format!("{}-ready",window.label()));
     #[cfg(windows)]
     if window.label()=="main"&&CLEANUP_PREVIOUS_EXE.swap(false,Ordering::AcqRel){
-        if let Ok(exe)=std::env::current_exe(){let _=std::fs::remove_file(exe.with_extension("exe.kurocat-tw-old"));}
+        if let Ok(exe)=std::env::current_exe(){let _=std::fs::remove_file(exe.with_extension("exe.tappet-old"));}
     }
     // The packaged-EXE smoke test also exercises the second WebView. Ordinary
     // users still open settings themselves; this branch never runs by default.
@@ -934,7 +934,7 @@ pub fn win_restart_as_admin(app:AppHandle){
         let outcome=(||->Result<(),String>{
             let mut nonce=[0u8;16];getrandom::fill(&mut nonce).map_err(|e|e.to_string())?;
             let nonce=nonce.iter().map(|b|format!("{b:02x}")).collect::<String>();
-            let name=format!("Local\\KuroCat-TW.Admin.{}.{}",pid,nonce);
+            let name=format!("Local\\TapPet.Admin.{}.{}",pid,nonce);
             let event_name=wide(std::ffi::OsStr::new(&name));
             unsafe{
                 let event=CreateEventW(std::ptr::null(),1,0,event_name.as_ptr());
@@ -986,7 +986,7 @@ fn win_wait_for_previous_pid_if_requested()->bool{
     while let Some(arg)=args.next(){
         match arg.as_str(){
             "--wait-pid"=>wait_pid=args.next().and_then(|s|s.parse::<u32>().ok()),
-            "--cleanup-tw-backup"=>cleanup=true,
+            "--cleanup-tappet-backup"=>cleanup=true,
             "--handoff-event"=>handoff=args.next(),
             _=>{},
         }
@@ -996,7 +996,7 @@ fn win_wait_for_previous_pid_if_requested()->bool{
     unsafe{
         let parent=OpenProcess(0x00100000,0,pid);
         if let Some(name)=handoff.as_deref(){
-            let prefix=format!("Local\\KuroCat-TW.Admin.{pid}.");
+            let prefix=format!("Local\\TapPet.Admin.{pid}.");
             if parent.is_null()||!win_is_elevated()||!name.strip_prefix(&prefix).is_some_and(|s|s.len()==32&&s.bytes().all(|b|b.is_ascii_hexdigit())){
                 if !parent.is_null(){CloseHandle(parent);}return false;
             }
@@ -1352,8 +1352,6 @@ pub fn run() {
     #[cfg(target_os="linux")]
     linux_display::configure();
     let mut initial_settings = load_settings();
-    // Refresh the startup entry to the renamed executable if enabled.
-    if initial_settings.autostart { if let Err(e) = set_windows_autostart(true) { startup_note(&format!("autostart migration failed: {e}")); } }
     // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {
         initial_settings.click_through_locked = false;
@@ -1376,7 +1374,7 @@ pub fn run() {
     #[cfg(windows)]
     if win_is_elevated()&&std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none(){
         let dir=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
-            .unwrap_or_else(config::app_data_dir).join("com.l1ng.kurocat.tw").join("EBWebView-Admin");
+            .unwrap_or_else(config::app_data_dir).join("com.l1ng.tappet").join("EBWebView-Admin");
         if std::fs::create_dir_all(&dir).is_ok(){std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",dir);}
     }
     #[cfg(windows)]

@@ -20,7 +20,7 @@ pub fn acquire() -> std::io::Result<Option<DesktopLock>> {
     extern "system" {
         fn CreateMutexW(attributes: *const c_void, initial_owner: i32, name: *const u16) -> HANDLE;
     }
-    let name: Vec<u16> = "Local\\KuroCat-TW.Desktop.Instance.v1".encode_utf16().chain(std::iter::once(0)).collect();
+    let name: Vec<u16> = "Local\\TapPet.Desktop.Instance.v1".encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
         let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         let error = GetLastError();
@@ -53,10 +53,9 @@ fn lock_file(path: &std::path::Path) -> std::io::Result<Option<DesktopLock>> {
 
 #[cfg(unix)]
 pub fn acquire() -> std::io::Result<Option<DesktopLock>> {
-    // Keep the previous lock namespace to prevent old and new releases running together.
-    let dir = crate::config::legacy_app_data_dir();
+    let dir = crate::config::app_data_dir();
     std::fs::create_dir_all(&dir)?;
-    lock_file(&dir.join("kurocat-tw-instance.lock"))
+    lock_file(&dir.join("tappet-instance.lock"))
 }
 
 #[cfg(all(test, unix))]

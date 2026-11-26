@@ -788,7 +788,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         // 原生替換；保留上一版直到新程序完成啟動。既有備份絕不覆寫。
         let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let pid = std::process::id();
-        let old_exe = current_exe.with_extension("exe.kurocat-tw-old");
+        let old_exe = current_exe.with_extension("exe.tappet-old");
         if old_exe.exists() {
             return Err("上一版備份仍存在，請先確認更新狀態".to_string());
         }
@@ -800,7 +800,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
             return Err(format!("替換新版本失敗：{}", e));
         }
         if let Err(e) = crate::win_job::external_command(&current_exe)
-            .args(["--wait-pid", &pid.to_string(), "--cleanup-tw-backup"])
+            .args(["--wait-pid", &pid.to_string(), "--cleanup-tappet-backup"])
             .spawn()
         {
             let _ = std::fs::remove_file(&current_exe);

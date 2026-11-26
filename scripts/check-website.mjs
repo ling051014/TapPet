@@ -97,7 +97,16 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     const devDownload=page.locator('#windows-dev-app');
     const versionLabel=page.locator('#windows-published-version');
-    await page.waitForFunction(()=>document.getElementById('windows-published-version')?.dataset.status==='published');
+    const releaseStatus=await versionLabel.getAttribute('data-status');
+    assert(['pending','published'].includes(releaseStatus),'下載發布狀態無效');
+    if(releaseStatus==='pending'){
+      assert.match(await versionLabel.innerText(),/尚未發布/);
+      for(const id of ['#windows-dev-app','#windows-dev-installer']){
+        assert.equal(await page.locator(id).getAttribute('aria-disabled'),'true');
+        assert.equal(await page.locator(id).getAttribute('href'),null);
+      }
+      assert.equal(releaseRequests,0);
+    }else{
     assert.match(await versionLabel.innerText(),/^(?:舊版開發建置|v\d+\.\d+\.\d+) · \d{4}/);
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
@@ -107,11 +116,12 @@ try {
     assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
     assert.equal(await devDownload.getAttribute('aria-disabled'),null);
     assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
-    assert.match(await devDownload.getAttribute('download'),/^(?:TapPet|KuroCat-TW)-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('download'),/^TapPet-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert(await devDownload.isVisible());
-    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/(?:TapPet|KuroCat-TW)-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
-    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/(?:TapPet|KuroCat-TW)-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/TapPet-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
+    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/TapPet-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
     assert.equal(await devDownload.getAttribute('target'),null);
+    }
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
     // Desktop and mobile: three platform tabs must stay on one equal-width row, each with an icon.
     const platformLayout=await page.locator('.platform-tabs').evaluate(group=>{

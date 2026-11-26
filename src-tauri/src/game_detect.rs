@@ -42,9 +42,6 @@ pub fn should_suggest_admin(exe:&str,game:bool,target_elevated:bool,self_elevate
 /// NEVER trigger gaming headphones even when playing fullscreen video or running hardware acceleration.
 const EXCLUDED_EXES: &[&str] = &[
     "tappet.exe",
-    "kurocat-tw.exe",
-    "kurocat.exe",
-    "tappet-cat-pet.exe",
     "explorer.exe",
     "searchhost.exe",
     "shellexperiencehost.exe",
@@ -365,7 +362,6 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
         || bid.contains("videolan.vlc")
         || bid.contains("iina")
         || bid.contains("tappet")
-        || bid.contains("kurocat")
     {
         return None;
     }

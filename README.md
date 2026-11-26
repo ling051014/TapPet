@@ -1,6 +1,6 @@
 # TapPet
 
-原 KuroCat-TW，更名為 TapPet；現有桌寵功能與設定沿用。
+TapPet 是獨立的互動式桌寵專案。
 **陪你一起使用電腦的互動式貓咪桌寵。**
 
 由 [L1nG](https://github.com/ling051014) 維護的繁體中文桌面應用程式，為台灣鍵盤與輸入習慣設計。貓咪會跟著鍵盤、滑鼠和游標活動，也會回應撫摸，在沒有操作時休息。
@@ -92,12 +92,12 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 **Windows x64 開發版（供實機測試，非正式發布）**
 
-成功打包後由 GitHub Release 提供固定下載網址，不需登入或進入 Actions：
+成功打包後由 GitHub Release 提供固定下載網址，具備儲存庫存取權限即可下載，無須進入 Actions：
 
-- [直接下載免安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-app.zip)：解壓縮後執行解壓縮後的桌寵程式（新建置為 `TapPet.exe`）。
-- [直接下載安裝版 ZIP](https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/KuroCat-TW-windows-x64-installer.zip)：解壓縮後執行解壓縮後的安裝程式。
+- 免安裝版：建置驗證成功後於 [Windows 開發版](https://github.com/ling051014/KuroCat-TW/releases/tag/windows-dev) 提供 `TapPet-windows-x64-app.zip`，解壓縮後執行 `TapPet.exe`。
+- 安裝版：同頁提供 `TapPet-windows-x64-installer.zip`，解壓縮後執行安裝程式。
 
-需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。下載網址已公開，無須經過 GitHub API 或 Actions。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
+需 Windows 10／11 x64 及 Microsoft Edge WebView2 Runtime。目前儲存庫為私人，下載須具備存取權限。未成功發布 TapPet 建置前，不提供新版直連。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
 
 桌寵右鍵只保留「開啟設定視窗」與「結束桌面寵物」。外觀、互動、系統設定移至獨立小視窗，可即時調整貓咪、配色、3D 渲染及按鍵氣泡文字（自動／英文／注音）。
 
