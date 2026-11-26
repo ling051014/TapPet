@@ -8,14 +8,14 @@
 
 ## 開發狀態
 
-目前開發主線為 **v0.1.1（開發測試版）**，尚未發布正式穩定版。[版本編號原則](docs/VERSION_HISTORY.md)。可在本機執行原始碼或建置網頁試玩；Windows／macOS／Linux 桌面實機、遊戲相容性、OBS 與安裝更新流程仍待完整驗收。
+目前開發主線為 **v0.1.2（開發測試版）**，尚未發布正式穩定版。[版本編號原則](docs/VERSION_HISTORY.md)。可在本機執行原始碼或建置網頁試玩；Windows／macOS／Linux 桌面實機、遊戲相容性、OBS 與安裝更新流程仍待完整驗收。
 
 ## 平台支援
 
 | 平台 | 目前支援範圍 | 發布狀態 |
 | --- | --- | --- |
 | Windows 10／11 x64 | Raw Input、低階 Hook 備援、注音自動辨識、密碼防窺 | 開發測試版 |
-| macOS（Intel／Apple Silicon） | CoreGraphics、IOHID、輔助使用與輸入監控、共用雙模式 | 建置與原生測試流程，未發布 |
+| macOS（Intel／Apple Silicon） | CoreGraphics、IOHID、AppKit 被動備援、輔助使用與輸入監控、共用雙模式（新增備援待驗證） | 建置與原生測試流程，未發布 |
 | Linux（Ubuntu 22.04 x86_64／X11） | XRecord 鍵鼠接入、共用渲染、系統匣；預設防窺保護阻止全域鍵盤 | 開發中，未發布 |
 
 Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件。僅在使用者關閉「停用全域鍵盤（防窺保護）」後才啟用，敏感輸入前請暫停監聽。Wayland 全域鍵鼠與透明置頂、Linux 開機啟動和自動注音尚未驗收；不要求 root，不加入 input 群組。正式支援以各平台實機驗收為準。

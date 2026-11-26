@@ -62,3 +62,17 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 
 - macOS 追加被動 AppKit NSEvent 全域監聽，沿用同一事件去重及隱私閘門；Secure Event Input 啟用時一律不派送實體鍵碼，不從 HID／備援繞過安全輸入。CGEventTap 狀態改用工作執行緒維護的原子快照，避免讀取已釋放的 CF 物件。
 - Linux 只查詢既有 WebKitGTK 4.1 版本，已知 NVIDIA／軟體 GL 環境才適配 SHM（2.44+）或舊版 DMA-BUF 停用；尊重使用者環境變數，未知版本維持原狀，不強制切換顯示協定。Wayland 全域輸入仍不支援。
+
+## v0.1.2 實機驗收入口（Windows）
+
+新增 [measure-windows-performance.ps1](../scripts/measure-windows-performance.ps1)，只讀取 KuroCat-TW 與其子程序的資源計數，輸出本機 CSV，不擷取鍵碼、視窗內容、滑鼠軌跡或上傳資料。不會改設定或要求管理員權限。
+
+開啟桌寵後，在專案根目錄執行：
+
+```powershell
+& .\scripts\measure-windows-performance.ps1 -Seconds 60 -Scenario '2.5D-idle'
+````
+
+以相同尺寸、解析度、配色及前景程式比較 2.5D／3D 各自的閒置、連續鍵鼠、RGB、全螢幕遊戲、隱藏、模式切換。另以 `-Seconds 1800 -IntervalSeconds 5` 進行 30 分鐘採樣。記錄 `CpuPercentOfSystem`、`PrivateMiB`、子程序數與 `Busiest3DEnginePercentSum`。CPU 採樣只計入前後兩次可對應的程序，短命程序可能少計；Working Set 加總可能重複計入共用頁面，不能當作實體 RAM 唯一占用量。GPU 計數未提供時留空，不當作 0%，3D 引擎加總不等於整張顯示卡利用率。此腳本不是幀時間或遊戲 FPS 測量器，尚須真實 Windows 執行。
+
+**收尾範圍：** 不追趕其他專案的每次功能更新。現有失敗的肩根像素檢查維持原驗收條件；待 GitHub Actions 恢復執行，再確認三平台原生測試、WebGL、打包及實機回歸。沒有實測資料時，不宣稱卡頓已消失。
