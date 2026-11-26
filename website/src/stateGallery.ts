@@ -22,6 +22,18 @@ export function initStateGallery():void{
   };
   let canvas2d:HTMLCanvasElement|null=null,renderer3d:KuroCatEngine3D|null=null;
   let renderer3dError:unknown=null;
+  let releaseTimer:number|null=null;
+  function cancelRelease(){if(releaseTimer!==null){window.clearTimeout(releaseTimer);releaseTimer=null;}}
+  function releaseInactive3d(){
+    cancelRelease();
+    releaseTimer=window.setTimeout(()=>{
+      releaseTimer=null;
+      if(activeMode()==='3d'||working)return;
+      if(renderer3d){const stage=renderer3dCanvas?.parentElement;renderer3d.dispose();renderer3d=null;renderer3dCanvas=null;stage?.remove();}
+      renderer3dError=null;
+    },8000);
+  }
+  let renderer3dCanvas:HTMLCanvasElement|null=null;
   const dialog=document.createElement('dialog');
   dialog.className='state-preview-dialog';dialog.setAttribute('aria-label','桌寵狀態放大預覽');
   const close=document.createElement('button');close.type='button';close.className='state-dialog-close';
@@ -50,7 +62,7 @@ export function initStateGallery():void{
       !job.shot.closest('.state-skin-row')?.hasAttribute('hidden')&&visibleShots.has(job.shot);
   }
   async function renderNext():Promise<void>{
-    const job=queue.shift();if(!job){working=false;return;}job.queued=false;
+    const job=queue.shift();if(!job){working=false;if(activeMode()!=='3d'&&renderer3d)releaseInactive3d();return;}job.queued=false;
     try{
       if(!needed(job))return;
       const skin=BUILTIN_WEB_CATS.find(s=>s.id===job.skinId);
@@ -62,7 +74,7 @@ export function initStateGallery():void{
           const {KuroCatEngine3D}=await import('../../src/catEngine3d');
           if(!needed(job))return;
           const canvas=makeCanvas();
-          try{renderer3d=new KuroCatEngine3D(canvas,{embedded:true});}
+          try{renderer3d=new KuroCatEngine3D(canvas,{embedded:true});renderer3dCanvas=canvas;}
           catch(error){canvas.parentElement?.remove();renderer3dError=error;throw error;}
         }
         if(!needed(job))return;
@@ -118,6 +130,7 @@ export function initStateGallery():void{
   function updateGallery(){
     queue.splice(0).forEach(task=>{task.queued=false;});
     const mode=activeMode();
+    if(mode==='3d')cancelRelease();else if(renderer3d)releaseInactive3d();
     if(mountedMode!==mode){
       const selected=stateFilter.value;
       stateFilter.replaceChildren(new Option('全部狀態','all'),...statesFor(mode).map(s=>new Option(s.name,s.id)));

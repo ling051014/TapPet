@@ -266,15 +266,28 @@ try {
   await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
   await page.locator('#gallery-mode-filter').selectOption('3d');
   await page.locator('#gallery-skin-filter').selectOption('black');
-  await page.locator('#gallery-3d-grid .appearance3d-card:visible img').waitFor({timeout:30000});
-  assert.equal(await page.locator('#gallery-3d-grid .appearance3d-card:visible').count(),1);
-  assert(await page.locator('#gallery-3d-grid .appearance3d-card:visible img').evaluate(img=>img.src.startsWith('data:image/png;base64,')&&img.complete&&img.naturalWidth>0));
-  assert(!(await page.locator('#state-gallery-grid').isVisible()));
+  const gallery=page.locator('#state-gallery-grid');
+  assert.equal(await gallery.getAttribute('data-mode'),'3d');
+  const verifyShot=async(shot)=>{
+    await shot.scrollIntoViewIfNeeded();
+    await shot.locator('img.ready').waitFor({timeout:30000});
+    assert(await shot.locator('img').evaluate(img=>/^data:image\/(webp|png);base64,/.test(img.src)&&img.complete&&img.naturalWidth>0));
+    assert(await shot.locator('button').isEnabled());
+  };
+  const black=gallery.locator('.state-skin-row[data-skin-id="black"] .state-shot:visible');
+  assert.equal(await black.count(),1);
+  await verifyShot(black);
+  await page.locator('#gallery-state-filter').selectOption('lick');
+  await verifyShot(gallery.locator('.state-shot:visible[data-state-id="lick"]'));
+  await page.locator('#gallery-state-filter').selectOption('idle');
   await page.locator('#gallery-skin-filter').selectOption('all');
-  await page.waitForFunction(()=>document.querySelectorAll('#gallery-3d-grid .appearance3d-card img').length===8,{},{timeout:30000});
-  await page.locator('#gallery-3d-grid').screenshot({path:'webgl-preview/website-3d-gallery.png'});
+  const visible=gallery.locator('.state-shot:visible');
+  assert.equal(await visible.count(),8);
+  for(let i=0;i<8;i++)await verifyShot(visible.nth(i));
+  await gallery.screenshot({path:'webgl-preview/website-3d-gallery.png'});
   await page.locator('#gallery-mode-filter').selectOption('2d');
-  assert(await page.locator('#state-gallery-grid').isVisible());
+  assert.equal(await gallery.getAttribute('data-mode'),'2d');
+  assert(await gallery.isVisible());
   assert.deepEqual(errors,[]);
   console.log('八款 WebGL 實際圖像、三鍵後腳、隱私、尾巴、配件及回復 2D 通過');
 } finally { await browser.close(); }
