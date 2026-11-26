@@ -206,7 +206,7 @@ jobs:
           assert(!engine.includes('getCustomArmGradient('),
             '各貓咪已配置的前臂毛色不得再被自行拼出新漸層');
           const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)');
-          const keyboard=engine.indexOf('this.drawKeyboard(ctx)', body);
+          const keyboard=engine.indexOf('this.drawCachedKeyboard(ctx)', body);
           const fullHind=engine.indexOf('this.drawHindFoot(ctx, breath);', keyboard);
           const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", fullHind);
           assert(body>=0 && keyboard>body && fullHind>keyboard && activePaws>fullHind &&

@@ -13,7 +13,7 @@ class CatAudio {
     navigator.mediaDevices?.addEventListener?.('devicechange',()=>this.scheduleRecovery());
   }
   private scheduleRecovery():void{
-    if(this.recoveryTimer!==null)window.clearTimeout(this.recoveryTimer);
+    if(this.recoveryTimer!==null)return;
     this.recoveryTimer=window.setTimeout(()=>{
       this.recoveryTimer=null;
       const intensity=this.currentIntensity,old=this.ctx;
@@ -138,7 +138,7 @@ class CatAudio {
   public setPurrIntensity(intensity: number): void {
     const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
     if (target <= 0.01 && !this.graphReady) return;
-    if(target>.01&&this.ctx?.state==='closed'){this.scheduleRecovery();return;}
+    if(this.ctx?.state==='closed'){this.currentIntensity=target;if(target>.01)this.scheduleRecovery();return;}
     if (Math.abs(target - this.currentIntensity) < 0.005&&this.graphReady) {if(target>.01)this.resumeContext();return;}
     this.currentIntensity = target;
 

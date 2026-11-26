@@ -603,7 +603,16 @@ mod mac_impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify_macos_foreground, classify_windows_foreground};
+    use super::{classify_macos_foreground, classify_windows_foreground, should_suggest_admin};
+
+    #[test]
+    fn admin_hint_requires_confirmed_privilege_difference_and_known_game() {
+        assert!(should_suggest_admin("TS4_x64.exe", true, true, false));
+        assert!(!should_suggest_admin("TS4_x64.exe", true, false, false));
+        assert!(!should_suggest_admin("TS4_x64.exe", true, true, true));
+        assert!(!should_suggest_admin("unknown.exe", false, true, false));
+        assert!(!should_suggest_admin("VALORANT-Win64-Shipping.exe", true, true, false));
+    }
 
     #[test]
     fn recognizes_known_games_and_engine_paths() {

@@ -21,3 +21,5 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 - Windows 遊戲權限提示只讀取程序中繼資料與權杖；需使用者確認才提權。工作階段鎖定／解除與裝置切換清除過期輸入，不使用 1.4 秒或 2 秒強制釋放。
 - 音訊裝置切換重建呼嚕音訊圖；3D resize 同步新的螢幕 DPR。
 - 參考 [qianyiai/kurocat v5.1.2](https://github.com/qianyiai/kurocat/releases/tag/v5.1.2) 與 [權限提示](https://github.com/qianyiai/kurocat/commit/ed68be6802bec1ea8994a85b93642a55a7bf7c43)，以 TW 現有程式獨立適配；CI 及實機效能仍需驗證。
+
+- 桌面端單一實例使用作業系統互斥鎖（Windows）或檔案鎖（macOS／Linux），正常退出及意外終止均由 OS 回收；不阻擋 MCP stdio 子程序。第二次啟動會結束，不新增視窗。跨平台打包工作流程變更時執行主線測試建置，只有版本標籤才上傳 Release。

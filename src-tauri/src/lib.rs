@@ -12,6 +12,7 @@ mod updater;
 mod obs;
 mod displays;
 mod game_detect;
+mod instance;
 
 use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
 use config::{
@@ -1226,6 +1227,17 @@ pub fn run() {
     #[cfg(windows)]
     win_wait_for_previous_pid_if_requested();
 
+    let _desktop_lock = match instance::acquire() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("KuroCat-TW is already running.");
+            return;
+        }
+        Err(error) => {
+            eprintln!("Could not acquire KuroCat-TW instance lock: {error}");
+            return;
+        }
+    };
     let mut initial_settings = load_settings();
     // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {

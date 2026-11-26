@@ -2,6 +2,9 @@ name: Build Cross-Platform Release
 
 on:
   push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
     tags:
       - 'v*'
   workflow_dispatch:
