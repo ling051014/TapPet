@@ -13,6 +13,8 @@ mod obs;
 mod displays;
 mod game_detect;
 mod instance;
+#[cfg(windows)]
+mod win_job;
 
 use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
 use config::{
@@ -125,6 +127,9 @@ fn preview_pet_scale(app:AppHandle,state:State<'_,AppState>,window:tauri::Webvie
     }
     Ok(scale)
 }
+
+#[cfg(windows)]
+pub fn run_release_url_helper(url:&str){updater::open_url_in_browser(url);}
 
 pub fn run_mcp_stdio() {
     mcp::run_stdio_mcp();
@@ -303,6 +308,10 @@ fn report_ui_error(window:tauri::WebviewWindow,message:String){
 fn report_ui_ready(app:AppHandle,window:tauri::WebviewWindow){
     if !matches!(window.label(),"main"|"settings"){return;}
     startup_note(&format!("{}-ready",window.label()));
+    #[cfg(windows)]
+    if window.label()=="main"&&CLEANUP_PREVIOUS_EXE.swap(false,Ordering::AcqRel){
+        if let Ok(exe)=std::env::current_exe(){let _=std::fs::remove_file(exe.with_extension("exe.kurocat-tw-old"));}
+    }
     // The packaged-EXE smoke test also exercises the second WebView. Ordinary
     // users still open settings themselves; this branch never runs by default.
     if window.label()=="main" && std::env::var_os("KUROCAT_STARTUP_SMOKE_DIR").is_some(){
@@ -856,97 +865,100 @@ pub(crate) unsafe fn win_process_elevation(process:windows_sys::Win32::Foundatio
 }
 
 #[cfg(windows)]
-pub fn win_restart_as_admin(app: AppHandle) {
+pub fn win_restart_as_admin(app:AppHandle){
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{CloseHandle,GetLastError};
+    use windows_sys::Win32::System::Threading::{CreateEventW,WaitForMultipleObjects,WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW,SHELLEXECUTEINFOW,SEE_MASK_NOCLOSEPROCESS,SEE_MASK_NOASYNC};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-
-    #[link(name = "shell32")]
-    extern "system" {
-        fn ShellExecuteW(
-            hwnd: HWND,
-            lp_operation: *const u16,
-            lp_file: *const u16,
-            lp_parameters: *const u16,
-            lp_directory: *const u16,
-            n_show_cmd: i32,
-        ) -> isize;
-    }
-
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let current_pid = std::process::id();
-    static ADMIN_RESTART_PENDING:AtomicBool=AtomicBool::new(false);
-    if ADMIN_RESTART_PENDING.swap(true,Ordering::AcqRel){return;}
-
-    std::thread::spawn(move || {
-        let to_wide = |s: &std::ffi::OsStr| -> Vec<u16> {
-            s.encode_wide().chain(std::iter::once(0)).collect()
-        };
-        let verb = to_wide(std::ffi::OsStr::new("runas"));
-        let file = to_wide(exe.as_os_str());
-        let params_str = format!("--wait-pid {}", current_pid);
-        let params = to_wide(std::ffi::OsStr::new(&params_str));
-        let dir = exe.parent().map(|p| to_wide(p.as_os_str()));
-        let dir_ptr = dir.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
-
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                verb.as_ptr(),
-                file.as_ptr(),
-                params.as_ptr(),
-                dir_ptr,
-                SW_SHOWNORMAL,
-            )
-        };
-        if result > 32 {
-            crate::input_hook::set_hooks_paused(true);
-            app.exit(0);
-        }else{
-            // UAC cancellation or launch failure leaves the existing instance running.
-            startup_note(&format!("admin-restart-cancelled-or-failed: {result}"));
-            ADMIN_RESTART_PENDING.store(false,Ordering::Release);
-            let _=app.emit("kuro-admin-restart-failed", "未完成管理員重啟，原本的桌寵仍在執行。");
+    static PENDING:AtomicBool=AtomicBool::new(false);
+    let Ok(exe)=std::env::current_exe()else{return;};
+    if PENDING.swap(true,Ordering::AcqRel){return;}
+    let pid=std::process::id();
+    std::thread::spawn(move||{
+        let wide=|s:&std::ffi::OsStr|s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let outcome=(||->Result<(),String>{
+            let mut nonce=[0u8;16];getrandom::fill(&mut nonce).map_err(|e|e.to_string())?;
+            let nonce=nonce.iter().map(|b|format!("{b:02x}")).collect::<String>();
+            let name=format!("Local\\KuroCat-TW.Admin.{}.{}",pid,nonce);
+            let event_name=wide(std::ffi::OsStr::new(&name));
+            unsafe{
+                let event=CreateEventW(std::ptr::null(),1,0,event_name.as_ptr());
+                if event.is_null(){return Err("無法建立重啟交接事件".into());}
+                let verb=wide(std::ffi::OsStr::new("runas"));
+                let file=wide(exe.as_os_str());
+                let params=wide(std::ffi::OsStr::new(&format!("--wait-pid {pid} --handoff-event {name}")));
+                let dir=exe.parent().map(|p|wide(p.as_os_str()));
+                let mut sei:SHELLEXECUTEINFOW=std::mem::zeroed();
+                sei.cbSize=std::mem::size_of_val(&sei) as u32;
+                sei.fMask=SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC;
+                sei.lpVerb=verb.as_ptr();sei.lpFile=file.as_ptr();sei.lpParameters=params.as_ptr();
+                sei.lpDirectory=dir.as_ref().map_or(std::ptr::null(),|v|v.as_ptr());sei.nShow=SW_SHOWNORMAL;
+                use windows::Win32::System::Com::{CoInitializeEx,CoUninitialize,COINIT_APARTMENTTHREADED,COINIT_DISABLE_OLE1DDE};
+                let com=CoInitializeEx(None,COINIT_APARTMENTTHREADED|COINIT_DISABLE_OLE1DDE).is_ok();
+                let launched=ShellExecuteExW(&mut sei)!=0;let err=GetLastError();
+                if com{CoUninitialize();}
+                if !launched||sei.hProcess.is_null(){
+                    CloseHandle(event);
+                    return Err(format!("未完成管理員重啟（{err}）"));
+                }
+                let child=sei.hProcess;
+                let handles=[event,child];
+                let ready=WaitForMultipleObjects(2,handles.as_ptr(),0,15000)==0
+                    && WaitForSingleObject(child,0)==258
+                    && win_job::preserve_restart_child(child);
+                CloseHandle(child);CloseHandle(event);
+                if !ready{return Err("管理員程序未完成交接".into());}
+            }
+            input_hook::set_hooks_paused(true);app.exit(0);Ok(())
+        })();
+        if let Err(e)=outcome{
+            startup_note(&format!("admin-restart-failed: {e}"));
+            let _=app.emit("kuro-admin-restart-failed",format!("{e}；原本桌寵仍在執行。"));
         }
+        PENDING.store(false,Ordering::Release);
     });
 }
 
 #[cfg(windows)]
-fn win_wait_for_previous_pid_if_requested() {
+static CLEANUP_PREVIOUS_EXE:AtomicBool=AtomicBool::new(false);
+
+#[cfg(windows)]
+fn win_wait_for_previous_pid_if_requested()->bool{
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
-    const PROCESS_SYNCHRONIZE: u32 = 0x0010_0000;
-    let mut wait_pid: Option<u32> = None;
-    let mut cleanup = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--wait-pid" {
-            wait_pid = args.next().and_then(|s| s.parse().ok());
-        } else if arg == "--cleanup-tw-backup" {
-            cleanup = true;
+    use windows_sys::Win32::System::Threading::{OpenProcess,WaitForSingleObject,OpenEventW,SetEvent};
+    let mut wait_pid=None;let mut cleanup=false;let mut handoff=None;
+    let mut args=std::env::args().skip(1);
+    while let Some(arg)=args.next(){
+        match arg.as_str(){
+            "--wait-pid"=>wait_pid=args.next().and_then(|s|s.parse::<u32>().ok()),
+            "--cleanup-tw-backup"=>cleanup=true,
+            "--handoff-event"=>handoff=args.next(),
+            _=>{},
         }
     }
-    let mut previous_exited = false;
-    if let Some(pid) = wait_pid {
-        if pid != 0 && pid != std::process::id() {
-            unsafe {
-                let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-                if !handle.is_null() {
-                    previous_exited = WaitForSingleObject(handle, 15000) == 0;
-                    let _ = CloseHandle(handle);
-                }
+    let Some(pid)=wait_pid else{return handoff.is_none();};
+    if pid==0||pid==std::process::id(){return false;}
+    unsafe{
+        let parent=OpenProcess(0x00100000,0,pid);
+        if let Some(name)=handoff.as_deref(){
+            let prefix=format!("Local\\KuroCat-TW.Admin.{pid}.");
+            if parent.is_null()||!win_is_elevated()||!name.strip_prefix(&prefix).is_some_and(|s|s.len()==32&&s.bytes().all(|b|b.is_ascii_hexdigit())){
+                if !parent.is_null(){CloseHandle(parent);}return false;
             }
-            std::thread::sleep(Duration::from_millis(150));
+            let wide=name.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+            let event=OpenEventW(0x0002,0,wide.as_ptr());
+            if event.is_null(){CloseHandle(parent);return false;}
+            let ok=SetEvent(event)!=0;CloseHandle(event);
+            if !ok{CloseHandle(parent);return false;}
         }
+        let exited=if parent.is_null(){false}else{
+            let result=WaitForSingleObject(parent,20000)==0;CloseHandle(parent);result
+        };
+        if handoff.is_some()&&!exited{return false;}
+        if cleanup&&exited{CLEANUP_PREVIOUS_EXE.store(true,Ordering::Release);}
     }
-    // 僅能清理本程式固定命名的上一版備份，禁止傳入任意檔案路徑。
-    if cleanup && previous_exited {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = std::fs::remove_file(exe.with_extension("exe.kurocat-tw-old"));
-        }
-    }
+    true
 }
 
 #[cfg(target_os = "macos")]
@@ -1238,9 +1250,8 @@ fn start_settings_idle_reaper(app:AppHandle){
 pub fn run() {
     #[cfg(target_os="linux")]
     input_hook::linux_hook::initialize_xlib();
-    start_startup_log();
     #[cfg(windows)]
-    win_wait_for_previous_pid_if_requested();
+    if !win_wait_for_previous_pid_if_requested(){return;}
 
     // A normal duplicate launch still exits immediately. A known restart may wait
     // briefly for the previous process to release the OS-owned lock.
@@ -1259,6 +1270,7 @@ pub fn run() {
             return;
         }
     };
+    start_startup_log();
     let mut initial_settings = load_settings();
     // 每次啟動預設解除鎖定，避免使用者誤開穿透鎖定後，跨重啟或升級永久無法操作
     if initial_settings.click_through_locked {
@@ -1285,6 +1297,8 @@ pub fn run() {
             .unwrap_or_else(config::app_data_dir).join("com.l1ng.kurocat.tw").join("EBWebView-Admin");
         if std::fs::create_dir_all(&dir).is_ok(){std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",dir);}
     }
+    #[cfg(windows)]
+    win_job::initialize();
     let builder=tauri::Builder::default();
     // Tao 的 DeviceEvent 未被本程式使用。Windows 同一進程的 Raw Input 每種裝置只允許一個接收窗，
     // 先停用 Tao 的裝置註冊，再由獨立原生輸入執行緒接收，不干擾 WebView 的一般鍵鼠事件。

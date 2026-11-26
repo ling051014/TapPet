@@ -631,9 +631,20 @@ fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, info:
     );
 }
 
+fn is_release_url(url:&str)->bool{
+    url.strip_prefix("https://github.com/ling051014/KuroCat-TW/releases").is_some_and(|s|s.is_empty()||s.starts_with('/'))
+        && !url.chars().any(|c|c.is_control())
+}
 pub fn open_url_in_browser(url: &str) {
+    if !is_release_url(url){return;}
     #[cfg(windows)]
     {
+        if crate::win_job::active(){
+            if let Ok(exe)=std::env::current_exe(){
+                let _=crate::win_job::external_command(exe).args(["--open-release-url",url]).spawn();
+            }
+            return;
+        }
         use std::ptr::{null, null_mut};
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -769,7 +780,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
 
     if is_setup_installer {
         // Launch Tauri NSIS installer in passive auto-relaunch update mode (/P /R /UPDATE)
-        Command::new(&target_file)
+        crate::win_job::external_command(&target_file)
             .args(["/P", "/R", "/UPDATE"])
             .spawn()
             .map_err(|e| format!("啟動安裝程式失敗: {}", e))?;
@@ -788,7 +799,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
             let _ = std::fs::rename(&old_exe, &current_exe);
             return Err(format!("替換新版本失敗：{}", e));
         }
-        if let Err(e) = Command::new(&current_exe)
+        if let Err(e) = crate::win_job::external_command(&current_exe)
             .args(["--wait-pid", &pid.to_string(), "--cleanup-tw-backup"])
             .spawn()
         {
