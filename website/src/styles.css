@@ -493,3 +493,57 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 
 /* 手機 Safari 的黏性導覽列不再對持續變動的畫布／捲動內容取樣模糊。保留原色票與尺寸。 */
 @media(max-width:768px),(pointer:coarse){.global-nav{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* 互動設定按功能分類，而不是把所有按鈕與標籤塞入同一個 flex wrap。 */
+.interaction-settings { display:grid; grid-template-columns:72px minmax(0,1fr); align-items:start; gap:10px 14px; }
+.interaction-settings > .dock-label { margin:0; padding-top:2px; line-height:1.5; }
+.interaction-content { display:grid; gap:14px; min-width:0; }
+.interaction-section { min-width:0; display:grid; gap:9px; }
+.interaction-section + .interaction-section { padding-top:12px; border-top:1px solid var(--border); }
+.interaction-section-title { margin:0; color:var(--text); font-size:12px; line-height:1.4; font-weight:650; }
+.interaction-field-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 12px; }
+.interaction-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.interaction-label { color:var(--muted); font-size:12px; font-weight:550; line-height:1.4; }
+.interaction-field .seg-control { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; min-height:36px; }
+.interaction-field .seg-btn { min-width:0; min-height:28px; padding:4px 3px; text-align:center; font-size:12px; white-space:normal; line-height:1.3; }
+.interaction-field .control-select { width:100%; }
+.interaction-value-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.interaction-value-row > .styled-select { flex:1 1 0; min-width:0; }
+.interaction-orbit { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; min-width:0; }
+.interaction-orbit .chip-btn { min-height:30px; }
+.interaction-toggle-grid,.interaction-action-grid { display:grid; gap:7px; min-width:0; }
+.interaction-toggle-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.interaction-action-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.interaction-toggle-grid .chip-btn,.interaction-action-grid .chip-btn { min-width:0; width:100%; min-height:34px; padding:6px 4px; line-height:1.4; overflow-wrap:anywhere; }
+@media(max-width:760px){
+  .interaction-settings { grid-template-columns:minmax(0,1fr); }
+  .interaction-field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px 9px; }
+}
+@media(max-width:420px){
+  .interaction-field .seg-btn { font-size:11px; }
+  .interaction-action-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .interaction-toggle-grid .chip-btn { font-size:11px; }
+}
+@media(max-width:340px){.interaction-field-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* 自繪展開清單置於 body，避免卡片 overflow:hidden 裁切；與觸發器共用設計色票。 */
+.styled-select { min-width:0; max-width:100%; display:block; }
+.styled-select-trigger.control-select { display:block; text-align:left; width:100%; max-width:100%; }
+.styled-select-value { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
+.styled-select-trigger[aria-expanded="true"] { border-color:var(--accent); }
+.styled-select-menu { position:fixed; z-index:100; min-width:0; margin:0; padding:4px; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-control); box-shadow:0 6px 20px rgba(0,0,0,.14); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent; font-size:13px; line-height:1.4; }
+.styled-select-menu[hidden] { display:none!important; }
+.styled-select-option { position:relative; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:34px; padding:7px 8px; border:1px solid transparent; border-radius:6px; color:var(--text); cursor:pointer; user-select:none; -webkit-user-select:none; }
+.styled-option-text { min-width:0; overflow-wrap:anywhere; }
+.styled-option-check { flex:none; width:15px; text-align:center; color:var(--control-skin-ink); visibility:hidden; }
+.styled-select-option[aria-selected="true"] { background:var(--control-skin); color:var(--control-skin-ink); font-weight:600; }
+.styled-select-option[aria-selected="true"] .styled-option-check { visibility:visible; }
+.styled-select-option.is-active:not([aria-selected="true"]) { background:var(--control-hover); }
+.styled-select-option.is-active { border-color:var(--border-strong); }
+.styled-select-option[aria-disabled="true"] { opacity:.45; cursor:not-allowed; }
+.state-gallery-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 12px; align-items:end; }
+.state-gallery-field { display:flex; flex-direction:column; align-items:stretch; gap:5px; min-width:0; }
+.state-gallery-field .styled-select { width:100%; min-width:0; }
+.state-gallery-field .control-select { width:100%; }
+.state-gallery-count { grid-column:1/-1; margin-left:0; text-align:right; }
+@media(max-width:420px){.state-gallery-filters{gap:8px 6px}.state-gallery-field .styled-select-trigger{padding-left:7px;padding-right:23px;background-position:right 5px center}.state-gallery-count{text-align:left}}

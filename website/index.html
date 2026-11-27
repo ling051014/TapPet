@@ -87,45 +87,57 @@
           <div class="dock-row"><span class="dock-label">鍵鼠配色</span><div id="web-keyboard-colors" class="keyboard-colors"></div></div>
 
           
-          <div class="dock-row dock-row-split">
-            <span class="dock-label">互動設定</span>
-            <div class="seg-group">
-              <div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2.5D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div>
-              <div class="control-inline"><button type="button" class="chip-btn" id="web-reset-orbit">重設 3D 視角</button><small class="control-note">3D 模式可拖曳旋轉視角。</small></div>
-              <small class="control-note control-status" id="web-render-status" role="status"></small>
-              <div class="control-field"><label for="web-collar-color">項圈</label><select class="control-select" id="web-collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input class="control-color" type="color" id="web-collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></div>
-              <div class="seg-control" role="group" aria-label="鍵盤配置">
+          <section class="dock-row interaction-settings" aria-labelledby="interaction-heading">
+            <h3 class="dock-label" id="interaction-heading">互動設定</h3>
+            <div class="interaction-content">
+              <div class="interaction-section">
+                <h4 class="interaction-section-title">顯示與操作</h4>
+                <div class="interaction-field-grid">
+                  <div class="interaction-field"><span class="interaction-label">渲染模式</span><div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2.5D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div></div>
+                  <div class="interaction-field"><span class="interaction-label">鍵盤配置</span><div class="seg-control" role="group" aria-label="鍵盤配置">
                 <button class="seg-btn active" data-layout="laptop" type="button" aria-pressed="true">筆電鍵盤</button>
                 <button class="seg-btn" data-layout="108" type="button" aria-pressed="false">全108鍵</button>
-              </div>
-              <div class="seg-control" role="group" aria-label="鍵盤視角">
+              </div></div>
+                  <div class="interaction-field"><span class="interaction-label">鍵盤視角</span><div class="seg-control" role="group" aria-label="鍵盤視角">
                 <button class="seg-btn active" data-orient="cat" type="button" aria-pressed="true">面向貓咪</button>
                 <button class="seg-btn" data-orient="viewer" type="button" aria-pressed="false">面向觀眾</button>
-              </div>
-              <div class="seg-control" role="group" aria-label="試玩氣泡文字" title="網頁無法讀取其他視窗的輸入法，請手動切換">
+              </div></div>
+                  <div class="interaction-field"><span class="interaction-label">氣泡文字</span><div class="seg-control" role="group" aria-label="試玩氣泡文字" title="網頁無法讀取其他視窗的輸入法，請手動切換">
                 <button class="seg-btn active" data-web-bubble-mode="english" type="button" aria-pressed="true">英文氣泡</button>
                 <button class="seg-btn" data-web-bubble-mode="zhuyin" type="button" aria-pressed="false">注音氣泡</button>
+              </div></div>
+                  <div class="interaction-field"><label class="interaction-label" for="web-collar-color">項圈</label><div class="interaction-value-row"><select class="control-select" id="web-collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input class="control-color" type="color" id="web-collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></div></div>
+                  <div class="interaction-field"><label class="interaction-label" for="web-music-mode">音樂節奏（模擬）</label><select class="control-select" id="web-music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></div>
+                </div>
+                <div class="interaction-orbit" id="web-orbit-controls" hidden>
+                  <small class="control-note">3D 模式可拖曳旋轉視角。</small><button type="button" class="chip-btn" id="web-reset-orbit">重設 3D 視角</button>
+                </div>
+                <small class="control-note control-status" id="web-render-status" role="status"></small>
               </div>
-              <div class="control-field"><label for="web-music-mode">音樂節奏（模擬）</label><select class="control-select" id="web-music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></div>
+              <div class="interaction-section">
+                <h4 class="interaction-section-title" id="interaction-toggle-heading">功能開關</h4>
+                <div class="interaction-toggle-grid" role="group" aria-labelledby="interaction-toggle-heading">
+                  <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="自動展示打字與滑鼠點選">▶ 自動展示</button>
+                  <button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button>
+                  <button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
+                </div>
+              </div>
+              <div class="interaction-section">
+                <h4 class="interaction-section-title" id="interaction-action-heading">陪伴與操作示範</h4>
+                <div class="interaction-action-grid" role="group" aria-labelledby="interaction-action-heading">
+                  <button class="chip-btn" id="btn-feed-demo" type="button">投餵魚乾</button>
+                  <button class="chip-btn" id="btn-cup-demo" type="button">玩杯子</button>
+                  <button class="chip-btn" id="btn-groom-demo" type="button">洗臉</button>
+                  <button class="chip-btn" id="btn-firefly-demo" type="button" title="停止自動展示，開始觀察與追逐螢火蟲">✦ 螢火蟲</button>
+                  <button class="chip-btn" id="btn-fish-demo" type="button">小魚</button>
+                  <button class="chip-btn" id="btn-mouse-demo" type="button">小老鼠</button>
+                  <button class="chip-btn" id="btn-spider-demo" type="button">小蜘蛛</button>
+                  <button class="chip-btn" id="btn-click-demo" type="button" title="展示獨立左/右鍵點選">🖱️ 左右鍵</button>
+                </div>
+              </div>
             </div>
+          </section>
 
-            <div class="action-group">
-              <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="自動展示打字與滑鼠點選">▶ 自動展示</button>
-              <button class="chip-btn" id="btn-feed-demo" type="button">投餵魚乾</button>
-              <button class="chip-btn" id="btn-cup-demo" type="button">玩杯子</button>
-              <button class="chip-btn" id="btn-groom-demo" type="button">洗臉</button>
-              <button class="chip-btn" id="btn-firefly-demo" type="button" title="停止自動展示，開始觀察與追逐螢火蟲">✦ 螢火蟲</button>
-              <button class="chip-btn" id="btn-fish-demo" type="button">小魚</button>
-              <button class="chip-btn" id="btn-mouse-demo" type="button">小老鼠</button>
-              <button class="chip-btn" id="btn-spider-demo" type="button">小蜘蛛</button>
-
-            <button class="chip-btn" id="btn-click-demo" type="button" title="展示獨立左/右鍵點選">🖱️ 左右鍵</button>
-              <button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button>
-              <button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
-            </div>
-          </div>
-
-          
           <div class="dock-row privacy-row">
             <span class="dock-label">密碼測試</span>
             <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="輸入任意測試文字，觀察貓咪的防窺反應" aria-label="密碼防窺測試輸入框" />

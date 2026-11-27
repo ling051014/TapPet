@@ -9,6 +9,7 @@ import { BUILTIN_WEB_CATS } from './builtinCats';
 import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
+import {initStyledSelects,syncStyledSelect} from './styledSelect';
  
 function initPlayground(): void {
   const canvas = document.getElementById('tappet-canvas') as HTMLCanvasElement | null;
@@ -64,6 +65,7 @@ function initPlayground(): void {
   const syncRenderMode=()=>{
     const actual=engine.renderMode;
     document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
+    const orbitControls=document.getElementById('web-orbit-controls');if(orbitControls)orbitControls.hidden=actual!=='3d';
     avatars.setMode(actual);
   };
   // 依實際模式同步，包含 WebGL context lost 自動回退。
@@ -302,7 +304,7 @@ function initPlayground(): void {
   };
   const startAutoDemo = () => {
     clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;
-    engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector)selector.value='off';
+    engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     syncDemoButton();syncFrameLimit();scheduleDemo();
   };
   const runManual=(action:()=>void)=>{
@@ -327,7 +329,7 @@ function initPlayground(): void {
   });
   for(const [button,id] of [['btn-firefly-demo','firefly-chase'],['btn-fish-demo','prey-play'],['btn-mouse-demo','prey-mouse'],['btn-spider-demo','prey-spider'],['btn-feed-demo','feed-eat'],['btn-cup-demo','object-push'],['btn-groom-demo','groom-face']] as const){
     document.getElementById(button)?.addEventListener('click',()=>{
-      runManual(()=>{engine.setMusicMode('off');if(musicSelect)musicSelect.value='off';engine.playIdleAction(id);});
+      runManual(()=>{engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}engine.playIdleAction(id);});
     });
   }
 
@@ -547,5 +549,6 @@ function initSiteControls(): void {
 initSiteControls();
 initPlayground();
 initStateGallery();
+initStyledSelects();
 initMcp();
 initSelectionMotion(); 

@@ -3,6 +3,7 @@ import type {TapPetEngine3D} from '../../src/catEngine3d';
 import {BUILTIN_WEB_CATS} from './builtinCats';
 import {PREVIEW_STATES,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
 import {memoryPreview,previewKey,previewTurn,readPreview,savePreview} from './webPreviewCache';
+import {syncStyledSelect} from './styledSelect';
 
 type Mode='2d'|'3d';
 type Task={mode:Mode;skinId:string;stateId:PreviewState3DId;img:HTMLImageElement;trigger:HTMLButtonElement;shot:HTMLElement;queued:boolean;finished:boolean};
@@ -44,8 +45,8 @@ export function initStateGallery():void{
   dialog.append(close,large,title);document.body.append(dialog);
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   const makeFilter=(id:string,label:string,options:readonly {id:string;name:string}[],initial:string)=>{
-    const field=document.createElement('label');field.className='state-gallery-field';
-    const text=document.createElement('span');text.textContent=label;
+    const field=document.createElement('div');field.className='state-gallery-field';
+    const text=document.createElement('label');text.textContent=label;text.htmlFor=id;
     const select=document.createElement('select');select.className='control-select';select.id=id;
     options.forEach(option=>select.add(new Option(option.name,option.id)));
     select.value=initial;field.append(text,select);toolbar.append(field);return select;
@@ -152,6 +153,6 @@ export function initStateGallery():void{
     else scheduleVisible();
   });
   modeFilter.addEventListener('change',updateGallery);skinFilter.addEventListener('change',updateGallery);stateFilter.addEventListener('change',updateGallery);
-  document.getElementById('preview-3d-link')?.addEventListener('click',()=>{modeFilter.value='3d';updateGallery();});
+  document.getElementById('preview-3d-link')?.addEventListener('click',()=>{modeFilter.value='3d';syncStyledSelect(modeFilter);updateGallery();});
   updateGallery();
 }
