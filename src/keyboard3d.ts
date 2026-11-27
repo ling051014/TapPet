@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,mouseTheme,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -192,12 +192,13 @@ function makeKeyLegendTexture(label:string,color:string,rotated180:boolean,aspec
   g.fillStyle = color;
   g.fillRect(0, 0, 128, 128);
 
-  // Sculpted concave PBT keycap sheen
-  const grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(255,255,255,0.28)');
-  grad.addColorStop(1, 'rgba(0,0,0,0.08)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
+  // 直接採用 2.5D 頂面斜向光影及清晰邊緣；不加全表面霧化、金屬反光或額外 draw call。
+  const grad=g.createLinearGradient(0,0,128,128);
+  for(const [at,paint] of KEYCAP_TOP_LIGHT)grad.addColorStop(at,paint);
+  g.fillStyle=grad;g.fillRect(0,0,128,128);
+  g.fillStyle=KEYCAP_EDGE_LIGHT;g.fillRect(5,1,118,4);
+  g.fillStyle=KEYCAP_EDGE_DARK;g.fillRect(5,123,118,4);
+  g.fillStyle='rgba(255,255,255,.26)';g.fillRect(1,5,2,118);
 
   if (label) {
     g.save();
@@ -275,6 +276,23 @@ function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.Canv
   return tex;
 }
 
+/** 同一個 unlit 批次材質內，依四個實體側面與高度重現 2.5D 的側壁明暗。 */
+function applyDeskRelief(material:THREE.MeshBasicMaterial,kind:'cap'|'chassis',height=1,base=0):THREE.MeshBasicMaterial{
+  material.toneMapped=false;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 vDeskRelief;\\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\\nvDeskRelief=vec3(normal.x,normal.z,clamp((position.y-('+base.toFixed(6)+'))/'+Math.max(.00001,height).toFixed(6)+',0.0,1.0));');
+    shader.fragmentShader='varying vec3 vDeskRelief;\\n'+shader.fragmentShader;
+    const relief=kind==='cap'
+      ? 'float left=max(0.0,-vDeskRelief.x); float right=max(0.0,vDeskRelief.x); float front=max(0.0,vDeskRelief.y); rgb=mix(rgb,vec3(1.0),left*0.20); rgb=mix(rgb,vec3(0.09,0.10,0.12),right*0.22+front*mix(0.37,0.10,vDeskRelief.z));'
+      : 'float side=clamp(abs(vDeskRelief.x)+abs(vDeskRelief.y),0.0,1.0); rgb*=mix(1.0,mix(0.68,1.15,vDeskRelief.z),side);';
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\\nvec3 rgb=pow(max(diffuseColor.rgb,vec3(0.0)),vec3(1.0/2.2)); '+relief+' diffuseColor.rgb=pow(clamp(rgb,0.0,1.0),vec3(2.2));');
+  };
+  material.customProgramCacheKey=()=> 'tappet-desk-relief-v1:'+kind+':'+height+':'+base;
+  return material;
+}
 function makeRoundedSlab(w: number, d: number, h: number, r: number, color: string, y: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const s = new THREE.Shape();
   const x0 = -w / 2;
@@ -291,7 +309,7 @@ function makeRoundedSlab(w: number, d: number, h: number, r: number, color: stri
   const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 6 });
   g.rotateX(Math.PI / 2);
   g.translate(0, y + h, 0);
-  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color }));
+  return new THREE.Mesh(g,applyDeskRelief(new THREE.MeshBasicMaterial({color}),'chassis',h,y));
 }
 
 /**
@@ -676,7 +694,7 @@ export class KeyboardAndMouse3D {
       const legendText=spec.id==='space'?'':spec.id==='esc'?'Esc':spec.label;
       const tex=makeKeyLegendTexture(legendText,keyboardCapColor(this.keyboardColors,spec.id),isCatFacing,aspect);
       const pressedMap=makeKeyLegendTexture(legendText,this.keyboardColors.pressed,isCatFacing,aspect,keyboardLegendColor(isKeyboardBreathing(this.keyboardColors)?this.keyboardColors.key:this.keyboardColors.pressed));
-      const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone() });
+      const topMat = new THREE.MeshBasicMaterial({ map: tex, color: baseColors[accent].clone(),toneMapped:false });
       const sideMat =
         accent === 'orange' ? this.sideOrangeMat : this.sideBaseMat;
 
@@ -793,7 +811,7 @@ export class KeyboardAndMouse3D {
     this.atlasRects=new THREE.InstancedBufferAttribute(rects,4);
     this.atlasRects.setUsage(THREE.DynamicDrawUsage);
     const topGeo=this.faceGeometry(1);topGeo.setAttribute('instanceAtlasRect',this.atlasRects);
-    const topMat=new THREE.MeshBasicMaterial({map:this.atlas,color:'#ffffff'});
+    const topMat=new THREE.MeshBasicMaterial({map:this.atlas,color:'#ffffff',toneMapped:false});
     topMat.onBeforeCompile=shader=>{
       shader.vertexShader='attribute vec4 instanceAtlasRect;\n'+shader.vertexShader;
       shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
@@ -801,7 +819,7 @@ export class KeyboardAndMouse3D {
     };
     topMat.customProgramCacheKey=()=> 'tw-keycap-atlas-v2';
     const batches:THREE.InstancedMesh[]=[
-      new THREE.InstancedMesh(this.faceGeometry(0),new THREE.MeshBasicMaterial({color:'#ffffff'}),n),
+      new THREE.InstancedMesh(this.faceGeometry(0),applyDeskRelief(new THREE.MeshBasicMaterial({color:'#ffffff'}),'cap'),n),
       new THREE.InstancedMesh(topGeo,topMat,n),
       new THREE.InstancedMesh(this.faceGeometry(2),new THREE.MeshBasicMaterial({color:this.capBottomMat.color}),n),
     ];

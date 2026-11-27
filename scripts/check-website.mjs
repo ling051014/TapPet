@@ -97,11 +97,16 @@ try {
     });
     const viewport=page.locator('#canvas-viewport');
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
+    await page.waitForFunction(()=>!document.getElementById('demo-cursor').hidden,null,{timeout:12000});
+    const cursorBefore=await page.locator('#demo-cursor').getAttribute('style');
+    await page.waitForFunction(before=>document.getElementById('demo-cursor').getAttribute('style')!==before,cursorBefore,{timeout:8000});
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.demoState==='捕獵',null,{timeout:15000});
     assert(Number(await viewport.getAttribute('data-pixel-ratio-limit'))<=2);
     assert(await page.locator('#tappet-canvas').evaluate(c=>c.width<=Math.ceil(c.clientWidth*2)),'官網不得使用無上限的 DPR');
     await page.locator('#faq').scrollIntoViewIfNeeded();
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='paused');
     assert.equal(await page.locator('#web-keyboard-colors').getAttribute('data-rgb-preview'),'paused');
+    assert(!(await page.locator('#demo-cursor').isVisible()),'離屏必須隱藏模擬游標');
     const still=await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL());
     await page.waitForTimeout(350);assert.equal(await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL()),still,'離屏畫布不得持續重繪');
     await viewport.scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');

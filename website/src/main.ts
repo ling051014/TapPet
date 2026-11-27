@@ -11,6 +11,8 @@ import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
+import {DEMO_START,DEMO_SCRIPT,demoInterpolate,type DemoPoint} from './demoSequence';
+import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
  
 function initPlayground(): void {
   const canvas = document.getElementById('tappet-canvas') as HTMLCanvasElement | null;
@@ -21,6 +23,7 @@ function initPlayground(): void {
   let currentLayout: KeyboardLayoutId = 'laptop';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
+  let webScale=1;
   // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英／注音。
   engine.bubbleInputMode = 'english';
   let autoDemoRunning = true;
@@ -242,7 +245,7 @@ function initPlayground(): void {
   const scaleValBtn = document.getElementById('web-scale-val');
   const applyScalePct = (pct: number) => {
     const clamped = Math.max(20, Math.min(150, Math.round(pct)));
-    engine.setRenderScale(clamped / 100);
+    webScale=clamped/100;engine.setRenderScale(webScale);
     if (scaleSlider) scaleSlider.value = String(clamped);
     if (scaleValBtn) scaleValBtn.textContent = `${clamped}%`;
   };
@@ -255,27 +258,26 @@ function initPlayground(): void {
 
   // 自動示範動作編排（使用者打字或點擊時立即停止）
   const btnAutoDemo = document.getElementById('btn-auto-demo');
-  const DEMO_SCRIPT: Array<{ type: 'key'; vk: number; hold: number; gap: number } | { type: 'mouse'; btn: 'left' | 'right'; hold: number; gap: number }> = [
-    { type: 'key', vk: 0x4b, hold: 90, gap: 165 }, // 字母 K
-    { type: 'key', vk: 0x55, hold: 85, gap: 155 }, // 字母 U
-    { type: 'key', vk: 0x52, hold: 90, gap: 160 }, // 字母 R
-    { type: 'key', vk: 0x4f, hold: 85, gap: 170 }, // 字母 O
-    { type: 'key', vk: 0x43, hold: 90, gap: 160 }, // 字母 C
-    { type: 'key', vk: 0x41, hold: 85, gap: 155 }, // 字母 A
-    { type: 'key', vk: 0x54, hold: 95, gap: 220 }, // 字母 T
-    { type: 'key', vk: 0x20, hold: 90, gap: 260 }, // 空白鍵
-    { type: 'mouse', btn: 'left', hold: 240, gap: 360 },
-    { type: 'mouse', btn: 'right', hold: 240, gap: 420 },
-    { type: 'key', vk: 0x48, hold: 80, gap: 150 }, // 字母 H
-    { type: 'key', vk: 0x49, hold: 85, gap: 180 }, // 字母 I
-    { type: 'key', vk: 0x0d, hold: 110, gap: 680 }, // 確認鍵 Enter
-  ];
-  let demoStep = 0;
+  const demoCursor=document.getElementById('demo-cursor')!;
+  const demoCaption=document.getElementById('demo-caption')!;
+  let demoStep=0,demoPoint:DemoPoint={...DEMO_START};
+  let movement:{from:DemoPoint;to:DemoPoint;start:number;duration:number;gap:number;pet:boolean}|null=null;
+  const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');demoCaption.hidden=true;};
+  const showDemoCaption=(caption:string)=>{demoCaption.textContent='自動展示 · '+caption;demoCaption.hidden=false;viewport.dataset.demoState=caption;};
+  const moveDemoCursor=(point:DemoPoint,pet=false)=>{
+    demoPoint=point;
+    const w=viewport.clientWidth,h=viewport.clientHeight,frame=sharedRenderFrame(currentLayout,w,h,true,webScale),dim=renderLayout(currentLayout);
+    const x=frame.offsetX+point.x*dim.width*frame.scale,y=frame.offsetY+point.y*dim.height*frame.scale;
+    demoCursor.style.transform='translate3d('+Math.max(3,Math.min(w-20,x))+'px,'+Math.max(3,Math.min(h-24,y))+'px,0)';
+    demoCursor.hidden=false;
+    engine.onGlobalMouseMove(Math.max(0,Math.min(1,x/Math.max(1,w))),Math.max(0,Math.min(1,y/Math.max(1,h))));
+    engine.onWindowCursor(point.x,point.y,pet,pet);
+  };
 
   const clearDemoTimers=()=>{
     if(autoDemoTimer!==null)window.clearTimeout(autoDemoTimer);autoDemoTimer=null;
     if(demoReleaseTimer!==null)window.clearTimeout(demoReleaseTimer);demoReleaseTimer=null;
-    const release=demoRelease;demoRelease=null;release?.();
+    const release=demoRelease;demoRelease=null;release?.();movement=null;hideDemoCursor();delete viewport.dataset.demoState;
   };
   const clearManualTimers=()=>{for(const timer of manualTimers)window.clearTimeout(timer);manualTimers.clear();};
   const manualTimeout=(action:()=>void,ms:number)=>{
@@ -297,14 +299,30 @@ function initPlayground(): void {
   const runDemoTick = () => {
     autoDemoTimer=null;
     if(!autoDemoRunning||!stageRunning||!isStageVisible())return;
-    const item=DEMO_SCRIPT[demoStep%DEMO_SCRIPT.length];demoStep+=1;
-    if(item.type==='key'){engine.onKeyDown(item.vk,false);demoRelease=()=>engine.onKeyUp(item.vk);}
-    else{engine.onMouseDown(item.btn);demoRelease=()=>engine.onMouseUp(item.btn,false);}
+    if(engine.privacyMode){stopAutoDemo();return;}
+    if(movement){
+      const u=Math.min(1,(performance.now()-movement.start)/movement.duration);
+      moveDemoCursor(demoInterpolate(movement.from,movement.to,u),movement.pet);
+      if(u<1){scheduleDemo(33);return;}
+      const gap=movement.gap;movement=null;scheduleDemo(gap);return;
+    }
+    const item=DEMO_SCRIPT[demoStep%DEMO_SCRIPT.length];demoStep+=1;showDemoCaption(item.caption);
+    if(item.type==='move'){
+      movement={from:demoPoint,to:item.to,start:performance.now(),duration:item.duration,gap:item.gap,pet:!!item.pet};
+      moveDemoCursor(demoPoint,!!item.pet);scheduleDemo(33);return;
+    }
+    if(item.type==='action'){
+      hideDemoCursor();showDemoCaption(item.caption);engine.playIdleAction(item.id);scheduleDemo(item.gap);return;
+    }
+    if(item.type==='pause'){hideDemoCursor();showDemoCaption(item.caption);scheduleDemo(item.gap);return;}
+    if(item.type==='key'){demoCursor.hidden=true;engine.onKeyDown(item.vk,false);demoRelease=()=>engine.onKeyUp(item.vk);}
+    else{moveDemoCursor(demoPoint);demoCursor.classList.add('is-clicking');engine.onMouseDown(item.btn);demoRelease=()=>{demoCursor.classList.remove('is-clicking');engine.onMouseUp(item.btn,false);};}
     demoReleaseTimer=window.setTimeout(()=>{demoReleaseTimer=null;const release=demoRelease;demoRelease=null;release?.();},item.hold);
     scheduleDemo(item.gap);
   };
   const startAutoDemo = () => {
-    clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;
+    if(engine.privacyMode)return;
+    clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;demoStep=0;demoPoint={...DEMO_START};
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     syncDemoButton();syncFrameLimit();scheduleDemo();
   };
@@ -350,6 +368,7 @@ function initPlayground(): void {
   // 實體鍵盤即時互動
   window.addEventListener('keydown', (e) => {
     if(!stageRunning||!isStageVisible())return;
+    if((e.target as HTMLElement|null)?.closest('[role=combobox], [role=listbox]'))return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Space/Enter on a focused website control should activate the control, not simulate a key.
@@ -393,11 +412,8 @@ function initPlayground(): void {
 
     // 將舞台座標映射至貓咪邏輯座標，以便準確判定撫摸頭部
     const { w: lw, h: lh } = engine.getLogicalSize();
-    const fit = Math.min((rect.width * 0.86) / lw, (rect.height * 0.86) / lh);
-    const drawW = lw * fit;
-    const drawH = lh * fit;
-    const ox = (rect.width - drawW) * 0.5;
-    const oy = (rect.height - drawH) * 0.52;
+    const frame=sharedRenderFrame(currentLayout,rect.width,rect.height,true,webScale);
+    const drawW=lw*frame.scale,drawH=lh*frame.scale,ox=frame.offsetX,oy=frame.offsetY;
     const relX = (e.clientX - rect.left - ox) / Math.max(1, drawW);
     const relY = (e.clientY - rect.top - oy) / Math.max(1, drawH);
 
@@ -411,6 +427,8 @@ function initPlayground(): void {
   viewport.addEventListener('pointermove',e=>{
     if(!stageRunning)return;
     if(orbitPointer===e.pointerId){orbitTravel+=Math.hypot(e.clientX-orbitX,e.clientY-orbitY);engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
+    // 真實移動立刻取得控制權；禁止模擬游標和真正指標互相爭搶。
+    if(autoDemoRunning)stopAutoDemo();
     pendingPointer={clientX:e.clientX,clientY:e.clientY};if(!pointerFrame)pointerFrame=requestAnimationFrame(flushPointer);
   });
 

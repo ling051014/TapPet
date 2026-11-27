@@ -1,4 +1,4 @@
-import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, mouseTheme, type KeyboardColors } from './keyboardColors';
+import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
 import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf,PAW_COAT_BLEND} from './catCoatPatterns';
 import {
@@ -4590,19 +4590,19 @@ export class TapPetEngine {
     this.roundedPolygon(ctx, [top.tl, top.tr, top.br, top.bl], 0.82);
     ctx.fillStyle = topColor;
     ctx.fill();
-    const light = this.fixedGradient(ctx,top.tl.x,top.tl.y,top.br.x,top.br.y,[[0,'rgba(255,255,255,0.48)'],[1,'rgba(29,34,38,0.10)']]);
+    const light = this.fixedGradient(ctx,top.tl.x,top.tl.y,top.br.x,top.br.y,KEYCAP_TOP_LIGHT);
     ctx.fillStyle = light;
     ctx.fill();
     ctx.beginPath();
     ctx.moveTo(top.tl.x + 0.6, top.tl.y + 0.28);
     ctx.lineTo(top.tr.x - 0.6, top.tr.y + 0.28);
-    ctx.strokeStyle = 'rgba(255,255,255,0.83)';
+    ctx.strokeStyle = KEYCAP_EDGE_LIGHT;
     ctx.lineWidth = 0.5;
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(top.bl.x + 0.6, top.bl.y + 0.12);
     ctx.lineTo(top.br.x - 0.6, top.br.y + 0.12);
-    ctx.strokeStyle = 'rgba(24,27,31,0.36)';
+    ctx.strokeStyle = KEYCAP_EDGE_DARK;
     ctx.lineWidth = 0.5;
     ctx.stroke();
     return { x: center.x, y: center.y, width: Math.max(1, width - 1.4), height: Math.max(1, height - 0.65), top };
