@@ -1473,14 +1473,16 @@ pub fn run() {
                 reload_and_emit_all(&http_handle);
             },move |event|{
                 let state=activity_handle.state::<AppState>();
-                if !state.settings.lock().unwrap().ai_activity_enabled||state.paused_guard.load(Ordering::Relaxed){
-                    return Err("AI 狀態功能未啟用或目前暫停".into());
+                let environment=event.get("kind").is_some();
+                let enabled={let settings=state.settings.lock().unwrap();if environment{settings.environment_signals}else{settings.ai_activity_enabled}};
+                if !enabled||state.paused_guard.load(Ordering::Relaxed)||input_hook::password_privacy_active(){
+                    return Err("狀態功能未啟用、暫停或防窺中".into());
                 }
                 let mut rate=activity_rate.lock().map_err(|_|"AI 狀態暫時不可用".to_string())?;
                 if rate.0.elapsed()>=Duration::from_secs(1){*rate=(std::time::Instant::now(),0);}
                 if rate.1>=12{return Err("AI 狀態事件過於頻繁".into());}rate.1+=1;drop(rate);
-                activity_handle.emit("tappet-ai-activity",event.clone()).map_err(|e|e.to_string())?;
-                obs::broadcast("ai-activity",&event.to_string());
+                activity_handle.emit(if environment{"tappet-environment"}else{"tappet-ai-activity"},event.clone()).map_err(|e|e.to_string())?;
+                obs::broadcast(if environment{"environment"}else{"ai-activity"},&event.to_string());
                 Ok(())
             });
 

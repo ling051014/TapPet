@@ -122,6 +122,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub ai_activity_enabled: bool,
     #[serde(default)]
+    pub environment_signals:bool,
+    #[serde(default)]
     pub keyboard_comet:bool,
     #[serde(default)]
     pub calendar_enabled: bool,
@@ -214,7 +216,7 @@ impl Default for AppSettings {
             sound_enabled: true,
             autostart: false,
             cat_breed: default_cat_breed(),
-            mcp_enabled: default_mcp_enabled(), ai_activity_enabled:false, keyboard_comet:false, calendar_enabled:false, calendar_birthday:String::new(), calendar_anniversary:String::new(), calendar_late_hour:23, calendar_sulk:false, calendar_winter:false, power_reactions:false,
+            mcp_enabled: default_mcp_enabled(), ai_activity_enabled:false, environment_signals:false, keyboard_comet:false, calendar_enabled:false, calendar_birthday:String::new(), calendar_anniversary:String::new(), calendar_late_hour:23, calendar_sulk:false, calendar_winter:false, power_reactions:false,
             mcp_port: default_mcp_port(),
             keyboard_layout: default_keyboard_layout(),
             keyboard_orientation: default_keyboard_orientation(),

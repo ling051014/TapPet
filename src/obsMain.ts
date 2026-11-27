@@ -12,7 +12,7 @@ import type { TailKeyMode } from './tailKeys';
 import type { RenderPerformance } from './motion';
 import type {MusicMode} from './signalMotion';
 
-type Settings={calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+type Settings={environmentSignals?:boolean;calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
@@ -26,7 +26,7 @@ function apply(){
   host.showKeyBubbles=settings.showKeyBubbles!==false;
   host.bubbleInputMode=settings.bubbleInputMode||'auto';
   host.setPerformanceMode(settings.performanceMode||'auto');
-  host.setGameActive(gameActive);host.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));host.setPowerEnabled(Boolean(settings.powerReactions));
+  host.setGameActive(gameActive);host.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));host.setPowerEnabled(Boolean(settings.powerReactions));host.setEnvironmentEnabled(Boolean(settings.environmentSignals&&settings.mcpEnabled));
   host.setSleepDelay(settings.sleepDelaySeconds??28);
   host.setCollar(settings.collarColor||'none');host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
   host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
@@ -44,6 +44,7 @@ else{
   es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(isManualPetAction(id))host.playIdleAction(id);});
   es.addEventListener('calendar-action',e=>{try{const id=JSON.parse((e as MessageEvent).data);if(settings.calendarEnabled&&CALENDAR_ACTIONS.includes(id as CalendarAction))host.playIdleAction(id);}catch{}});
   es.addEventListener('power-state',e=>{try{if(settings.powerReactions)host.reportPower(JSON.parse((e as MessageEvent).data));}catch{}});
+  es.addEventListener('environment',e=>{try{if(settings.environmentSignals&&settings.mcpEnabled)host.reportEnvironment(JSON.parse((e as MessageEvent).data));}catch{}});
   es.addEventListener('ai-activity',e=>{try{if(settings.aiActivityEnabled&&settings.mcpEnabled)host.reportAi(JSON.parse((e as MessageEvent).data));}catch{}});
   es.addEventListener('companion-session',e=>{try{const command=normalizeCompanionCommand(JSON.parse((e as MessageEvent).data));if(command)host.setCompanion(command);}catch{/* 忽略無效事件 */}});
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});

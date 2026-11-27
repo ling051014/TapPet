@@ -100,7 +100,7 @@ const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
-const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi','greeting','sulk','anniversary','birthday','christmas','halloween','lunar-new-year','winter-curl','late-night','self-type','snowfall','low-battery','charging']);
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi','greeting','sulk','anniversary','birthday','christmas','halloween','lunar-new-year','winter-curl','late-night','self-type','snowfall','low-battery','charging','camera-groom']);
 const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {

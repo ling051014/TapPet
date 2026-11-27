@@ -6,7 +6,7 @@ export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:
   const ellipse=(x:number,y:number,rx:number,ry:number,color:string)=>{ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();};
   const line=(x0:number,y0:number,x1:number,y1:number,color:string)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();};
   const box=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#343447';ctx.strokeRect(x,y,w,h);};
-  if(kind==='meeting-shush'){ctx.save();ctx.fillStyle='#ede5f7';ctx.strokeStyle='#9a83b9';ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(-14,-11,28,22,7);ctx.fill();ctx.stroke();ctx.fillStyle='#685679';ctx.font='bold 17px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('噓',0,0);ctx.restore();return;}
+  if(kind==='meeting-shush'){ctx.save();ctx.fillStyle='#ede5f7';ctx.strokeStyle='#9a83b9';ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(-14,-11,28,22,7);ctx.fill();ctx.stroke();ctx.fillStyle='#685679';ctx.font='bold 17px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('噓',0,0);ctx.restore();ctx.restore();return;}
   if(kind==='firefly'||kind==='light'){
     const light=ctx.createRadialGradient(0,0,0,0,0,15);light.addColorStop(0,kind==='firefly'?'#fff5aa':'#ffb2b2');light.addColorStop(.35,kind==='firefly'?'#d4ec7999':'#fb718599');light.addColorStop(1,'#faffb000');ctx.fillStyle=light;ctx.fillRect(-15,-15,30,30);
     if(kind==='firefly'){ellipse(-3,-3,4,2.7,'#f3f8d9');ellipse(3,-3,4,2.7,'#f3f8d9');ellipse(0,0,3,5,'#b2c868');ellipse(0,2,2.6,3.2,'#fff8a2');}else ellipse(0,0,3.4,3.4,'#ffe1df');

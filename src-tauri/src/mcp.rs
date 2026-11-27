@@ -133,6 +133,11 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "report_environment",
+            "description": "User-opt-in local environment signals. Music: normalized energy and optional beat phase and eight frequency bands; meeting/camera: active boolean. No audio, images, names, files or text. Music refresh <=8 Hz, meeting/camera heartbeat every 10 seconds. Expires automatically.",
+            "inputSchema":{"type":"object","oneOf":[{"properties":{"kind":{"const":"music"},"playing":{"type":"boolean"},"energy":{"type":"number","minimum":0,"maximum":1},"beat":{"type":"number","minimum":0,"maximum":1},"bands":{"type":"array","minItems":8,"maxItems":8,"items":{"type":"number","minimum":0,"maximum":1}}},"required":["kind","playing","energy"],"additionalProperties":false},{"properties":{"kind":{"enum":["meeting","camera"]},"active":{"type":"boolean"}},"required":["kind","active"],"additionalProperties":false}]}
+        },
+        {
             "name": "report_ai_state",
             "description": "Optional local desktop animation event. Only opaque session ID and state; no prompts, commands, filenames or text. Requires running HTTP MCP and user opt-in. Repeat active state every 60 seconds; send done/error/interrupted at completion.",
             "inputSchema":{"type":"object","properties":{"sessionId":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"state":{"type":"string","enum":["working","command","waiting","done","error","interrupted"]}},"required":["sessionId","state"],"additionalProperties":false}
@@ -315,6 +320,18 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
     }
 }
 
+fn validate_environment_event(args:&Value)->Option<Value>{
+    let obj=args.as_object()?;
+    let kind=obj.get("kind")?.as_str()?;
+    let unit=|v:&Value|v.as_f64().is_some_and(|x|x.is_finite()&&(0.0..=1.0).contains(&x));
+    if kind=="music"{
+        if obj.keys().any(|k|!matches!(k.as_str(),"kind"|"playing"|"energy"|"beat"|"bands"))||!obj.get("playing")?.is_boolean()||!unit(obj.get("energy")?){return None;}
+        if obj.get("beat").is_some_and(|v|!unit(v)){return None;}
+        if let Some(b)=obj.get("bands"){let values=b.as_array()?;if values.len()!=8||values.iter().any(|v|!unit(v)){return None;}}
+    }else if matches!(kind,"meeting"|"camera"){if obj.len()!=2||!obj.get("active")?.is_boolean(){return None;}}
+    else{return None;}
+    Some(args.clone())
+}
 fn validate_ai_event(args:&Value)->Option<Value>{
     let obj=args.as_object()?;
     if obj.len()!=2{return None;}
@@ -366,7 +383,11 @@ fn handle_jsonrpc_activity(req:&Value,on_change:&dyn Fn(),activity:Option<&dyn F
         "tools/call" => {
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            if tool_name=="report_ai_state"{
+            if tool_name=="report_environment"{
+                Ok(match (activity,validate_environment_event(&args)){
+                    (_,None)=>err_text("Invalid environment signal"),(None,_)=>err_text("Environment signals require native-local HTTP MCP and opt-in"),(Some(report),Some(event))=>match report(&event){Ok(())=>ok_text(json!({"dispatched":true})),Err(e)=>err_text(&e)}
+                })
+            }else if tool_name=="report_ai_state"{
                 Ok(match (activity,validate_ai_event(&args)){
                     (_,None)=>err_text("Invalid event: only sessionId and allowed state are accepted"),
                     (None,_)=>err_text("AI status requires the running native-local HTTP MCP and user opt-in"),

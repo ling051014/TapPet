@@ -31,6 +31,7 @@ interface AppSettings {
   catBreed: string;
   mcpEnabled: boolean;
   aiActivityEnabled: boolean;
+  environmentSignals:boolean;
   keyboardComet:boolean;
   calendarEnabled:boolean;calendarBirthday:string;calendarAnniversary:string;calendarLateHour:number;calendarSulk:boolean;calendarWinter:boolean;powerReactions:boolean;
   mcpPort: number;
@@ -120,7 +121,7 @@ let settings: AppSettings = {
   soundEnabled: true,
   autostart: false,
   catBreed: 'black',
-  mcpEnabled: true, aiActivityEnabled:false,keyboardComet:false,calendarEnabled:false,calendarBirthday:'',calendarAnniversary:'',calendarLateHour:23,calendarSulk:false,calendarWinter:false,powerReactions:false,
+  mcpEnabled: true, aiActivityEnabled:false,environmentSignals:false,keyboardComet:false,calendarEnabled:false,calendarBirthday:'',calendarAnniversary:'',calendarLateHour:23,calendarSulk:false,calendarWinter:false,powerReactions:false,
   mcpPort: 27420,
   keyboardLayout: 'laptop',
   keyboardOrientation: 'cat',
@@ -242,6 +243,7 @@ function syncMenuUI(): void {
   setCheck('chk-autostart', settings.autostart);
   setCheck('chk-mcp', settings.mcpEnabled);
   setCheck('chk-ai-activity',Boolean(settings.aiActivityEnabled));
+  setCheck('chk-environment-signals',Boolean(settings.environmentSignals));
   setCheck('chk-obs',settings.obsEnabled);
   void invoke<{id:string;label:string}[]>('list_displays').then(displays=>{
     const el=document.getElementById('display-pin') as HTMLSelectElement|null;if(!el)return;
@@ -293,6 +295,7 @@ function syncMenuUI(): void {
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
   engine?.setGameActive(gameActive);
   engine?.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));
+  engine?.setEnvironmentEnabled(Boolean(settings.environmentSignals&&settings.mcpEnabled));
   engine?.setKeyboardComet(Boolean(settings.keyboardComet));
   const cometToggle=document.getElementById('keyboard-comet') as HTMLInputElement|null;if(cometToggle)cometToggle.checked=Boolean(settings.keyboardComet);
   syncCalendar();syncPowerPolling();
@@ -694,6 +697,7 @@ async function bootstrap(): Promise<void> {
   if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
+  if(!isSettingsWindow)await listen<unknown>('tappet-environment',ev=>{if(settings.environmentSignals&&settings.mcpEnabled&&renderVisible)engine?.reportEnvironment(ev.payload);});
   if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible)engine?.reportAi(ev.payload);});
   if(!isSettingsWindow)await listen<unknown>('tappet-companion-session',ev=>{
     const command=normalizeCompanionCommand(ev.payload);if(command)engine?.setCompanion(command);
@@ -938,6 +942,8 @@ async function bootstrap(): Promise<void> {
       case 'copy-obs': {
         void (async()=>{const hint=document.getElementById('obs-hint');try{const url=await invoke<string>('get_obs_source_url');if(navigator.clipboard)await navigator.clipboard.writeText(url);else {const el=document.createElement('textarea');el.value=url;document.body.appendChild(el);el.select();document.execCommand('copy');el.remove();}if(hint)hint.textContent='✓ 已複製';}catch(e){if(hint)hint.textContent=String(e);}})();break;
       }
+      case 'toggle-environment-signals':
+        void applySettingsPatch({environmentSignals:!settings.environmentSignals});break;
       case 'toggle-ai-activity':
         void applySettingsPatch({aiActivityEnabled:!settings.aiActivityEnabled});break;
       case 'toggle-mcp':
