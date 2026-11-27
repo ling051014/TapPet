@@ -79,12 +79,17 @@ export class MusicMotionController{
   private headphones=0;
   private phase=0;
   private free=1;
+  private swayWeight=0;
+  private danceWeight=0;
   setMode(mode:MusicMode):void{this.mode=mode;}
   setHeadphones(active:boolean):void{this.manualHeadphones=active;}
-  resetPreview():void{this.mode='off';this.manualHeadphones=false;this.weight=this.headphones=this.phase=0;this.free=1;}
+  resetPreview():void{this.mode='off';this.manualHeadphones=false;this.weight=this.headphones=this.phase=this.swayWeight=this.danceWeight=0;this.free=1;}
   step(dt:number,held:boolean,sleep:number,privacy:boolean):MusicPose{
     const d=dtSafe(dt),target=this.mode==='off'||privacy?0:1;
     this.weight+=(target-this.weight)*(1-Math.exp(-6*d));if(Math.abs(target-this.weight)<.001)this.weight=target;
+    const s=this.mode==='sway'||this.mode==='dance'?1:0,b=this.mode==='dance'?1:0;
+    this.swayWeight+=(s-this.swayWeight)*(1-Math.exp(-7*d));this.danceWeight+=(b-this.danceWeight)*(1-Math.exp(-7*d));
+    if(privacy){this.weight=0;this.free=0;}
     const h=this.manualHeadphones||this.mode!=='off'?1:0;
     this.headphones+=(h-this.headphones)*(1-Math.exp(-8*d));if(Math.abs(h-this.headphones)<.001)this.headphones=h;
     this.free+=(Number(!held&&!privacy)*(1-clamp(sleep))-this.free)*(1-Math.exp(-10*d));
@@ -93,10 +98,10 @@ export class MusicMotionController{
   }
   sample():MusicPose{
     const w=this.weight,beat=this.phase*Math.PI*2,half=this.phase*Math.PI;
-    const dancing=this.mode==='dance',swaying=this.mode==='sway'||dancing;
-    return {mode:this.mode,weight:w,phase:this.phase,nod:(.5-.5*Math.cos(beat))*.10*w*(.25+.75*this.free),
-      roll:swaying?Math.sin(half)*.14*w*this.free:0,lean:swaying?Math.sin(half)*.32*w*this.free:0,
-      bounce:dancing?Math.max(0,Math.sin(beat))*.42*w*this.free:0,paw:dancing?Math.sin(half)*w*this.free:0,headphones:this.headphones};
+    const sway=this.swayWeight*w*this.free,dance=this.danceWeight*w*this.free;
+    return {mode:this.mode,weight:w,phase:this.phase,nod:(.5-.5*Math.cos(beat))*.10*w*this.free,
+      roll:Math.sin(half)*.14*sway,lean:Math.sin(half)*.32*sway,
+      bounce:Math.max(0,Math.sin(beat))*.42*dance,paw:Math.sin(half)*dance,headphones:this.headphones};
   }
 }
 export function prepareMusicPreview(c:MusicMotionController,id:MusicPreviewId):number{

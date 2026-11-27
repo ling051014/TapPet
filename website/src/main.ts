@@ -276,6 +276,7 @@ function initPlayground(): void {
   const startAutoDemo = () => {
     if (autoDemoTimer !== null) window.clearTimeout(autoDemoTimer);
     autoDemoRunning = true;
+    engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector)selector.value='off';
     if (btnAutoDemo) {
       btnAutoDemo.classList.add('active');
       btnAutoDemo.setAttribute('aria-pressed', 'true');
@@ -292,6 +293,16 @@ function initPlayground(): void {
   }
 
   // 獨立滑鼠左右鍵示範按鈕（方便手機使用者）
+  const musicSelect=document.getElementById('web-music-mode') as HTMLSelectElement|null;
+  musicSelect?.addEventListener('change',()=>{
+    stopAutoDemo();engine.clearHeldInputs();
+    const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
+  });
+  document.getElementById('btn-firefly-demo')?.addEventListener('click',()=>{
+    stopAutoDemo();engine.clearHeldInputs();engine.setMusicMode('off');if(musicSelect)musicSelect.value='off';
+    engine.playIdleAction('firefly-chase');
+  });
+
   const btnMouseDemo = document.getElementById('btn-mouse-demo');
   if (btnMouseDemo) {
     btnMouseDemo.addEventListener('click', () => {

@@ -773,7 +773,7 @@ export class TapPetEngine3D {
   private musicPose:MusicPose;
   public syncMotionPose():void{this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();}
   public setMusicMode(mode:MusicMode):void{this.musicMotion.setMode(mode);this.refreshRenderPacing();}
-  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown)return false;this.idleMotion.play(id);this.refreshRenderPacing();return true;}
+  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown)return false;this.idleMotion.queue(id);this.refreshRenderPacing();return true;}
   private readonly lifeMotion:LifeMotionController;
   private readonly socialMotion:SocialMotionController;
   private socialPose:Readonly<SocialPose>=SOCIAL_REST;
@@ -2303,7 +2303,7 @@ export class TapPetEngine3D {
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
     const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.75,this.socialPose.chin*.96,this.socialPose.nose*.85);
-    this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush);
+    this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking||pose.groomTongue>.02,yawn,t,this.privacyMode,updateGeometry,Math.max(lickReach,pose.groomTongue),pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush);
     if(!this.snapshotCapturing)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85,pose.purr)*(1-this.socialPose.alert));
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)

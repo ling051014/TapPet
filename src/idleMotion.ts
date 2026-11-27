@@ -40,14 +40,14 @@ export type IdleMotionPose = {
   headRoll:number; headPitch:number; headYaw:number; gazeX:number; gazeWeight:number;
   earLeft:number; earRight:number; tailSway:number;
   lean:number; lift:number; tuck:number; pawReach:number; pawTarget:'face'|'tail'|'beg'|'play'|null;
-  pawX:number; pawY:number; gazeY:number; mouthOpen:number; smile:number; blush:number; purr:number;
+  pawX:number; pawY:number; gazeY:number; groomTongue:number; mouthOpen:number; smile:number; blush:number; purr:number;
   tailNear:number; glyph:IdleGlyph; glyphAlpha:number;
   playPhase:PlayPhase; playTarget:PlayTarget; playX:number; playY:number; playAlpha:number;
 };
 export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
   id:null,progress:0,exiting:false,weight:0,stretch:0,lickReach:0,lickCycle:0,yawn:0,blink:0,
   headRoll:0,headPitch:0,headYaw:0,gazeX:0,gazeWeight:0,earLeft:0,earRight:0,tailSway:0,
-  lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,mouthOpen:0,smile:0,blush:0,purr:0,
+  lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,groomTongue:0,mouthOpen:0,smile:0,blush:0,purr:0,
   tailNear:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
 });
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
@@ -90,8 +90,8 @@ export class IdleMotionController {
   }
   // 同步的渲染器重建可能呼叫 wake/clear；只保護這段設定操作，不能跨 async 或隱私閘門。
   preserveDuring<T>(operation:()=>T):T{
-    const saved=this.clip?{...this.clip}:null,delay=this.cooldown,auto=this.autonomous;
-    try{return operation();}finally{this.clip=saved;this.cooldown=delay;this.autonomous=auto;}
+    const saved=this.clip?{...this.clip}:null,delay=this.cooldown,auto=this.autonomous,quiet=this.quiet,pending=this.pending?{...this.pending}:null,previousSocial=this.previousSocial,previousLife=this.previousLife;
+    try{return operation();}finally{this.clip=saved;this.cooldown=delay;this.autonomous=auto;this.quiet=quiet;this.pending=pending;this.previousSocial=previousSocial;this.previousLife=previousLife;}
   }
   step(dt:number,blocked:boolean):Readonly<IdleMotionPose>{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));
@@ -140,7 +140,7 @@ export class IdleMotionController {
     const t=c.elapsed,wave=Math.sin(t*Math.PI*2);
     switch(c.id){
       case 'groom-face':p.pawTarget='face';p.pawReach=env;p.pawX=.32+.07*Math.sin(t*7);p.pawY=.18+.29*Math.sin(t*7);p.headRoll=-.11*env;p.blink=.9*env;p.lickReach=env*(1-smooth(.22,.36,u));p.lickCycle=(1+Math.sin(t*9))*.5;break;
-      case 'groom-body':p.headYaw=.36*c.side*env;p.headPitch=.45*env;p.headRoll=.22*c.side*env;p.mouthOpen=(.20+.18*Math.sin(t*9))*env;p.blink=.62*env;p.lean=c.side*.25*env;break;
+      case 'groom-body':p.headYaw=.36*c.side*env;p.headPitch=.45*env;p.headRoll=.22*c.side*env;p.mouthOpen=(.20+.18*Math.sin(t*9))*env;p.groomTongue=env;p.lickCycle=(1+Math.sin(t*9))*.5;p.blink=.62*env;p.lean=c.side*.25*env;break;
       case 'fur-shake':p.headRoll=Math.sin(t*34)*.17*env;p.headYaw=Math.sin(t*34-.7)*.16*env;p.lean=Math.sin(t*34-1.1)*.17*env;p.tailSway=2.2*env;p.earLeft=.12*Math.sin(t*34)*env;p.earRight=-p.earLeft;break;
       case 'tail-play':p.tailNear=env;p.pawTarget='tail';p.pawReach=env*(.45+.55*Math.max(0,Math.sin(t*7)));p.headYaw=.3*env;p.gazeX=.95;p.gazeY=.65;p.gazeWeight=env;p.tailSway=1.1*env;break;
       case 'side-eye':p.gazeX=c.side*.95;p.gazeWeight=arc;p.headYaw=c.side*.16*smooth(.25,.52,u)*(1-smooth(.72,1,u))*release;p.blink=.24*env;break;

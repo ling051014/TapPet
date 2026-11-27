@@ -139,6 +139,8 @@ pub struct AppSettings {
     pub collar_color: String,
     #[serde(default)]
     pub headphones: bool,
+    #[serde(default = "default_music_mode")]
+    pub music_mode: String,
     #[serde(default = "default_tail_key_mode")]
     pub tail_key_mode: String,
     #[serde(default = "default_tail_key_ids")]
@@ -157,8 +159,11 @@ fn default_sleep_delay() -> u32 { 28 }
 fn default_collar_color() -> String { "none".into() }
 fn default_tail_key_mode() -> String { "off".into() }
 fn default_tail_key_ids() -> Vec<String> { vec!["space".into(),"enter".into()] }
+fn default_music_mode() -> String { "off".into() }
+
 pub fn normalize_render_settings(s: &mut AppSettings) {
     s.keyboard_colors.normalize();
+    if !matches!(s.music_mode.as_str(), "off"|"nod"|"sway"|"dance") { s.music_mode=default_music_mode(); }
     if s.render_mode != "3d" { s.render_mode = default_render_mode(); }
     if s.performance_mode != "smooth" { s.performance_mode = default_performance_mode(); }
     if s.sleep_delay_seconds != 0 { s.sleep_delay_seconds = s.sleep_delay_seconds.clamp(10,600); }
@@ -193,7 +198,7 @@ impl Default for AppSettings {
             keyboard_colors: KeyboardColors::default(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
-            collar_color: default_collar_color(), headphones: false, tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
+            collar_color: default_collar_color(), headphones: false, music_mode: default_music_mode(), tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
         }
     }
 }

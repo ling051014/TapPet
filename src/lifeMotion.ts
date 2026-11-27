@@ -102,7 +102,7 @@ export class LifeMotionController {
   }
   sample():LifePose{return {phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
-  seekIdleForPreview(secondsAfterDelay=0):void{this.reset();this.idle=(Number.isFinite(this.delay)?this.delay:28)+secondsAfterDelay;}
+  seekIdleForPreview(secondsAfterDelay=0):void{this.reset();if(!Number.isFinite(this.delay))this.delay=28;this.idle=this.delay+secondsAfterDelay;}
 }
 export const LIFE_PREVIEWS=[
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
@@ -127,7 +127,7 @@ export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'slee
   if(id==='deep-sleep'||id==='sleep-twitch'||id==='wake'||id==='wake-grump'){
     c.seekIdleForPreview(5);advance(600);
     if(id==='deep-sleep')return 45;
-    if(id==='sleep-twitch'){while(c.sample().dreamTwitch===0)advance(1);return 13;}
+    if(id==='sleep-twitch'){for(let i=0;i<180&&c.sample().dreamTwitch===0;i++)advance(1);if(c.sample().dreamTwitch===0)throw Error('睡夢抽動預覽未觸發');return 13;}
     c.activity(id==='wake'?'move':'click');return id==='wake'?8:18;
   }
   if(id==='typing-fast'){for(let i=0;i<7;i++){c.keyStroke();advance(8);}return 10;}

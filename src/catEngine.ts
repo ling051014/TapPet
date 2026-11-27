@@ -143,7 +143,7 @@ export class TapPetEngine {
   public syncMotionPose():void{this.idlePose=this.idleMotion.sample();this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();}
   public setHeadphones(active:boolean):void{this.musicMotion.setHeadphones(active);this.wakeRender();}
   public setMusicMode(mode:MusicMode):void{this.musicMotion.setMode(mode);this.wakeRender();}
-  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown)return false;this.idleMotion.play(id);this.wakeRender();return true;}
+  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown)return false;this.idleMotion.queue(id);this.wakeRender();return true;}
   private readonly lifeMotion:LifeMotionController;
   private readonly socialMotion:SocialMotionController;
   private socialPose:Readonly<SocialPose>=SOCIAL_REST;
@@ -2688,7 +2688,7 @@ export class TapPetEngine {
       ctx.fill();
     }
 
-    const lick=this.privacyMode?0:this.idlePose.lickReach;
+    const lick=this.privacyMode?0:Math.max(this.idlePose.lickReach,this.idlePose.groomTongue);
     const open=this.privacyMode?0:Math.max(this.idlePose.yawn,this.idlePose.mouthOpen,lick*(.32+.24*this.idlePose.lickCycle));
     if(open>.025){
       const center=point(0,18+5*open);
@@ -2705,7 +2705,7 @@ export class TapPetEngine {
       const leftCurve = point(-2.9, 19.6);
       const center = point(0, 16.4);
       const rightCurve = point(2.9, 19.6);
-      const right = point(5.8, 16.6);
+      const right = point(5.8+2*this.idlePose.smile, 16.6-2*this.idlePose.smile);
       ctx.strokeStyle = mouthColor||'#6b5969';
       ctx.lineWidth = 1.35;
       ctx.lineCap = 'round';
