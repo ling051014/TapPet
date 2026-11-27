@@ -1,4 +1,5 @@
 import {initSpatialStage} from './spatialStage';
+import {setupEnvironmentDemo} from './environmentDemo';
 import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
@@ -322,7 +323,9 @@ function initPlayground(): void {
     demoReleaseTimer=window.setTimeout(()=>{demoReleaseTimer=null;const release=demoRelease;demoRelease=null;release?.();},item.hold);
     scheduleDemo(item.gap);
   };
+  let stopEnvironment=()=>{};
   const startAutoDemo = () => {
+    stopEnvironment();
     if(engine.privacyMode)return;
     engine.setAiEnabled(false);
     if(engine.getCompanionMode()!=='off'){
@@ -339,6 +342,7 @@ function initPlayground(): void {
     else {pendingManual=action;viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});}
   };
 
+  stopEnvironment=setupEnvironmentDemo(engine,action=>runManual(()=>{engine.setMusicMode('off');const music=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(music){music.value='off';syncStyledSelect(music);}action();}),()=>stageRunning&&isStageVisible()).stop;
   if (btnAutoDemo) {
     btnAutoDemo.addEventListener('click', () => {
       if (autoDemoRunning) stopAutoDemo();
@@ -518,14 +522,14 @@ function initPlayground(): void {
     }else{
       if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
       orbitPointer=null;cancelPointer();viewport.classList.remove('petting');
-      clearDemoTimers();clearManualTimers();engine.clearHeldInputs();engine.stop();
+      clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();
     }
     syncDemoButton();
   };
   viewport.dataset.playback='paused';
   const visibility=new IntersectionObserver(syncStage,{threshold:0});visibility.observe(viewport);
   document.addEventListener('visibilitychange',syncStage);
-  window.addEventListener('pagehide',()=>{cancelPointer();clearDemoTimers();clearManualTimers();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
+  window.addEventListener('pagehide',()=>{cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
   // 捲動期間先讓瀏覽器完成版面及合成；停止捲動才恢復試玩動畫。

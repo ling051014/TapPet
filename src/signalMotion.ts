@@ -109,7 +109,8 @@ export class MusicMotionController{
     this.headphones+=(h-this.headphones)*(1-Math.exp(-8*d));if(Math.abs(h-this.headphones)<.001)this.headphones=h;
     this.free+=(Number(!held&&!privacy)*(1-clamp(sleep))-this.free)*(1-Math.exp(-10*d));
     if(this.mode==='off'&&this.env.playing&&this.env.beat!==null)this.phase=this.env.beat;
-    else if(mode!=='off'||this.weight>.001)this.phase=(this.phase+2*d)%8;
+    else if(this.mode!=='off'||!this.env.playing&&this.weight>.001)this.phase=(this.phase+2*d)%8;
+    else if(this.env.playing)this.phase+=d*this.env.energy;
     return this.sample();
   }
   sample():MusicPose{
