@@ -28,6 +28,8 @@ export const IDLE_MOTIONS = [
   {id:'firefly-chase',name:'追螢火蟲',detail:'追視螢火蟲、蓄力、出爪',duration:5,frames:180},
   {id:'light-chase',name:'追光點',detail:'追視游移光點並嘗試捕捉',duration:5,frames:180},
   {id:'prey-play',name:'追逐小魚',detail:'觀察虛擬魚、蓄力及出爪',duration:5,frames:180},
+  {id:'prey-mouse',name:'追逐小老鼠',detail:'注視在桌面跑動的虛擬老鼠、伏身出爪',duration:5,frames:180},
+  {id:'prey-spider',name:'追逐小蜘蛛',detail:'注視爬動的虛擬蜘蛛、蓄力與出爪',duration:5,frames:180},
   {id:'feed-eat',name:'啃食魚乾',detail:'捧住食物、分次啃食、收起雙爪',duration:5.2,frames:166},
   {id:'feed-full',name:'吃飽搖頭',detail:'剛吃完時輕搖頭拒絕再餵',duration:1.7,frames:51},
   {id:'object-push',name:'推倒杯子',detail:'偷瞄、試探、推落虛擬杯子',duration:4.6,frames:164},
@@ -37,7 +39,7 @@ export const IDLE_MOTIONS = [
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
 type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
 export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null;
-export type PlayTarget='firefly'|'light'|'fish'|'treat'|'cup'|null;
+export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|null;
 export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'return'|null;
 export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|null;
 export type IdleMotionPose = {
@@ -61,9 +63,9 @@ export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
-const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play';
+const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
 const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent']);
-const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','object-push']);
+const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
   private clip:Clip|null=null;
@@ -202,15 +204,15 @@ export class IdleMotionController {
         break;}
       case 'caught':p.propPhase='caught';p.headRoll=-.13*env;p.headPitch=-.14*env;p.gazeX=-.7;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env*.72;p.tuck=.55*env;break;
       case 'innocent':p.propPhase='innocent';p.headYaw=-.20*env;p.gazeX=-.85;p.gazeWeight=env;p.smile=.65*env;p.blink=.38*env;break;
-      case 'firefly-chase':case 'light-chase':case 'prey-play':{
+      case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':{
         const q=smooth(.35,1.2,t),aim=smooth(1.1,1.8,t)*(1-smooth(2.55,3.15,t));
         const wiggle=smooth(1.8,2.05,t)*(1-smooth(2.4,2.65,t));
         const reach=smooth(2.55,2.95,t)*(1-smooth(3.15,3.75,t))*release;
         const result=smooth(3.2,3.5,t)*(1-smooth(4.25,4.8,t))*release;
-        p.playTarget=c.id==='firefly-chase'?'firefly':c.id==='light-chase'?'light':'fish';
+        p.playTarget=c.id==='firefly-chase'?'firefly':c.id==='light-chase'?'light':c.id==='prey-mouse'?'mouse':c.id==='prey-spider'?'spider':'fish';
         p.playPhase=t<1.2?'watch':t<1.8?'aim':t<2.55?'wiggle':t<3.2?'pounce':t<4.35?(c.miss?'miss':'hit'):'return';
         p.playX=c.side*(.75+.20*Math.sin(t*4)*(1-q)+ (c.miss?1.0*smooth(2.65,3.1,t):0));
-        p.playY=.15+.24*Math.sin(t*5)*(1-q);
+        p.playY=.15+(c.id==='prey-mouse'?.09:c.id==='prey-spider'?.045:.24)*Math.sin(t*(c.id==='prey-spider'?12:5))*(1-q);
         p.playAlpha=smooth(0,.35,t)*(1-smooth(c.miss?3.6:3.12,c.miss?4.5:3.55,t))*release;
         p.gazeX=c.side*.90;p.gazeY=.48;p.gazeWeight=Math.max(env,p.playAlpha);p.headYaw=c.side*.18*env;p.headPitch=.13*aim*release;p.lean=(c.side*.14*aim+Math.sin(t*18)*.23*wiggle)*release;p.lift=(-.33*aim+.30*reach)*release;
         p.tailSway=(.8*aim+1.2*wiggle)*release;p.pawTarget='play';p.pawReach=reach;p.pawX=.75*c.side;p.pawY=.15;

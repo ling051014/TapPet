@@ -1533,6 +1533,11 @@ export class TapPetEngine3D {
         case 'look-up':this.onWindowCursor(.16,.16,false);break;
         case 'look-down':this.onWindowCursor(.85,.80,false);break;
         case 'typing':press(0x4b,0x55);break;
+        case 'two-keys':press(0x41,0x4c);break;
+        case 'four-keys':this.setTailKeyConfig('custom',['enter']);press(0x41,0x44,0x4c,0x0d);break;
+        case 'key-hold':press(0x41);frames=120;break;
+        case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
+        case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
         case 'three-keys':press(0x4c,0x44,0x41);break;
         case 'tail-key':this.setTailKeyConfig('custom',['enter']);press(0x0d);break;
         case 'combo':press(0x41,0x44);this.onMouseDown('left');break;
@@ -1555,7 +1560,7 @@ export class TapPetEngine3D {
           if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
           break;
         case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
-        case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':
+        case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':case 'blink-reply':
           frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':frames=prepareKeyReactionPreview(this.keyReaction,state);break;
         case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':frames=prepareMusicPreview(this.musicMotion,state);break;
@@ -1563,7 +1568,7 @@ export class TapPetEngine3D {
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);this.renderer.render(this.scene,this.camera);
@@ -2326,7 +2331,7 @@ export class TapPetEngine3D {
     blinkClose = Math.max(blinkClose,pose.blink,this.keyReactionPose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.75,this.socialPose.chin*.96,this.socialPose.nose*.85);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,this.socialPose.blink,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.75,this.socialPose.chin*.96,this.socialPose.nose*.85);
     this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking||pose.groomTongue>.02,yawn,t,this.privacyMode,updateGeometry,Math.max(lickReach,pose.groomTongue),pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush);
     if(!this.snapshotCapturing)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85,pose.purr)*(1-this.socialPose.alert));
 

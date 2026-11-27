@@ -215,7 +215,7 @@ export class RendererHost {
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {
     if(!this._privacy&&resolveKeyByVk(vk,this.layout))this.heldInputs.keyDown(vk);
-    this.socialMotion.cancelTap();this.current.onKeyDown(vk,repeat,imeZhuyin);
+    this.socialMotion.cancelTap();this.socialMotion.cancelHeadTap();this.current.onKeyDown(vk,repeat,imeZhuyin);
   }
   onKeyUp(vk:number):void {this.heldInputs.keyUp(vk);this.current.onKeyUp(vk);}
   onGlobalMouseMove(x:number,y:number):void {this.socialMotion.rawMove(x,y);this.current.onGlobalMouseMove(x,y);}

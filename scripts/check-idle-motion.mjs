@@ -7,7 +7,7 @@ const {HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,L
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
-assert.equal(ids.length,89);
+assert.equal(ids.length,97);
 const advance=(m,n,blocked=false)=>{for(let i=0;i<n;i++)m.step(1/60,blocked);};
 for(const def of IDLE_MOTIONS){
   assert(ids.includes(def.id));
@@ -114,7 +114,7 @@ for(const def of PROP_PREVIEWS){const a=new IdleMotionController(()=>.5),b=new I
 const food=new IdleMotionController(()=>.5);food.requestAction('feed-eat');advance(food,30);assert.equal(food.sample().id,'feed-eat');const seen=new Set();for(let i=0;i<330;i++){food.step(1/60,false);const p=food.sample();seen.add(p.propPhase);if(p.propPhase==='feed-hold')assert(Math.abs(p.pawReach-p.leftPawReach)<1e-9);}for(const phase of ['feed-offer','feed-hold','feed-eat','feed-burp'])assert(seen.has(phase));food.requestAction('feed-eat');advance(food,40);assert.equal(food.sample().id,'feed-full');
 const trouble=new IdleMotionController(()=>.5);trouble.play('object-push');advance(trouble,140);trouble.interrupt();advance(trouble,30,true);advance(trouble,40);assert.equal(trouble.sample().id,'caught');advance(trouble,120);assert.equal(trouble.sample().id,'innocent');trouble.interrupt(true);assert.equal(trouble.sample().playAlpha,0);
 const awakeMusic=new LifeMotionController();awakeMusic.setSleepDelay(10);advanceLife(awakeMusic,2400,{...gate,keepAwake:true});assert.equal(awakeMusic.sample().phase,'awake');
-console.log('89 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
+console.log('97 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
 
 const tracker=new HeldInputTracker();
 tracker.keyDown(65);tracker.keyDown(65);tracker.keyDown(13);tracker.mouseDown('left');tracker.mouseDown('right');
@@ -125,3 +125,14 @@ tracker.setPrivacy(false);assert.deepEqual(tracker.snapshot(),{keys:[],buttons:[
 const shortcut=new KeyReactionController();shortcut.keyDown(0x11,false);
 shortcut.preserveHeldDuring(()=>shortcut.clearHeld());shortcut.keyDown(0x53,false);assert.equal(shortcut.sample().id,'shortcut-save');
 console.log('目前按鍵快照、防窺清空及修飾鍵保留測試通過');
+
+const head=new SocialMotionController();head.observe(.5,.3,'head',1000,true);
+head.press(1010);assert(!head.release(1050,true));head.press(1200);assert(head.release(1240,true));assert.equal(head.sample().phase,'blink-reply');assert(tickSocial(head,55).blink>.9);
+head.reset();head.observe(.5,.3,'head',2000,true);head.press(2010);head.release(2050,true);head.cancelHeadTap();head.press(2200);assert(!head.release(2240,true));assert.equal(head.sample().phase,null);
+head.reset();head.observe(.5,.3,'head',3000,true);head.rawMove(.5,.3);head.press(3010);head.rawMove(.55,.3);assert(!head.release(3050,true));head.press(3200);assert(!head.release(3240,true));
+for(const [id,target] of [['prey-play','fish'],['prey-mouse','mouse'],['prey-spider','spider']]){
+ const p=new IdleMotionController(()=>.5);p.reset(false);p.play(id);advance(p,90);assert.equal(p.sample().playTarget,target);assert.equal(p.sample().playPhase,'aim');
+ p.preserveDuring(()=>p.interrupt(true));assert.equal(p.sample().playTarget,target);p.interrupt(true);assert.equal(p.sample().playTarget,null);
+}
+for(const id of ['two-keys','four-keys','key-hold','key-repeat','mouse-both','blink-reply','prey-mouse','prey-spider'])assert(ids.includes(id));
+console.log('雙擊慢眨眼及三種捕獵目標測試通過');

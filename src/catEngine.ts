@@ -559,7 +559,7 @@ export class TapPetEngine {
   public renderStatePreview(state: PreviewStateId): void {
     const now = performance.now();
     const statesWithBubbles: PreviewStateId[] = [
-      'typing', 'typing-fast', 'typing-mash', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
+      'typing', 'typing-fast', 'typing-mash', 'two-keys', 'four-keys', 'key-hold', 'key-repeat', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
     ];
     this.showKeyBubbles = statesWithBubbles.includes(state);
     this.setPrivacyMode(false);
@@ -608,6 +608,11 @@ export class TapPetEngine {
       case 'typing':
         press(0x4b, 0x55); // K、U
         break;
+      case 'two-keys':press(0x41,0x4c);break;
+      case 'four-keys':this.setTailKeyConfig('custom',['enter']);press(0x41,0x44,0x4c,0x0d);break;
+      case 'key-hold':press(0x41);frames=120;break;
+      case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
+      case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
       case 'three-keys':
         // 左右前腳分別按 L、A，第三個 D 由右後腳按下；
         // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
@@ -653,7 +658,7 @@ export class TapPetEngine {
         this.setPrivacyMode(true);
         this.onPrivacyTyping();
         break;
-      case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':
+      case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':case 'blink-reply':
         frames=prepareSocialPreview(this.socialMotion,state);break;
       case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':
         frames=prepareKeyReactionPreview(this.keyReaction,state);break;
@@ -664,7 +669,7 @@ export class TapPetEngine {
         frames=preparePlayPreview(this.idleMotion,state);break;
       case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
       case 'stretch':case 'lick':case 'yawn':
-      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':
+      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':
         this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
       default: {
         const unhandled: never = state;
@@ -2753,7 +2758,7 @@ export class TapPetEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
     );
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
@@ -4212,7 +4217,7 @@ export class TapPetEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
     );
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + Math.max(this.huntIntensity,this.socialPose.alert) * 0.85;

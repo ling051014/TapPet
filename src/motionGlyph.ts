@@ -1,5 +1,5 @@
 /** 兩種渲染器共用的小道具與粒子繪圖；所有素材皆為程序化形狀。 */
-export type MotionGlyph='firefly'|'light'|'fish'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp';
+export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp';
 export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:number,y:number,size:number,alpha=1,rotation=0):void{
   if(alpha<=.001||size<=0)return;
   ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size/32,size/32);ctx.globalAlpha*=Math.max(0,Math.min(1,alpha));ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.7;
@@ -11,6 +11,17 @@ export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:
     if(kind==='firefly'){ellipse(-3,-3,4,2.7,'#f3f8d9');ellipse(3,-3,4,2.7,'#f3f8d9');ellipse(0,0,3,5,'#b2c868');ellipse(0,2,2.6,3.2,'#fff8a2');}else ellipse(0,0,3.4,3.4,'#ffe1df');
   }else if(kind==='fish'){
     ellipse(-1,0,9,5.7,'#82c8d1');ctx.fillStyle='#6caebc';ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(14,-7);ctx.lineTo(14,7);ctx.closePath();ctx.fill();ellipse(-5,-1,1.4,1.4,'#343447');
+  }else if(kind==='mouse'){
+    ctx.strokeStyle='#897984';ctx.beginPath();ctx.moveTo(8,2);ctx.bezierCurveTo(14,4,17,13,10,13);ctx.stroke();
+    ellipse(1,1,10,6,'#a99ba7');ellipse(-7,-1,6,5,'#b6a8b6');
+    ellipse(-6,-6,3.6,3.6,'#a99ba7');ellipse(-6,-6,2,2,'#e4b5c3');
+    ellipse(-10,-2,1.2,1.2,'#343447');ellipse(-13,0,1.5,1.3,'#b97e92');
+  }else if(kind==='spider'){
+    for(const sign of [-1,1])for(let i=0;i<4;i++){
+      const x=-6+i*4;ctx.strokeStyle='#65566e';ctx.beginPath();ctx.moveTo(x,sign*3);ctx.lineTo(x-3+i*2,sign*9);ctx.lineTo(x-6+i*4,sign*13);ctx.stroke();
+    }
+    ellipse(3,0,7,6,'#85778f');ellipse(-5,0,4.8,4.5,'#65566e');
+    ellipse(-7,-2,1,1,'#f3e8ff');ellipse(-7,2,1,1,'#f3e8ff');
   }else if(kind==='treat'){
     ellipse(-1,0,9,4.2,'#d7aa75');ctx.fillStyle='#b68151';ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(13,-5);ctx.lineTo(13,5);ctx.closePath();ctx.fill();
     line(-5,-2,4,2,'#b98c61');ellipse(-6,-.5,1.15,1.15,'#715442');
