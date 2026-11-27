@@ -4,7 +4,7 @@ export type LifeActivity='move'|'key'|'click'|'pet';
 export interface LifePose {
   phase:LifePhase; idleSeconds:number; sleep:number; drowsy:number; cps:number; typing:number;
   annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
-  thumpLift:number; thumpLash:number; impact:number; slamSerial:number;
+  thumpLift:number; thumpLash:number; impact:number; slamSerial:number; dreamTwitch:number;
 }
 export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean}
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -20,6 +20,9 @@ export class LifeMotionController {
   private sleep=0;
   private drowsy=0;
   private deepTime=0;
+  private nextDream=9;
+  private dreamElapsed=-1;
+  private dreamTwitch=0;
   private stamps:number[]=[];
   private typing=0;
   private annoyance=0;
@@ -39,6 +42,7 @@ export class LifeMotionController {
   }
   reset():void{
     this.idle=this.sleep=this.drowsy=this.deepTime=this.typing=this.annoyance=this.anger=0;
+    this.nextDream=9;this.dreamElapsed=-1;this.dreamTwitch=0;
     this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
   }
@@ -68,6 +72,10 @@ export class LifeMotionController {
     if(this.sleep>=.98&&wantsSleep)this.deepTime+=d;else this.deepTime=0;
     this.phase=wantsSleep?(into<.8?'doze':this.sleep<.98?'sleep-enter':this.deepTime>=8?'deep-sleep':'sleep'):
       this.sleep>.001||this.drowsy>.001?'wake':'awake';
+    if(this.phase==='deep-sleep'){
+      if(this.deepTime>=this.nextDream&&this.dreamElapsed<0){this.dreamElapsed=0;this.nextDream=this.deepTime+9+Math.random()*5;}
+      if(this.dreamElapsed>=0){this.dreamElapsed+=d;const u=this.dreamElapsed/.75;this.dreamTwitch=u>=1?0:Math.sin(u*Math.PI)*Math.sin(this.dreamElapsed*24);if(u>=1)this.dreamElapsed=-1;}
+    }else{this.dreamElapsed=-1;this.dreamTwitch=0;this.nextDream=9;}
     this.stamps=this.stamps.filter(t=>this.time-t<1);
     const cps=this.stamps.length;this.typing=approach(this.typing,clamp(cps/7.5),9,d);
     if(wantsSleep){this.clearEmotion();}
@@ -92,7 +100,7 @@ export class LifeMotionController {
     this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
     return this.sample();
   }
-  sample():LifePose{return {phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial};}
+  sample():LifePose{return {phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
   seekIdleForPreview(secondsAfterDelay=0):void{this.reset();this.idle=(Number.isFinite(this.delay)?this.delay:28)+secondsAfterDelay;}
 }
@@ -100,6 +108,7 @@ export const LIFE_PREVIEWS=[
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
   {id:'sleep-enter',name:'準備入睡',detail:'頭部、四肢及尾巴逐漸收攏'},
   {id:'deep-sleep',name:'熟睡',detail:'低幅呼吸、完整伏睡姿態'},
+  {id:'sleep-twitch',name:'睡夢抽動',detail:'熟睡中短暫抽動前爪，保持睡姿'},
   {id:'wake',name:'喚醒',detail:'從睡姿平滑抬頭、睜眼'},
   {id:'wake-grump',name:'起床氣',detail:'熟睡被明確輸入打斷後飛機耳'},
   {id:'typing-fast',name:'快速打字',detail:'敲擊及尾巴隨按鍵頻率加速'},
@@ -115,9 +124,10 @@ export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'slee
   if(id==='doze'){c.seekIdleForPreview();return 30;}
   if(id==='sleep-enter'){c.seekIdleForPreview();return 115;}
   if(id==='sleep'){c.seekIdleForPreview(5);return 180;}
-  if(id==='deep-sleep'||id==='wake'||id==='wake-grump'){
+  if(id==='deep-sleep'||id==='sleep-twitch'||id==='wake'||id==='wake-grump'){
     c.seekIdleForPreview(5);advance(600);
     if(id==='deep-sleep')return 45;
+    if(id==='sleep-twitch'){while(c.sample().dreamTwitch===0)advance(1);return 13;}
     c.activity(id==='wake'?'move':'click');return id==='wake'?8:18;
   }
   if(id==='typing-fast'){for(let i=0;i<7;i++){c.keyStroke();advance(8);}return 10;}

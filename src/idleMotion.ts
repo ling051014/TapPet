@@ -8,34 +8,84 @@ export const IDLE_MOTIONS = [
   {id:'stretch',name:'伸懶腰',detail:'軀幹與雙前爪連續伸展',duration:2.4,frames:65},
   {id:'lick',name:'舔爪',detail:'低頭抬爪、舌頭與爪同步',duration:3.2,frames:75},
   {id:'yawn',name:'打哈欠',detail:'抬頭、閉眼、張嘴再放鬆',duration:1.9,frames:52},
+  {id:'groom-face',name:'洗臉',detail:'舔爪後以同一前爪拂過臉頰',duration:3.2,frames:92},
+  {id:'groom-body',name:'理毛',detail:'低頭側轉，舌頭靠近胸側毛皮',duration:2.7,frames:78},
+  {id:'fur-shake',name:'抖身／甩毛',detail:'頭、軀幹和尾巴依序抖動',duration:1.05,frames:30},
+  {id:'tail-play',name:'玩尾巴',detail:'尾巴靠近、前爪輕拍再收回',duration:2.8,frames:90},
+  {id:'side-eye',name:'偷瞄／斜眼',detail:'眼睛先轉向側方，頭部稍後跟上',duration:1.6,frames:48},
+  {id:'bored',name:'無聊',detail:'頭部放低、眼神散移，恢復待機',duration:2.5,frames:75},
+  {id:'slack-off',name:'偷懶／摸魚',detail:'鬆肩收爪、短暫趴低',duration:2.7,frames:80},
+  {id:'seek-petting',name:'主動討摸',detail:'抬頭、伸爪，沒有回應就放下',duration:2.5,frames:75},
+  {id:'loaf',name:'香箱坐姿',detail:'雙前爪收在胸腹下方',duration:3.1,frames:92},
+  {id:'sneeze',name:'小噴嚏',detail:'短暫閉眼、頭部前後彈動',duration:0.92,frames:27},
+  {id:'shy',name:'害羞',detail:'避開視線、臉頰微紅',duration:1.7,frames:51},
+  {id:'blush',name:'臉紅',detail:'雙頰暖色逐漸浮現及淡出',duration:1.8,frames:54},
+  {id:'laugh',name:'大笑',detail:'張嘴、彎眼、肩膀有節奏起伏',duration:1.6,frames:48},
+  {id:'smug',name:'得意／壞笑',detail:'嘴角微揚、瞇眼側頭',duration:1.6,frames:48},
+  {id:'confused',name:'疑惑',detail:'歪頭、張望與問號',duration:1.7,frames:51},
+  {id:'rub-cursor',name:'蹭游標',detail:'朝最近觸碰側傾、閉眼、回正',duration:2,frames:60},
+  {id:'purr',name:'呼嚕',detail:'愉悅閉眼、身體微震及呼嚕音效',duration:2.6,frames:78},
+  {id:'firefly-chase',name:'追螢火蟲',detail:'追視螢火蟲、蓄力、出爪',duration:5,frames:180},
+  {id:'light-chase',name:'追光點',detail:'追視游移光點並嘗試捕捉',duration:5,frames:180},
+  {id:'prey-play',name:'追逐小魚',detail:'觀察虛擬魚、蓄力及出爪',duration:5,frames:180},
 ] as const;
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
-type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null};
+type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
+export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null;
+export type PlayTarget='firefly'|'light'|'fish'|null;
+export type IdleGlyph='question'|'heart'|'sneeze'|'star'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
   stretch:number; lickReach:number; lickCycle:number; yawn:number; blink:number;
   headRoll:number; headPitch:number; headYaw:number; gazeX:number; gazeWeight:number;
   earLeft:number; earRight:number; tailSway:number;
+  lean:number; lift:number; tuck:number; pawReach:number; pawTarget:'face'|'tail'|'beg'|'play'|null;
+  pawX:number; pawY:number; gazeY:number; mouthOpen:number; smile:number; blush:number; purr:number;
+  tailNear:number; glyph:IdleGlyph; glyphAlpha:number;
+  playPhase:PlayPhase; playTarget:PlayTarget; playX:number; playY:number; playAlpha:number;
 };
 export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
   id:null,progress:0,exiting:false,weight:0,stretch:0,lickReach:0,lickCycle:0,yawn:0,blink:0,
   headRoll:0,headPitch:0,headYaw:0,gazeX:0,gazeWeight:0,earLeft:0,earRight:0,tailSway:0,
+  lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,mouthOpen:0,smile:0,blush:0,purr:0,
+  tailNear:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
 });
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
+const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play';
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake']);
+const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
   private clip:Clip|null=null;
   private cooldown=4.5;
   private autonomous=true;
+  private quiet=0;
+  private pending:{id:IdleMotionId;ttl:number;side:-1|1}|null=null;
+  private previousSocial:string|null=null;
+  private previousLife='awake';
   constructor(private readonly random:()=>number=Math.random){}
   get active():boolean{return this.clip!==null;}
-  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;}
-  play(id:IdleMotionId,side:-1|1=1):void{this.clip={id,side,elapsed:0,release:null};}
+  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;this.quiet=0;this.pending=null;this.previousSocial=null;this.previousLife='awake';}
+  play(id:IdleMotionId,side:-1|1=1,miss=false):void{this.clip={id,side,elapsed:0,release:null,miss};}
+  queue(id:IdleMotionId,side:-1|1=1):void{if(this.autonomous)this.pending={id,side,ttl:10};}
+  observeContext(social:string|null,life:string,side:-1|1=1):void{
+    if(!this.autonomous)return;
+    if(social!==this.previousSocial){
+      if(social==='nose-boop')this.queue('sneeze',side);
+      else if(social==='tail-poke')this.queue('side-eye',side);
+      else if(social==='happy'||social==='chin-scratch'||social==='knead'){
+        const choices=['blush','shy','rub-cursor','purr','laugh'] as const;
+        this.queue(choices[Math.min(choices.length-1,Math.floor(this.random()*choices.length))],side);
+      }
+    }
+    if(this.previousLife==='wake'&&life==='awake'&&!this.pending)this.queue('fur-shake',side);
+    this.previousSocial=social;this.previousLife=life;
+  }
   interrupt(immediate=false):void{
     this.cooldown=Math.max(this.cooldown,4.5);
-    if(immediate)this.clip=null;
+    if(immediate){this.clip=null;this.pending=null;}
     else if(this.clip&&this.clip.release===null)this.clip.release=0;
   }
   // 同步的渲染器重建可能呼叫 wake/clear；只保護這段設定操作，不能跨 async 或隱私閘門。
@@ -45,20 +95,27 @@ export class IdleMotionController {
   }
   step(dt:number,blocked:boolean):Readonly<IdleMotionPose>{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));
-    if(blocked)this.interrupt();
+    if(blocked){this.quiet=0;this.interrupt();}else this.quiet+=d;
+    if(this.pending){this.pending.ttl-=d;if(this.pending.ttl<=0)this.pending=null;}
     if(this.clip){
       if(this.clip.release!==null){
         this.clip.release+=d;
         if(this.clip.release>=.24)this.clip=null;
       }else{
         this.clip.elapsed+=d;
-        if(this.clip.elapsed>=definition(this.clip.id).duration){this.clip=null;this.cooldown=3.8+this.random()*4.5;}
+        if(this.clip.elapsed>=definition(this.clip.id).duration){
+          const finished=this.clip;this.clip=null;this.cooldown=3.8+this.random()*4.5;
+          if(this.autonomous&&!this.pending&&finished.id==='lick'){this.queue('groom-face');this.cooldown=.15;}
+          if(this.autonomous&&!this.pending&&isPlay(finished.id)){this.queue(finished.miss?'confused':'smug');this.cooldown=.15;}
+        }
       }
     }else if(!blocked&&this.autonomous){
       this.cooldown-=d;
-      if(this.cooldown<=0){
-        const index=Math.min(IDLE_MOTIONS.length-1,Math.max(0,Math.floor(this.random()*IDLE_MOTIONS.length)));
-        this.play(IDLE_MOTIONS[index].id,this.random()<.5?-1:1);
+      if(this.pending&&this.quiet>=.3){const next=this.pending;this.pending=null;this.play(next.id,next.side);}
+      else if(this.cooldown<=0){
+        const pool=IDLE_MOTIONS.filter(x=>!CONTEXT_ONLY.has(x.id)&&(!LONG_IDLE.has(x.id)||this.quiet>=10));
+        const index=Math.min(pool.length-1,Math.max(0,Math.floor(this.random()*pool.length)));
+        const id=pool[index].id;this.play(id,isPlay(id)?1:this.random()<.5?-1:1,isPlay(id)&&this.random()<.3);
       }
     }
     return this.sample();
@@ -80,6 +137,54 @@ export class IdleMotionController {
       case 'lick':p.lickReach=env;p.lickCycle=(1+Math.sin(c.elapsed*1000/140))*.5;p.headPitch=(.34+(p.lickCycle*2-1)*.09)*env;p.headRoll=-.12*env;p.blink=env;break;
       case 'yawn':p.yawn=arc;p.headPitch=-.30*arc;p.blink=arc;break;
     }
+    const t=c.elapsed,wave=Math.sin(t*Math.PI*2);
+    switch(c.id){
+      case 'groom-face':p.pawTarget='face';p.pawReach=env;p.pawX=.32+.07*Math.sin(t*7);p.pawY=.18+.29*Math.sin(t*7);p.headRoll=-.11*env;p.blink=.9*env;p.lickReach=env*(1-smooth(.22,.36,u));p.lickCycle=(1+Math.sin(t*9))*.5;break;
+      case 'groom-body':p.headYaw=.36*c.side*env;p.headPitch=.45*env;p.headRoll=.22*c.side*env;p.mouthOpen=(.20+.18*Math.sin(t*9))*env;p.blink=.62*env;p.lean=c.side*.25*env;break;
+      case 'fur-shake':p.headRoll=Math.sin(t*34)*.17*env;p.headYaw=Math.sin(t*34-.7)*.16*env;p.lean=Math.sin(t*34-1.1)*.17*env;p.tailSway=2.2*env;p.earLeft=.12*Math.sin(t*34)*env;p.earRight=-p.earLeft;break;
+      case 'tail-play':p.tailNear=env;p.pawTarget='tail';p.pawReach=env*(.45+.55*Math.max(0,Math.sin(t*7)));p.headYaw=.3*env;p.gazeX=.95;p.gazeY=.65;p.gazeWeight=env;p.tailSway=1.1*env;break;
+      case 'side-eye':p.gazeX=c.side*.95;p.gazeWeight=arc;p.headYaw=c.side*.16*smooth(.25,.52,u)*(1-smooth(.72,1,u))*release;p.blink=.24*env;break;
+      case 'bored':p.headPitch=.19*env;p.blink=.52*env;p.gazeX=-.65*c.side;p.gazeWeight=env;p.lift=-.38*env;break;
+      case 'slack-off':p.headPitch=.22*env;p.lift=-.7*env;p.tuck=.55*env;p.blink=.38*env;break;
+      case 'seek-petting':p.headPitch=-.2*env;p.lift=.2*env;p.pawTarget='beg';p.pawReach=env*(.65+.2*wave);p.glyph='heart';p.glyphAlpha=env*.7;break;
+      case 'loaf':p.tuck=env;p.lift=-.20*env;p.blink=.28*env;break;
+      case 'sneeze':{const a=Math.sin(Math.PI*u);p.headPitch=.38*a*Math.sin(t*12)*release;p.headRoll=.11*a*release;p.blink=arc;p.mouthOpen=arc*.55;p.glyph='sneeze';p.glyphAlpha=arc;break;}
+      case 'shy':p.headYaw=c.side*.28*env;p.gazeX=c.side*.8;p.gazeWeight=env;p.blink=.58*env;p.blush=.8*env;p.tuck=.35*env;break;
+      case 'blush':p.blush=env;p.smile=.55*env;p.blink=.35*env;break;
+      case 'laugh':p.mouthOpen=env*(.55+.28*Math.sin(t*19));p.blink=.9*env;p.lift=.32*Math.sin(t*19)*env;p.blush=.7*env;p.smile=env;break;
+      case 'smug':p.smile=env;p.blink=.46*env;p.headRoll=c.side*.16*env;p.gazeX=c.side*.45;p.gazeWeight=env;break;
+      case 'confused':p.headRoll=c.side*.24*env;p.gazeX=Math.sin(t*4)*.65;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env;break;
+      case 'rub-cursor':p.lean=c.side*.6*env;p.headRoll=c.side*.17*env;p.blink=.88*env;p.purr=.8*env;break;
+      case 'purr':p.purr=env;p.blink=.83*env;p.lift=.035*Math.sin(t*22)*env;p.blush=.55*env;break;
+      case 'firefly-chase':case 'light-chase':case 'prey-play':{
+        const q=smooth(.35,1.2,t),aim=smooth(1.1,1.8,t)*(1-smooth(2.55,3.15,t));
+        const wiggle=smooth(1.8,2.05,t)*(1-smooth(2.4,2.65,t));
+        const reach=smooth(2.55,2.95,t)*(1-smooth(3.15,3.75,t))*release;
+        const result=smooth(3.2,3.5,t)*(1-smooth(4.25,4.8,t))*release;
+        p.playTarget=c.id==='firefly-chase'?'firefly':c.id==='light-chase'?'light':'fish';
+        p.playPhase=t<1.2?'watch':t<1.8?'aim':t<2.55?'wiggle':t<3.2?'pounce':t<4.35?(c.miss?'miss':'hit'):'return';
+        p.playX=c.side*(.75+.20*Math.sin(t*4)*(1-q)+ (c.miss?1.0*smooth(2.65,3.1,t):0));
+        p.playY=.15+.24*Math.sin(t*5)*(1-q);
+        p.playAlpha=smooth(0,.35,t)*(1-smooth(c.miss?3.6:3.12,c.miss?4.5:3.55,t))*release;
+        p.gazeX=c.side*.90;p.gazeY=.48;p.gazeWeight=Math.max(env,p.playAlpha);p.headYaw=c.side*.18*env;p.headPitch=.13*aim*release;p.lean=(c.side*.14*aim+Math.sin(t*18)*.23*wiggle)*release;p.lift=(-.33*aim+.30*reach)*release;
+        p.tailSway=(.8*aim+1.2*wiggle)*release;p.pawTarget='play';p.pawReach=reach;p.pawX=.75*c.side;p.pawY=.15;
+        p.glyph=c.miss?'question':'star';p.glyphAlpha=result;p.smile=c.miss?0:result;p.headRoll=c.miss?c.side*.13*result:0;
+        break;}
+    }
     return p;
   }
+}
+
+/** 捕獵的各階段由同一條完整玩耍時間軸取樣，不是六個獨立排程。 */
+export const PLAY_PREVIEWS=[
+  {id:'firefly-watch',name:'觀察螢火蟲',detail:'出現發光目標、注視移動光點',frames:50,miss:false},
+  {id:'hunt-aim',name:'捕獵瞄準',detail:'壓低頭部並鎖定虛擬目標',frames:90,miss:false},
+  {id:'hunt-wiggle',name:'扭屁股蓄力',detail:'軀幹與尾巴左右蓄力',frames:132,miss:false},
+  {id:'hunt-pounce',name:'出爪撲抓',detail:'前爪伸向可達的虛擬目標',frames:180,miss:false},
+  {id:'hunt-hit',name:'捕捉成功',detail:'目標消散、得意與星光',frames:216,miss:false},
+  {id:'hunt-miss',name:'捕捉落空',detail:'目標飛離、疑惑並收爪',frames:216,miss:true},
+] as const;
+export type PlayPreviewId=typeof PLAY_PREVIEWS[number]['id'];
+export function preparePlayPreview(c:IdleMotionController,id:PlayPreviewId):number{
+  const def=PLAY_PREVIEWS.find(x=>x.id===id)!;c.play('firefly-chase',1,def.miss);return def.frames;
 }

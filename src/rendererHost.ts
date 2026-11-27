@@ -6,7 +6,8 @@ import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
 import type { TapPetEngine3D, CollarColorId } from './catEngine3d';
 import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
-import {IdleMotionController} from './idleMotion';
+import {IdleMotionController,type IdleMotionId} from './idleMotion';
+import {KeyReactionController,MusicMotionController,type MusicMode} from './signalMotion';
 import {LifeMotionController} from './lifeMotion';
 import {SocialMotionController} from './socialMotion';
 import type { TailKeyMode } from './tailKeys';
@@ -19,6 +20,8 @@ export class RendererHost {
   private readonly idleMotion=new IdleMotionController();
   private readonly lifeMotion=new LifeMotionController();
   private readonly socialMotion=new SocialMotionController();
+  private readonly keyReaction=new KeyReactionController();
+  private readonly musicMotion=new MusicMotionController();
   private three: TapPetEngine3D | null = null;
   private surface: HTMLCanvasElement | null = null;
   private loading: Promise<TapPetEngine3D> | null = null;
@@ -44,7 +47,7 @@ export class RendererHost {
   private _privacy = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
-    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion});
+    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
     canvas.dataset.renderMode = '2d';
     window.addEventListener('resize', () => this.resize());
   }
@@ -53,6 +56,9 @@ export class RendererHost {
   getIdleMotionPose(){return this.idleMotion.sample();}
   getLifePose(){return this.lifeMotion.sample();}
   getSocialPose(){return this.socialMotion.sample();}
+  getMusicPose(){return this.musicMotion.sample();}
+  getKeyReactionPose(){return this.keyReaction.sample();}
+  playIdleAction(id:IdleMotionId):boolean{return this.current.playIdleAction(id);}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -103,7 +109,7 @@ export class RendererHost {
       Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
-        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion});
+        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
         const engine=this._privacy?create():this.idleMotion.preserveDuring(create);
         this.surface = surface;
         this.three = engine;
@@ -146,7 +152,7 @@ export class RendererHost {
         engine.resize();
         };
         if(this._privacy)configure();else this.idleMotion.preserveDuring(configure);
-        engine.syncLifePose();engine.syncSocialPose();
+        engine.syncLifePose();engine.syncSocialPose();engine.syncMotionPose();
         this.active = '3d';
         this.canvas.style.opacity = '0';
         if(this.surface) this.surface.style.visibility = 'visible';
@@ -170,7 +176,7 @@ export class RendererHost {
     this.original.setPrivacyMode(this._privacy);
     };
     if(this._privacy)configure2D();else this.idleMotion.preserveDuring(configure2D);
-    this.original.syncLifePose();this.original.syncSocialPose();
+    this.original.syncLifePose();this.original.syncSocialPose();this.original.syncMotionPose();
     if (this.running) this.original.start();
     this.schedule3DRelease();
     return this.active;
@@ -191,7 +197,8 @@ export class RendererHost {
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
   setCollar(color:CollarColorId):void { this.collar=color;this.original.setCollar(color);this.three?.setCollar(color); }
-  setHeadphones(active:boolean):void { this.headphones=active;this.three?.setHeadphones(active); }
+  setHeadphones(active:boolean):void {this.headphones=active;this.current.setHeadphones(active);}
+  setMusicMode(mode:MusicMode):void{this.current.setMusicMode(mode);}
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
     this.tailMode=mode;this.tailIds=[...ids];this.original.setTailKeyConfig(mode,ids);this.three?.setTailKeyConfig(mode,ids);
   }

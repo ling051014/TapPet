@@ -3,7 +3,8 @@
  * 新增已實作互動時，請在此登錄並於 TapPetEngine.renderStatePreview 補上對應模擬。
  * 圖片產生器會依清單長度計算排版，絕不寫死「六態」或「九態」。
  */
-import {IDLE_MOTIONS} from './idleMotion';
+import {IDLE_MOTIONS,PLAY_PREVIEWS} from './idleMotion';
+import {KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS} from './signalMotion';
 import {LIFE_PREVIEWS} from './lifeMotion';
 import {SOCIAL_PREVIEWS} from './socialMotion';
 export const PREVIEW_STATES = [
@@ -25,6 +26,9 @@ export const PREVIEW_STATES = [
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
   ...LIFE_PREVIEWS,
+  ...PLAY_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
+  ...KEY_REACTION_PREVIEWS,
+  ...MUSIC_PREVIEWS,
   ...SOCIAL_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
 ] as const;
 
