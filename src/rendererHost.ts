@@ -67,6 +67,9 @@ export class RendererHost {
   playIdleAction(id:IdleMotionId):boolean{return this.current.playIdleAction(id);}
   setCompanion(command:CompanionCommand):void{this.idleMotion.setCompanion(command);}
   getCompanionMode(){return this.idleMotion.companionMode;}
+  setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}
+  reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
+  clearAi():void{this.idleMotion.clearAi();}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -220,7 +223,7 @@ export class RendererHost {
     if(mode!==this.tailMode||normalized.length!==this.tailIds.length||normalized.some(id=>!this.tailIds.includes(id)))this.clearHeldInputs();
     this.tailMode=mode;this.tailIds=normalized;this.original.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
   }
-  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
+  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
   private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {

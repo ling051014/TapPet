@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
-assert.equal(ids.length,125);
+assert.equal(ids.length,132);
 const advance=(m,n,blocked=false)=>{for(let i=0;i<n;i++)m.step(1/60,blocked);};
 for(const def of IDLE_MOTIONS){
   assert(ids.includes(def.id));
@@ -114,7 +114,7 @@ for(const def of PROP_PREVIEWS){const a=new IdleMotionController(()=>.5),b=new I
 const food=new IdleMotionController(()=>.5);food.requestAction('feed-eat');advance(food,30);assert.equal(food.sample().id,'feed-eat');const seen=new Set();for(let i=0;i<330;i++){food.step(1/60,false);const p=food.sample();seen.add(p.propPhase);if(p.propPhase==='feed-hold')assert(Math.abs(p.pawReach-p.leftPawReach)<1e-9);}for(const phase of ['feed-offer','feed-hold','feed-eat','feed-burp'])assert(seen.has(phase));food.requestAction('feed-eat');advance(food,40);assert.equal(food.sample().id,'feed-full');
 const trouble=new IdleMotionController(()=>.5);trouble.play('object-push');advance(trouble,140);trouble.interrupt();advance(trouble,30,true);advance(trouble,40);assert.equal(trouble.sample().id,'caught');advance(trouble,120);assert.equal(trouble.sample().id,'innocent');trouble.interrupt(true);assert.equal(trouble.sample().playAlpha,0);
 const awakeMusic=new LifeMotionController();awakeMusic.setSleepDelay(10);advanceLife(awakeMusic,2400,{...gate,keepAwake:true});assert.equal(awakeMusic.sample().phase,'awake');
-console.log('125 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
+console.log('132 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
 
 const tracker=new HeldInputTracker();
 tracker.keyDown(65);tracker.keyDown(65);tracker.keyDown(13);tracker.mouseDown('left');tracker.mouseDown('right');
@@ -193,3 +193,5 @@ for(let i=0;i<310;i++)session.step(.2,{...safe,available:false},0);
 assert.equal(session.step(.1,safe,0),'work-break');assert.equal(session.step(.1,safe,0),'water-reminder');
 const focusMotion=new IdleMotionController(()=>.5);focusMotion.setCompanion({mode:'focus',minutes:25,startedAt:Date.now()});advance(focusMotion,200);assert.equal(focusMotion.sample().id,null);advance(focusMotion,600);assert.equal(focusMotion.sample().id,null,'專注時不得自動抽選新動作');
 console.log('選配陪伴模式：真實時間專注、防窺閘門、匿名紀錄、親密里程碑、工作與飲水提醒通過');
+
+let aiNow=0;const ai=new AiActivity(()=>aiNow);assert(!ai.report({sessionId:'one',state:'working'}));ai.setEnabled(true);assert.equal(ai.report({sessionId:'one',state:'working'}),'changed');assert.equal(ai.step(false,false),null);assert.equal(ai.step(true,false),'ai-working');assert.equal(ai.report({sessionId:'one',state:'working'}),'heartbeat');assert.equal(ai.step(true,false),null);assert(ai.report({sessionId:'one',state:'waiting'}));assert.equal(ai.step(true,false),'ai-wait');assert(ai.report({sessionId:'one',state:'done'}));assert.equal(ai.step(true,false),'ai-done');assert(!ai.report({sessionId:'one',state:'done'}));assert.equal(normalizeAiEvent({sessionId:'a/b',state:'working'}),null);assert.equal(normalizeAiEvent({sessionId:'a',state:'working',prompt:'x'}),null);ai.report({sessionId:'a',state:'working'});ai.report({sessionId:'b',state:'working'});assert.equal(ai.step(true,false),'ai-working');aiNow+=6001;assert.equal(ai.step(true,false),'ai-multi');aiNow+=120001;assert.equal(ai.step(true,false),null);assert(!ai.active);ai.report({sessionId:'two',state:'working'});ai.step(true,true);assert(!ai.active);ai.setEnabled(false);assert(!ai.report({sessionId:'one',state:'working'}));

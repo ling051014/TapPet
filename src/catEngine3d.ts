@@ -1618,7 +1618,7 @@ export class TapPetEngine3D {
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);return capture();
@@ -2220,6 +2220,7 @@ export class TapPetEngine3D {
     const idleBlocked=this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0;
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
+    this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
     const pose=this.idleMotion.step(dt,idleBlocked);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);

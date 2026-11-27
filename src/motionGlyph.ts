@@ -1,5 +1,5 @@
 /** 兩種渲染器共用的小道具與粒子繪圖；所有素材皆為程序化形狀。 */
-export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump'|'gift'|'note'|'water'|'coffee'|'crown'|'clock'|'break-note';
+export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump'|'gift'|'note'|'water'|'coffee'|'crown'|'clock'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi';
 export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:number,y:number,size:number,alpha=1,rotation=0):void{
   if(alpha<=.001||size<=0)return;
   ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size/32,size/32);ctx.globalAlpha*=Math.max(0,Math.min(1,alpha));ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.7;
@@ -59,6 +59,12 @@ export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:
   }else if(kind==='break-note'){
     ctx.fillStyle='#fff7db';ctx.strokeStyle='#bca878';ctx.beginPath();ctx.roundRect(-14,-12,28,24,3);ctx.fill();ctx.stroke();
     ctx.fillStyle='#78654c';ctx.font='600 8px "Noto Sans TC","Microsoft JhengHei",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('休息一下',0,-1,25);
+  }else if(kind.startsWith('ai-')){
+    const ink=kind==='ai-error'?'#b95772':kind==='ai-done'?'#518c78':'#70628f';
+    ctx.fillStyle='#f4effc';ctx.strokeStyle=ink;ctx.beginPath();ctx.roundRect(-14,-10,28,20,3);ctx.fill();ctx.stroke();
+    ctx.fillStyle=ink;ctx.font='bold 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    const text=kind==='ai-work'?'AI…':kind==='ai-command'?'>_':kind==='ai-wait'?'AI ?':kind==='ai-done'?'AI ✓':kind==='ai-error'?'AI !':kind==='ai-stop'?'AI ■':'AI ×2+';
+    ctx.fillText(text,0,0,25);
   }else if(kind==='star'){
     ctx.fillStyle='#ffdd85';ctx.strokeStyle='#a57832';ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?5:13;const x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();
   }else if(kind==='heart'){

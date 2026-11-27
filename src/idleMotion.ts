@@ -1,5 +1,6 @@
 /** 共用自主動作時鐘與姿態通道。渲染器只能消費姿態，不自行抽選動作。 */
 import {CompanionSession,type CompanionCommand,type CompanionGate} from './companionSession';
+import {AiActivity} from './aiActivity';
 export const IDLE_MOTIONS = [
   {id:'head-tilt',name:'歪頭',detail:'頭部緩慢側傾再回正',duration:1.9,frames:57},
   {id:'ear-twitch',name:'抖耳',detail:'單耳短促擺動',duration:.46,frames:7},
@@ -46,6 +47,13 @@ export const IDLE_MOTIONS = [
   {id:'keyboard-occupy',name:'霸占鍵盤',detail:'休息提示後伏低身體並將雙爪放在虛擬鍵盤，真實鍵鼠可中斷',duration:3.4,frames:105},
   {id:'focus',name:'專注模式',detail:'手動啟動計時後低幅動作，減少自主擾動',duration:2.8,frames:84},
   {id:'focus-complete',name:'專注完成',detail:'計時到期後星光與輕快慶祝，再回到待機',duration:3,frames:92},
+  {id:'ai-working',name:'AI 工作中',detail:'虛擬鍵盤上交替敲擊及工作圖示',duration:3.2,frames:94},
+  {id:'ai-command',name:'AI 執行指令',detail:'短促虛擬按鍵與終端圖示，不執行命令',duration:1.7,frames:51},
+  {id:'ai-wait',name:'AI 等待確認',detail:'歪頭抬爪與等待提示',duration:2.8,frames:84},
+  {id:'ai-done',name:'AI 完成',detail:'星光、打勾與雀躍',duration:2.5,frames:75},
+  {id:'ai-error',name:'AI 失敗',detail:'疑惑及錯誤圖示，不引發生氣',duration:2.2,frames:66},
+  {id:'ai-interrupt',name:'AI 中斷',detail:'收爪與停止圖示',duration:1.8,frames:54},
+  {id:'ai-multi',name:'多 AI 會話',detail:'多個本機會話共用一個動作排程',duration:2.8,frames:84},
 ] as const;
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
 type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
@@ -53,7 +61,7 @@ export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null
 export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|'gift'|'note'|'water'|'coffee'|null;
 export function isHeldProp(kind:PlayTarget):boolean{return kind==='treat'||kind==='gift'||kind==='note'||kind==='water'||kind==='coffee';}
 export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'gift'|'pet-note'|'water-reminder'|'coffee'|'return'|null;
-export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'break-note'|null;
+export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
   stretch:number; lickReach:number; lickCycle:number; yawn:number; blink:number;
@@ -76,7 +84,7 @@ const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
-const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete']);
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi']);
 const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
@@ -89,6 +97,17 @@ export class IdleMotionController {
   private previousSocial:string|null=null;
   private previousLife='awake';
   private readonly companion=new CompanionSession();
+  private readonly ai=new AiActivity();
+  setAiEnabled(enabled:boolean){this.ai.setEnabled(enabled);if(!enabled)this.cancelAiMotion();}
+  reportAi(raw:unknown):boolean{const result=this.ai.report(raw);if(result==='changed')this.cancelAiMotion();return result!==null;}
+  clearAi(){this.ai.clear();this.cancelAiMotion();}
+  private cancelAiMotion(){if(this.pending?.id.startsWith('ai-'))this.pending=null;if(this.clip?.id.startsWith('ai-'))this.interrupt(true);}
+  observeAi(blocked:boolean,privacy:boolean){
+    if(!this.autonomous)return;
+    if(privacy){this.clearAi();return;}
+    const action=this.ai.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy);
+    if(action)this.queue(action,1,true);
+  }
   setCompanion(command:CompanionCommand):void{
     this.interrupt(true);this.companion.set(command);
     if(command.mode==='focus')this.queue('focus',1,true);
@@ -101,7 +120,7 @@ export class IdleMotionController {
   }
   constructor(private readonly random:()=>number=Math.random){}
   get active():boolean{return this.clip!==null;}
-  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;this.quiet=0;this.pending=null;this.previousSocial=null;this.previousLife='awake';this.feedCooldown=0;this.companion.reset();}
+  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;this.quiet=0;this.pending=null;this.previousSocial=null;this.previousLife='awake';this.feedCooldown=0;this.companion.reset();this.ai.clear();}
   play(id:IdleMotionId,side:-1|1=1,miss=false):void{this.clip={id,side,elapsed:0,release:null,miss};}
   queue(id:IdleMotionId,side:-1|1=1,manual=false):void{if(this.autonomous&&(!this.pending?.manual||manual))this.pending={id,side,ttl:10,manual};}
   /** 手動指令等待安全的四肢空檔；不攔截真實鍵鼠。冷卻僅存在本次執行。 */
@@ -235,6 +254,13 @@ export class IdleMotionController {
       case 'keyboard-occupy':p.glyph='clock';p.glyphAlpha=.85*env;p.pawTarget='keyboard';p.pawReach=p.leftPawReach=.94*env;p.lift=-.78*env;p.headPitch=.31*env;p.blink=.48*env;break;
       case 'focus':p.glyph='clock';p.glyphAlpha=.8*env;p.headPitch=.07*env;p.tuck=.2*env;p.blink=.18*env;break;
       case 'focus-complete':p.glyph='star';p.glyphAlpha=env;p.lift=(.22+.16*Math.max(0,Math.sin(t*9)))*env;p.smile=.9*env;p.blink=.45*env;p.tailSway=1.5*env;break;
+      case 'ai-working':p.glyph='ai-work';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=(.50+.50*Math.sin(t*10))*env;p.leftPawReach=(.50-.50*Math.sin(t*10))*env;p.gazeY=.75;p.gazeWeight=env;p.headPitch=.14*env;break;
+      case 'ai-command':p.glyph='ai-command';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=arc;p.headPitch=.18*Math.sin(t*8)*env;p.smile=.25*env;break;
+      case 'ai-wait':p.glyph='ai-wait';p.glyphAlpha=env;p.headRoll=.19*env;p.pawTarget='beg';p.pawReach=(.65+.20*wave)*env;p.gazeY=-.25;p.gazeWeight=env;break;
+      case 'ai-done':p.glyph='ai-done';p.glyphAlpha=env;p.smile=.9*env;p.blink=.6*env;p.lift=(.17+.18*Math.max(0,Math.sin(t*12)))*env;p.tailSway=1.3*env;break;
+      case 'ai-error':p.glyph='ai-error';p.glyphAlpha=env;p.headRoll=-.20*env;p.headYaw=.12*env;p.gazeX=-.6;p.gazeWeight=env;p.tuck=.4*env;break;
+      case 'ai-interrupt':p.glyph='ai-stop';p.glyphAlpha=env;p.tuck=.65*env;p.headPitch=.16*env;p.blink=.3*env;break;
+      case 'ai-multi':p.glyph='ai-multi';p.glyphAlpha=env;p.headYaw=.18*Math.sin(t*5)*env;p.gazeX=.65*Math.sin(t*5);p.gazeWeight=env;p.pawTarget='keyboard';p.pawReach=(.6+.4*wave)*env;p.leftPawReach=(.6-.4*wave)*env;break;
       case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':{
         // 手動陪伴：伸爪接物、捧起展示、降下並收爪，共用 clip 計時。
         const hold=smooth(.12,.27,u)*(1-smooth(.73,.91,u))*release;
