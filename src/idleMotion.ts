@@ -1,6 +1,7 @@
 /** 共用自主動作時鐘與姿態通道。渲染器只能消費姿態，不自行抽選動作。 */
 import {CompanionSession,type CompanionCommand,type CompanionGate} from './companionSession';
 import {AiActivity} from './aiActivity';
+import {ContextMotion,type CalendarHistory} from './contextMotion';
 export const IDLE_MOTIONS = [
   {id:'head-tilt',name:'歪頭',detail:'頭部緩慢側傾再回正',duration:1.9,frames:57},
   {id:'ear-twitch',name:'抖耳',detail:'單耳短促擺動',duration:.46,frames:7},
@@ -54,14 +55,27 @@ export const IDLE_MOTIONS = [
   {id:'ai-error',name:'AI 失敗',detail:'疑惑及錯誤圖示，不引發生氣',duration:2.2,frames:66},
   {id:'ai-interrupt',name:'AI 中斷',detail:'收爪與停止圖示',duration:1.8,frames:54},
   {id:'ai-multi',name:'多 AI 會話',detail:'多個本機會話共用一個動作排程',duration:2.8,frames:84},
+  {id:'greeting',name:'久別重逢',detail:'久未見面後主動抬頭揮爪、愛心問候',duration:2.8,frames:84},
+  {id:'sulk',name:'短暫生悶氣',detail:'選配久別情境，避視收爪，摸頭或時間到即恢復',duration:2.5,frames:75},
+  {id:'anniversary',name:'相識紀念日',detail:'自訂月日相符，捧禮物與微笑',duration:3.6,frames:120},
+  {id:'birthday',name:'生日慶祝',detail:'自訂月日相符，蛋糕、彩帶及雀躍',duration:3.4,frames:110},
+  {id:'christmas',name:'聖誕節',detail:'節日禮物與歡快表情',duration:3.6,frames:120},
+  {id:'halloween',name:'萬聖節',detail:'南瓜與俏皮側頭',duration:3.2,frames:100},
+  {id:'lunar-new-year',name:'春節',detail:'農曆正月初一，紅色燈籠與問候',duration:3.4,frames:108},
+  {id:'winter-curl',name:'冬季縮成一團',detail:'收爪、降低頭部及收攏尾巴',duration:4.5,frames:150},
+  {id:'late-night',name:'深夜提醒',detail:'設定的時間後出現月亮及犯睏表情',duration:3.1,frames:95},
+  {id:'self-type',name:'自主打字',detail:'交替敲虛擬鍵帽，無真實輸入事件',duration:3.6,frames:112},
+  {id:'snowfall',name:'飄雪',detail:'有界雪粒在舞台內下落、淡出',duration:6,frames:180},
+  {id:'low-battery',name:'低電量',detail:'可信低電量事件後收爪，降低自主活動頻率',duration:3.5,frames:110},
+  {id:'charging',name:'充電',detail:'可信插電事件後捧奶瓶補充能量',duration:3.5,frames:116},
 ] as const;
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
 type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
 export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null;
-export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|'gift'|'note'|'water'|'coffee'|null;
-export function isHeldProp(kind:PlayTarget):boolean{return kind==='treat'||kind==='gift'||kind==='note'||kind==='water'||kind==='coffee';}
+export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|'gift'|'note'|'water'|'coffee'|'milk'|null;
+export function isHeldProp(kind:PlayTarget):boolean{return kind==='treat'||kind==='gift'||kind==='note'||kind==='water'||kind==='coffee'||kind==='milk';}
 export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'gift'|'pet-note'|'water-reminder'|'coffee'|'return'|null;
-export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi'|null;
+export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi'|'cake'|'pumpkin'|'lantern'|'moon'|'battery'|'milk'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
   stretch:number; lickReach:number; lickCycle:number; yawn:number; blink:number;
@@ -72,19 +86,20 @@ export type IdleMotionPose = {
   tailNear:number; glyph:IdleGlyph; glyphAlpha:number;
   playPhase:PlayPhase; playTarget:PlayTarget; playX:number; playY:number; playAlpha:number;
   propPhase:PropPhase; leftPawReach:number; propGrip:number; propRotation:number; propScale:number;
+  virtualTap:'left'|'right'|null; snow:number;
 };
 export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
   id:null,progress:0,exiting:false,weight:0,stretch:0,lickReach:0,lickCycle:0,yawn:0,blink:0,
   headRoll:0,headPitch:0,headYaw:0,gazeX:0,gazeWeight:0,earLeft:0,earRight:0,tailSway:0,
   lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,groomTongue:0,mouthOpen:0,smile:0,blush:0,purr:0,
   tailNear:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
-  propPhase:null,leftPawReach:0,propGrip:0,propRotation:0,propScale:1,
+  propPhase:null,leftPawReach:0,propGrip:0,propRotation:0,propScale:1,virtualTap:null,snow:0,
 });
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
-const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi']);
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi','greeting','sulk','anniversary','birthday','christmas','halloween','lunar-new-year','winter-curl','late-night','self-type','snowfall','low-battery','charging']);
 const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
@@ -98,6 +113,15 @@ export class IdleMotionController {
   private previousLife='awake';
   private readonly companion=new CompanionSession();
   private readonly ai=new AiActivity();
+  private readonly context=new ContextMotion();
+  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void){this.context.configure(config,history,save);}
+  noteActivity(){this.context.noteActivity();}
+  setPowerEnabled(on:boolean){this.context.setPowerEnabled(on);}
+  reportPower(value:unknown){this.context.reportPower(value);}
+  observeEnvironment(blocked:boolean,privacy:boolean,idle:number){
+    if(!this.autonomous)return;
+    const next=this.context.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy,idle,this.companionMode==='companion');if(next)this.queue(next,1,true);
+  }
   setAiEnabled(enabled:boolean){this.ai.setEnabled(enabled);if(!enabled)this.cancelAiMotion();}
   reportAi(raw:unknown):boolean{const result=this.ai.report(raw);if(result==='changed')this.cancelAiMotion();return result!==null;}
   clearAi(){this.ai.clear();this.cancelAiMotion();}
@@ -171,7 +195,7 @@ export class IdleMotionController {
       }else{
         this.clip.elapsed+=d;
         if(this.clip.elapsed>=definition(this.clip.id).duration){
-          const finished=this.clip;this.clip=null;this.cooldown=3.8+this.random()*4.5;
+          const finished=this.clip;this.clip=null;this.cooldown=(3.8+this.random()*4.5)*(this.context.lowPower?2.5:1);
           if(this.autonomous&&!this.pending&&finished.id==='lick'){this.queue('groom-face');this.cooldown=.15;}
           if(this.autonomous&&!this.pending&&isPlay(finished.id)){this.queue(finished.miss?'confused':'smug');this.cooldown=.15;}
           if(finished.id==='feed-eat')this.feedCooldown=30;
@@ -254,13 +278,25 @@ export class IdleMotionController {
       case 'keyboard-occupy':p.glyph='clock';p.glyphAlpha=.85*env;p.pawTarget='keyboard';p.pawReach=p.leftPawReach=.94*env;p.lift=-.78*env;p.headPitch=.31*env;p.blink=.48*env;break;
       case 'focus':p.glyph='clock';p.glyphAlpha=.8*env;p.headPitch=.07*env;p.tuck=.2*env;p.blink=.18*env;break;
       case 'focus-complete':p.glyph='star';p.glyphAlpha=env;p.lift=(.22+.16*Math.max(0,Math.sin(t*9)))*env;p.smile=.9*env;p.blink=.45*env;p.tailSway=1.5*env;break;
-      case 'ai-working':p.glyph='ai-work';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=(.50+.50*Math.sin(t*10))*env;p.leftPawReach=(.50-.50*Math.sin(t*10))*env;p.gazeY=.75;p.gazeWeight=env;p.headPitch=.14*env;break;
-      case 'ai-command':p.glyph='ai-command';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=arc;p.headPitch=.18*Math.sin(t*8)*env;p.smile=.25*env;break;
+      case 'self-type':p.glyph='note';p.glyphAlpha=env*.65;p.pawTarget='keyboard';p.pawReach=(.5+.5*Math.sin(t*11))*env;p.leftPawReach=(.5-.5*Math.sin(t*11))*env;p.gazeY=.75;p.gazeWeight=env;p.headPitch=.14*env;p.virtualTap=env>.5?(Math.sin(t*11)>0?'right':'left'):null;break;
+      case 'greeting':p.glyph='heart';p.glyphAlpha=env;p.smile=env;p.pawTarget='beg';p.pawReach=(.6+.25*wave)*env;p.lift=.24*env;p.tailSway=1.5*env;break;
+      case 'sulk':p.headYaw=.34*c.side*env;p.gazeX=.9*c.side;p.gazeWeight=env;p.tuck=.7*env;p.tailNear=.55*env;p.blink=.45*env;break;
+      case 'anniversary':case 'christmas':p.playTarget='gift';p.playY=-.46;p.playAlpha=env;p.pawTarget='hold';p.pawReach=p.leftPawReach=env;p.propGrip=.7*env;p.smile=.8*env;p.glyph='heart';p.glyphAlpha=env;p.tailSway=env;break;
+      case 'birthday':p.glyph='cake';p.glyphAlpha=env;p.smile=env;p.lift=(.16+.18*Math.max(0,Math.sin(t*9)))*env;p.tailSway=1.5*env;p.pawTarget='beg';p.pawReach=.55*env;break;
+      case 'halloween':p.glyph='pumpkin';p.glyphAlpha=env;p.headRoll=.22*env;p.smile=.75*env;p.earLeft=.1*Math.sin(t*7)*env;p.gazeWeight=env;p.gazeX=.6;break;
+      case 'lunar-new-year':p.glyph='lantern';p.glyphAlpha=env;p.smile=.9*env;p.pawTarget='beg';p.pawReach=p.leftPawReach=.65*env;p.lift=.15*env;p.headPitch=.10*Math.sin(t*8)*env;break;
+      case 'winter-curl':p.tuck=.95*env;p.tailNear=.9*env;p.lift=-.72*env;p.headPitch=.28*env;p.blink=.75*env;break;
+      case 'late-night':p.glyph='moon';p.glyphAlpha=env;p.yawn=.65*arc;p.blink=.7*env;p.headPitch=.16*env;p.tuck=.35*env;break;
+      case 'snowfall':p.snow=env;p.gazeWeight=env;p.gazeY=-.8;p.gazeX=.5*Math.sin(t*3);p.headPitch=-.14*env;p.pawTarget='beg';p.pawReach=.45*Math.max(0,Math.sin(t*5))*env;break;
+      case 'low-battery':p.glyph='battery';p.glyphAlpha=env;p.headPitch=.23*env;p.lift=-.5*env;p.blink=.6*env;p.tuck=.6*env;break;
+      case 'charging':p.playTarget='milk';p.playY=-.32;p.playAlpha=env;p.pawTarget='hold';p.pawReach=p.leftPawReach=env;p.propGrip=.75*env;p.mouthOpen=.2*Math.max(0,Math.sin(t*10))*env;p.smile=.65*env;p.glyph='heart';p.glyphAlpha=.6*env;break;
+      case 'ai-working':p.virtualTap=env>.5?(Math.sin(t*10)>0?'right':'left'):null;p.glyph='ai-work';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=(.50+.50*Math.sin(t*10))*env;p.leftPawReach=(.50-.50*Math.sin(t*10))*env;p.gazeY=.75;p.gazeWeight=env;p.headPitch=.14*env;break;
+      case 'ai-command':p.virtualTap=env>.5?'right':null;p.glyph='ai-command';p.glyphAlpha=env;p.pawTarget='keyboard';p.pawReach=arc;p.headPitch=.18*Math.sin(t*8)*env;p.smile=.25*env;break;
       case 'ai-wait':p.glyph='ai-wait';p.glyphAlpha=env;p.headRoll=.19*env;p.pawTarget='beg';p.pawReach=(.65+.20*wave)*env;p.gazeY=-.25;p.gazeWeight=env;break;
       case 'ai-done':p.glyph='ai-done';p.glyphAlpha=env;p.smile=.9*env;p.blink=.6*env;p.lift=(.17+.18*Math.max(0,Math.sin(t*12)))*env;p.tailSway=1.3*env;break;
       case 'ai-error':p.glyph='ai-error';p.glyphAlpha=env;p.headRoll=-.20*env;p.headYaw=.12*env;p.gazeX=-.6;p.gazeWeight=env;p.tuck=.4*env;break;
       case 'ai-interrupt':p.glyph='ai-stop';p.glyphAlpha=env;p.tuck=.65*env;p.headPitch=.16*env;p.blink=.3*env;break;
-      case 'ai-multi':p.glyph='ai-multi';p.glyphAlpha=env;p.headYaw=.18*Math.sin(t*5)*env;p.gazeX=.65*Math.sin(t*5);p.gazeWeight=env;p.pawTarget='keyboard';p.pawReach=(.6+.4*wave)*env;p.leftPawReach=(.6-.4*wave)*env;break;
+      case 'ai-multi':p.virtualTap=env>.5?(wave>0?'right':'left'):null;p.glyph='ai-multi';p.glyphAlpha=env;p.headYaw=.18*Math.sin(t*5)*env;p.gazeX=.65*Math.sin(t*5);p.gazeWeight=env;p.pawTarget='keyboard';p.pawReach=(.6+.4*wave)*env;p.leftPawReach=(.6-.4*wave)*env;break;
       case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':{
         // 手動陪伴：伸爪接物、捧起展示、降下並收爪，共用 clip 計時。
         const hold=smooth(.12,.27,u)*(1-smooth(.73,.91,u))*release;

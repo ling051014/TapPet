@@ -13,6 +13,7 @@ import { InteractionBehavior } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {prepareInputPreview} from './inputScenarios';
+import {snowParticle} from './contextMotion';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph,type MotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
@@ -1044,7 +1045,7 @@ export class TapPetEngine3D {
     this.angerSprite.renderOrder = 45;
     this.angerSprite.visible = false;
     this.scene.add(this.angerSprite);
-    for(let i=0;i<4;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
+    for(let i=0;i<16;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
 
     this.resize();
   }
@@ -1618,7 +1619,7 @@ export class TapPetEngine3D {
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);return capture();
@@ -2107,6 +2108,7 @@ export class TapPetEngine3D {
     const size=p.playTarget==='note'?.57:p.playTarget==='gift'?.42:p.playTarget==='water'||p.playTarget==='coffee'?.39:p.playTarget==='cup'?.42:p.playTarget==='fish'?.39:p.playTarget==='treat'?.27:.32;
     draw(0,p.playTarget,p.playAlpha,prop,size*p.propScale,p.propRotation);
     draw(1,p.glyph,p.glyphAlpha,h.clone().add(new THREE.Vector3(.68,.45,.12)),p.glyph==='break-note'?.56:.32);
+    for(let i=0;i<12;i++){const s=snowParticle(i,p.progress);draw(4+i,p.snow>.001?'snow-flake':null,p.snow*s.alpha,h.clone().add(new THREE.Vector3((s.x-.5)*3.5,(.5-s.y)*3.2,1.0)),.11*s.size);}
     draw(2,k.glyph,k.alpha,h.clone().add(new THREE.Vector3(-.65,.40-k.offset*.009,.14)),.34);
     const impact=this.tailCurve.points[this.tailCurve.points.length-1];
     draw(3,'thump',this.tailHeld.size?0:this.lifePose.impact,impact.clone().add(new THREE.Vector3(0,.08,.06)),.45*(1.1-.25*this.lifePose.impact));
@@ -2221,6 +2223,7 @@ export class TapPetEngine3D {
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0;
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
+    this.idleMotion.observeEnvironment(idleBlocked||this.gameActive,this.privacyMode,this.lifePose.idleSeconds);
     const pose=this.idleMotion.step(dt,idleBlocked);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);
@@ -2229,7 +2232,8 @@ export class TapPetEngine3D {
 
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
-    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose,updateGeometry);
+    const tap=pose.virtualTap,virtualId=tap?((tap==='left')===(this.desk.getOrientation()==='cat')?'l':'a'):null;
+    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose,updateGeometry,this.privacyMode?null:virtualId);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
     const mousing = this.isMousing()&&((this.socialPose.knead<.015&&pose.pawReach<.015&&Math.abs(this.musicPose.paw)<.015)||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);

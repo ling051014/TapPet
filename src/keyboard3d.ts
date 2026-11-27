@@ -935,6 +935,7 @@ export class KeyboardAndMouse3D {
     deskHopY: number,
     privacyAlpha: number,
     syncVisuals=true,
+    virtualKey:string|null=null,
   ): void {
     this.deskGroup.position.y = deskHopY;
     const breathing=isKeyboardBreathing(this.keyboardColors);
@@ -946,17 +947,18 @@ export class KeyboardAndMouse3D {
     const totalUnits=getKeyboardLayout(this.layoutId).totalUnits;
 
     for (const k of this.keys.values()) {
+      const down=k.down||k.spec.id===virtualKey;
       // Settled non-RGB caps already match the GPU atlas and matrix.
-      if(!breathing&&!k.down&&k.depth===0&&k.glow===0&&k.batchDepth===0&&!k.batchActive&&!k.breatheGlowMesh?.visible)continue;
-      const targetDepth = k.down ? 0.032 : 0;
-      k.depth += (targetDepth - k.depth) * approach(k.down ? 62 : 24, dt);
-      k.glow += ((k.down ? 1 : 0) - k.glow) * approach(k.down ? 44 : 6.5, dt);
+      if(!breathing&&!down&&k.depth===0&&k.glow===0&&k.batchDepth===0&&!k.batchActive&&!k.breatheGlowMesh?.visible)continue;
+      const targetDepth = down ? 0.032 : 0;
+      k.depth += (targetDepth - k.depth) * approach(down ? 62 : 24, dt);
+      k.glow += ((down ? 1 : 0) - k.glow) * approach(down ? 44 : 6.5, dt);
       if(Math.abs(targetDepth-k.depth)<.00001)k.depth=targetDepth;
-      if(!k.down&&k.glow<.0001)k.glow=0;
+      if(!down&&k.glow<.0001)k.glow=0;
       if(!syncVisuals)continue;
       k.holder.position.y = this.boardH + 0.008 - k.depth;
       // Replace the actual surface color instead of multiplying the old tinted texture.
-      const active=k.down||k.glow>.14;
+      const active=down||k.glow>.14;
       const map=active?k.pressedMap:k.idleMap;
       if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
       const lit=breathing;

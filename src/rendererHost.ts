@@ -11,6 +11,7 @@ import {IdleMotionController,type IdleMotionId} from './idleMotion';
 import {KeyReactionController,MusicMotionController,type MusicMode} from './signalMotion';
 import {LifeMotionController} from './lifeMotion';
 import type {CompanionCommand} from './companionSession';
+import type {CalendarHistory} from './contextMotion';
 import {SocialMotionController} from './socialMotion';
 import type { TailKeyMode } from './tailKeys';
 
@@ -70,6 +71,9 @@ export class RendererHost {
   setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}
   reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
   clearAi():void{this.idleMotion.clearAi();}
+  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void){this.idleMotion.configureCalendar(config,history,save);}
+  setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
+  reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -227,7 +231,7 @@ export class RendererHost {
   private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {
-    if(!this._privacy&&resolveKeyByVk(vk,this.layout))this.heldInputs.keyDown(vk);
+    if(!this._privacy&&resolveKeyByVk(vk,this.layout)){this.heldInputs.keyDown(vk);if(!repeat)this.idleMotion.noteActivity();}
     this.socialMotion.cancelTap();this.socialMotion.cancelHeadTap();this.current.onKeyDown(vk,repeat,imeZhuyin);
   }
   onKeyUp(vk:number):void {this.heldInputs.keyUp(vk);this.current.onKeyUp(vk);}
@@ -241,7 +245,7 @@ export class RendererHost {
   /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
   onLocalPetTap():void {this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
   cancelPetTap():void {this.socialMotion.finishPointer();}
-  onMouseDown(button:string):void {this.heldInputs.mouseDown(button);if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
+  onMouseDown(button:string):void {if(!this._privacy)this.idleMotion.noteActivity();this.heldInputs.mouseDown(button);if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
   onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
   onMouseWheel():void {this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
