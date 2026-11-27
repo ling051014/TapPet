@@ -15,7 +15,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
-import {isSpatialId,spatialPreview} from './spatialMotion.js';
+import {isSpatialId,spatialPreview,type SpatialSample} from './spatialMotion.js';
 import {drawSpatial2d} from './spatialView2d';
 import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionPose,type IdleMotionId} from './idleMotion';
@@ -571,6 +571,9 @@ export class TapPetEngine {
    * 每個預覽使用新實例；只模擬正式支援的鍵盤、滑鼠及撫摸事件。
    * 型別由 src/previewStates.ts 衍生，新狀態未補對應行為會編譯失敗。
    */
+  public renderSpatialDemo(sample:SpatialSample):void{
+    this.ctx.save();this.ctx.setTransform(1,0,0,1,0,0);drawSpatial2d(this.ctx,sample,[this.spatialSkin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==this.spatialSkin.id)!]);this.ctx.restore();
+  }
   public renderStatePreview(state: PreviewStateId): void {
     if(isSpatialId(state)){this.ctx.save();this.ctx.setTransform(1,0,0,1,0,0);drawSpatial2d(this.ctx,spatialPreview(state),[this.spatialSkin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==this.spatialSkin.id)!]);this.ctx.restore();return;}
     const now = performance.now();this.previewNow=now;

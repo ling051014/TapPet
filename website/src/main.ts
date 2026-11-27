@@ -14,7 +14,8 @@ import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
-import {DEMO_START,DEMO_SCRIPT,demoInterpolate,type DemoPoint} from './demoSequence';
+import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
+import {spatialScenario,type SpatialMotion} from '../../src/spatialMotion.js';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
  
 function initPlayground(): void {
@@ -31,7 +32,6 @@ function initPlayground(): void {
   engine.bubbleInputMode = 'english';
   let autoDemoRunning = true;
   let autoDemoTimer: number | null = null;
-  let demoReleaseTimer:number|null=null,demoRelease:(()=>void)|null=null;
   let stageRunning=false,scrolling=false,scrollEndTimer:number|null=null;
   let pendingManual:(()=>void)|null=null;
   const manualTimers=new Set<number>();
@@ -259,28 +259,54 @@ function initPlayground(): void {
     scaleValBtn.addEventListener('click', () => applyScalePct(100));
   }
 
-  // 自動示範動作編排（使用者打字或點擊時立即停止）
+  // 完整自動展示：圖鑑清冊 → 情境時間軸 → 共用動作控制器；不輪播靜態縮圖。
   const btnAutoDemo = document.getElementById('btn-auto-demo');
   const demoCursor=document.getElementById('demo-cursor')!;
   const demoCaption=document.getElementById('demo-caption')!;
-  let demoStep=0,demoPoint:DemoPoint={...DEMO_START};
-  let movement:{from:DemoPoint;to:DemoPoint;start:number;duration:number;gap:number;pet:boolean}|null=null;
+  const demoChapter=document.getElementById('web-demo-chapter') as HTMLSelectElement;
+  const demoProgress=document.getElementById('demo-progress') as HTMLProgressElement;
+  const demoStatus=document.getElementById('demo-status')!;
+  const cursorToggle=document.getElementById('demo-show-cursor') as HTMLInputElement;
+  const captionToggle=document.getElementById('demo-show-caption') as HTMLInputElement;
+  validateDemoCoverage();
+  DEMO_CHAPTERS.forEach(chapter=>demoChapter.add(new Option(chapter,chapter)));
+  let demoScenes=demoScenesFor('all'),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
+  let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
+  let demoPrivacy=false,spatial:SpatialMotion|null=null;
+  let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
+  const demoButtons=new Set<string>();
   const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');demoCaption.hidden=true;};
-  const showDemoCaption=(caption:string)=>{demoCaption.textContent='自動展示 · '+caption;demoCaption.hidden=false;viewport.dataset.demoState=caption;};
-  const moveDemoCursor=(point:DemoPoint,pet=false)=>{
+  const showDemoCaption=(index:number)=>{
+    if(!activeScene)return;
+    const mark=activeScene.marks[index],caption=DEMO_STATE_NAMES.get(mark.id)??mark.id;
+    const count=demoScenes.slice(0,demoIndex).reduce((n,s)=>n+s.marks.length,0)+index+1,total=demoScenes.reduce((n,s)=>n+s.marks.length,0);
+    demoCaption.textContent=activeScene.chapter+' · '+caption;demoCaption.hidden=!captionToggle.checked;
+    demoProgress.max=total;demoProgress.value=count;
+    demoStatus.textContent=count+' / '+total+' · '+activeScene.chapter+' · '+caption;
+    viewport.dataset.demoState=caption;viewport.dataset.demoStateId=mark.id;viewport.dataset.demoProgress=String(count);
+  };
+  const moveDemoCursor=(point:DemoPoint,pet=false,visualOnly=false)=>{
     demoPoint=point;
     const w=viewport.clientWidth,h=viewport.clientHeight,frame=sharedRenderFrame(currentLayout,w,h,true,webScale),dim=renderLayout(currentLayout);
     const x=frame.offsetX+point.x*dim.width*frame.scale,y=frame.offsetY+point.y*dim.height*frame.scale;
     demoCursor.style.transform='translate3d('+Math.max(3,Math.min(w-20,x))+'px,'+Math.max(3,Math.min(h-24,y))+'px,0)';
-    demoCursor.hidden=false;
-    engine.onGlobalMouseMove(Math.max(0,Math.min(1,x/Math.max(1,w))),Math.max(0,Math.min(1,y/Math.max(1,h))));
-    engine.onWindowCursor(point.x,point.y,pet,pet);
+    demoCursor.hidden=!cursorToggle.checked;
+    if(!visualOnly){
+      engine.onGlobalMouseMove(Math.max(0,Math.min(1,x/Math.max(1,w))),Math.max(0,Math.min(1,y/Math.max(1,h))));
+      engine.onWindowCursor(point.x,point.y,pet,pet);
+    }
   };
-
+  const finishDemoScene=()=>{
+    const wasSpatial=!!spatial;
+    if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
+    if(activeScene)engine.resetDemoScene();
+    activeScene=null;spatial=null;movement=null;demoButtons.clear();lastTick=0;
+    hideDemoCursor();delete viewport.dataset.demoState;delete viewport.dataset.demoStateId;delete viewport.dataset.demoProgress;delete viewport.dataset.demoSpatial;
+    if(wasSpatial&&stageRunning&&isStageVisible())engine.start();
+  };
   const clearDemoTimers=()=>{
     if(autoDemoTimer!==null)window.clearTimeout(autoDemoTimer);autoDemoTimer=null;
-    if(demoReleaseTimer!==null)window.clearTimeout(demoReleaseTimer);demoReleaseTimer=null;
-    const release=demoRelease;demoRelease=null;release?.();movement=null;hideDemoCursor();delete viewport.dataset.demoState;
+    finishDemoScene();
   };
   const clearManualTimers=()=>{for(const timer of manualTimers)window.clearTimeout(timer);manualTimers.clear();};
   const manualTimeout=(action:()=>void,ms:number)=>{
@@ -292,47 +318,74 @@ function initPlayground(): void {
     btnAutoDemo.classList.toggle('active',autoDemoRunning);
     btnAutoDemo.setAttribute('aria-pressed',String(autoDemoRunning));
     btnAutoDemo.textContent=autoDemoRunning?(stageRunning?'⏸ 停止展示':'⏸ 展示暫停'):'▶ 自動展示';
+    if(!autoDemoRunning)demoStatus.textContent='已停止 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';
   };
   const stopAutoDemo = () => {
-    autoDemoRunning=false;clearDemoTimers();syncDemoButton();syncFrameLimit();
+    autoDemoRunning=false;clearDemoTimers();engine.setDemoControlled(false);syncDemoButton();syncFrameLimit();
   };
-  const scheduleDemo=(ms=240)=>{
+  const scheduleDemo=(ms=33)=>{
     if(autoDemoRunning&&stageRunning&&isStageVisible()&&autoDemoTimer===null)autoDemoTimer=window.setTimeout(runDemoTick,ms);
+  };
+  const runCommand=(command:DemoCommand,at:number)=>{
+    switch(command.kind){
+      case 'key':demoCursor.hidden=true;if(command.down)engine.onKeyDown(command.vk,!!command.repeat);else engine.onKeyUp(command.vk);break;
+      case 'mouse':if(command.down){demoButtons.add(command.button);engine.onMouseDown(command.button);}else{demoButtons.delete(command.button);engine.onMouseUp(command.button,false);}demoCursor.classList.toggle('is-clicking',demoButtons.size>0);demoCursor.hidden=!cursorToggle.checked;break;
+      case 'move':movement={from:demoPoint,to:command.to,at,duration:command.duration,pet:!!command.pet,visualOnly:!!command.visualOnly};break;
+      case 'wheel':engine.onMouseWheel();break;
+      case 'action':demoCursor.hidden=true;engine.playDemoAction(command.id,command.miss);break;
+      case 'life':engine.prepareDemoLife(command.id);break;
+      case 'sleep-start':engine.prepareDemoSleep();break;
+      case 'social':engine.prepareDemoSocial(command.id);break;
+      case 'music':engine.prepareDemoMusic(command.id);break;
+      case 'privacy':
+        if(command.active){demoPrivacy=true;engine.setPrivacyMode(true);engine.onPrivacyTyping();}
+        else if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
+        break;
+      case 'tail':engine.setTailKeyConfig(command.active?'custom':'off',command.active?['space','enter']:[]);break;
+      case 'game':engine.setGameActive(command.active);engine.setHeadphones(command.active);break;
+      case 'drag':engine.setDragging(command.active);break;
+      case 'comet':engine.setKeyboardComet(command.active);break;
+      default:{const unhandled:never=command;throw Error('未實作展示命令：'+unhandled);}
+    }
   };
   const runDemoTick = () => {
     autoDemoTimer=null;
     if(!autoDemoRunning||!stageRunning||!isStageVisible())return;
-    if(engine.privacyMode){stopAutoDemo();return;}
-    if(movement){
-      const u=Math.min(1,(performance.now()-movement.start)/movement.duration);
-      moveDemoCursor(demoInterpolate(movement.from,movement.to,u),movement.pet);
-      if(u<1){scheduleDemo(33);return;}
-      const gap=movement.gap;movement=null;scheduleDemo(gap);return;
+    if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
+    const now=performance.now();
+    if(!activeScene){
+      activeScene=demoScenes[demoIndex];if(!activeScene){stopAutoDemo();return;}
+      engine.resetDemoScene();elapsed=0;lastTick=now;eventIndex=0;markIndex=-1;sceneDuration=activeScene.duration;demoPoint={...DEMO_START};
+      if(activeScene.spatial){const setup=spatialScenario(activeScene.spatial);spatial=setup.scene;sceneDuration=setup.seconds*1000+350;engine.stop();viewport.dataset.demoSpatial='prototype';}
     }
-    const item=DEMO_SCRIPT[demoStep%DEMO_SCRIPT.length];demoStep+=1;showDemoCaption(item.caption);
-    if(item.type==='move'){
-      movement={from:demoPoint,to:item.to,start:performance.now(),duration:item.duration,gap:item.gap,pet:!!item.pet};
-      moveDemoCursor(demoPoint,!!item.pet);scheduleDemo(33);return;
+    // 可視時間；不因頁面卡頓或離屏補播一大串按鍵。
+    const dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed+=dt;
+    const s=activeScene;
+    const updateMovement=(at:number)=>{
+      if(!movement)return;
+      const u=Math.max(0,Math.min(1,(at-movement.at)/movement.duration));
+      moveDemoCursor(demoInterpolate(movement.from,movement.to,u),movement.pet,movement.visualOnly);
+      if(u>=1)movement=null;
+    };
+    while(eventIndex<s.events.length&&s.events[eventIndex].at<=elapsed){
+      const item=s.events[eventIndex++];updateMovement(item.at);runCommand(item.command,item.at);
     }
-    if(item.type==='action'){
-      hideDemoCursor();showDemoCaption(item.caption);engine.playIdleAction(item.id);scheduleDemo(item.gap);return;
-    }
-    if(item.type==='pause'){hideDemoCursor();showDemoCaption(item.caption);scheduleDemo(item.gap);return;}
-    if(item.type==='key'){demoCursor.hidden=true;engine.onKeyDown(item.vk,false);demoRelease=()=>engine.onKeyUp(item.vk);}
-    else{moveDemoCursor(demoPoint);demoCursor.classList.add('is-clicking');engine.onMouseDown(item.btn);demoRelease=()=>{demoCursor.classList.remove('is-clicking');engine.onMouseUp(item.btn,false);};}
-    demoReleaseTimer=window.setTimeout(()=>{demoReleaseTimer=null;const release=demoRelease;demoRelease=null;release?.();},item.hold);
-    scheduleDemo(item.gap);
+    updateMovement(elapsed);
+    while(markIndex+1<s.marks.length&&s.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
+    if(spatial)engine.renderSpatialDemo(spatial.step(dt/1000));
+    if(elapsed>=sceneDuration){finishDemoScene();demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(200);return;}
+    scheduleDemo();
   };
   let stopEnvironment=()=>{};
   const startAutoDemo = () => {
     stopEnvironment();
-    if(engine.privacyMode)return;
+    if(manualPrivacyPinned||pwdInputFocused||engine.privacyMode&&!demoPrivacy)return;
     engine.setAiEnabled(false);
     if(engine.getCompanionMode()!=='off'){
       engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
       const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
     }
-    clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;demoStep=0;demoPoint={...DEMO_START};
+    clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     syncDemoButton();syncFrameLimit();scheduleDemo();
   };
@@ -349,6 +402,16 @@ function initPlayground(): void {
       else {startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});}
     });
   }
+
+  const jumpDemo=(delta:number)=>{
+    clearDemoTimers();demoIndex=(demoIndex+delta+demoScenes.length)%demoScenes.length;
+    startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:'instant'});
+  };
+  document.getElementById('demo-prev')?.addEventListener('click',()=>jumpDemo(-1));
+  document.getElementById('demo-next')?.addEventListener('click',()=>jumpDemo(1));
+  demoChapter.addEventListener('change',()=>{clearDemoTimers();demoScenes=demoScenesFor(demoChapter.value);demoIndex=0;startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:'instant'});});
+  cursorToggle.addEventListener('change',()=>{if(!cursorToggle.checked)demoCursor.hidden=true;});
+  captionToggle.addEventListener('change',()=>{demoCaption.hidden=!captionToggle.checked||!activeScene;});
 
   // 獨立滑鼠左右鍵示範按鈕（方便手機使用者）
   const musicSelect=document.getElementById('web-music-mode') as HTMLSelectElement|null;
@@ -418,7 +481,7 @@ function initPlayground(): void {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Space/Enter on a focused website control should activate the control, not simulate a key.
     if ((e.key === ' ' || e.key === 'Enter') && (e.target as HTMLElement | null)?.closest('button, a, summary')) return;
-    if (engine.privacyMode) {
+    if (engine.privacyMode&&!demoPrivacy) {
       if (autoDemoRunning) stopAutoDemo();
       engine.onPrivacyTyping();
       return;
@@ -508,6 +571,7 @@ function initPlayground(): void {
   });
 
   viewport.addEventListener('wheel', () => {
+    if(autoDemoRunning)stopAutoDemo();
     engine.onMouseWheel();
   }, { passive: true });
 

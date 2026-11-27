@@ -96,6 +96,9 @@ try {
       return false;
     });
     const viewport=page.locator('#canvas-viewport');
+    assert.equal(await page.locator('#demo-progress').getAttribute('max'),'178');
+    assert(await page.locator('#web-demo-chapter option').count()>10);
+    for(const id of ['demo-prev','demo-next','demo-show-cursor','demo-show-caption'])assert.equal(await page.locator('#'+id).count(),1);
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
     await page.waitForFunction(()=>!document.getElementById('demo-cursor').hidden,null,{timeout:12000});
     const cursorBefore=await page.locator('#demo-cursor').getAttribute('style');

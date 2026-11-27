@@ -107,8 +107,12 @@ export class IdleMotionController {
   private clip:Clip|null=null;
   private cooldown=4.5;
   private autonomous=true;
+  private demoControlled=false;
+  /** 官網展示使用同一時計，但不插入隨機動作或非展示事件。 */
+  setDemoControlled(active:boolean){this.demoControlled=active;this.interrupt(true);}
+  requestDemoAction(id:IdleMotionId,miss=false){if(!this.demoControlled)return;this.interrupt();this.pending={id,side:1,ttl:10,manual:true,miss};}
   private quiet=0;
-  private pending:{id:IdleMotionId;ttl:number;side:-1|1;manual:boolean}|null=null;
+  private pending:{id:IdleMotionId;ttl:number;side:-1|1;manual:boolean;miss?:boolean}|null=null;
   private feedCooldown=0;
   private previousSocial:string|null=null;
   private previousLife='awake';
@@ -121,7 +125,7 @@ export class IdleMotionController {
   setPowerEnabled(on:boolean){this.context.setPowerEnabled(on);}
   reportPower(value:unknown){this.context.reportPower(value);}
   observeEnvironment(blocked:boolean,privacy:boolean,idle:number){
-    if(!this.autonomous)return;
+    if(!this.autonomous||this.demoControlled)return;
     const next=this.context.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy,idle,this.companionMode==='companion');if(next){this.queue(next,1,true);if(next!=='self-type'&&next!=='charging'&&next!=='low-battery')this.calendarAction?.(next);}
   }
   setAiEnabled(enabled:boolean){this.ai.setEnabled(enabled);if(!enabled)this.cancelAiMotion();}
@@ -129,7 +133,7 @@ export class IdleMotionController {
   clearAi(){this.ai.clear();this.cancelAiMotion();}
   private cancelAiMotion(){if(this.pending?.id.startsWith('ai-'))this.pending=null;if(this.clip?.id.startsWith('ai-'))this.interrupt(true);}
   observeAi(blocked:boolean,privacy:boolean){
-    if(!this.autonomous)return;
+    if(!this.autonomous||this.demoControlled)return;
     if(privacy){this.clearAi();return;}
     const action=this.ai.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy);
     if(action)this.queue(action,1,true);
@@ -140,7 +144,7 @@ export class IdleMotionController {
   }
   get companionMode(){return this.companion.mode;}
   observeCompanion(dt:number,gate:Omit<CompanionGate,'available'>,blocked:boolean):void{
-    if(!this.autonomous||this.companion.mode==='off')return;
+    if(!this.autonomous||this.demoControlled||this.companion.mode==='off')return;
     const action=this.companion.step(dt,{...gate,available:!blocked&&!this.clip&&!this.pending});
     if(action)this.queue(action,1,true);
   }
@@ -159,7 +163,7 @@ export class IdleMotionController {
     this.interrupt();this.queue(id,1,true);
   }
   observeContext(social:string|null,life:string,side:-1|1=1):void{
-    if(!this.autonomous)return;
+    if(!this.autonomous||this.demoControlled)return;
     if(this.companion.focusing){this.previousSocial=social;this.previousLife=life;return;}
     if(social!==this.previousSocial){
       if(social==='nose-boop')this.queue('sneeze',side);
@@ -176,7 +180,7 @@ export class IdleMotionController {
     this.cooldown=Math.max(this.cooldown,4.5);
     if(immediate){this.clip=null;this.pending=null;}
     else if(this.clip&&this.clip.release===null){
-      if(this.autonomous&&this.clip.id==='object-push'&&this.clip.elapsed>=1.1&&this.clip.elapsed<3.1&&!this.pending)this.queue('caught');
+      if(this.autonomous&&!this.demoControlled&&this.clip.id==='object-push'&&this.clip.elapsed>=1.1&&this.clip.elapsed<3.1&&!this.pending)this.queue('caught');
       this.clip.release=0;
     }
   }
@@ -198,17 +202,17 @@ export class IdleMotionController {
         this.clip.elapsed+=d;
         if(this.clip.elapsed>=definition(this.clip.id).duration){
           const finished=this.clip;this.clip=null;this.cooldown=(3.8+this.random()*4.5)*(this.context.lowPower?2.5:1);
-          if(this.autonomous&&!this.pending&&finished.id==='lick'){this.queue('groom-face');this.cooldown=.15;}
-          if(this.autonomous&&!this.pending&&isPlay(finished.id)){this.queue(finished.miss?'confused':'smug');this.cooldown=.15;}
+          if(this.autonomous&&!this.demoControlled&&!this.pending&&finished.id==='lick'){this.queue('groom-face');this.cooldown=.15;}
+          if(this.autonomous&&!this.demoControlled&&!this.pending&&isPlay(finished.id)){this.queue(finished.miss?'confused':'smug');this.cooldown=.15;}
           if(finished.id==='feed-eat')this.feedCooldown=30;
-          if(this.autonomous&&!this.pending&&finished.id==='caught'){this.queue('innocent');this.cooldown=.15;}
-          if(this.autonomous&&!this.pending&&finished.id==='work-break'&&this.companion.mode==='companion'){this.queue('keyboard-occupy',1,true);this.cooldown=.15;}
+          if(this.autonomous&&!this.demoControlled&&!this.pending&&finished.id==='caught'){this.queue('innocent');this.cooldown=.15;}
+          if(this.autonomous&&!this.demoControlled&&!this.pending&&finished.id==='work-break'&&this.companion.mode==='companion'){this.queue('keyboard-occupy',1,true);this.cooldown=.15;}
         }
       }
     }else if(!blocked&&this.autonomous){
       this.cooldown-=d;
-      if(this.pending&&this.quiet>=.3){const next=this.pending;this.pending=null;this.play(next.id,next.side);}
-      else if(this.cooldown<=0&&!this.companion.focusing){
+      if(this.pending&&this.quiet>=.3){const next=this.pending;this.pending=null;this.play(next.id,next.side,next.miss??false);}
+      else if(this.cooldown<=0&&!this.companion.focusing&&!this.demoControlled){
         const pool=IDLE_MOTIONS.filter(x=>!CONTEXT_ONLY.has(x.id)&&(!LONG_IDLE.has(x.id)||this.quiet>=10));
         const index=Math.min(pool.length-1,Math.max(0,Math.floor(this.random()*pool.length)));
         const id=pool[index].id;this.play(id,isPlay(id)?1:this.random()<.5?-1:1,isPlay(id)&&this.random()<.3);

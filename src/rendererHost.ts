@@ -8,11 +8,12 @@ import type { TapPetEngine3D, CollarColorId } from './catEngine3d';
 import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {IdleMotionController,type IdleMotionId} from './idleMotion';
-import {KeyReactionController,MusicMotionController,type MusicMode} from './signalMotion';
-import {LifeMotionController} from './lifeMotion';
+import {KeyReactionController,MusicMotionController,prepareMusicPreview,type MusicPreviewId,type MusicMode} from './signalMotion';
+import {LifeMotionController,prepareLifePreview,type LifePreviewId} from './lifeMotion';
 import type {CompanionCommand} from './companionSession';
 import type {CalendarHistory,CalendarAction} from './contextMotion';
-import {SocialMotionController} from './socialMotion';
+import {SocialMotionController,prepareSocialPreview,type SocialPreviewId} from './socialMotion';
+import type {SpatialSample} from './spatialMotion.js';
 import type { TailKeyMode } from './tailKeys';
 
 export type RenderMode = '2d' | '3d';
@@ -51,6 +52,7 @@ export class RendererHost {
   private _show = true;
   private _bubble: BubbleInputMode = 'auto';
   private _privacy = false;
+  private demoSaved:{tailMode:TailKeyMode;tailIds:string[];game:boolean;headphones:boolean}|null=null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
     this.pixelRatioLimit=options?.pixelRatioLimit;
@@ -66,6 +68,25 @@ export class RendererHost {
   getMusicPose(){return this.musicMotion.sample();}
   getKeyReactionPose(){return this.keyReaction.sample();}
   playIdleAction(id:IdleMotionId):boolean{return this.current.playIdleAction(id);}
+  /** 僅官網情境使用：真實輸入、手動選項及防窺不應被模擬覆寫。 */
+  setDemoControlled(on:boolean):void{
+    if(on===!!this.demoSaved)return;
+    if(on){this.demoSaved={tailMode:this.tailMode,tailIds:[...this.tailIds],game:this.gameActive,headphones:this.headphones};this.idleMotion.setDemoControlled(true);return;}
+    this.resetDemoScene();const saved=this.demoSaved!;this.demoSaved=null;this.idleMotion.setDemoControlled(false);
+    this.setTailKeyConfig(saved.tailMode,saved.tailIds);this.setGameActive(saved.game);this.setHeadphones(saved.headphones);
+  }
+  resetDemoScene():void{
+    if(!this.demoSaved)return;
+    this.resetTransient();this.lifeMotion.reset();this.lifeMotion.setCometEnabled(false);this.musicMotion.resetPreview();
+    this.setGameActive(false);this.setHeadphones(this.demoSaved.headphones);this.setTailKeyConfig('off',[]);
+    this.current.syncLifePose();this.current.syncSocialPose();this.current.syncMotionPose();
+  }
+  playDemoAction(id:IdleMotionId,miss=false):void{if(this.demoSaved&&!this._privacy){this.lifeMotion.activity('move');this.idleMotion.requestDemoAction(id,miss);}}
+  prepareDemoLife(id:LifePreviewId|'sleep'):void{if(this.demoSaved&&!this._privacy){prepareLifePreview(this.lifeMotion,id);this.current.syncLifePose();}}
+  prepareDemoSleep():void{if(this.demoSaved&&!this._privacy){this.lifeMotion.seekIdleForPreview();this.current.syncLifePose();}}
+  prepareDemoSocial(id:SocialPreviewId):void{if(this.demoSaved&&!this._privacy){prepareSocialPreview(this.socialMotion,id);this.current.syncSocialPose();}}
+  prepareDemoMusic(id:MusicPreviewId):void{if(this.demoSaved&&!this._privacy){prepareMusicPreview(this.musicMotion,id);this.current.syncMotionPose();}}
+  renderSpatialDemo(sample:SpatialSample):void{if(this.demoSaved&&!this._privacy)this.current.renderSpatialDemo(sample);}
   setCompanion(command:CompanionCommand):void{this.idleMotion.setCompanion(command);}
   getCompanionMode(){return this.idleMotion.companionMode;}
   setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}

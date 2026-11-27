@@ -6,7 +6,7 @@ import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import type {PreviewState3DId} from './previewStates';
-import {isSpatialId,spatialPreview} from './spatialMotion.js';
+import {isSpatialId,spatialPreview,type SpatialSample} from './spatialMotion.js';
 import {SpatialView3D} from './spatialView3d';
 import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
@@ -1538,6 +1538,9 @@ export class TapPetEngine3D {
   }
 
   private spatialView:SpatialView3D|null=null;
+  public renderSpatialDemo(sample:SpatialSample):void{
+    const skin=this.currentSkin??DEFAULT_BUILTIN_CATS[0];this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,sample,[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);
+  }
   public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
     if(isSpatialId(state)){this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,spatialPreview(state),[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);return this.canvas.toDataURL(mime,.86);}
     return this.withPreparedPreview(skin,state,()=>{this.renderer.render(this.scene,this.camera);return this.canvas.toDataURL(mime,.86);});

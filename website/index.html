@@ -119,10 +119,18 @@
               <div class="interaction-section">
                 <h4 class="interaction-section-title" id="interaction-toggle-heading">功能開關</h4>
                 <div class="interaction-toggle-grid" role="group" aria-labelledby="interaction-toggle-heading">
-                  <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="自動展示打字與滑鼠點選">▶ 自動展示</button>
+                  <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放完整圖鑑情境">▶ 自動展示</button>
                   <button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button>
                   <button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
                 </div>
+              </div>
+              <div class="interaction-section" aria-labelledby="demo-controls-heading">
+                <h4 class="interaction-section-title" id="demo-controls-heading">自動展示設定</h4>
+                <div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部狀態</option></select></div>
+                <div class="demo-progress-row"><progress id="demo-progress" max="178" value="0" aria-label="自動展示進度"></progress><small class="control-note" id="demo-status">完整狀態循環</small></div>
+                <div class="demo-nav"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div>
+                <div class="demo-nav demo-options"><label><input type="checkbox" id="demo-show-cursor" checked> 模擬游標</label><label><input type="checkbox" id="demo-show-caption" checked> 狀態名稱</label></div>
+                <small class="control-note">完整循環依情境播放，日曆、AI、音樂訊號與空間原型均為示範；真實操作會停止展示。</small>
               </div>
               <div class="interaction-section">
                 <h4 class="interaction-section-title" id="interaction-action-heading">陪伴與操作示範</h4>
