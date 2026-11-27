@@ -12,6 +12,7 @@ export const IDLE_MOTIONS = [
   {id:'lick',name:'舔爪',detail:'低頭抬爪、舌頭與爪同步',duration:3.2,frames:75},
   {id:'yawn',name:'打哈欠',detail:'抬頭、閉眼、張嘴再放鬆',duration:1.9,frames:52},
   {id:'groom-face',name:'洗臉',detail:'舔爪後以同一前爪拂過臉頰',duration:3.2,frames:92},
+  {id:'camera-groom',name:'開鏡頭前洗臉',detail:'可信攝影機狀態由關閉轉開啟時僅一次；不讀取畫面',duration:3.2,frames:92},
   {id:'groom-body',name:'理毛',detail:'低頭側轉，舌頭靠近胸側毛皮',duration:2.7,frames:78},
   {id:'fur-shake',name:'抖身／甩毛',detail:'頭、軀幹和尾巴依序抖動',duration:1.05,frames:30},
   {id:'tail-play',name:'玩尾巴',detail:'尾巴靠近、前爪輕拍再收回',duration:2.8,frames:90},
@@ -234,7 +235,7 @@ export class IdleMotionController {
     }
     const t=c.elapsed,wave=Math.sin(t*Math.PI*2);
     switch(c.id){
-      case 'groom-face':p.pawTarget='face';p.pawReach=env;p.pawX=.32+.07*Math.sin(t*7);p.pawY=.18+.29*Math.sin(t*7);p.headRoll=-.11*env;p.blink=.9*env;p.lickReach=env*(1-smooth(.22,.36,u));p.lickCycle=(1+Math.sin(t*9))*.5;break;
+      case 'camera-groom':case 'groom-face':p.pawTarget='face';p.pawReach=env;p.pawX=.32+.07*Math.sin(t*7);p.pawY=.18+.29*Math.sin(t*7);p.headRoll=-.11*env;p.blink=.9*env;p.lickReach=env*(1-smooth(.22,.36,u));p.lickCycle=(1+Math.sin(t*9))*.5;break;
       case 'groom-body':p.headYaw=.36*c.side*env;p.headPitch=.45*env;p.headRoll=.22*c.side*env;p.mouthOpen=(.20+.18*Math.sin(t*9))*env;p.groomTongue=env;p.lickCycle=(1+Math.sin(t*9))*.5;p.blink=.62*env;p.lean=c.side*.25*env;break;
       case 'fur-shake':p.headRoll=Math.sin(t*34)*.17*env;p.headYaw=Math.sin(t*34-.7)*.16*env;p.lean=Math.sin(t*34-1.1)*.17*env;p.tailSway=2.2*env;p.earLeft=.12*Math.sin(t*34)*env;p.earRight=-p.earLeft;break;
       case 'tail-play':p.tailNear=env;p.pawTarget='tail';p.pawReach=env*(.45+.55*Math.max(0,Math.sin(t*7)));p.headYaw=.3*env;p.gazeX=.95;p.gazeY=.65;p.gazeWeight=env;p.tailSway=1.1*env;break;

@@ -684,14 +684,14 @@ export class TapPetEngine {
         frames=prepareSocialPreview(this.socialMotion,state);break;
       case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':
         frames=prepareKeyReactionPreview(this.keyReaction,state);break;
-      case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':
+      case 'music-detect':case 'music-spectrum':case 'meeting':case 'meeting-shush':case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':
         frames=prepareMusicPreview(this.musicMotion,state);break;
       case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':
         frames=preparePlayPreview(this.idleMotion,state);break;
       case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
       case 'stretch':case 'lick':case 'yawn':
-      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':
+      case 'camera-groom':case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':
         this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
       default: {
         const unhandled: never = state;
@@ -1334,7 +1334,7 @@ export class TapPetEngine {
     this.typingEnergy=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,sleeping:this.lifePose.phase!=='awake'});
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
-    this.musicPose=this.musicMotion.step(dt,this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode);
+    this.musicPose=this.musicMotion.step(dt,this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
     if(this.lifePose.slamSerial!==this.lastLifeSlam){this.lastLifeSlam=this.lifePose.slamSerial;this.kbBounce=Math.max(this.kbBounce,.75);this.bodyBob=Math.max(this.bodyBob,.32);}
 
     const isTypingRecently = now - this.lastAnyKeyAt < 650 || this.interaction.snapshot().pressedKeys > 0;
@@ -1397,6 +1397,7 @@ export class TapPetEngine {
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
     this.idleMotion.observeEnvironment(idleBlocked||this.gameActive,this.privacyMode,this.lifePose.idleSeconds);
+    if(this.musicMotion.takeCameraGroom(!idleBlocked&&!this.idleMotion.active&&!this.gameActive&&!this.privacyMode))this.idleMotion.requestAction('camera-groom');
     this.idlePose=this.idleMotion.step(dt,idleBlocked);
     this.headYaw = this.privacyMode?-.82:Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36));
     this.headPitch = Math.max(-1,Math.min(1,behavior.headPitch+this.idlePose.headPitch/.36-this.socialPose.chin*.48-this.socialPose.nose*.30+(this.keyReactionPose.pitch+this.musicPose.nod-.19*this.lifePose.startleWake)/.36));
@@ -2001,6 +2002,8 @@ export class TapPetEngine {
     if(p.glyph)drawMotionGlyph(ctx,p.glyph,h.x+58,h.y-48,p.glyph==='break-note'||p.glyph==='cake'?52:27,p.glyphAlpha);
     if(p.snow>.001)for(let i=0;i<12;i++){const s=snowParticle(i,p.progress);drawMotionGlyph(ctx,'snow-flake',this.logicalW*s.x,this.logicalH*s.y,9*s.size,p.snow*s.alpha);}
     if(k.glyph)drawMotionGlyph(ctx,k.glyph,h.x-57,h.y-40+k.offset,29,k.alpha);
+    const env=this.musicPose.environment;if(env.shush>.01)drawMotionGlyph(ctx,'meeting-shush',h.x+59,h.y-46,31,env.shush);
+    if(env.bands){ctx.save();ctx.fillStyle='rgba(174,147,217,.75)';for(let i=0;i<8;i++){const height=2+env.bands[i]*24;ctx.fillRect(h.x-94+i*7,h.y-47-height,4,height);}ctx.restore();}
   }
   private drawHeadphones(ctx:CanvasRenderingContext2D,breath:number,purrShift:number):void{
     const w=this.musicPose.headphones;if(w<.005)return;

@@ -658,6 +658,7 @@ export class TapPetEngine3D {
 
   private readonly angerSprite: THREE.Sprite;
   private readonly motionSprites:THREE.Sprite[]=[];
+  private spectrumBars:THREE.Mesh[]=[];
   private readonly popups: Popup3D[] = [];
   private readonly fxList: Fx3D[] = [];
   private readonly petMeshes: THREE.Object3D[] = [];
@@ -1048,7 +1049,7 @@ export class TapPetEngine3D {
     this.angerSprite.renderOrder = 45;
     this.angerSprite.visible = false;
     this.scene.add(this.angerSprite);
-    for(let i=0;i<16;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
+    for(let i=0;i<17;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
 
     this.resize();
   }
@@ -1620,12 +1621,12 @@ export class TapPetEngine3D {
         case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':case 'blink-reply':
           frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':frames=prepareKeyReactionPreview(this.keyReaction,state);break;
-        case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':frames=prepareMusicPreview(this.musicMotion,state);break;
+        case 'music-detect':case 'music-spectrum':case 'meeting':case 'meeting-shush':case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':frames=prepareMusicPreview(this.musicMotion,state);break;
         case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'camera-groom':case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);return capture();
@@ -2120,6 +2121,9 @@ export class TapPetEngine3D {
     draw(2,k.glyph,k.alpha,h.clone().add(new THREE.Vector3(-.65,.40-k.offset*.009,.14)),.34);
     const impact=this.tailCurve.points[this.tailCurve.points.length-1];
     draw(3,'thump',this.tailHeld.size?0:this.lifePose.impact,impact.clone().add(new THREE.Vector3(0,.08,.06)),.45*(1.1-.25*this.lifePose.impact));
+    const env=this.musicPose.environment;draw(16,env.shush>.01?'meeting-shush':null,env.shush,h.clone().add(new THREE.Vector3(.7,.43,.2)),.4);
+    if(env.bands&&this.spectrumBars.length===0){const g=new THREE.BoxGeometry(.045,1,.035),m=new THREE.MeshBasicMaterial({color:'#ae93d9',transparent:true,opacity:.75,depthTest:false});for(let i=0;i<8;i++){const bar=new THREE.Mesh(g,m);this.scene.add(bar);this.spectrumBars.push(bar);}}
+    this.spectrumBars.forEach((bar,i)=>{bar.visible=!this.privacyMode&&!!env.bands;if(bar.visible){const height=.03+env.bands![i]*.28;bar.scale.y=height;bar.position.set(h.x-1.0+i*.075,h.y+.3+height/2,h.z+.3);}});
   }
 
   private spawnFx(kind: 'bang' | 'dust' | 'z', pos: THREE.Vector3, vel: THREE.Vector3, size: number, dur: number): void {
@@ -2195,7 +2199,7 @@ export class TapPetEngine3D {
     this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
-    this.musicPose=this.musicMotion.step(dt,this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode);
+    this.musicPose=this.musicMotion.step(dt,this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
     this.asleep=this.lifePose.phase!=='awake'&&this.lifePose.phase!=='wake';this.isCross=this.lifePose.angry;
     if(this.asleep&&!wasAsleep){this.idleMotion.interrupt();this.nextZ=t+.9;}
     if(this.isCross&&!wasCross){this.curiousUntil=-100;this.idleMotion.interrupt();}
@@ -2232,6 +2236,7 @@ export class TapPetEngine3D {
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
     this.idleMotion.observeEnvironment(idleBlocked||this.gameActive,this.privacyMode,this.lifePose.idleSeconds);
+    if(this.musicMotion.takeCameraGroom(!idleBlocked&&!this.idleMotion.active&&!this.gameActive&&!this.privacyMode))this.idleMotion.requestAction('camera-groom');
     const pose=this.idleMotion.step(dt,idleBlocked);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);

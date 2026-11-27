@@ -73,10 +73,13 @@ export class RendererHost {
   clearAi():void{this.idleMotion.clearAi();}
   setKeyboardComet(active:boolean){this.current.setKeyboardComet(active);}
   setDragging(active:boolean){if(active){this.clearHeldInputs();this.idleMotion.interrupt(true);}this.current.setDragging(active);}
-  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
+  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
   configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
   reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}
+  setEnvironmentEnabled(on:boolean){this.musicMotion.setEnvironmentEnabled(on);}
+  reportEnvironment(value:unknown){return !this._privacy&&this.musicMotion.reportEnvironment(value);}
+  clearEnvironment(){this.musicMotion.clearEnvironment();}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -230,7 +233,7 @@ export class RendererHost {
     if(mode!==this.tailMode||normalized.length!==this.tailIds.length||normalized.some(id=>!this.tailIds.includes(id)))this.clearHeldInputs();
     this.tailMode=mode;this.tailIds=normalized;this.original.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
   }
-  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
+  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();this.musicMotion.clearEnvironment();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
   private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {

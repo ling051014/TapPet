@@ -64,8 +64,9 @@ export function prepareKeyReactionPreview(c:KeyReactionController,id:KeyReaction
   else{c.keyDown(0x11,false);tap(id==='shortcut-save'?0x53:id==='shortcut-copy'?0x43:0x56);c.keyUp(0x11);}
   return 22;
 }
+import {EnvironmentSignals,type EnvironmentPose} from './environmentSignals.js';
 export type MusicMode='off'|'nod'|'sway'|'dance';
-export type MusicPose={mode:MusicMode;weight:number;phase:number;nod:number;roll:number;lean:number;bounce:number;paw:number;headphones:number};
+export type MusicPose={mode:MusicMode;weight:number;phase:number;nod:number;roll:number;lean:number;bounce:number;paw:number;headphones:number;environment:EnvironmentPose};
 export const MUSIC_PREVIEWS=[
   {id:'headphones',name:'戴耳機',detail:'兩模式共用耳機配件'},
   {id:'music-nod',name:'音樂點頭（模擬）',detail:'120 BPM 模擬節拍點頭'},
@@ -73,10 +74,21 @@ export const MUSIC_PREVIEWS=[
   {id:'music-dance',name:'音樂舞蹈（模擬）',detail:'節拍帶動頭、身體及雙爪'},
   {id:'music-fallback',name:'模擬節奏（無音訊）',detail:'無真實節拍來源時明確手動啟用固定 120 BPM'},
   {id:'music-bounce',name:'節拍彈跳（模擬）',detail:'舞步中的重拍彈動及抬爪'},
+  {id:'music-detect',name:'音樂播放情境（訊號示範）',detail:'由外部 playing／energy／beat 量值帶動'},
+  {id:'music-spectrum',name:'頻譜燈牆（訊號示範）',detail:'8 個真實來源頻帶或明示示範訊號'},
+  {id:'meeting',name:'會議耳麥（訊號示範）',detail:'會議狀態優先，安靜陪伴'},
+  {id:'meeting-shush',name:'會議噓聲（訊號示範）',detail:'連續高打字率時短暫提示，不攔截鍵鼠'},
 ] as const;
 export type MusicPreviewId=typeof MUSIC_PREVIEWS[number]['id'];
 export class MusicMotionController{
   private mode:MusicMode='off';
+  private readonly environment=new EnvironmentSignals();
+  private env:EnvironmentPose=this.environment.sample();
+  setEnvironmentEnabled(on:boolean){this.environment.setEnabled(on);this.env=this.environment.sample();}
+  reportEnvironment(v:unknown){const ok=this.environment.report(v);this.env=this.environment.sample();return ok;}
+  clearEnvironment(){this.environment.clear();this.env=this.environment.sample();}
+  takeCameraGroom(ready:boolean){return this.environment.takeGroom(ready);}
+  private effectiveMode():MusicMode{return this.env.meeting?'off':this.mode!=='off'?this.mode:this.env.playing?'sway':'off';}
   private manualHeadphones=false;
   private weight=0;
   private headphones=0;
@@ -86,29 +98,35 @@ export class MusicMotionController{
   private danceWeight=0;
   setMode(mode:MusicMode):void{this.mode=mode;}
   setHeadphones(active:boolean):void{this.manualHeadphones=active;}
-  resetPreview():void{this.mode='off';this.manualHeadphones=false;this.weight=this.headphones=this.phase=this.swayWeight=this.danceWeight=0;this.free=1;}
-  step(dt:number,held:boolean,sleep:number,privacy:boolean):MusicPose{
-    const d=dtSafe(dt),target=this.mode==='off'||privacy?0:1;
+  resetPreview():void{this.environment.setEnabled(false);this.env=this.environment.sample();this.mode='off';this.manualHeadphones=false;this.weight=this.headphones=this.phase=this.swayWeight=this.danceWeight=0;this.free=1;}
+  step(dt:number,held:boolean,sleep:number,privacy:boolean,cps=0):MusicPose{
+    const d=dtSafe(dt);this.env=this.environment.step(d,cps,privacy);const mode=this.effectiveMode(),target=mode==='off'||privacy?0:this.mode==='off'?this.env.energy:1;
     this.weight+=(target-this.weight)*(1-Math.exp(-6*d));if(Math.abs(target-this.weight)<.001)this.weight=target;
-    const s=this.mode==='sway'||this.mode==='dance'?1:0,b=this.mode==='dance'?1:0;
+    const s=mode==='sway'||mode==='dance'?1:0,b=mode==='dance'?1:0;
     this.swayWeight+=(s-this.swayWeight)*(1-Math.exp(-7*d));this.danceWeight+=(b-this.danceWeight)*(1-Math.exp(-7*d));
     if(privacy){this.weight=0;this.free=0;}
-    const h=this.manualHeadphones||this.mode!=='off'?1:0;
+    const h=!privacy&&(this.manualHeadphones||mode!=='off'||this.env.meeting)?1:0;
     this.headphones+=(h-this.headphones)*(1-Math.exp(-8*d));if(Math.abs(h-this.headphones)<.001)this.headphones=h;
     this.free+=(Number(!held&&!privacy)*(1-clamp(sleep))-this.free)*(1-Math.exp(-10*d));
-    if(this.mode!=='off'||this.weight>.001)this.phase=(this.phase+2*d)%8;
+    if(this.mode==='off'&&this.env.playing&&this.env.beat!==null)this.phase=this.env.beat;
+    else if(mode!=='off'||this.weight>.001)this.phase=(this.phase+2*d)%8;
     return this.sample();
   }
   sample():MusicPose{
     const w=this.weight,beat=this.phase*Math.PI*2,half=this.phase*Math.PI;
     const sway=this.swayWeight*w*this.free,dance=this.danceWeight*w*this.free;
-    return {mode:this.mode,weight:w,phase:this.phase,nod:(.5-.5*Math.cos(beat))*.10*w*this.free,
+    return {mode:this.effectiveMode(),environment:this.env,weight:w,phase:this.phase,nod:(.5-.5*Math.cos(beat))*.10*w*this.free,
       roll:Math.sin(half)*.14*sway,lean:Math.sin(half)*.32*sway,
       bounce:Math.max(0,Math.sin(beat))*.42*dance,paw:Math.sin(half)*dance,headphones:this.headphones};
   }
 }
 export function prepareMusicPreview(c:MusicMotionController,id:MusicPreviewId):number{
   c.resetPreview();if(id==='headphones'){c.setHeadphones(true);return 60;}
+  if(id==='music-detect'||id==='music-spectrum'||id==='meeting'||id==='meeting-shush'){
+    c.setEnvironmentEnabled(true);
+    if(id==='meeting'||id==='meeting-shush'){c.reportEnvironment({kind:'meeting',active:true});if(id==='meeting-shush')for(let i=0;i<100;i++)c.step(1/60,true,0,false,8);return id==='meeting'?60:26;}
+    c.reportEnvironment({kind:'music',playing:true,energy:.82,beat:.33,...(id==='music-spectrum'?{bands:[.2,.6,.8,.46,.7,.4,.24,.15]}:{})});return 60;
+  }
   c.setMode(id==='music-nod'?'nod':id==='music-sway'||id==='music-fallback'?'sway':'dance');
   return id==='music-bounce'?68:id==='music-fallback'?48:75;
 }
