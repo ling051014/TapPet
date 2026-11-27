@@ -8,7 +8,9 @@ import {KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS} from './signalMotion';
 import {LIFE_PREVIEWS} from './lifeMotion';
 import {SOCIAL_PREVIEWS} from './socialMotion';
 import {INPUT_PREVIEWS} from './inputScenarios';
+import {SYSTEM_VISUAL_PREVIEWS} from './systemPreview';
 export const PREVIEW_STATES = [
+  ...SYSTEM_VISUAL_PREVIEWS,
   { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
   { id: 'look-up', name: '左上追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
   { id: 'look-down', name: '右下追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },

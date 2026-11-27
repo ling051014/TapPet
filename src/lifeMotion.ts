@@ -6,6 +6,7 @@ export interface LifePose {
   annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
   thumpLift:number; thumpLash:number; impact:number; slamSerial:number; dreamTwitch:number;
   blink:number; blinkActive:boolean; startleWake:number; breath:number;
+  drag:number;dragging:boolean;cometPhase:number;cometStrength:number;
 }
 export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean;keepAwake?:boolean;blinkBlocked?:boolean}
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -39,6 +40,11 @@ export class LifeMotionController {
   private impact=0;
   private serial=0;
   private breathPhase=0;
+  private dragging=false;private dragWeight=0;private cometPhase=0;private cometStrength=0;private cometEnabled=false;
+  setDragging(active:boolean){this.dragging=active;if(active)this.activity('move');}
+  setCometEnabled(enabled:boolean){this.cometEnabled=enabled;if(!enabled)this.cometStrength=0;}
+  /** 系統休眠／重新取得輸入時，清除短期刺激而不重播舊事件。 */
+  clearTransient(){this.stamps=[];this.typing=0;this.dragging=false;this.dragWeight=0;this.cometStrength=0;this.clearEmotion();}
   private blinkWait=2.8;
   private blinkElapsed=-1;
   private wakeElapsed=-1;
@@ -51,7 +57,7 @@ export class LifeMotionController {
     this.nextDream=9;this.dreamElapsed=-1;this.dreamTwitch=0;
     this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
-    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;
+    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;this.dragging=false;this.dragWeight=0;this.cometPhase=this.cometStrength=0;
   }
   clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
   activity(kind:LifeActivity):void{
@@ -71,7 +77,11 @@ export class LifeMotionController {
   step(dt:number,gate:LifeGate=OPEN):LifePose{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
     if(gate.privacy){const phase=this.breathPhase;this.reset();this.breathPhase=(phase+2.1*d)%(Math.PI*2);return this.sample();}
-    if(gate.held||gate.petting||gate.keepAwake)this.idle=0;else this.idle+=d;
+    if(gate.held||gate.petting||gate.keepAwake||this.dragging)this.idle=0;else this.idle+=d;
+    this.dragWeight=approach(this.dragWeight,Number(this.dragging),this.dragging?10:8,d);
+    const cometTarget=this.cometEnabled&&this.idle<1.8?clamp((1-this.idle/1.8)*(.35+this.typing*.65)):0;
+    this.cometStrength=approach(this.cometStrength,cometTarget,7,d);
+    if(this.cometStrength>.001)this.cometPhase=(this.cometPhase+d*(.42+.85*this.typing))%1;
     const into=this.idle-this.delay;
     const wantsSleep=into>=0&&!gate.held&&!gate.petting&&!gate.keepAwake;
     const target=wantsSleep?smooth((into-.8)/2.5):0;
@@ -121,13 +131,15 @@ export class LifeMotionController {
     this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
     return this.sample();
   }
-  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
+  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {drag:this.dragWeight,dragging:this.dragging,cometPhase:this.cometPhase,cometStrength:this.cometStrength,breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑：自然眨眼起始相位。 */
   seekBlinkForPreview():void{this.blinkElapsed=0;this.blinkWait=0;}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
   seekIdleForPreview(secondsAfterDelay=0):void{this.reset();if(!Number.isFinite(this.delay))this.delay=28;this.idle=this.delay+secondsAfterDelay;}
 }
 export const LIFE_PREVIEWS=[
+  {id:'keyboard-comet',name:'鍵盤追光',detail:'獨立於鍵帽按下色的活動追光'},
+  {id:'scruff-reaction',name:'拖曳提起反應',detail:'拖曳開始、垂爪與放開回穩'},
   {id:'breathing',name:'自然呼吸',detail:'清醒至深睡沿用同一呼吸相位，連續調整振幅'},
   {id:'blink',name:'自然眨眼',detail:'清醒時共用的快速閉眼再睜開'},
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
@@ -152,6 +164,8 @@ export type LifePreviewId=typeof LIFE_PREVIEWS[number]['id'];
 /** 回傳圖鑑取樣前須由渲染器執行的真實幀數；兩模式採相同刺激與取樣。 */
 export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'sleep'):number{
   c.reset();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
+  if(id==='keyboard-comet'){c.setCometEnabled(true);c.keyStroke();return 18;}
+  if(id==='scruff-reaction'){c.setDragging(true);return 35;}
   if(id==='breathing')return 45;
   if(id==='blink'){c.seekBlinkForPreview();return 5;}
   if(id==='doze'){c.seekIdleForPreview();return 30;}

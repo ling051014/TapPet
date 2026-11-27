@@ -1540,7 +1540,7 @@ export class TapPetEngine3D {
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
     this.snapshotCapturing=true;
     try{
-      this.setGameActive(false);this.setKeyboardConfig('laptop','cat');
+      this.setGameActive(false);this.lifeMotion.setCometEnabled(false);this.setKeyboardConfig('laptop','cat');
       if(this.currentSkin!==skin)this.setCatSkin(skin);
       this.clearHeldInputs();
       this.behavior=new InteractionBehavior();this.behavior.begin(0);
@@ -1605,12 +1605,12 @@ export class TapPetEngine3D {
           this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
           this.behavior.pet(this.elapsed*1000);frames=16;break;
         }
-        case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+        case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
         case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
           frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
           if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
           break;
-        case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
+        case 'privacy-look-away':case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
         case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':case 'blink-reply':
           frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':frames=prepareKeyReactionPreview(this.keyReaction,state);break;
@@ -1696,6 +1696,8 @@ export class TapPetEngine3D {
     };
   }
 
+  public setDragging(active:boolean):void{this.lifeMotion.setDragging(active);this.refreshRenderPacing();}
+  public setKeyboardComet(active:boolean):void{this.lifeMotion.setCometEnabled(active);this.refreshRenderPacing();}
   public setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.refreshRenderPacing();}
   public setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.resize();this.refreshRenderPacing();}
   public setPerformanceMode(mode:RenderPerformance):void{
@@ -2233,7 +2235,7 @@ export class TapPetEngine3D {
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
     const tap=pose.virtualTap,virtualId=tap?((tap==='left')===(this.desk.getOrientation()==='cat')?'l':'a'):null;
-    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose,updateGeometry,this.privacyMode?null:virtualId);
+    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyMode?1:this.privacyClose,updateGeometry,this.privacyMode?null:virtualId,this.lifePose.cometPhase,this.lifePose.cometStrength);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
     const mousing = this.isMousing()&&((this.socialPose.knead<.015&&pose.pawReach<.015&&Math.abs(this.musicPose.paw)<.015)||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);
@@ -2258,7 +2260,7 @@ export class TapPetEngine3D {
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
     const targetHunch = mix(awakeHunch + stretch * 0.11+.10*this.socialPose.puff-.09*this.socialPose.nose,0.10,this.sleepAmt);
     const targetSquash =
-      -.035*this.socialPose.startle-.045*this.socialPose.puff+.045*this.socialPose.nose-.085*(pose.lift+this.musicPose.bounce)-.13*this.lifePose.startleWake+
+      -.035*this.socialPose.startle-.045*this.socialPose.puff+.045*this.socialPose.nose-.085*(pose.lift+this.musicPose.bounce)-.13*this.lifePose.startleWake-.08*this.lifePose.drag+
       this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
@@ -2281,7 +2283,7 @@ export class TapPetEngine3D {
     let targetGazeY = 0;
 
     if (this.privacyMode) {
-      targetPitch = 0.16;
+      targetYaw=-.41;targetPitch = 0.16;
       targetRoll = 0.08;
     } else if (petActive) {
       this.rub += dt * 4.5;
@@ -2439,8 +2441,9 @@ export class TapPetEngine3D {
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
       const activeForLick=licking&&!isLeft&&!activeForKey&&!activeForMouse;
       const knead=this.socialPose.knead,pressWeight=isLeft?this.socialPose.kneadLeft:this.socialPose.kneadRight;
+      const drag=this.lifePose.drag;
       const reach=isLeft?pose.leftPawReach:pose.pawReach,dance=Math.max(0,paw.side*this.musicPose.paw);
-      const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0))*(1-.85*knead)*(1-.95*Math.max(reach,dance)) : 0;
+      const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0))*(1-.85*knead)*(1-.95*Math.max(reach,dance,drag)) : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
@@ -2449,6 +2452,7 @@ export class TapPetEngine3D {
         this.tmpV3,
       );
 
+      if(drag>.015&&!activeForKey&&!activeForMouse){const goal=this.tmpV1.copy(tuckHome);goal.x+=paw.side*.10*drag;goal.y-=.23*drag;goal.z+=.08*drag;paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;}
       if (activeForMouse) {
         const mt = this.desk.mouseTopWorld(this.tmpV1);
         paw.pos.copy(paw.spring.step(mt, dt));

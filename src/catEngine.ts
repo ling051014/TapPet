@@ -19,6 +19,7 @@ import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,prep
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {prepareInputPreview} from './inputScenarios';
 import {snowParticle} from './contextMotion';
+import {keyboardCometLevel} from './keyboardColors';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
@@ -488,6 +489,8 @@ export class TapPetEngine {
     if(this.canvas.height!==h)this.canvas.height=h;
   }
 
+  public setDragging(active:boolean):void{this.lifeMotion.setDragging(active);this.wakeRender();}
+  public setKeyboardComet(active:boolean):void{this.lifeMotion.setCometEnabled(active);this.wakeRender();}
   public setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.wakeRender();}
   public setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.resize();this.wakeRender();}
   public setPerformanceMode(mode: RenderPerformance): void {
@@ -566,7 +569,7 @@ export class TapPetEngine {
   public renderStatePreview(state: PreviewStateId): void {
     const now = performance.now();this.previewNow=now;
     try{
-    this.setGameActive(false);
+    this.setGameActive(false);this.lifeMotion.setCometEnabled(false);
     const statesWithBubbles: PreviewStateId[] = [
       'typing', 'typing-fast', 'typing-mash','typing-annoy','typing-alternate','key-impact','typing-flow','enter-tail','key-gaze','game', 'two-keys', 'four-keys', 'key-hold', 'key-repeat', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
     ];
@@ -606,7 +609,7 @@ export class TapPetEngine {
       case 'idle':break;
       case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
         frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>this.setTailKeyConfig('custom',['enter']),game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
-      case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+      case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
       case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
         frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
         if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
@@ -666,6 +669,7 @@ export class TapPetEngine {
       case 'pet-back':
         rub(false);
         break;
+      case 'privacy-look-away':
       case 'privacy':
         this.setPrivacyMode(true);
         this.onPrivacyTyping();
@@ -703,7 +707,7 @@ export class TapPetEngine {
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
     const leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
-    const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake) * shearCurve + swayDipY;
+    const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     return {
@@ -1388,7 +1392,7 @@ export class TapPetEngine {
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
     this.idleMotion.observeEnvironment(idleBlocked||this.gameActive,this.privacyMode,this.lifePose.idleSeconds);
     this.idlePose=this.idleMotion.step(dt,idleBlocked);
-    this.headYaw = Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36));
+    this.headYaw = this.privacyMode?-.82:Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36));
     this.headPitch = Math.max(-1,Math.min(1,behavior.headPitch+this.idlePose.headPitch/.36-this.socialPose.chin*.48-this.socialPose.nose*.30+(this.keyReactionPose.pitch+this.musicPose.nod-.19*this.lifePose.startleWake)/.36));
     this.headTilt += (desiredHeadTilt+this.idlePose.headRoll+this.socialPose.nose*.16+this.socialPose.tailRetract*.12+this.musicPose.roll - this.headTilt) * (1 - Math.exp(-12 * dt));
     this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
@@ -1860,12 +1864,14 @@ export class TapPetEngine {
     }
 
     const p=this.idlePose,extra=paw.side==='right'?p.pawReach:p.leftPawReach,dance=Math.max(0,(paw.side==='right'?1:-1)*this.musicPose.paw);
-    const gesture = Math.max(p.stretch,paw.side==='right'?p.lickReach:0,this.socialPose.knead,extra,dance);
+    const drag=this.lifePose.drag;
+    const gesture = Math.max(p.stretch,paw.side==='right'?p.lickReach:0,this.socialPose.knead,extra,dance,drag);
     if (!this.privacyMode && !this.heldKeys[paw.side] && paw.mode==='idle' && gesture>.015) paw.mode='gesture';
     if(paw.mode==='gesture' && (gesture<=.015||this.privacyMode))paw.mode='idle';
     if(paw.mode==='gesture'){
       const rest=this.getRestingFrontPawPos(paw.side,0),sign=paw.side==='left'?-1:1;
-      if(this.socialPose.knead>.015){const k=paw.side==='left'?this.socialPose.kneadLeft:this.socialPose.kneadRight;
+      if(drag>.015){paw.target={x:rest.x+sign*9*drag,y:rest.y+34*drag};}
+      else if(this.socialPose.knead>.015){const k=paw.side==='left'?this.socialPose.kneadLeft:this.socialPose.kneadRight;
         paw.target={x:rest.x+sign*5*this.socialPose.knead,y:rest.y-7*this.socialPose.knead+16*k};
       }else if(extra>.015&&p.pawTarget){
         const head=this.spinePoint(.24,0),tail=this.getTailPose();let x=rest.x+15,y=rest.y-36;
@@ -3097,7 +3103,7 @@ export class TapPetEngine {
 
   /** 非 RGB 且沒有任何按壓或隱私遮罩時，整副鍵盤像素直接重用。 */
   private drawCachedKeyboard(ctx:CanvasRenderingContext2D):void{
-    if(this.idlePose.virtualTap||isKeyboardBreathing(this.keyboardColors)||this.privacyClose>.001||this.privacyMode||
+    if(this.lifePose.cometStrength>.003||this.idlePose.virtualTap||isKeyboardBreathing(this.keyboardColors)||this.privacyClose>.001||this.privacyMode||
       this.kbBounce!==0||[...this.keyAnims.values()].some(k=>k.pressAmount>0||k.pressed)){
       this.drawKeyboard(ctx);return;
     }
@@ -3206,9 +3212,11 @@ export class TapPetEngine {
 
       const topColor=press>.14?colors.pressed:keyboardCapColor(colors,key.id);
       const sideColor=shadeKeyboardColor(topColor,.80);
-      const rgbWall=breathing?{
-        color:keyboardRainbowColor((key.uStart+key.uWidth*.5)/layout.totalUnits,this.elapsed),
-        level:breath,
+      const column=(key.uStart+key.uWidth*.5)/layout.totalUnits;
+      const comet=keyboardCometLevel(column,this.lifePose.cometPhase,this.lifePose.cometStrength);
+      const rgbWall=!this.privacyMode&&(breathing||comet>.05)?{
+        color:keyboardRainbowColor(column,this.lifePose.cometStrength>.003?this.lifePose.cometPhase*8.4:this.elapsed),
+        level:Math.max(breath,comet),
       }:undefined;
       const legendFace=this.drawRaisedKeycap(ctx,quad,topColor,sideColor,press,rgbWall);
 

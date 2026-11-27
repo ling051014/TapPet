@@ -71,6 +71,9 @@ export class RendererHost {
   setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}
   reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
   clearAi():void{this.idleMotion.clearAi();}
+  setKeyboardComet(active:boolean){this.current.setKeyboardComet(active);}
+  setDragging(active:boolean){if(active){this.clearHeldInputs();this.idleMotion.interrupt(true);}this.current.setDragging(active);}
+  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
   configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
   reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}

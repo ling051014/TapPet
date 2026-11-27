@@ -1,4 +1,4 @@
-import {normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
+import {keyboardCometLevel,normalizeKeyboardColors,keyboardColorsEqual,keyboardCapColor,isKeyboardAccentKey,isKeyboardBreathing,keyboardBreathingLevel,keyboardRainbowColor,KEYCAP_RGB_WALL_LOW,KEYCAP_RGB_WALL_HIGH,KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme,keyboardLegendColor,shadeKeyboardColor,type KeyboardColors} from './keyboardColors';
 import * as THREE from 'three';
 import {
   getKeyboardLayout,
@@ -935,21 +935,22 @@ export class KeyboardAndMouse3D {
     deskHopY: number,
     privacyAlpha: number,
     syncVisuals=true,
-    virtualKey:string|null=null,
+    virtualKey:string|null=null,cometPhase=0,cometStrength=0,
   ): void {
     this.deskGroup.position.y = deskHopY;
     const breathing=isKeyboardBreathing(this.keyboardColors);
     if(breathing)this.breathingElapsed+=dt;
     const breath=breathing?keyboardBreathingLevel(this.breathingElapsed):0;
-    const rgbVisible=breathing&&privacyAlpha<=.02;
+    const comet=cometStrength>.003;
+    const rgbVisible=(breathing||comet)&&privacyAlpha<=.02;
     if(syncVisuals&&this.rgbBatch)this.rgbBatch.visible=rgbVisible;
-    if(syncVisuals&&this.rgbBatchMat)this.rgbBatchMat.opacity=.25+.75*breath;
+    if(syncVisuals&&this.rgbBatchMat)this.rgbBatchMat.opacity=comet?1:.25+.75*breath;
     const totalUnits=getKeyboardLayout(this.layoutId).totalUnits;
 
     for (const k of this.keys.values()) {
       const down=k.down||k.spec.id===virtualKey;
       // Settled non-RGB caps already match the GPU atlas and matrix.
-      if(!breathing&&!down&&k.depth===0&&k.glow===0&&k.batchDepth===0&&!k.batchActive&&!k.breatheGlowMesh?.visible)continue;
+      if(!breathing&&!comet&&!down&&k.depth===0&&k.glow===0&&k.batchDepth===0&&!k.batchActive&&!k.breatheGlowMesh?.visible)continue;
       const targetDepth = down ? 0.032 : 0;
       k.depth += (targetDepth - k.depth) * approach(down ? 62 : 24, dt);
       k.glow += ((down ? 1 : 0) - k.glow) * approach(down ? 44 : 6.5, dt);
@@ -961,13 +962,16 @@ export class KeyboardAndMouse3D {
       const active=down||k.glow>.14;
       const map=active?k.pressedMap:k.idleMap;
       if(k.topMat.map!==map){k.topMat.map=map;k.topMat.needsUpdate=true;}
-      const lit=breathing;
+      const lit=breathing||comet;
       this.syncKeyBatch(k,active);
       if(k.breatheGlowMesh&&k.breatheGlowMat){
         k.breatheGlowMesh.visible=lit&&privacyAlpha<=.02;
         k.breatheGlowMat.opacity=.25+.75*breath;
         if(lit){
-          k.breatheGlowMat.color.setStyle(keyboardRainbowColor((k.spec.uStart+k.spec.uWidth*.5)/totalUnits,this.breathingElapsed));
+          const column=(k.spec.uStart+k.spec.uWidth*.5)/totalUnits;
+          const level=keyboardCometLevel(column,cometPhase,cometStrength);
+          k.breatheGlowMat.color.setStyle(keyboardRainbowColor(column,comet?cometPhase*8.4:this.breathingElapsed));
+          if(comet)k.breatheGlowMat.color.multiplyScalar(Math.max(breath,level));
           if(rgbVisible)this.rgbBatch?.setColorAt(k.batchIndex,k.breatheGlowMat.color);
         }
       }

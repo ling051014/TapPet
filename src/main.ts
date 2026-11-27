@@ -31,6 +31,7 @@ interface AppSettings {
   catBreed: string;
   mcpEnabled: boolean;
   aiActivityEnabled: boolean;
+  keyboardComet:boolean;
   calendarEnabled:boolean;calendarBirthday:string;calendarAnniversary:string;calendarLateHour:number;calendarSulk:boolean;calendarWinter:boolean;powerReactions:boolean;
   mcpPort: number;
   keyboardLayout: KeyboardLayoutId;
@@ -119,7 +120,7 @@ let settings: AppSettings = {
   soundEnabled: true,
   autostart: false,
   catBreed: 'black',
-  mcpEnabled: true, aiActivityEnabled:false,calendarEnabled:false,calendarBirthday:'',calendarAnniversary:'',calendarLateHour:23,calendarSulk:false,calendarWinter:false,powerReactions:false,
+  mcpEnabled: true, aiActivityEnabled:false,keyboardComet:false,calendarEnabled:false,calendarBirthday:'',calendarAnniversary:'',calendarLateHour:23,calendarSulk:false,calendarWinter:false,powerReactions:false,
   mcpPort: 27420,
   keyboardLayout: 'laptop',
   keyboardOrientation: 'cat',
@@ -172,7 +173,7 @@ function syncCalendar(){
 }
 function applyRenderVisibility(visible:boolean):void{
   if(!engine||renderVisible===visible)return;
-  renderVisible=visible;engine.clearHeldInputs();
+  renderVisible=visible;engine.resetTransient();
   if(visible){engine.resize();engine.start();}else{engine.stop();}
   syncPowerPolling();
 }
@@ -292,6 +293,8 @@ function syncMenuUI(): void {
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
   engine?.setGameActive(gameActive);
   engine?.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));
+  engine?.setKeyboardComet(Boolean(settings.keyboardComet));
+  const cometToggle=document.getElementById('keyboard-comet') as HTMLInputElement|null;if(cometToggle)cometToggle.checked=Boolean(settings.keyboardComet);
   syncCalendar();syncPowerPolling();
   engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
   engine?.setCollar(settings.collarColor || 'none');
@@ -574,7 +577,7 @@ async function bootstrap(): Promise<void> {
     if(!visibilityEventSeen)applyRenderVisibility(visible);
     await listen('tappet-system-resume',()=>{
       if(!engine)return;
-      engine.stop();engine.clearHeldInputs();
+      engine.stop();engine.resetTransient();
       if(renderVisible){engine.resize();engine.start();}
     });
   }
@@ -811,12 +814,12 @@ async function bootstrap(): Promise<void> {
       if(e.shiftKey&&engine?.renderMode==='3d')return;
       closeContextMenu();
       if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
-      canvas.classList.add('pet-dragging');
+      canvas.classList.add('pet-dragging');engine?.setDragging(true);
       void invoke('set_dragging', { dragging: true });
       try {
         await getCurrentWindow().startDragging();
       } finally {
-        canvas.classList.remove('pet-dragging');
+        canvas.classList.remove('pet-dragging');engine?.setDragging(false);
         engine?.onMouseUp('left',false);
         void invoke('set_dragging', { dragging: false });
         void invoke('save_window_pos');
@@ -844,6 +847,7 @@ async function bootstrap(): Promise<void> {
   menuEl.addEventListener('change', e=>{
     const el=e.target as HTMLInputElement|HTMLSelectElement;
     switch(el.id){
+      case 'keyboard-comet':void applySettingsPatch({keyboardComet:(el as HTMLInputElement).checked});break;
       case 'calendar-enabled':void applySettingsPatch({calendarEnabled:(el as HTMLInputElement).checked});break;
       case 'calendar-birthday':void applySettingsPatch({calendarBirthday:normalizeMonthDay(el.value.trim())});break;
       case 'calendar-anniversary':void applySettingsPatch({calendarAnniversary:normalizeMonthDay(el.value.trim())});break;

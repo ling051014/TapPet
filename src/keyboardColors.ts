@@ -45,6 +45,10 @@ export const KEYCAP_RGB_WALL_HIGH=.46;
 export const KEYCAP_TOP_LIGHT=[[0,'rgba(255,255,255,0.48)'],[1,'rgba(29,34,38,0.10)']] as const;
 export const KEYCAP_EDGE_LIGHT='rgba(255,255,255,0.83)';
 export const KEYCAP_EDGE_DARK='rgba(24,27,31,0.36)';
+export function keyboardCometLevel(column:number,phase:number,strength:number):number{
+ const distance=((phase-column)%1+1)%1;
+ return Math.max(0,Math.min(1,strength))*Math.exp(-distance*9);
+}
 export function keyboardRainbowColor(column:number,seconds:number):string{
   return 'hsl('+(((column*360+seconds*360/8.4)%360+360)%360).toFixed(2)+', 96%, 61%)';
 }
