@@ -5,8 +5,9 @@ export interface LifePose {
   phase:LifePhase; idleSeconds:number; sleep:number; drowsy:number; cps:number; typing:number;
   annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
   thumpLift:number; thumpLash:number; impact:number; slamSerial:number; dreamTwitch:number;
+  blink:number; blinkActive:boolean; startleWake:number;
 }
-export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean;keepAwake?:boolean}
+export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean;keepAwake?:boolean;blinkBlocked?:boolean}
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const smooth=(x:number)=>{const u=clamp(x);return u*u*(3-2*u);};
 const approach=(x:number,to:number,rate:number,dt:number)=>{
@@ -37,6 +38,10 @@ export class LifeMotionController {
   private lash=0;
   private impact=0;
   private serial=0;
+  private blinkWait=2.8;
+  private blinkElapsed=-1;
+  private wakeElapsed=-1;
+  constructor(private readonly random:()=>number=Math.random){}
   setSleepDelay(seconds:number):void{
     this.delay=seconds===0?Infinity:Math.max(10,Math.min(600,Number.isFinite(seconds)?seconds:28));
   }
@@ -45,12 +50,14 @@ export class LifeMotionController {
     this.nextDream=9;this.dreamElapsed=-1;this.dreamTwitch=0;
     this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
+    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;
   }
   clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
   activity(kind:LifeActivity):void{
     // 只有明確敲鍵或點擊吵醒熟睡，微小移動及撫摸不是起床氣。
     if((kind==='key'||kind==='click')&&this.phase==='deep-sleep'){
       this.annoyance=Math.max(this.annoyance,.78);this.lastPoke=this.time;this.grumpUntil=this.time+3.2;
+      this.wakeElapsed=0;
     }
     this.idle=0;this.deepTime=0;
     if(this.sleep>.001||this.drowsy>.001)this.phase='wake';
@@ -67,15 +74,27 @@ export class LifeMotionController {
     const into=this.idle-this.delay;
     const wantsSleep=into>=0&&!gate.held&&!gate.petting&&!gate.keepAwake;
     const target=wantsSleep?smooth((into-.8)/2.5):0;
-    this.sleep=approach(this.sleep,target,target>this.sleep?5.5:9,d);
+    if(this.wakeElapsed>=0){this.wakeElapsed+=d;if(this.wakeElapsed>=.72||wantsSleep)this.wakeElapsed=-1;}
+    // 驚醒只由熟睡的明確輸入觸發，正常喚醒仍使用原本緩慢曲線。
+    this.sleep=approach(this.sleep,target,target>this.sleep?5.5:this.wakeElapsed>=0?16:9,d);
     this.drowsy=approach(this.drowsy,wantsSleep?1:0,wantsSleep?5:12,d);
     if(this.sleep>=.98&&wantsSleep)this.deepTime+=d;else this.deepTime=0;
     this.phase=wantsSleep?(into<.8?'doze':this.sleep<.98?'sleep-enter':this.deepTime>=8?'deep-sleep':'sleep'):
       this.sleep>.001||this.drowsy>.001?'wake':'awake';
     if(this.phase==='deep-sleep'){
-      if(this.deepTime>=this.nextDream&&this.dreamElapsed<0){this.dreamElapsed=0;this.nextDream=this.deepTime+9+Math.random()*5;}
+      if(this.deepTime>=this.nextDream&&this.dreamElapsed<0){this.dreamElapsed=0;this.nextDream=this.deepTime+9+clamp(this.random())*5;}
       if(this.dreamElapsed>=0){this.dreamElapsed+=d;const u=this.dreamElapsed/.75;this.dreamTwitch=u>=1?0:Math.sin(u*Math.PI)*Math.sin(this.dreamElapsed*24);if(u>=1)this.dreamElapsed=-1;}
     }else{this.dreamElapsed=-1;this.dreamTwitch=0;this.nextDream=9;}
+    // 自然眨眼共用同一時計；其他需要閉眼的動作接管眼皮。
+    if(this.phase!=='awake'||gate.petting||gate.blinkBlocked){
+      this.blinkElapsed=-1;this.blinkWait=Math.max(.55,this.blinkWait);
+    }else if(this.blinkElapsed>=0){
+      this.blinkElapsed+=d;
+      if(this.blinkElapsed>=.18){this.blinkElapsed=-1;this.blinkWait=2.8+clamp(this.random())*3.6;}
+    }else{
+      this.blinkWait-=d;
+      if(this.blinkWait<=0){this.blinkElapsed=0;this.blinkWait=0;}
+    }
     this.stamps=this.stamps.filter(t=>this.time-t<1);
     const cps=this.stamps.length;this.typing=approach(this.typing,clamp(cps/7.5),9,d);
     if(wantsSleep){this.clearEmotion();}
@@ -100,39 +119,46 @@ export class LifeMotionController {
     this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
     return this.sample();
   }
-  sample():LifePose{return {phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
+  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
+  /** 僅供離屏圖鑑：自然眨眼起始相位。 */
+  seekBlinkForPreview():void{this.blinkElapsed=0;this.blinkWait=0;}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
   seekIdleForPreview(secondsAfterDelay=0):void{this.reset();if(!Number.isFinite(this.delay))this.delay=28;this.idle=this.delay+secondsAfterDelay;}
 }
 export const LIFE_PREVIEWS=[
+  {id:'blink',name:'自然眨眼',detail:'清醒時共用的快速閉眼再睜開'},
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
   {id:'sleep-enter',name:'準備入睡',detail:'頭部、四肢及尾巴逐漸收攏'},
   {id:'deep-sleep',name:'熟睡',detail:'低幅呼吸、完整伏睡姿態'},
   {id:'sleep-twitch',name:'睡夢抽動',detail:'熟睡中短暫抽動前爪，保持睡姿'},
   {id:'wake',name:'喚醒',detail:'從睡姿平滑抬頭、睜眼'},
+  {id:'startle-wake',name:'突然驚醒',detail:'熟睡被明確鍵鼠輸入打斷，快速抬頭及回穩'},
   {id:'wake-grump',name:'起床氣',detail:'熟睡被明確輸入打斷後飛機耳'},
   {id:'typing-fast',name:'快速打字',detail:'敲擊及尾巴隨按鍵頻率加速'},
   {id:'typing-mash',name:'狂敲鍵盤',detail:'短時間爆發輸入累積煩躁'},
   {id:'angry',name:'生氣／飛機耳',detail:'煩躁跨過門檻後壓低耳朵與瞇眼'},
   {id:'desk-thump',name:'尾巴捶桌',detail:'三拍抬尾、落下、回彈與休止'},
+  {id:'thump-fx',name:'捶桌震動與煙塵',detail:'尾巴落桌時星芒及煙塵依共用衝擊強度淡出'},
   {id:'calm-down',name:'消氣',detail:'摸頭或冷卻後情緒逐漸恢復'},
 ] as const;
 export type LifePreviewId=typeof LIFE_PREVIEWS[number]['id'];
 /** 回傳圖鑑取樣前須由渲染器執行的真實幀數；兩模式採相同刺激與取樣。 */
 export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'sleep'):number{
   c.reset();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
+  if(id==='blink'){c.seekBlinkForPreview();return 5;}
   if(id==='doze'){c.seekIdleForPreview();return 30;}
   if(id==='sleep-enter'){c.seekIdleForPreview();return 115;}
   if(id==='sleep'){c.seekIdleForPreview(5);return 180;}
-  if(id==='deep-sleep'||id==='sleep-twitch'||id==='wake'||id==='wake-grump'){
+  if(id==='deep-sleep'||id==='sleep-twitch'||id==='wake'||id==='wake-grump'||id==='startle-wake'){
     c.seekIdleForPreview(5);advance(600);
     if(id==='deep-sleep')return 45;
     if(id==='sleep-twitch'){for(let i=0;i<180&&c.sample().dreamTwitch===0;i++)advance(1);if(c.sample().dreamTwitch===0)throw Error('睡夢抽動預覽未觸發');return 13;}
-    c.activity(id==='wake'?'move':'click');return id==='wake'?8:18;
+    c.activity(id==='wake'?'move':'click');return id==='wake'?8:id==='startle-wake'?10:18;
   }
   if(id==='typing-fast'){for(let i=0;i<7;i++){c.keyStroke();advance(8);}return 10;}
   for(let i=0;i<6;i++){c.keyStroke();advance(2);}
   if(id==='typing-mash')return 12;
+  if(id==='thump-fx')return 16;
   advance(35);
   if(id==='angry')return 12;
   if(id==='desk-thump')return 10;

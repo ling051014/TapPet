@@ -92,7 +92,7 @@ try{
      const source=three.captureStatePreview(skin,def.id,'image/png'),b=three.lifeMotion.sample();
      const image=new Image();image.src=source;await image.decode();const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
      const rgba=ctx.getImageData(0,0,read.width,read.height).data;let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
-     if(rendered<500||a.phase!==b.phase||a.angry!==b.angry||a.wakeGrump!==b.wakeGrump||Math.abs(a.sleep-b.sleep)>.002||Math.abs(a.anger-b.anger)>.002)throw Error(def.id+' 生命狀態不一致');
+     if(rendered<500||a.phase!==b.phase||a.angry!==b.angry||a.wakeGrump!==b.wakeGrump||Math.abs(a.sleep-b.sleep)>.002||Math.abs(a.anger-b.anger)>.002||Math.abs(a.blink-b.blink)>.002||Math.abs(a.startleWake-b.startleWake)>.002||Math.abs(a.impact-b.impact)>.002)throw Error(def.id+' 生命狀態不一致');
      shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.phase,visible2d:visible,visible3d:rendered});
    }
    host.socialMotion.play('fright');
@@ -133,8 +133,8 @@ try{
    }
    host.stop();return {frames,shots};
  });
- assert.equal(result.frames.length,76);assert.deepEqual(errors,[]);
+ assert.equal(result.frames.length,79);assert.deepEqual(errors,[]);
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
  writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
- console.log('七十六項自主、生命、親密、玩耍、道具及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
+ console.log('七十九項自主、生命、親密、玩耍、道具及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
 }finally{await browser.close();}

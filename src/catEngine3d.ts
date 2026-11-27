@@ -756,7 +756,6 @@ export class TapPetEngine3D {
   private asleep = false;
   private sleepAmt = 0;
   private wakeAt = -100;
-  private nextBlink = 2.8;
   private nextZ = 0;
   private privacyClose = 0;
 
@@ -1044,7 +1043,7 @@ export class TapPetEngine3D {
     this.angerSprite.renderOrder = 45;
     this.angerSprite.visible = false;
     this.scene.add(this.angerSprite);
-    for(let i=0;i<3;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
+    for(let i=0;i<4;i++){const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));sprite.visible=false;sprite.renderOrder=46;this.scene.add(sprite);this.motionSprites.push(sprite);}
 
     this.resize();
   }
@@ -1393,7 +1392,7 @@ export class TapPetEngine3D {
         // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
         this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepAmt<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 ||
         this.stretchWeight > 0.005 ||
-        (!this.asleep && this.nextBlink - this.elapsed < 0.12) ||
+        this.lifePose.blinkActive || this.lifePose.startleWake>.001 ||
         this.popups.length > 0 ||
         this.fxList.some(fx => fx.kind !== 'z') ||
         this.keyHeld.size > 0 || this.leftMouseDown || this.rightMouseDown || this.middleMouseDown ||
@@ -1558,7 +1557,7 @@ export class TapPetEngine3D {
       this.excite=this.tailPhase=0;this.crossHuffDir=-1;
       this.lastSlam=this.curiousUntil=-100;
       this.lifeMotion.reset();this.syncLifePose();this.keyReaction.reset();this.musicMotion.resetPreview();this.syncMotionPose();
-      this.idleMotion.reset(false);this.socialMotion.reset();this.syncSocialPose();this.stretchWeight=0;this.nextBlink=Infinity;
+      this.idleMotion.reset(false);this.socialMotion.reset();this.syncSocialPose();this.stretchWeight=0;
       this.orbitAzimuthTarget=0;this.orbitElevTarget=24.5;this.sOrbitAz.set(0);this.sOrbitEl.set(24.5);
       for(const spring of [this.sShift,this.sHunch,this.sSquash,this.sYaw,this.sRoll,this.sGazeX,this.sGazeY,this.sEars,this.sCross,this.sCurious,this.sDeskHop,this.sHeadset])spring.set(0);
       this.sPitch.set(-.04);this.headsetOn=false;this.setCollar('none');
@@ -1602,8 +1601,8 @@ export class TapPetEngine3D {
           this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
           this.behavior.pet(this.elapsed*1000);frames=16;break;
         }
-        case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'wake-grump':
-        case 'angry':case 'desk-thump':case 'calm-down':case 'typing-fast':case 'typing-mash':
+        case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+        case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
           frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
           if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
           break;
@@ -2106,6 +2105,8 @@ export class TapPetEngine3D {
     draw(0,p.playTarget,p.playAlpha,prop,size*p.propScale,p.propRotation);
     draw(1,p.glyph,p.glyphAlpha,h.clone().add(new THREE.Vector3(.68,.45,.12)),.32);
     draw(2,k.glyph,k.alpha,h.clone().add(new THREE.Vector3(-.65,.40-k.offset*.009,.14)),.34);
+    const impact=this.tailCurve.points[this.tailCurve.points.length-1];
+    draw(3,'thump',this.tailHeld.size?0:this.lifePose.impact,impact.clone().add(new THREE.Vector3(0,.08,.06)),.45*(1.1-.25*this.lifePose.impact));
   }
 
   private spawnFx(kind: 'bang' | 'dust' | 'z', pos: THREE.Vector3, vel: THREE.Vector3, size: number, dur: number): void {
@@ -2126,17 +2127,7 @@ export class TapPetEngine3D {
     this.lastSlam = this.elapsed;
     this.sDeskHop.kick(0.70);
     this.sSquash.kick(0.32);
-    const impact = this.tailCurve.points[this.tailCurve.points.length - 1];
-    this.spawnFx('bang', new THREE.Vector3(impact.x, impact.y + 0.08, impact.z + 0.04), new THREE.Vector3(0, 0.08, 0), 0.34, 0.22);
-    for (const side of [-1, 1] as const) {
-      this.spawnFx(
-        'dust',
-        new THREE.Vector3(impact.x + side * 0.07, impact.y + 0.05, impact.z + 0.06),
-        new THREE.Vector3(side * 0.45, 0.36, 0.16),
-        0.13,
-        0.38,
-      );
-    }
+    // 星芒與煙塵由共用 LifePose.impact 持續取樣；此處只保留一次局部彈簧衝擊。
   }
 
   /**
@@ -2187,7 +2178,7 @@ export class TapPetEngine3D {
     // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
     const wasAsleep=this.asleep,wasCross=this.isCross;
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off'});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.elapsed<this.curiousUntil});
     this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
@@ -2257,7 +2248,7 @@ export class TapPetEngine3D {
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
     const targetHunch = mix(awakeHunch + stretch * 0.11+.10*this.socialPose.puff-.09*this.socialPose.nose,0.10,this.sleepAmt);
     const targetSquash =
-      -.035*this.socialPose.startle-.045*this.socialPose.puff+.045*this.socialPose.nose-.085*(pose.lift+this.musicPose.bounce)+
+      -.035*this.socialPose.startle-.045*this.socialPose.puff+.045*this.socialPose.nose-.085*(pose.lift+this.musicPose.bounce)-.13*this.lifePose.startleWake+
       this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
@@ -2315,7 +2306,7 @@ export class TapPetEngine3D {
     targetPitch += pose.headPitch-.18*this.socialPose.chin-.10*this.socialPose.nose+this.keyReactionPose.pitch+this.musicPose.nod;
     targetYaw+=.18*this.socialPose.tailRetract;targetRoll+=.16*this.socialPose.nose+.12*this.socialPose.tailRetract;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
-    targetPitch=mix(targetPitch,.43,this.sleepAmt);
+    targetPitch=mix(targetPitch,.43,this.sleepAmt)-.19*this.lifePose.startleWake;
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
     targetYaw=mix(targetYaw,0,this.sleepAmt);
     targetGazeX=mix(targetGazeX,0,this.sleepAmt);
@@ -2370,14 +2361,7 @@ export class TapPetEngine3D {
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs
-    if (curiousNow && t > this.nextBlink - 0.25) this.nextBlink = t + 0.65;
-    let blinkClose = 0;
-    if (t >= this.nextBlink) {
-      const bt = t - this.nextBlink;
-      if (bt < 0.14) blinkClose = Math.sin((bt / 0.14) * Math.PI);
-      else this.nextBlink = t + 2.8 + Math.random() * 3.8;
-    }
-    blinkClose = Math.max(blinkClose,pose.blink,this.keyReactionPose.blink);
+    const blinkClose=Math.max(this.lifePose.blink,pose.blink,this.keyReactionPose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
     const close=Math.max(sleepClose,this.privacyClose,blinkClose,this.socialPose.blink,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.75,this.socialPose.chin*.96,this.socialPose.nose*.85);
