@@ -10,6 +10,7 @@ import type { KeyboardOrientation } from './catEngine';
 import { RendererHost, type RenderMode } from './rendererHost';
 import {MANUAL_PET_ACTIONS,isManualPetAction} from './manualPetActions';
 import {normalizeCompanionCommand} from './companionSession';
+import {normalizeMonthDay,normalizeCalendar,type CalendarHistory} from './contextMotion';
 import type { RenderPerformance } from './motion';
 import {isCustomCollarColor,normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 import type { TailKeyMode } from './tailKeys';
@@ -30,6 +31,7 @@ interface AppSettings {
   catBreed: string;
   mcpEnabled: boolean;
   aiActivityEnabled: boolean;
+  calendarEnabled:boolean;calendarBirthday:string;calendarAnniversary:string;calendarLateHour:number;calendarSulk:boolean;calendarWinter:boolean;powerReactions:boolean;
   mcpPort: number;
   keyboardLayout: KeyboardLayoutId;
   keyboardOrientation: KeyboardOrientation;
@@ -117,7 +119,7 @@ let settings: AppSettings = {
   soundEnabled: true,
   autostart: false,
   catBreed: 'black',
-  mcpEnabled: true, aiActivityEnabled:false,
+  mcpEnabled: true, aiActivityEnabled:false,calendarEnabled:false,calendarBirthday:'',calendarAnniversary:'',calendarLateHour:23,calendarSulk:false,calendarWinter:false,powerReactions:false,
   mcpPort: 27420,
   keyboardLayout: 'laptop',
   keyboardOrientation: 'cat',
@@ -146,10 +148,33 @@ const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButton
 if(isSettingsWindow){menuEl.classList.remove('hidden');(document.getElementById('settings-brand') as HTMLImageElement).src=brandLogo;}
 const engine = isSettingsWindow ? null : new RendererHost(canvas);
 let renderVisible=true;
+const calendarStorage='tappet-calendar-v1';
+let powerTimer:number|null=null,powerGeneration=0;
+function syncPowerPolling(){
+  if(!engine)return;
+  const active=Boolean(settings.powerReactions);engine.setPowerEnabled(active);
+  if(powerTimer!==null){window.clearTimeout(powerTimer);powerTimer=null;}
+  const generation=++powerGeneration;
+  if(!active||!renderVisible||engine.privacyMode)return;
+  const poll=async()=>{
+    const result=await invoke<unknown>('get_pet_power').catch(()=>null);
+    if(generation!==powerGeneration||!settings.powerReactions||!renderVisible||engine.privacyMode)return;
+    engine.reportPower(result);powerTimer=window.setTimeout(poll,30000);
+  };void poll();
+}
+function syncCalendar(){
+ const cfg=normalizeCalendar({enabled:settings.calendarEnabled,birthday:settings.calendarBirthday,anniversary:settings.calendarAnniversary,lateHour:settings.calendarLateHour,sulk:settings.calendarSulk,winter:settings.calendarWinter});
+ for(const [id,value] of Object.entries({'calendar-birthday':cfg.birthday,'calendar-anniversary':cfg.anniversary,'calendar-late-hour':String(cfg.lateHour)})){const el=document.getElementById(id) as HTMLInputElement|null;if(el&&document.activeElement!==el)el.value=value;}
+ for(const [id,value] of Object.entries({'calendar-enabled':cfg.enabled,'calendar-sulk':cfg.sulk,'calendar-winter':cfg.winter,'power-reactions':Boolean(settings.powerReactions)})){const el=document.getElementById(id) as HTMLInputElement|null;if(el)el.checked=value;}
+ if(!engine)return;
+ let history:unknown;try{if(cfg.enabled)history=JSON.parse(localStorage.getItem(calendarStorage)||'null');else localStorage.removeItem(calendarStorage);}catch{}
+ engine.configureCalendar(cfg,history,(h:CalendarHistory)=>{if(settings.calendarEnabled)try{localStorage.setItem(calendarStorage,JSON.stringify(h));}catch{}},id=>{void emit('tappet-calendar-action',id).catch(()=>{});});
+}
 function applyRenderVisibility(visible:boolean):void{
   if(!engine||renderVisible===visible)return;
   renderVisible=visible;engine.clearHeldInputs();
   if(visible){engine.resize();engine.start();}else{engine.stop();}
+  syncPowerPolling();
 }
 let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
 let settingsLoaded=false;
@@ -267,6 +292,7 @@ function syncMenuUI(): void {
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
   engine?.setGameActive(gameActive);
   engine?.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));
+  syncCalendar();syncPowerPolling();
   engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
   engine?.setCollar(settings.collarColor || 'none');
   engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
@@ -714,9 +740,10 @@ async function bootstrap(): Promise<void> {
 
   // Subscribe before the snapshot to avoid overriding a newer native privacy transition.
   let privacyEventSeen=false;
-  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));});
+  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));syncPowerPolling();});
   const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
   if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
+  syncPowerPolling();
   await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
@@ -817,6 +844,13 @@ async function bootstrap(): Promise<void> {
   menuEl.addEventListener('change', e=>{
     const el=e.target as HTMLInputElement|HTMLSelectElement;
     switch(el.id){
+      case 'calendar-enabled':void applySettingsPatch({calendarEnabled:(el as HTMLInputElement).checked});break;
+      case 'calendar-birthday':void applySettingsPatch({calendarBirthday:normalizeMonthDay(el.value.trim())});break;
+      case 'calendar-anniversary':void applySettingsPatch({calendarAnniversary:normalizeMonthDay(el.value.trim())});break;
+      case 'calendar-late-hour':void applySettingsPatch({calendarLateHour:Math.min(23,Math.max(0,Math.round(Number(el.value)||0)))});break;
+      case 'calendar-sulk':void applySettingsPatch({calendarSulk:(el as HTMLInputElement).checked});break;
+      case 'calendar-winter':void applySettingsPatch({calendarWinter:(el as HTMLInputElement).checked});break;
+      case 'power-reactions':void applySettingsPatch({powerReactions:(el as HTMLInputElement).checked});break;
       case 'performance-mode': void applySettingsPatch({performanceMode:el.value==='smooth'?'smooth':'auto'});break;
       case 'sleep-delay': void applySettingsPatch({sleepDelaySeconds:Number(el.value)});break;
       case 'collar-color': {

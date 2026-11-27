@@ -174,3 +174,7 @@ npm run tauri:build
 ### AI 工作狀態（選配）
 
 開啟桌面「AI 工作狀態」與 MCP 後，本機 HTTP MCP 客戶端可呼叫 `report_ai_state`，參數只接受 `sessionId`（匿名 1–64 字元英數、`_`、`-`）及 `state`（`working`、`command`、`waiting`、`done`、`error`、`interrupted`）。工作／等待時每 60 秒送心跳，結束時送終止事件；120 秒無更新自動清除。不接受瀏覽器來源及 stdio 狀態回報，沒有讀取提示詞、命令或檔案。官網提供模擬，未自動安裝 Codex／Claude hook。
+
+### 日曆與環境（選配）
+
+預設關閉，可填生日／相識日（MM-DD，不需要年份）、選擇深夜提醒小時及冬季動作；開啟後只保留本機活動日序與已播放日期，關閉即清除。電源反應獨立開關，使用 Windows 電源狀態、Linux sysfs 或 macOS pmset；無電池或不可讀時不觸發。官網的情境選單僅示範，不讀真實電量或活動日期。

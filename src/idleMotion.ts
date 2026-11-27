@@ -114,13 +114,14 @@ export class IdleMotionController {
   private readonly companion=new CompanionSession();
   private readonly ai=new AiActivity();
   private readonly context=new ContextMotion();
-  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void){this.context.configure(config,history,save);}
+  private calendarAction:((id:import('./contextMotion').CalendarAction)=>void)|null=null;
+  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:import('./contextMotion').CalendarAction)=>void){this.context.configure(config,history,save);this.calendarAction=onAction??null;}
   noteActivity(){this.context.noteActivity();}
   setPowerEnabled(on:boolean){this.context.setPowerEnabled(on);}
   reportPower(value:unknown){this.context.reportPower(value);}
   observeEnvironment(blocked:boolean,privacy:boolean,idle:number){
     if(!this.autonomous)return;
-    const next=this.context.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy,idle,this.companionMode==='companion');if(next)this.queue(next,1,true);
+    const next=this.context.step(!blocked&&!this.clip&&!this.pending&&!this.companion.focusing,privacy,idle,this.companionMode==='companion');if(next){this.queue(next,1,true);if(next!=='self-type'&&next!=='charging'&&next!=='low-battery')this.calendarAction?.(next);}
   }
   setAiEnabled(enabled:boolean){this.ai.setEnabled(enabled);if(!enabled)this.cancelAiMotion();}
   reportAi(raw:unknown):boolean{const result=this.ai.report(raw);if(result==='changed')this.cancelAiMotion();return result!==null;}

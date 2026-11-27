@@ -367,6 +367,12 @@ function initPlayground(): void {
       if(status)status.textContent=command.mode==='off'?'已結束陪伴計時。':command.mode==='focus'?'已開始 '+command.minutes+' 分鐘專注；到期後於可用狀態慶祝。':'陪伴已啟動；每累計 '+command.minutes+' 分鐘活動提醒休息。';
     });
   }
+  document.getElementById('btn-context-demo')?.addEventListener('click',()=>{
+    const id=(document.getElementById('web-context-demo') as HTMLSelectElement).value;
+    const allowed=["greeting","sulk","anniversary","birthday","christmas","halloween","lunar-new-year","winter-curl","late-night","self-type","snowfall","low-battery","charging"] as const;
+    const action=allowed.find(x=>x===id);if(!action)return;
+    runManual(()=>{engine.setAiEnabled(false);engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}engine.playIdleAction(action);});
+  });
   document.getElementById('btn-ai-demo')?.addEventListener('click',()=>{
     const state=(document.getElementById('web-ai-demo-state') as HTMLSelectElement).value;
     runManual(()=>{

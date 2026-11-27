@@ -12,6 +12,7 @@ mod updater;
 mod obs;
 mod displays;
 mod game_detect;
+mod power_state;
 mod instance;
 #[cfg(any(target_os="linux",test))]
 mod linux_display;
@@ -156,6 +157,14 @@ struct WindowCursorInfo {
     alt_override: bool,
 }
 
+#[tauri::command]
+async fn get_pet_power(app:AppHandle,state:State<'_,AppState>)->Result<Option<power_state::PowerState>,String>{
+    if !state.settings.lock().unwrap().power_reactions{return Ok(None);}
+    let result=tauri::async_runtime::spawn_blocking(power_state::read).await.map_err(|e|e.to_string())?;
+    if !state.settings.lock().unwrap().power_reactions{return Ok(None);}
+    if let Ok(data)=serde_json::to_string(&result){obs::broadcast("power-state",&data);}
+    let _=app;Ok(result)
+}
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> AppSettings {
     state.settings.lock().unwrap().clone()
@@ -1427,7 +1436,7 @@ pub fn run() {
             if let Err(e)=obs::sync(&handle,s.obs_enabled){
                 eprintln!("{e}"); let mut config=settings_for_setup.lock().unwrap();config.obs_enabled=false;save_settings(&config);
             }
-            for (native,event) in [("tappet-settings","settings"),("tappet-cats","cats"),("tappet-cursor","cursor"),("tappet-pet-action","pet-action"),("tappet-companion-session","companion-session")] {
+            for (native,event) in [("tappet-settings","settings"),("tappet-cats","cats"),("tappet-cursor","cursor"),("tappet-pet-action","pet-action"),("tappet-companion-session","companion-session"),("tappet-calendar-action","calendar-action")] {
                 handle.listen(native,move|ev|obs::broadcast(event,ev.payload()));
             }
             if let (Some(pin),Some(win))=(s.display_pin.as_deref(),handle.get_webview_window("main")){let _=displays::place(&win,pin);}
@@ -1517,6 +1526,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            get_pet_power,
             get_cats,
             get_mcp_config,
             get_obs_source_url,

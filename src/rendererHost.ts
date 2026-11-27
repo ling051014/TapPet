@@ -11,7 +11,7 @@ import {IdleMotionController,type IdleMotionId} from './idleMotion';
 import {KeyReactionController,MusicMotionController,type MusicMode} from './signalMotion';
 import {LifeMotionController} from './lifeMotion';
 import type {CompanionCommand} from './companionSession';
-import type {CalendarHistory} from './contextMotion';
+import type {CalendarHistory,CalendarAction} from './contextMotion';
 import {SocialMotionController} from './socialMotion';
 import type { TailKeyMode } from './tailKeys';
 
@@ -71,7 +71,7 @@ export class RendererHost {
   setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}
   reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
   clearAi():void{this.idleMotion.clearAi();}
-  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void){this.idleMotion.configureCalendar(config,history,save);}
+  configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
   reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}

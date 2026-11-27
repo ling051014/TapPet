@@ -121,6 +121,20 @@ pub struct AppSettings {
     pub mcp_enabled: bool,
     #[serde(default)]
     pub ai_activity_enabled: bool,
+    #[serde(default)]
+    pub calendar_enabled: bool,
+    #[serde(default)]
+    pub calendar_birthday: String,
+    #[serde(default)]
+    pub calendar_anniversary: String,
+    #[serde(default="default_late_hour")]
+    pub calendar_late_hour:u8,
+    #[serde(default)]
+    pub calendar_sulk:bool,
+    #[serde(default)]
+    pub calendar_winter:bool,
+    #[serde(default)]
+    pub power_reactions:bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_port: u16,
     #[serde(default = "default_keyboard_layout")]
@@ -155,6 +169,8 @@ pub struct AppSettings {
     pub display_pin: Option<String>,
 }
 
+fn default_late_hour()->u8{23}
+fn month_day_valid(v:&str)->bool{let b=v.as_bytes();if b.len()!=5||b[2]!=b'-'||![b[0],b[1],b[3],b[4]].iter().all(|c|c.is_ascii_digit()){return false;}let m=(b[0]-b'0')*10+b[1]-b'0';let d=(b[3]-b'0')*10+b[4]-b'0';let max=match m{2=>29,4|6|9|11=>30,1|3|5|7|8|10|12=>31,_=>0};d>0&&d<=max}
 fn default_render_mode() -> String { "2d".into() }
 fn default_performance_mode() -> String { "auto".into() }
 fn default_sleep_delay() -> u32 { 28 }
@@ -165,6 +181,9 @@ fn default_music_mode() -> String { "off".into() }
 
 pub fn normalize_render_settings(s: &mut AppSettings) {
     s.keyboard_colors.normalize();
+    if !month_day_valid(&s.calendar_birthday){s.calendar_birthday.clear();}
+    if !month_day_valid(&s.calendar_anniversary){s.calendar_anniversary.clear();}
+    s.calendar_late_hour=s.calendar_late_hour.min(23);
     if !matches!(s.music_mode.as_str(), "off"|"nod"|"sway"|"dance") { s.music_mode=default_music_mode(); }
     if s.render_mode != "3d" { s.render_mode = default_render_mode(); }
     if s.performance_mode != "smooth" { s.performance_mode = default_performance_mode(); }
@@ -193,7 +212,7 @@ impl Default for AppSettings {
             sound_enabled: true,
             autostart: false,
             cat_breed: default_cat_breed(),
-            mcp_enabled: default_mcp_enabled(), ai_activity_enabled:false,
+            mcp_enabled: default_mcp_enabled(), ai_activity_enabled:false, calendar_enabled:false, calendar_birthday:String::new(), calendar_anniversary:String::new(), calendar_late_hour:23, calendar_sulk:false, calendar_winter:false, power_reactions:false,
             mcp_port: default_mcp_port(),
             keyboard_layout: default_keyboard_layout(),
             keyboard_orientation: default_keyboard_orientation(),
