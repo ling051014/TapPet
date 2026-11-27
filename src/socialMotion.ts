@@ -84,9 +84,10 @@ export class SocialMotionController {
   private candidate:Tap|null=null;
   private raw:Point|null=null;
   private target:SocialTarget=null;
+  private pointerHeld=false;
   get active(){return this.clip!==null||this.joy>.01;}
   reset(){this.clip=null;this.cooldown=0;this.joy=0;this.petCooldown=0;this.resetPointer();}
-  resetPointer(){this.prev=null;this.direction=null;this.strokes=0;this.travel=0;this.candidate=null;this.raw=null;this.target=null;}
+  resetPointer(){this.prev=null;this.direction=null;this.strokes=0;this.travel=0;this.candidate=null;this.raw=null;this.target=null;this.pointerHeld=false;}
   interrupt(){if(this.clip&&this.clip.release===null)this.clip.release=0;this.cancelTap();}
   play(kind:Kind){this.clip={kind,t:0,release:null};if(kind==='fright')this.cooldown=6;if(kind==='happy'||kind==='chin'||kind==='knead')this.joy=Math.max(this.joy,.85);}
   observe(x:number,y:number,region:SocialTarget,now:number,allowed:boolean){
@@ -94,7 +95,7 @@ export class SocialMotionController {
     this.target=region;
     const prev=this.prev;this.prev={x,y,t:now,region};
     if(this.candidate&&(Math.hypot(x-this.candidate.x,y-this.candidate.y)>.018||region!==this.candidate.region))this.cancelTap();
-    if(!prev)return;
+    if(!prev||this.pointerHeld)return;
     const dt=(now-prev.t)/1000,dx=x-prev.x,dy=y-prev.y,dist=Math.hypot(dx,dy);
     if(dt<=0||dt>.32){this.direction=null;this.strokes=0;this.travel=0;return;}
     if(this.cooldown<=0&&this.joy<.15&&!this.clip&&!prev.region&&region&&region!=='tail'&&dt<=.12&&dist>.20){this.play('fright');return;}
@@ -118,12 +119,14 @@ export class SocialMotionController {
     if(this.candidate?.raw&&Math.hypot(x-this.candidate.raw.x,y-this.candidate.raw.y)>.004)this.cancelTap();
   }
   press(now:number){
+    this.pointerHeld=true;
     if((this.target==='nose'||this.target==='tail')&&this.prev)this.candidate={region:this.target,x:this.prev.x,y:this.prev.y,t:now,raw:this.raw?{...this.raw}:null};
     else this.cancelTap();
   }
   cancelTap(){this.candidate=null;}
+  finishPointer(){this.pointerHeld=false;this.cancelTap();}
   release(now:number,allowed:boolean){
-    const c=this.candidate;this.cancelTap();
+    const c=this.candidate;this.pointerHeld=false;this.cancelTap();
     if(!c||!allowed||now<c.t||now-c.t>350||this.target!==c.region)return false;
     return this.tap(allowed);
   }

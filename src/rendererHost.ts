@@ -208,9 +208,9 @@ export class RendererHost {
   }
   /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
   onLocalPetTap():void {this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
-  cancelPetTap():void {this.socialMotion.cancelTap();}
+  cancelPetTap():void {this.socialMotion.finishPointer();}
   onMouseDown(button:string):void {if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
-  onMouseUp(button:string,allowPetTap=true):void {this.current.onMouseUp(button);if(button==='left'&&allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());}
+  onMouseUp(button:string,allowPetTap=true):void {this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
   onMouseWheel():void {this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
 }

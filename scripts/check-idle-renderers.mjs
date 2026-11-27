@@ -10,7 +10,7 @@ try{
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><div style="position:relative;width:540px;height:456px"><canvas id="pet" style="width:100%;height:100%"></canvas></div></body></html>'}));
  await page.goto(url);
  const result=await page.evaluate(async()=>{
-   const {RendererHost,TapPetEngine,IDLE_MOTIONS,LIFE_PREVIEWS}=await import('/src/previewExport.ts');
+   const {RendererHost,TapPetEngine,IDLE_MOTIONS,LIFE_PREVIEWS,SOCIAL_PREVIEWS}=await import('/src/previewExport.ts');
    const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    const skin=BUILTIN_WEB_CATS.find(s=>s.id==='black');host.setCatAppearance(skin.id,skin);
@@ -77,10 +77,31 @@ try{
      if(rendered<500||a.phase!==b.phase||a.angry!==b.angry||a.wakeGrump!==b.wakeGrump||Math.abs(a.sleep-b.sleep)>.002||Math.abs(a.anger-b.anger)>.002)throw Error(def.id+' 生命狀態不一致');
      shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.phase,visible2d:visible,visible3d:rendered});
    }
+   host.socialMotion.play('fright');
+   for(let i=0;i<51;i++)three.update(1/60,i===50);
+   const frightened=host.getSocialPose();if(frightened.phase!=='puff-up')throw Error('3D 未進入炸毛');
+   await host.setRenderMode('2d');
+   if(JSON.stringify(host.getSocialPose())!==JSON.stringify(frightened))throw Error('切換重設炸毛狀態');
+   two.update(1/60,performance.now());
+   if(host.getSocialPose().progress<=frightened.progress)throw Error('2.5D 未續播炸毛');
+   await host.setRenderMode('3d');
+   for(const def of SOCIAL_PREVIEWS){
+     const canvas=document.createElement('canvas');canvas.width=420;canvas.height=440;canvas.style.cssText='width:420px;height:440px';document.body.append(canvas);
+     const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig('laptop','cat');engine.renderStatePreview(def.id);
+     const a=engine.socialMotion.sample();const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+     let visible=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>20)visible++;
+     if(visible<500||a.phase!==def.id)throw Error(def.id+' 2.5D 無效');
+     shots[def.id+'-2d']=canvas.toDataURL('image/png');canvas.remove();
+     const source=three.captureStatePreview(skin,def.id,'image/png'),b=three.socialMotion.sample();
+     const image=new Image();image.src=source;await image.decode();const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
+     const rgba=ctx.getImageData(0,0,read.width,read.height).data;let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
+     if(rendered<500||JSON.stringify(a)!==JSON.stringify(b))throw Error(def.id+' 共用反應不一致');
+     shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.phase,visible2d:visible,visible3d:rendered});
+   }
    host.stop();return {frames,shots};
  });
- assert.equal(result.frames.length,18);assert.deepEqual(errors,[]);
+ assert.equal(result.frames.length,26);assert.deepEqual(errors,[]);
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
  writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
- console.log('十八項自主及生命動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
+ console.log('二十六項自主、生命與親密動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
 }finally{await browser.close();}

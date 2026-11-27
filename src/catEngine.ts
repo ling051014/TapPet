@@ -1265,7 +1265,7 @@ export class TapPetEngine {
     }
     this.petSparkles = this.petSparkles.filter(light => light.age < light.life);
 
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1});
     this.typingEnergy=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,sleeping:this.lifePose.phase!=='awake'});
     if(this.lifePose.slamSerial!==this.lastLifeSlam){this.lastLifeSlam=this.lifePose.slamSerial;this.kbBounce=Math.max(this.kbBounce,.75);this.bodyBob=Math.max(this.bodyBob,.32);}
@@ -2670,7 +2670,7 @@ export class TapPetEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38, this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
     );
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
@@ -2694,7 +2694,7 @@ export class TapPetEngine {
       }
 
       // 摸頭與熟睡都使用同一套眼皮色彩及線條，不再把虹膜壓扁充當閉眼。
-      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
+      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
@@ -2704,7 +2704,7 @@ export class TapPetEngine {
         ctx.restore();
         continue;
       }
-      if (this.squintAmount > 0.38 && blinkVal < 0.3) {
+      if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         if (isRagdoll) {
           // 流線、慵懶的下垂眼縫，下緣帶一點水晶藍光澤
           ctx.strokeStyle = 'rgba(174, 224, 255, 0.72)';
@@ -4129,7 +4129,7 @@ export class TapPetEngine {
     const blinkVal = this.isBlinking ? 1 - Math.abs(this.blinkProgress - 1) : 0;
     const closedness = Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38, this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
     );
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + Math.max(this.huntIntensity,this.socialPose.alert) * 0.85;
@@ -4148,7 +4148,7 @@ export class TapPetEngine {
         continue;
       }
 
-      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3) {
+      if (this.petHeadEnergy > 0.54 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'relaxed');
         ctx.restore();
         continue;
@@ -4158,7 +4158,7 @@ export class TapPetEngine {
         ctx.restore();
         continue;
       }
-      if (this.squintAmount > 0.38 && blinkVal < 0.3) {
+      if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         if (s.squintGlowColor) {
           ctx.strokeStyle = s.squintGlowColor;
           ctx.lineWidth = 4.4;
@@ -4199,15 +4199,15 @@ export class TapPetEngine {
         const py = this.eyeLookY;
         ctx.fillStyle = s.pupilColor;
         ctx.beginPath();
-        ctx.ellipse(px, py, 6.2 + this.huntIntensity * 5.0, 8.8 + this.huntIntensity * 2.6, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py, 6.2 + Math.max(this.huntIntensity,this.socialPose.alert) * 5.0, 8.8 + Math.max(this.huntIntensity,this.socialPose.alert) * 2.6, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (s.eyeCatchlight) {
           // 既有關閉高光的自訂設定保持有效；啟用者僅捕獵時顯示單點反光。
           this.drawAuthorHuntingGlint(
             ctx, px, py,
-            6.2 + this.huntIntensity * 5.0,
-            8.8 + this.huntIntensity * 2.6,
+            6.2 + Math.max(this.huntIntensity,this.socialPose.alert) * 5.0,
+            8.8 + Math.max(this.huntIntensity,this.socialPose.alert) * 2.6,
           );
         }
       }
