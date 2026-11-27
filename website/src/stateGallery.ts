@@ -2,13 +2,16 @@ import {TapPetEngine} from '../../src/catEngine';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
 import {BUILTIN_WEB_CATS} from './builtinCats';
 import {PREVIEW_STATES,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
+import {isSpatialId} from '../../src/spatialMotion.js';
 import {memoryPreview,previewKey,previewTurn,readPreview,savePreview} from './webPreviewCache';
 import {syncStyledSelect} from './styledSelect';
 
 type Mode='2d'|'3d';
 type Task={mode:Mode;skinId:string;stateId:PreviewState3DId;img:HTMLImageElement;trigger:HTMLButtonElement;shot:HTMLElement;queued:boolean;finished:boolean};
 type GalleryRow={row:HTMLElement;skinId:string;tasks:Task[]};
-const statesFor=(_mode:Mode)=>PREVIEW_STATES;
+// Experimental four-legged geometry has its own dedicated stage, not the pet gallery.
+const STANDARD_STATES=PREVIEW_STATES.filter(s=>!isSpatialId(s.id));
+const statesFor=(_mode:Mode)=>STANDARD_STATES;
 const modeName=(mode:Mode)=>mode==='3d'?'3D 立體':'2.5D 手繪';
 
 /** 共用圖鑑；只有目前可見、已選取的縮圖才使用實際引擎繪製。 */
@@ -53,7 +56,7 @@ export function initStateGallery():void{
   };
   const modeFilter=makeFilter('gallery-mode-filter','模式',[{id:'2d',name:modeName('2d')},{id:'3d',name:modeName('3d')}],'2d');
   const skinFilter=makeFilter('gallery-skin-filter','外觀',[{id:'all',name:'全部外觀'},...BUILTIN_WEB_CATS],'all');
-  const stateFilter=makeFilter('gallery-state-filter','狀態',[{id:'all',name:'全部狀態'},...PREVIEW_STATES],'idle');
+  const stateFilter=makeFilter('gallery-state-filter','狀態',[{id:'all',name:'全部一般狀態'},...STANDARD_STATES],'idle');
   const count=document.createElement('span');count.className='state-gallery-count';count.setAttribute('role','status');toolbar.append(count);
   const visibleShots=new Set<HTMLElement>(),queue:Task[]=[];
   let working=false,rows:GalleryRow[]=[];

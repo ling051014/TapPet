@@ -71,7 +71,7 @@
         </div>
 <div class="preview-footer trial-playback" id="demo-controls-heading" aria-label="自動展示控制">
 <div class="demo-progress-row"><input id="demo-progress" class="demo-seek" type="range" min="0" max="1" step="1" value="0" aria-label="拖曳自動展示時間軸"><div class="demo-meta"><small class="control-note" id="demo-status">完整狀態循環</small><span id="demo-time" class="demo-time">0:00 / 0:00</span></div></div>
-<div class="trial-playback-controls"><div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部狀態</option></select></div><div class="demo-nav demo-transport"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放完整圖鑑情境">▶ 自動展示</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div></div>
+<div class="trial-playback-controls"><div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部一般狀態</option></select></div><div class="demo-nav demo-transport"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放一般貓咪情境">▶ 自動展示</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div></div>
 </div></div>
 <div class="playground-card controls-card trial-settings" id="trial-settings">
 <div class="controls-heading"><h2>試玩設定</h2><span class="subtle-label">即時套用</span></div>
@@ -172,12 +172,12 @@
     </section>
 
     <section class="section-block state-gallery-section" id="state-gallery">
-      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">八款貓咪的 2.5D 與 3D 全狀態圖鑑。切換模式、外觀與狀態即可比較，所有縮圖皆由實際引擎產生，點選圖片即可放大。</p></div>
+      <div class="section-header"><div><p class="eyebrow">CAT COLLECTION</p><h2>貓咪圖鑑</h2></div><p class="section-sub">八款貓咪的 2.5D 與 3D 一般狀態圖鑑（153 種）。切換模式、外觀與狀態即可比較，所有縮圖皆由實際引擎產生，點選圖片即可放大。</p></div>
       <div class="state-gallery-filters" id="state-gallery-filters" role="group" aria-label="圖鑑篩選"></div>
       <div class="state-gallery-grid" id="state-gallery-grid" aria-label="貓咪互動狀態預覽"></div>
     </section>
 
-    <section class="section-block" id="spatial-stage"><div class="section-header"><div><p class="eyebrow">EXPERIMENT</p><h2>空間互動實驗場</h2></div><p class="section-sub">漫遊、跳躍、雪景及雙貓共用空間狀態。使用虛擬平台，四足美術及原生桌面移動尚未驗收。</p></div>
+    <section class="section-block" id="spatial-stage"><div class="section-header"><div><p class="eyebrow">EXPERIMENT</p><h2>空間互動實驗場</h2></div><p class="section-sub">獨立研究區，不列入一般圖鑑或自動展示。CoolCat 為 macOS 原生能力的研究參考；此處 25 個虛擬平台／四足與多貓情境尚未完成正式整合。</p></div>
     <details id="spatial-experiment"><summary>開啟 25 種空間情境</summary><div class="spatial-panel"><div class="spatial-controls"><label>情境 <select class="control-select" id="spatial-state"></select></label><label>模式 <select class="control-select" id="spatial-mode"><option value="2d">2.5D</option><option value="3d">3D</option></select></label><label>外觀 <select class="control-select" id="spatial-skin"></select></label><button class="chip-btn" id="spatial-play" type="button">重新播放</button><button class="chip-btn" id="spatial-recall" type="button">召回</button></div><div class="spatial-canvas"><canvas id="spatial-2d" tabindex="0" aria-label="空間互動畫布"></canvas><canvas id="spatial-3d" tabindex="0" aria-label="3D 空間互動畫布" hidden></canvas></div><p id="spatial-status" class="control-note" role="status"></p><p class="control-note">鍵鼠分工情境：點擊畫布後按鍵或點擊，僅對各自角色生效。Esc 召回。不在背景執行。</p></div></details></section>
 
     <section class="section-block" id="mcp">

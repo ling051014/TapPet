@@ -13,7 +13,7 @@
 
 ## 2. 清冊摘要與目前基準
 
-共 **182 項唯一候選 ID、12 大分類**。其中 146 項語意 ID 已接入原有雙引擎、5 項已接入環境訊號動作、25 項有雙模式空間原型、6 項有系統生命週期接入。所有 182 項已有至少程式入口或控制器原型；原生自動來源、空間正式功能與實機驗收仍未完成。圖鑑另有兩項 `prey-play` 目標變體，共 178 個預覽入口（含 25 個空間實驗情境，非原生桌面完成）。螢火蟲原參考來源未找到，已獨立設計。以上為程式接入及文件分類，不是功能或視覺驗收完成率。
+共 **182 項唯一候選 ID、12 大分類**。其中 146 項語意 ID 已接入原有雙引擎、5 項已接入環境訊號動作、25 項有雙模式空間原型、6 項有系統生命週期接入。所有 182 項已有至少程式入口或控制器原型；原生自動來源、空間正式功能與實機驗收仍未完成。圖鑑另有兩項 `prey-play` 目標變體，共 178 個內部預覽定義；官網一般圖鑑及自動展示只保留 153 項，25 個空間實驗情境獨立列於實驗場，不計為已完成玩法。螢火蟲原參考來源未找到，已獨立設計。以上為程式接入及文件分類，不是功能或視覺驗收完成率。
 
 | 分類 | 範圍 | 項目數 | 優先級 |
 | --- | --- | ---: | --- |
@@ -42,8 +42,8 @@
 | C | [chanke17/KuroCat @ 735970d](https://github.com/chanke17/KuroCat/tree/735970daf4858c77116458d13934b33ab269bcdd)；[Windows CatPhysics.hpp](https://github.com/chanke17/KuroCat/blob/735970daf4858c77116458d13934b33ab269bcdd/windows/src/CatPhysics.hpp)、[macOS CatPhysics.swift](https://github.com/chanke17/KuroCat/blob/735970daf4858c77116458d13934b33ab269bcdd/Sources/CatPhysics.swift)、[LICENSE](https://github.com/chanke17/KuroCat/blob/735970daf4858c77116458d13934b33ab269bcdd/LICENSE) | MIT；2.5D 追視、多肢分工、打字速度、音樂狀態、原生事件。C++／Swift 公式需適配共用 TypeScript 行為，不替換整套渲染。 |
 | T | [heavenambulance123/Catta @ d59a8e3](https://github.com/heavenambulance123/Catta/tree/d59a8e397f31bc17abf98e737e104451a45e83b2)、[本專案 Catta v1.1 整合紀錄](CATTA_MOTION_REFERENCE.md) | 公開倉庫 MIT，但 v1.1 免安裝包舊 README 的再發布條款有差異。既有角色整合來自使用者提供的 cat3d.js；新移植前須確認該版本／檔案授權，不假定所有素材皆 MIT。 |
 | L | [astroschen/littlething-desktop @ f29fd31](https://github.com/astroschen/littlething-desktop/tree/f29fd31160c2576e5fa123b223875d1ae0212973)；[assets/cat.js](https://github.com/astroschen/littlething-desktop/blob/f29fd31160c2576e5fa123b223875d1ae0212973/assets/cat.js)、[README](https://github.com/astroschen/littlething-desktop/blob/f29fd31160c2576e5fa123b223875d1ae0212973/README.md) | MIT；舔爪、張望、歪頭、抖耳、喚醒、密碼避視、外觀編輯。程序化 Three.js 動作需重新對應 TapPet 的幾何。 |
-| F | [frankorbit/CoolCat @ c828f44](https://github.com/frankorbit/CoolCat/tree/c828f44acdf3066248f385e1bf4df3c5aeec0b9d)；[README](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/README.md)、[CatRoam.swift](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/Sources/CatRoam.swift)、[MusicMonitor.swift](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/Sources/MusicMonitor.swift)、[LICENSE](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/LICENSE) | MIT，衍生自 chanke17；保留兩方及漫遊美術貢獻來源（LuoYangcan），逐檔確認權利。macOS 優先參考，其他平台須另做原生介接。 |
-| K | [ElloboDK/KeyCat @ 651d4b5](https://github.com/ElloboDK/KeyCat/tree/651d4b5336854fa4e21f8dd83d281528ee685e45)；[README](https://github.com/ElloboDK/KeyCat/blob/651d4b5336854fa4e21f8dd83d281528ee685e45/README.md) | v1.2.0 起閉源免費；舊版可用程式碼及當時授權尚未核實。僅以公開功能描述作設計參考，獨立實作；不直接提取新版程式、美術或動畫。 |
+| F | [frankorbit/CoolCat @ c828f44](https://github.com/frankorbit/CoolCat/tree/c828f44acdf3066248f385e1bf4df3c5aeec0b9d)；[README](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/README.md)、[CatRoam.swift](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/Sources/CatRoam.swift)、[MusicMonitor.swift](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/Sources/MusicMonitor.swift)、[LICENSE](https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/LICENSE) | MIT，衍生自 chanke17；保留兩方及漫遊美術貢獻來源（LuoYangcan），逐檔確認權利。僅作 macOS 原生系統能力研究參考，不將其獨立漫遊角色、四足造型及功能直接併入 Windows/Linux 或一般試玩。跨平台 AI 生命週期概念另採正式 hook 與 TapPet 自有接收器。 |
+| K | [ElloboDK/KeyCat @ 651d4b5](https://github.com/ElloboDK/KeyCat/tree/651d4b5336854fa4e21f8dd83d281528ee685e45)；[README](https://github.com/ElloboDK/KeyCat/blob/651d4b5336854fa4e21f8dd83d281528ee685e45/README.md) | v1.2.0 起閉源免費；舊版可用程式碼及當時授權尚未核實。僅公開 README 描述確認雙貓功能，未核實網站可實際展示該互動；不直接提取新版程式、美術或動畫。雙貓研究原型不列一般玩法。 |
 | Y | [alienbai1107-art/TYPINCAT @ 491866d](https://github.com/alienbai1107-art/TYPINCAT/tree/491866d0831e223ccd1f9e85123a47262fb876d9)；[README](https://github.com/alienbai1107-art/TYPINCAT/blob/491866d0831e223ccd1f9e85123a47262fb876d9/README.md) | 免費下載，未公開主要程式、保留權利；受驚炸毛、偷瞄、壞笑、自主留言等功能已由作者描述。只參考行為概念，獨立實作，不直接使用程式／動畫／素材。 |
 | U | 使用者記得的螢火蟲行為 | 已查部分上游 README／引擎／CoolCat 漫遊程式，尚未找到確切來源。保留需求；找不到授權明確實作則自行設計。 |
 | PLAN | TapPet 新提案／衍生設計 | 尚無對應上游動畫證據；此欄不代表上游已做，也不代表已核准所有具體參數。 |
@@ -248,7 +248,7 @@
 | `low-battery` | 低電量 | 可取得電池狀態且低於設定門檻 | 沒精神、降低自主頻率；插電或回升後恢復 | F | 雙圖鑑 |
 | `charging` | 插電／充電 | 可信電源事件 | 喝奶／補充能量的虛擬動作，結束回原狀態 | F | 雙圖鑑 |
 | `ai-working` | AI 工作中 | 使用者明確啟用本機 hook 且有效工作事件 | 狀態氣泡、虛擬打字；真實操作優先 | Q,Y,F | 雙圖鑑 |
-| `ai-command` | AI 執行指令 | 受支援的工具事件 | 尾巴拍虛擬 Enter 或短促動作；不執行命令 | Q | 雙圖鑑 |
+| `ai-command` | AI 執行指令 | 受支援的工具事件 | 鍵盤前短促虛擬動作；不執行命令或替使用者批准 | Q | 雙圖鑑 |
 | `ai-wait` | AI 等待確認 | 收到可信等待事件 | 歪頭、問號或揮爪；確認或逾時清除 | Q,Y,F | 雙圖鑑 |
 | `ai-sign` | AI 舉牌 | 等待確認持續且使用者開啟漫遊提醒 | 只在可達視窗附近舉牌；不讀視窗內容，解決後回家 | F | 空間原型 |
 | `ai-done` | AI 完成 | 收到可信完成事件 | 開心與有限彩帶；不改真實工作流程 | Q,F | 雙圖鑑 |
@@ -473,3 +473,8 @@ RendererHost 以記憶體保存目前按住的有效鍵碼及三種滑鼠鍵，�
 暫停、隱藏、鎖定、恢復、拖曳及模式切換為系統接入，不增加靜態圖鑑。Windows 現有 WTS 通知增加獨立鎖定閘門與解除後密碼保護先行，手動暫停不因解鎖解除；桌面停止渲染，OBS 在暫停／鎖定時停止，在單純隱藏時仍可使用；恢復清除過期輸入、社交及環境狀態。macOS 安全輸入與跨平台恢復間隔沿用現有防護；Linux／macOS 完整原生鎖屏事件待接入，WTS 與跨平台行為尚待實機。模式切換保留現有共用控制器及按鍵快照。系統接入不代表跨平台驗收通過。
 
 - 覆蓋核對：182 項語意 ID 無重複，176 個語意預覽及兩變體共 178 個；153 個原有引擎 switch 入口在兩模式均存在，25 個空間入口走共用 dispatch。6 個系統狀態不列成靜態圖片。擴充瀏覽器回歸至全部 178 個預覽，尚未執行完整 Chromium／原生測試。
+
+### 主線範圍與來源管理
+- CoolCat 的原生 macOS 漫遊、音訊、會議及視窗能力是研究來源，不代表其他平台已完成。原有 25 個空間／雪地／雙貓情境保留獨立實驗場及內部清冊，禁止混入一般試玩及圖鑑。
+- KeyCat 雙貓玩法僅有 README 公開描述佐證，未取得可直接移植的新版原始碼或完整網頁動畫證據。
+- AI 聯動以 TapPet 自有匿名本機接收器為基礎，詳見 [AI_AGENT_INTEGRATION.md](AI_AGENT_INTEGRATION.md)；目前未安裝真實 hook。

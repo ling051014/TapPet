@@ -5,7 +5,7 @@
  * 保留 TapPet 色票、輸入、隱私與動畫狀態管理。
  */
 import * as THREE from 'three';
-import {stepEyeClosure,eyesFullyClosed} from './eyeClosure';
+import {stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor} from './eyeClosure';
 import type {FurPalette3D} from './furShader3d';
 import {CATTA_HEAD_R as HEAD_R,CATTA_SHAPE as P,CATTA_HEAD_SCALE} from './catForm3d';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -45,10 +45,32 @@ function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>
   }
   pos.needsUpdate=true;
 }
+const LID_SEGMENTS=32;
+function makeLidStroke(mat:THREE.MeshBasicMaterial){
+  const geo=new THREE.BufferGeometry(),indices:number[]=[];
+  geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array((LID_SEGMENTS+1)*2*3),3));
+  for(let i=0;i<LID_SEGMENTS;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+  geo.setIndex(indices);
+  const mesh=new THREE.Mesh(geo,mat);mesh.renderOrder=5;mesh.frustumCulled=false;return mesh;
+}
+/** 真正的曲面眼皮線：窄帶沿弧線貼到頭部，端點收尖，絕不是壓扁的虹膜橢圓。 */
+function fillLidStroke(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>,cx:number,cy:number,rx:number,bend:number,turn:number){
+  const pos=mesh.geometry.attributes.position,cz=HEAD_R[2]*Math.sqrt(Math.max(.03,1-(cx/HEAD_R[0])**2-(cy/HEAD_R[1])**2));
+  const az=-(cx/HEAD_R[0]**2)/(cz/HEAD_R[2]**2),bz=-(cy/HEAD_R[1]**2)/(cz/HEAD_R[2]**2);
+  const al=Math.hypot(1,az),bl=Math.hypot(1,bz),co=Math.cos(turn),si=Math.sin(turn);
+  for(let i=0;i<=LID_SEGMENTS;i++){
+    const u=i/LID_SEGMENTS*2-1,x=rx*u,y=bend*(1-u*u),half=.0055*Math.sqrt(Math.max(0,1-u*u));
+    for(let side=0;side<2;side++){
+      const yy=y+(side===0?-half:half),lx=x*co-yy*si,ly=x*si+yy*co;
+      onHead(cx+lx/al,cy+ly/bl,cz+az*lx/al+bz*ly/bl,.015,pos,2*i+side);
+    }
+  }
+  pos.needsUpdate=true;
+}
 export class CattaFace3D{
   readonly root=new THREE.Group();
   private readonly M={lid:onFace('#101010',3),blush:onFace('#f08f9c',2),shut:onFace('#8b8f86',1),eye:onFace('#b9d36b',1),pupil:onFace('#0b0b0b',2),rim:onFace('#fffdf8',2),mouth:onFace('#572e38',3),stripe:onFace('#101010',1),mask:onFace('#7b4f34',1)};
-  readonly eyes=([-1,1] as const).map(s=>({s,rim:makePatch(this.M.rim,2),iris:makePatch(this.M.eye,3),pupil:makePatch(this.M.pupil,4),lid:makePatch(this.M.lid,5),blush:makePatch(this.M.blush,2)}));
+  readonly eyes=([-1,1] as const).map(s=>({s,rim:makePatch(this.M.rim,2),iris:makePatch(this.M.eye,3),pupil:makePatch(this.M.pupil,4),lid:makeLidStroke(this.M.lid),blush:makePatch(this.M.blush,2)}));
   readonly tongue=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:'#f08a98'}));
   readonly mouth=makePatch(this.M.mouth,4);
   private readonly stripes=[-.2,0,.2].map(x=>({x,mesh:makePatch(this.M.stripe,3)}));
@@ -67,11 +89,11 @@ export class CattaFace3D{
     this.update(1/60,0,0,0,false,false,false,0,0);
   }
   setPalette(p:FurPalette3D){
-    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(p.isDarkFur?'#85818b':p.lid===p.eyeTop?'#35303a':p.lid);
+    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(closedLidColor(p.points>.5?p.point:p.fur));
     this.M.shut.color.set(p.isDarkFur?p.eyeTop:p.lid);this.M.stripe.color.set(p.dark);this.M.mask.color.set(p.point);
     this.eyeRim=p.eyeCatchlight&&!p.isDarkFur&&p.id!=='siamese';
     this.mask.visible=false; // 重點色由頭部 shader 繪製，不疊純色橢圓。
-    if(this.mask.visible){fillPatch(this.mask,0,P.eyeY+.01,.56,.30,0,.004);this.M.lid.color.set(p.point);}
+    if(this.mask.visible){fillPatch(this.mask,0,P.eyeY+.01,.56,.30,0,.004);this.M.lid.color.set(closedLidColor(p.point));}
     for(const st of this.stripes){
       st.mesh.visible=p.stripes>0.5;
       if(st.mesh.visible)fillPatch(st.mesh,st.x*.8,clamp(P.eyeY+.3,.34,.5)-Math.abs(st.x)*.25,.04,.09,0,.006);
@@ -83,19 +105,19 @@ export class CattaFace3D{
     if(!updateGeometry)return;
     const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74*(1+.16*alert),widen=(typing?1.25:1)*(1+.62*alert);
     for(const e of this.eyes){
-      const shut=eyesFullyClosed(c),h=iry*Math.max(.015,1-smooth(0,1,c));
+      const opening=eyeOpeningRatio(c),h=iry*opening,shut=eyesFullyClosed(c)||opening<.065;
       const tilt=e.s*(P.eyeTilt+.32*anger);
       const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
       e.rim.visible=this.eyeRim&&!shut;
       if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006);
       e.iris.material=this.M.eye;e.iris.visible=!shut;
       if(e.iris.visible)fillPatch(e.iris,e.s*ex,eyc,er,h,tilt,.008);
-      const prx=er*.3*widen,dx=clamp(gazeX*er*.42,-(er*.9-prx),er*.9-prx);
-      const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx*.7)/er)**2));
-      const pry=Math.min(er*.62,room*.68),dy=clamp(gazeY*iry*.34,-(room-pry),room-pry);
-      e.pupil.visible=!shut&&c<.45&&!privateMode;e.lid.visible=shut;
+      const prx=Math.min(er*.66,er*.3*widen)*(.65+.35*opening),bound=Math.max(0,er*.9-prx),dx=clamp(gazeX*er*.42,-bound,bound);
+      const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx)/er)**2));
+      const pry=Math.min(er*.62,room*.90),dy=clamp(gazeY*iry*.34,-Math.max(0,room-pry),Math.max(0,room-pry));
+      e.pupil.visible=!shut&&!privateMode;e.lid.visible=shut;
       if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,tilt*.5,.013);
-      if(shut)fillPatch(e.lid,e.s*ex,ey,er*.82,.009,e.s*P.eyeTilt,.014,pet?.042:-.038);
+      if(shut)fillLidStroke(e.lid,e.s*ex,ey,er*.82,pet?.048:-.043,e.s*P.eyeTilt);
       const joy=Math.max(pet?smooth(.5,1,c):0,privateMode?0:blush);e.blush.visible=joy>.02;
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
     }

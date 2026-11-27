@@ -226,6 +226,7 @@ try {
       for(let i=0;i<180;i++)e.update(1/60);
       if(e.sleepAmt<0.90)throw Error(id+': 未進入睡眠');
       if(e.cattaFace.eyes.some(eye=>eye.rim.visible||eye.iris.visible||eye.pupil.visible||!eye.lid.visible))throw Error(id+': 熟睡仍有虹膜／瞳孔或眼皮未閉合');
+      for(const eye of e.cattaFace.eyes){const pos=eye.lid.geometry.attributes.position;let thick=0;for(let i=0;i<pos.count;i+=2){thick=Math.max(thick,Math.hypot(pos.getX(i)-pos.getX(i+1),pos.getY(i)-pos.getY(i+1),pos.getZ(i)-pos.getZ(i+1)));}if(pos.count!==66||thick>.020||thick<.002)throw Error(id+': 閉眼必須是曲面細線，不是虹膜橢圓色塊');}
       const root=e.tailCurve.points[0],expected=e.attachLocal(e.tailSleepPts[0],root.clone());
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
       shots[id+'-sleep']=render(1);
@@ -236,6 +237,9 @@ try {
       host.onKeyUp(65);
       for(let i=0;i<80;i++)e.update(1/60);
     }
+    // Directly sample a half-close: pupil must remain visible until the actual aperture vanishes.
+    for(let i=0;i<25;i++)e.cattaFace.update(1/60,0,0,.50,false,false,false,0,i/60);
+    if(e.cattaFace.eyes.some(eye=>!eye.iris.visible||!eye.pupil.visible||eye.lid.visible))throw Error('半閉眼不應只剩純色虹膜');
     host.setKeyboardConfig('108','viewer');host.setTailKeyConfig('off',[]);
     host.bubbleInputMode='zhuyin';host.showKeyBubbles=true;
     host.onKeyDown(65,false,true);host.onKeyDown(83,false,true);host.onKeyDown(68,false,true);

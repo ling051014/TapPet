@@ -15,3 +15,19 @@ export function stepEyeClosure(previous:number,target:number,dt:number,privacy=f
  return clamp(previous+(next-previous)*(1-Math.exp(-Math.max(0,dt)*(next>previous?34:24))));
 }
 export function eyesFullyClosed(value:number):boolean{return value>=FULL_EYE_CLOSURE;}
+
+
+/** 逐步收小開口，完全閉合時為 0；不把瞳孔先移除而留下整片虹膜。 */
+export function eyeOpeningRatio(closure:number):number{
+ return 1-smooth(clamp(closure/FULL_EYE_CLOSURE));
+}
+/** 眼瞼使用貼近臉部毛色的中性明暗差，不使用虹膜／高光色。 */
+export function closedLidColor(fur:string):string{
+ const m=fur.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+ if(!m)return '#625b59';
+ const hex=m[1].length===3?m[1].split('').map(x=>x+x).join(''):m[1];
+ const channels=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
+ const l=.299*channels[0]+.587*channels[1]+.114*channels[2];
+ const target=l<96?[155,147,153]:[46,39,37],blend=l<96?.32:.64;
+ return '#'+channels.map((v,i)=>Math.round(v+(target[i]-v)*blend).toString(16).padStart(2,'0')).join('');
+}

@@ -1,7 +1,7 @@
 /** 只供維護者預產網站圖片；正式網站不匯入此模組。 */
 import {TapPetEngine} from '../../src/catEngine';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
-import {PREVIEW_STATES,type PreviewStateId} from '../../src/previewStates';
+import {STANDARD_PREVIEW_STATES as PREVIEW_STATES,type PreviewStateId} from '../../src/previewStates';
 import {BUILTIN_WEB_CATS} from './builtinCats';
 import {previewKey,previewVersion} from './webPreviewCache';
 export {previewVersion};

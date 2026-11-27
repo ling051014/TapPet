@@ -78,7 +78,9 @@ try {
     await page.locator('#web-keyboard-colors [data-keyboard-preset="graphite"]').click();
     assert.equal(await page.locator('.state-skin-row').count(),8);
     const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
-    assert(stateCount>1);
+    assert.equal(stateCount,153,'一般圖鑑不可包含25個獨立空間原型');
+    assert.equal(await page.locator('#gallery-state-filter option[value="roam-walk"]').count(),0);
+    assert.equal(await page.locator('#spatial-state option').count(),25,'研究情境仍保留在獨立實驗場');
     assert.equal(await page.locator('.state-shot').count(),8,'預設不建立未選取狀態');
     assert.equal(await page.locator('#gallery-state-filter').inputValue(),'idle');
     assert.equal(await page.locator('#gallery-skin-filter').inputValue(),'all');
@@ -116,7 +118,8 @@ try {
     assert.equal(await page.evaluate(()=>window.scrollY),geometry.scrollY,'切換設定分頁不得捲動頁面');
     assert.equal(await page.locator('#demo-progress').getAttribute('type'),'range');
     assert(Number(await page.locator('#demo-progress').getAttribute('max'))>178000,'時間軸必須是實際播放毫秒而非圖鑑索引');
-    assert(await page.locator('#web-demo-chapter option').count()>10);
+    assert.equal(await page.locator('#web-demo-chapter option').count(),12,'11個一般章節及全部一般狀態');
+    assert.equal(await page.locator('#web-demo-chapter option[value="空間漫遊原型"]').count(),0);
     for(const id of ['demo-prev','demo-next','demo-show-cursor','demo-show-caption'])assert.equal(await page.locator('#'+id).count(),1);
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
     await page.locator('#web-demo-chapter').evaluate(el=>{el.selectedIndex=0;el.dispatchEvent(new Event('change',{bubbles:true}));});

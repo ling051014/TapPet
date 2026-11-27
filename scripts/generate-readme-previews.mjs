@@ -15,7 +15,7 @@ try{
  const url='http://127.0.0.1:5173/__readme-previews';
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"></body></html>'}));
  await page.goto(url);await page.evaluate(()=>document.fonts.ready);
- const stateCount=await page.evaluate(async()=>{const {PREVIEW_STATES}=await import('/src/previewExport.ts');return PREVIEW_STATES.length;});
+ const stateCount=await page.evaluate(async()=>{const {STANDARD_PREVIEW_STATES}=await import('/src/previewExport.ts');return STANDARD_PREVIEW_STATES.length;});
  assert(stateCount>=79,'共用狀態清單不得遺失已接入動作');
  const manifest=[];
  for(const [skin,stem] of cats){

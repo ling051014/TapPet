@@ -16,7 +16,6 @@ import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
 import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
-import {spatialScenario,type SpatialMotion} from '../../src/spatialMotion.js';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
  
 /** Hero 是獨立的實際引擎靜態畫面，不啟動第二套即時動畫。 */
@@ -317,7 +316,7 @@ function initPlayground(): void {
   let demoScenes=demoScenesFor('all'),timeline=buildDemoTimeline(demoScenes),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
   let pendingSeek:number|null=null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
   let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
-  let demoPrivacy=false,spatial:SpatialMotion|null=null;
+  let demoPrivacy=false;
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
   const demoButtons=new Set<string>();
   const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');};
@@ -348,13 +347,11 @@ function initPlayground(): void {
     }
   };
   const finishDemoScene=()=>{
-    const wasSpatial=!!spatial;
     if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
     if(activeScene)engine.resetDemoScene();
-    activeScene=null;spatial=null;movement=null;demoButtons.clear();lastTick=0;demoTailVk=null;
+    activeScene=null;movement=null;demoButtons.clear();lastTick=0;demoTailVk=null;
     // 標籤與游標生命週期分離：情境接續、暫停、離屏不清除最後名稱。
-    hideDemoCursor();delete viewport.dataset.demoSpatial;
-    if(wasSpatial&&stageRunning&&isStageVisible())engine.start();
+    hideDemoCursor();
   };
   const clearDemoTimers=()=>{
     if(autoDemoTimer!==null)window.clearTimeout(autoDemoTimer);autoDemoTimer=null;
@@ -423,19 +420,17 @@ function initPlayground(): void {
     if(requested>0){engine.stop();engine.setDemoReplayClock(replayStart);}
     try{
       engine.resetDemoScene();elapsed=0;eventIndex=0;markIndex=-1;sceneDuration=timeline.entries[demoIndex].duration;demoPoint={...DEMO_START};
-      if(activeScene.spatial){const setup=spatialScenario(activeScene.spatial);spatial=setup.scene;engine.stop();viewport.dataset.demoSpatial='prototype';}
       if(requested>0){
         // 只重播目標情境，最多十多秒的狀態時計；不從整段開頭重播、不跳靜態縮圖。
         processEventsTo(0);
         for(let t=0;t<requested;){
           const next=Math.min(requested,t+1000/60),dt=(next-t)/1000;t=next;
           engine.setDemoReplayClock(replayStart+t);processEventsTo(t);
-          if(spatial)spatial.step(dt);else engine.advanceDemoReplay(dt,replayStart+t,t===requested);
+          engine.advanceDemoReplay(dt,replayStart+t,t===requested);
         }
         elapsed=requested;
-        if(spatial)engine.renderSpatialDemo(spatial.sample());
       }else processEventsTo(0);
-    }finally{engine.setDemoReplayClock(null);if(!spatial&&stageRunning&&isStageVisible())engine.start();}
+    }finally{engine.setDemoReplayClock(null);if(stageRunning&&isStageVisible())engine.start();}
     lastTick=performance.now();
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed)markIndex++;
     showDemoCaption(Math.max(0,markIndex));renderProgress(timeline.entries[demoIndex].start+elapsed);
@@ -450,7 +445,6 @@ function initPlayground(): void {
     const now=performance.now(),dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
     processEventsTo(elapsed);
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
-    if(spatial)engine.renderSpatialDemo(spatial.step(dt/1000));
     renderProgress(timeline.entries[demoIndex].start+elapsed);
     if(elapsed>=sceneDuration){finishDemoScene();demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(33);return;}
     scheduleDemo();

@@ -9,7 +9,7 @@ import {LIFE_PREVIEWS} from './lifeMotion';
 import {SOCIAL_PREVIEWS} from './socialMotion';
 import {INPUT_PREVIEWS} from './inputScenarios';
 import {SYSTEM_VISUAL_PREVIEWS} from './systemPreview';
-import {SPATIAL_STATES} from './spatialMotion.js';
+import {SPATIAL_STATES,isSpatialId} from './spatialMotion.js';
 export const PREVIEW_STATES = [
   ...SYSTEM_VISUAL_PREVIEWS,
   ...SPATIAL_STATES,
@@ -49,3 +49,6 @@ export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];
 /** 舊型別／匯入名稱只保留同一份清單的別名，禁止分流。 */
 export const PREVIEW_STATES_3D=PREVIEW_STATES;
 export type PreviewState3DId=PreviewStateId;
+
+/** Public gallery and published artwork exclude research-only spatial prototypes. */
+export const STANDARD_PREVIEW_STATES=PREVIEW_STATES.filter(s=>!isSpatialId(s.id));

@@ -28,7 +28,7 @@ import {drawMotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
 import {clampRenderScale,renderLayout,renderViewport,deskProjection,projectDesk,sharedRenderFrame} from './renderFrame';
 import { isTailKey, tailDemoKey, type TailKeyMode } from './tailKeys';
-import {eyeClosureTarget,eyesFullyClosed} from './eyeClosure';
+import {eyeClosureTarget,eyesFullyClosed,eyeOpeningRatio,closedLidColor} from './eyeClosure';
 import {normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 
 export const LOGICAL_W = 420;
@@ -2694,7 +2694,7 @@ export class TapPetEngine {
    * 呈現不同色澤和厚度。臉部表情的弧度可不同，但筆觸配色保持一致。
    */
   private getClosedEyeColor(skin?: ResolvedSkin): string {
-    return skin?.outlineColor ?? (skin?.squintColor&&skin.squintColor!==skin.eyeColorTop?skin.squintColor:(this.catBreed === 'ragdoll' ? '#35303A' : '#85818B'));
+    return closedLidColor(skin?.maskColor??skin?.furColor??(this.catBreed==='ragdoll'?'#887568':'#141314'));
   }
 
   private drawClosedEyeLid(
@@ -2703,7 +2703,7 @@ export class TapPetEngine {
     expression: 'relaxed' | 'privacy',
   ): void {
     ctx.strokeStyle = color;
-    ctx.lineWidth = expression === 'privacy' ? 2.5 : 2.3;
+    ctx.lineWidth = expression === 'privacy' ? 1.7 : 1.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (expression === 'privacy') {
@@ -2791,7 +2791,7 @@ export class TapPetEngine {
     const blinkVal = this.lifePose.blink;
     const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
     ));
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
@@ -2826,39 +2826,9 @@ export class TapPetEngine {
         continue;
       }
       if(eyesFullyClosed(closedness)){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
-      if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
-        if (isRagdoll) {
-          // 流線、慵懶的下垂眼縫，下緣帶一點水晶藍光澤
-          ctx.strokeStyle = 'rgba(174, 224, 255, 0.72)';
-          ctx.lineWidth = 4.4;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(-12.5, 0.2);
-          ctx.quadraticCurveTo(0, 2.2, 12.5, 1.8);
-          ctx.stroke();
-
-          ctx.strokeStyle = '#212533';
-          ctx.lineWidth = 2.7;
-          ctx.beginPath();
-          ctx.moveTo(-13.5, -0.5);
-          ctx.quadraticCurveTo(0, 1.4, 13.5, 1.2);
-          ctx.stroke();
-        } else {
-          // 依照片繪製細長、略向下傾斜的檸檬黃綠色眼縫，避免灰色眼皮塊
-          ctx.strokeStyle = '#d4f044';
-          ctx.lineWidth = 2.9;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(-13.5, -0.5);
-          ctx.quadraticCurveTo(0, 1.4, 13.5, 1.2);
-          ctx.stroke();
-        }
-        ctx.restore();
-        continue;
-      }
-
-      
-      const openRy = Math.max(1.2, ry * (1 - closedness));
+      // Partial closure keeps both the pupil and iris inside the shrinking eye aperture.
+      const openRy = ry * eyeOpeningRatio(closedness);
+      if(openRy<.95){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
       ctx.rotate(curiousTilt);
 
@@ -2880,10 +2850,10 @@ export class TapPetEngine {
       ctx.save();
       ctx.clip();
 
-      if (openRy > 3.2) {
+      {
         // 眼睛向下看鍵盤時，瞳孔貼近虹膜下緣
         const px = this.eyeLookX;
-        const py = this.eyeLookY;
+        const py = Math.max(-openRy*.45,Math.min(openRy*.45,this.eyeLookY));
         // 捕獵時由細長瞳孔漸變成大圓瞳。
         const pupilRx = 6.2 + Math.max(this.huntIntensity,this.socialPose.alert) * 5.0;
         const pupilRy = 8.8 + Math.max(this.huntIntensity,this.socialPose.alert) * 2.6;
@@ -2894,7 +2864,7 @@ export class TapPetEngine {
         ctx.fill();
 
         // 原作者的捕獵大圓眼：平時沒有亮點，捕獵時每眼只有一顆小反光。
-        this.drawAuthorHuntingGlint(ctx, px, py, pupilRx, pupilRy);
+        if(openRy>3.2)this.drawAuthorHuntingGlint(ctx, px, py, pupilRx, pupilRy);
       }
 
       ctx.restore();
@@ -4255,7 +4225,7 @@ export class TapPetEngine {
     const blinkVal = this.lifePose.blink;
     const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
     ));
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + Math.max(this.huntIntensity,this.socialPose.alert) * 0.85;
@@ -4285,29 +4255,9 @@ export class TapPetEngine {
         continue;
       }
       if(eyesFullyClosed(closedness)){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
-      if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
-        if (s.squintGlowColor) {
-          ctx.strokeStyle = s.squintGlowColor;
-          ctx.lineWidth = 4.4;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(-12.5, 0.2);
-          ctx.quadraticCurveTo(0, 2.2, 12.5, 1.8);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = s.squintColor;
-        ctx.lineWidth = 2.8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-13.5, -0.5);
-        ctx.quadraticCurveTo(0, 1.4, 13.5, 1.2);
-        ctx.stroke();
-        ctx.restore();
-        continue;
-      }
-
-      
-      const openRy = Math.max(1.2, ry * (1 - closedness));
+      // Partial closure keeps both the pupil and iris inside the shrinking eye aperture.
+      const openRy = ry * eyeOpeningRatio(closedness);
+      if(openRy<.95){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
       ctx.rotate(curiousTilt);
 
@@ -4321,15 +4271,15 @@ export class TapPetEngine {
 
       ctx.save();
       ctx.clip();
-      if (openRy > 3.2) {
+      {
         const px = this.eyeLookX;
-        const py = this.eyeLookY;
+        const py = Math.max(-openRy*.45,Math.min(openRy*.45,this.eyeLookY));
         ctx.fillStyle = s.pupilColor;
         ctx.beginPath();
         ctx.ellipse(px, py, 6.2 + Math.max(this.huntIntensity,this.socialPose.alert) * 5.0, 8.8 + Math.max(this.huntIntensity,this.socialPose.alert) * 2.6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (s.eyeCatchlight) {
+        if (s.eyeCatchlight && openRy>3.2) {
           // 既有關閉高光的自訂設定保持有效；啟用者僅捕獵時顯示單點反光。
           this.drawAuthorHuntingGlint(
             ctx, px, py,

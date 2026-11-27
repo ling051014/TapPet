@@ -141,9 +141,10 @@ export const DEMO_SCENES:readonly DemoScene[]=[
   ...(['multi-gaze','multi-pat','multi-play','multi-rest','multi-input'] as const).map(spatial),
  ]),
 ];
-export const DEMO_CHAPTERS=[...new Set(DEMO_SCENES.map(s=>s.chapter))];
+export const MAIN_DEMO_SCENES=DEMO_SCENES.filter(s=>!s.spatial);
+export const DEMO_CHAPTERS=[...new Set(MAIN_DEMO_SCENES.map(s=>s.chapter))];
 export const DEMO_STATE_NAMES=new Map<PreviewStateId,string>(PREVIEW_STATES.map(s=>[s.id,s.name]));
-export function demoScenesFor(chapter:string){return chapter==='all'?DEMO_SCENES:DEMO_SCENES.filter(s=>s.chapter===chapter);}
+export function demoScenesFor(chapter:string){return chapter==='all'?MAIN_DEMO_SCENES:MAIN_DEMO_SCENES.filter(s=>s.chapter===chapter);}
 /** 連續時間（毫秒）與情境內偏移共用同一權威資料。 */
 export function buildDemoTimeline(scenes:readonly DemoScene[]){
  let total=0;
