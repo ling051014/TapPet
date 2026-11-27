@@ -155,7 +155,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 }
 /* 只過渡真正有變化的屬性，不使用 transition: all 或改變排版尺寸。 */
 .mini-pill,.skin-btn,.seg-btn,.chip-btn,.scale-val-btn,.state-filter,.copy-trigger,
-.theme-toggle,.nav-github,.btn-primary,.btn-outline,.platform-tab,.prompt-chip,.state-gallery-field select,.pwd-test-input {
+.theme-toggle,.nav-github,.btn-primary,.btn-outline,.platform-tab,.prompt-chip,.control-select,.control-color,.pwd-test-input {
   transition: background-color var(--control-speed) ease, color var(--control-speed) ease,
     border-color var(--control-speed) ease, box-shadow var(--control-speed) ease,
     transform var(--control-speed) var(--control-ease);
@@ -243,8 +243,25 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .seg-control > button:focus-visible,.backdrop-pills > button:focus-visible,.platform-tabs > button:focus-visible {
   outline: 2px solid currentColor; outline-offset: -3px;
 }
-#web-render-status { color: var(--muted); font-size: 12px; }
-#web-render-status:empty { display: none; }
+/* 官網控制項共用既有色票；新增選單、色彩及說明一律沿用這組 class。 */
+.control-field,.control-inline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; max-width: 100%; }
+.control-field,.state-gallery-field { color: var(--muted); font-size: 12px; font-weight: 600; }
+.control-field > label { color: inherit; font: inherit; }
+.control-note { color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: 400; overflow-wrap: anywhere; }
+.control-status { flex-basis: 100%; }
+.control-status:empty { display: none; }
+.control-select { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; min-height: 36px; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 6px 30px 6px 10px; background-color: var(--surface); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%239296a7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; background-size: 14px; cursor: pointer; font-size: 13px; font-weight: 500; line-height: 1.4; }
+.control-select option { color: var(--text); background: var(--surface); }
+.control-select:hover,.control-color:hover { border-color: var(--border-strong); }
+.control-select:focus,.control-color:focus { border-color: var(--accent); outline: none; }
+.control-select:focus-visible,.control-color:focus-visible { outline: none; border-color: var(--accent); }
+.control-select:disabled,.control-color:disabled { opacity: .55; cursor: not-allowed; }
+.control-color { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 36px; height: 36px; flex: none; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+.control-color::-webkit-color-swatch-wrapper { padding: 0; }
+.control-color::-webkit-color-swatch { border: 1px solid var(--border); border-radius: 4px; }
+.control-color::-moz-color-swatch { border: 1px solid var(--border); border-radius: 4px; }
+@media (max-width: 420px) { .control-field { flex-basis: 100%; } .control-inline { flex-basis: 100%; } .control-field .control-select { flex: 1 1 0; } }
+
 .pwd-test-input { flex: 1 1 220px; min-width: 0; width: 100%; color: var(--text); background: var(--soft); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 8px 11px; font-size: 12px; }
 .pwd-test-input::placeholder { color: var(--subtle); }
 .scale-slider { flex: 1 1 160px; min-width: 0; accent-color: var(--accent); }
@@ -303,8 +320,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .feature p { color: var(--muted); font-size: 13px; line-height: 1.8; margin: 0; }
 .state-gallery-filters { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .state-gallery-field { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
-.state-gallery-field select { min-width: 0; max-width: 100%; min-height: 36px; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 6px 10px; background: var(--surface); cursor: pointer; font-size: 13px; }
-.state-gallery-field select:hover { border-color: var(--border-strong); }
+.state-gallery-field .control-select { flex: 0 1 auto; }
 .state-gallery-count { margin-left: auto; font-size: 12px; color: var(--muted); }
 .state-gallery-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; min-width: 0; }
 .state-gallery-grid.show-all-states { grid-template-columns: minmax(0,1fr); }
@@ -411,7 +427,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
   .download-footer { padding: 14px 16px; }
   .state-gallery-filters { gap: 8px; }
   .state-gallery-field { flex: 1 1 0; gap: 5px; }
-  .state-gallery-field select { flex: 1 1 0; width: 100%; padding-inline: 5px; }
+  .state-gallery-field .control-select { flex: 1 1 0; width: 100%; padding-inline: 7px 26px; background-position: right 6px center; }
   .state-gallery-grid { gap: 8px; }
   .state-skin-row { padding: 6px; }
   .show-all-states .state-shot-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
@@ -438,7 +454,10 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 
 #web-keyboard-colors { flex:1 1 220px;max-width:420px; }
 #web-keyboard-colors .keyboard-preset { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:6px; }
-#web-keyboard-colors .keyboard-color-actions button { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:5px 8px; }
+#web-keyboard-colors .keyboard-color-actions button { border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--radius-control);padding:6px 10px;min-height:32px;font-size:12px;cursor:pointer; }
+#web-keyboard-colors .keyboard-color-actions button:hover { border-color:var(--border-strong);background:var(--control-hover); }
+#web-keyboard-colors .keyboard-color-actions [data-keyboard-apply] { background:var(--control-selected);color:var(--control-selected-ink);border-color:transparent; }
+#web-keyboard-colors .keyboard-color-actions [data-keyboard-apply]:hover { background:var(--control-selected-hover); }
 .skin-btn { display:inline-flex;align-items:center;gap:5px; }
 .skin-btn .cat-choice-avatar { width:30px;height:30px;object-fit:contain;border-radius:50%;background:var(--stage-light); }
 
@@ -447,14 +466,16 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 #web-keyboard-colors{max-width:none}
 #web-keyboard-colors .keyboard-choice-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 #web-keyboard-colors .keyboard-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:6px 4px;background:var(--surface);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:11px;cursor:pointer}
-#web-keyboard-colors .keyboard-choice.active{background:var(--control-skin-bg);border-color:var(--control-skin-border);box-shadow:inset 0 0 0 1px var(--control-skin-border)}
+#web-keyboard-colors .keyboard-choice.active{background:var(--control-skin);color:var(--control-skin-ink);border-color:var(--control-skin-border);box-shadow:inset 0 0 0 1px var(--control-skin-border)}
 #web-keyboard-colors .keyboard-choice-preview{width:100%;height:30px;object-fit:contain}
 #web-keyboard-colors .keyboard-custom-colors{margin-top:4px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12px}
 #web-keyboard-colors .keyboard-custom-colors[hidden]{display:none!important}
 #web-keyboard-colors .keyboard-custom-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 #web-keyboard-colors .keyboard-custom-header strong{font-size:12px;color:var(--text)}
-#web-keyboard-colors .keyboard-custom-close{border:0;background:transparent;color:var(--text-muted,var(--text));cursor:pointer;padding:2px 4px;font:inherit}
-#web-keyboard-colors .keyboard-color-field input{flex:none}
+#web-keyboard-colors .keyboard-custom-close{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:2px 4px;font:inherit}
+#web-keyboard-colors .keyboard-color-field input{flex:none;border-color:var(--border);background:var(--surface);border-radius:6px}
+#web-keyboard-colors .keyboard-color-field{color:var(--muted)}
+#web-keyboard-colors .keyboard-color-field input:focus-visible{outline:none;border-color:var(--accent)}
 #web-keyboard-colors .keyboard-custom-preview{display:block;width:min(100%,320px);max-height:88px;object-fit:contain;margin:4px auto 0}
 #web-keyboard-colors .keyboard-custom-swatch{height:30px;display:flex;justify-content:center;align-items:center;gap:3px}
 #web-keyboard-colors .keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}

@@ -133,6 +133,33 @@ try {
         active:getComputedStyle(group.querySelector('button.active')).color,idle:getComputedStyle(group.querySelector('button:not(.active)')).color,
         duration:parseFloat(getComputedStyle(thumb).transitionDuration)};
     });
+    // 新增表單控制項必須沿用圖鑑既有的共同樣式，不落回瀏覽器預設。
+    const controlStyles=()=>page.evaluate(()=>{
+      const ids=['web-collar-color','web-music-mode','gallery-mode-filter','gallery-skin-filter','gallery-state-filter'];
+      const items=ids.map(id=>{const el=document.getElementById(id),cs=getComputedStyle(el);return {id,shared:el.classList.contains('control-select'),bg:cs.backgroundColor,ink:cs.color,border:cs.borderTopColor,radius:cs.borderTopLeftRadius,font:cs.fontSize,height:cs.minHeight,appearance:cs.appearance};});
+      const hint=document.querySelector('#trial-controls .control-note:not(.control-status)');
+      const status=document.getElementById('web-render-status');
+      const reset=document.getElementById('web-reset-orbit');
+      const palette=document.querySelector('#web-keyboard-colors .keyboard-choice.active');
+      const probe=document.createElement('span');probe.style.cssText='position:absolute;visibility:hidden;background:var(--control-skin);color:var(--control-skin-ink)';document.body.append(probe);
+      const expected={background:getComputedStyle(probe).backgroundColor,color:getComputedStyle(probe).color};probe.remove();
+      return {items,hintFont:getComputedStyle(hint).fontSize,statusDisplay:getComputedStyle(status).display,resetBorder:getComputedStyle(reset).borderTopColor,palette:palette?{background:getComputedStyle(palette).backgroundColor,color:getComputedStyle(palette).color}:null,expected};
+    });
+    const verifyControls=async()=>{
+      const s=await controlStyles();assert(s.items.every(i=>i.shared&&i.radius==='9px'&&i.font==='13px'&&i.height==='36px'&&i.appearance==='none'),'選單未套用共用 CSS');
+      assert(s.items.every(i=>i.bg===s.items[0].bg&&i.ink===s.items[0].ink&&i.border===s.items[0].border),'選單色票不一致');
+      assert.equal(s.hintFont,'12px');assert.equal(s.statusDisplay,'none','空白提示不得佔位');
+      assert.notEqual(s.resetBorder,'rgba(0, 0, 0, 0)','重設視角為獨立按鈕，必須有邊框');
+      assert.deepEqual(s.palette,s.expected,'鍵鼠選取背景或文字色引用錯誤');
+      return s;
+    };
+    const lightControls=await verifyControls();
+    await page.locator('#web-collar-color').selectOption('custom');
+    assert(await page.locator('#web-collar-custom-color').isVisible());
+    assert.equal(await page.locator('#web-collar-custom-color').evaluate(e=>getComputedStyle(e).borderTopLeftRadius),'9px');
+    await page.locator('#web-collar-color').selectOption('none');
+    assert(!(await page.locator('#web-collar-custom-color').isVisible()));
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'新增控制項不可造成水平溢出');
     const light=await colors();
     assert.notEqual(light.track,light.thumb);
     assert.notEqual(light.active,light.idle);
@@ -150,6 +177,7 @@ try {
     await toggle.click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.seg-control .selection-thumb')).backgroundColor==='rgb(201, 187, 239)');
+    const darkControls=await verifyControls();assert.notEqual(lightControls.items[0].bg,darkControls.items[0].bg,'新選單必須跟隨深淺主題');
     const dark=await colors();
     assert.notEqual(dark.track,dark.thumb);
     assert.notEqual(dark.active,dark.idle);

@@ -485,8 +485,24 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .kb-pill.active,.settings-window .scale-pill.active{background:var(--selected);border-color:var(--accent);font-weight:650}
 .settings-window select,.settings-window input[type=number],.settings-window input[type=text]{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:30px;max-width:100%;outline:0;user-select:text;-webkit-user-select:text}
 .settings-window select:focus,.settings-window input[type=number]:focus,.settings-window input[type=text]:focus{border-color:var(--accent)}
-.settings-window .menu-scale-row>label{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.settings-window .menu-scale-row>label select{max-width:64%;min-width:104px}
+.settings-window .menu-scale-row>label,.settings-window .settings-field{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:12px;color:var(--ink)}
+.settings-window .menu-scale-row>label select,.settings-window .settings-field select{max-width:64%;min-width:104px}
+.settings-window .settings-field-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;max-width:64%}
+.settings-window .settings-field-controls select{max-width:100%;min-width:0}
+.settings-window .settings-note{font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.settings-window .settings-status:empty{display:none}
+.settings-window .settings-inline-notice{display:grid;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--paper)}
+.settings-window .settings-inline-notice[hidden]{display:none!important}
+.settings-window .settings-action-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.settings-window .settings-action-group .kb-pill{padding:6px 10px;min-height:30px;cursor:pointer;max-width:100%;white-space:normal}
+.settings-window .settings-action-group .kb-pill:hover{background:var(--selected);border-color:var(--accent)}
+.settings-window .settings-companion{margin-bottom:4px}
+.settings-window .settings-color{appearance:none;-webkit-appearance:none;width:32px;height:30px;flex:none;padding:3px;background:var(--paper);border:1px solid var(--line);border-radius:7px;cursor:pointer}
+.settings-window .settings-color[hidden]{display:none!important}
+.settings-window .settings-color:focus-visible{outline:none;border-color:var(--accent)}
+.settings-window .settings-color::-webkit-color-swatch-wrapper{padding:0}
+.settings-window .settings-color::-webkit-color-swatch{border:1px solid var(--line);border-radius:4px}
+.settings-window .settings-color::-moz-color-swatch{border:1px solid var(--line);border-radius:4px}
 .settings-window .keyboard-color-field input{border:1px solid var(--line);width:33px;height:26px;flex:none;background:var(--paper)}
 .settings-window .scale-value-btn,.settings-window .menu-hint{background:#eee9f4;color:#68597e}
 .settings-window .ime-auto-status,.settings-window .scale-ticks{color:var(--muted)}

@@ -46,7 +46,7 @@ export function initStateGallery():void{
   const makeFilter=(id:string,label:string,options:readonly {id:string;name:string}[],initial:string)=>{
     const field=document.createElement('label');field.className='state-gallery-field';
     const text=document.createElement('span');text.textContent=label;
-    const select=document.createElement('select');select.id=id;
+    const select=document.createElement('select');select.className='control-select';select.id=id;
     options.forEach(option=>select.add(new Option(option.name,option.id)));
     select.value=initial;field.append(text,select);toolbar.append(field);return select;
   };
