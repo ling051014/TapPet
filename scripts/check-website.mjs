@@ -166,6 +166,8 @@ try {
       assert.equal(layout.length,6);assert(layout.every(x=>Math.abs(x.w-layout[0].w)<2&&x.inside),'互動設定六欄必須等寬且不溢出');
       assert.equal(await page.locator('.interaction-toggle-grid button').count(),3);
       assert.equal(await page.locator('.interaction-action-grid button').count(),12);
+      assert.equal(await page.locator('.companion-session-buttons button').count(),3);
+      assert.equal(await page.locator('#web-companion-minutes').inputValue(),'25');
       for(const id of ['btn-gift-demo','btn-note-demo','btn-water-demo','btn-coffee-demo'])assert.equal(await page.locator('#'+id).count(),1);
     };
     await verifyGrid();

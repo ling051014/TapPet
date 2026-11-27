@@ -1,6 +1,7 @@
 import type {KeyboardColors} from './keyboardColors';
 import { RendererHost } from './rendererHost';
 import {isManualPetAction} from './manualPetActions';
+import {normalizeCompanionCommand} from './companionSession';
 import { catAudio } from './audio';
 import type { CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
@@ -40,6 +41,7 @@ else{
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
   es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setGameActive(gameActive);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
   es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(isManualPetAction(id))host.playIdleAction(id);});
+  es.addEventListener('companion-session',e=>{try{const command=normalizeCompanionCommand(JSON.parse((e as MessageEvent).data));if(command)host.setCompanion(command);}catch{/* 忽略無效事件 */}});
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
   es.addEventListener('input',e=>{
     const p=JSON.parse((e as MessageEvent).data);

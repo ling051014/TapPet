@@ -555,3 +555,10 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .demo-caption{position:absolute;left:12px;bottom:12px;z-index:2;pointer-events:none;font-size:10px;line-height:1.4;background:rgba(255,255,255,.86);color:#494b58;border:1px solid rgba(50,53,68,.12);border-radius:7px;padding:4px 7px}
 .backdrop-dark .demo-caption{background:rgba(25,27,36,.86);color:#d8d9e1;border-color:rgba(255,255,255,.12)}
 @media(max-width:420px){.demo-caption{bottom:38px}}
+
+/* 陪伴計時沿用互動設定的色票、密度與等寬操作。 */
+.companion-duration-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.companion-duration{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-control);padding:6px 9px;min-height:34px;width:92px;max-width:45%;outline:0}
+.companion-duration:focus{border-color:var(--accent)}
+.companion-session-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-width:0}
+.companion-session-buttons .chip-btn{min-width:0;width:100%;min-height:34px;padding:6px 4px;white-space:normal;overflow-wrap:anywhere}

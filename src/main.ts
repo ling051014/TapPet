@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { KeyboardOrientation } from './catEngine';
 import { RendererHost, type RenderMode } from './rendererHost';
 import {MANUAL_PET_ACTIONS,isManualPetAction} from './manualPetActions';
+import {normalizeCompanionCommand} from './companionSession';
 import type { RenderPerformance } from './motion';
 import {isCustomCollarColor,normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 import type { TailKeyMode } from './tailKeys';
@@ -661,7 +662,22 @@ async function bootstrap(): Promise<void> {
   if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
+  if(!isSettingsWindow)await listen<unknown>('tappet-companion-session',ev=>{
+    const command=normalizeCompanionCommand(ev.payload);if(command)engine?.setCompanion(command);
+  });
   if(isSettingsWindow){
+    for(const button of document.querySelectorAll<HTMLButtonElement>('[data-companion-mode]')){
+      button.addEventListener('click',()=>{
+        const status=document.getElementById('companion-status');
+        if(!settingsLoaded){if(status)status.textContent='尚未讀取設定。';return;}
+        const minutes=document.getElementById('companion-minutes') as HTMLInputElement|null;
+        const command=normalizeCompanionCommand({mode:button.dataset.companionMode,minutes:Number(minutes?.value),startedAt:Date.now()});
+        if(!command)return;
+        if(command.mode!=='off'&&settings.musicMode&&settings.musicMode!=='off'){if(status)status.textContent='請先關閉模擬音樂再開始陪伴計時。';return;}
+        if(minutes)minutes.value=String(command.minutes);
+        void emit('tappet-companion-session',command).then(()=>{if(status)status.textContent=command.mode==='off'?'已送出結束計時指令。':command.mode==='focus'?'已送出 '+command.minutes+' 分鐘專注指令。':'已送出陪伴指令：每累計 '+command.minutes+' 分鐘活動提醒休息。';}).catch(()=>{if(status)status.textContent='無法送出陪伴計時指令。';});
+      });
+    }
     for(const {desktopButton:button,id} of MANUAL_PET_ACTIONS){
       document.getElementById(button)?.addEventListener('click',()=>{
         const status=document.getElementById('pet-action-status');

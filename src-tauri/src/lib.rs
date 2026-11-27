@@ -1427,7 +1427,7 @@ pub fn run() {
             if let Err(e)=obs::sync(&handle,s.obs_enabled){
                 eprintln!("{e}"); let mut config=settings_for_setup.lock().unwrap();config.obs_enabled=false;save_settings(&config);
             }
-            for (native,event) in [("tappet-settings","settings"),("tappet-cats","cats"),("tappet-cursor","cursor"),("tappet-pet-action","pet-action")] {
+            for (native,event) in [("tappet-settings","settings"),("tappet-cats","cats"),("tappet-cursor","cursor"),("tappet-pet-action","pet-action"),("tappet-companion-session","companion-session")] {
                 handle.listen(native,move|ev|obs::broadcast(event,ev.payload()));
             }
             if let (Some(pin),Some(win))=(s.display_pin.as_deref(),handle.get_webview_window("main")){let _=displays::place(&win,pin);}

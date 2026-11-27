@@ -522,3 +522,6 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 
 /* 模式切換期間保留卡片佈局，不把尚未更新的頭像當作新模式。 */
 .cat-choice-avatar[data-avatar-state="loading"]{visibility:hidden}
+
+.settings-window .settings-companion-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+.settings-window .settings-companion-buttons .kb-pill{min-height:30px;min-width:0;max-width:100%;padding:5px 4px;white-space:normal;overflow-wrap:anywhere;cursor:pointer}

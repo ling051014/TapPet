@@ -3,6 +3,7 @@ import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
 import {MANUAL_PET_ACTIONS} from '../../src/manualPetActions';
+import {normalizeCompanionCommand} from '../../src/companionSession';
 import {normalizeCollarColor} from '../../src/collarColors';
 import { catAudio } from '../../src/audio';
 import type { KeyboardLayoutId } from '../../src/keyboardLayout';
@@ -322,6 +323,10 @@ function initPlayground(): void {
   };
   const startAutoDemo = () => {
     if(engine.privacyMode)return;
+    if(engine.getCompanionMode()!=='off'){
+      engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
+      const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
+    }
     clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;demoStep=0;demoPoint={...DEMO_START};
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     syncDemoButton();syncFrameLimit();scheduleDemo();
@@ -346,6 +351,21 @@ function initPlayground(): void {
     const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
     if(mode!=='off'&&!isStageVisible())viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});
   });
+  for(const button of document.querySelectorAll<HTMLButtonElement>('[data-web-companion-mode]')){
+    button.addEventListener('click',()=>{
+      const minutes=document.getElementById('web-companion-minutes') as HTMLInputElement|null;
+      const status=document.getElementById('web-companion-status');
+      const command=normalizeCompanionCommand({mode:button.dataset.webCompanionMode,minutes:Number(minutes?.value),startedAt:Date.now()});
+      if(!command)return;
+      if(minutes)minutes.value=String(command.minutes);
+      if(command.mode!=='off'){
+        stopAutoDemo();clearManualTimers();pendingManual=null;engine.clearHeldInputs();
+        engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}
+      }
+      engine.setCompanion(command);
+      if(status)status.textContent=command.mode==='off'?'已結束陪伴計時。':command.mode==='focus'?'已開始 '+command.minutes+' 分鐘專注；到期後於可用狀態慶祝。':'陪伴已啟動；每累計 '+command.minutes+' 分鐘活動提醒休息。';
+    });
+  }
   for(const {webButton:button,id} of MANUAL_PET_ACTIONS){
     document.getElementById(button)?.addEventListener('click',()=>{
       runManual(()=>{engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}engine.playIdleAction(id);});

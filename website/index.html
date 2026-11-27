@@ -141,6 +141,13 @@
                   <button class="chip-btn" id="btn-coffee-demo" type="button" title="手動展示陪伴動作">端咖啡</button>
                 </div>
               </div>
+              <div class="interaction-section">
+                <h4 class="interaction-section-title">陪伴計時（選配）</h4>
+                <div class="companion-duration-row"><label class="interaction-label" for="web-companion-minutes">時長（分鐘）</label><input class="companion-duration" id="web-companion-minutes" type="number" min="1" max="120" step="1" value="25"></div>
+                <div class="companion-session-buttons" role="group" aria-label="陪伴計時"><button class="chip-btn" type="button" data-web-companion-mode="companion">啟動陪伴</button><button class="chip-btn" type="button" data-web-companion-mode="focus">開始專注</button><button class="chip-btn" type="button" data-web-companion-mode="off">結束計時</button></div>
+                <small class="control-note">僅本次執行；專注時減少自主動作。自動展示會結束計時。</small>
+                <small class="control-note control-status" id="web-companion-status" role="status"></small>
+              </div>
             </div>
           </section>
 
