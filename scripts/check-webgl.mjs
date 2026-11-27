@@ -203,13 +203,14 @@ try {
     // 3D 伸展使用 Catta 角色與 TW 輸入狀態，實際逐幀測試動作及輸入打斷。
     host.clearHeldInputs();
     e.wake();
-    e.idleAct = {kind:'stretch',t0:e.elapsed,dur:2.4,side:1};
+    for(let i=0;i<150;i++)e.update(1/60);
+    e.idleMotion.play('stretch');
     for(let i=0;i<60;i++)e.update(1/60);
     if(e.stretchWeight<0.65)throw Error('伸展權重未正常收斂');
     shots['stretch']=render(1);
     const stretchBefore=e.stretchWeight;
     host.onKeyDown(65,false,true);
-    if(e.idleAct!==null||e.keyHeld.size!==1)throw Error('自發伸展搶占真實鍵盤輸入');
+    if(!e.idleMotion.sample().exiting||e.keyHeld.size!==1)throw Error('自發伸展搶占真實鍵盤輸入');
     e.update(1/60);
     if(!(e.stretchWeight>0 && e.stretchWeight<stretchBefore))throw Error('伸展未平滑回收');
     host.onKeyUp(65);

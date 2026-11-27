@@ -9,6 +9,7 @@
     "build": "node scripts/check-version.mjs && tsc && vite build",
     "icons:brand": "node scripts/prepare-brand-icon.mjs && tauri icon src-tauri/icons/brand-source.svg --output src-tauri/icons && node scripts/sync-tray-icon.mjs",
     "build:web": "vite build --config vite.web.config.ts",
+    "test:idle-motion": "node scripts/check-idle-motion.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

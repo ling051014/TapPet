@@ -15,6 +15,8 @@ try{
  const url='http://127.0.0.1:5173/__readme-previews';
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"></body></html>'}));
  await page.goto(url);await page.evaluate(()=>document.fonts.ready);
+ const stateCount=await page.evaluate(async()=>{const {PREVIEW_STATES}=await import('/src/previewExport.ts');return PREVIEW_STATES.length;});
+ assert(stateCount>=24,'共用狀態清單不得遺失本批八項自主動作');
  const manifest=[];
  for(const [skin,stem] of cats){
   for(const mode of ['2d','3d']){
@@ -33,7 +35,7 @@ try{
     }
     return result;
    },{skin,mode});
-   assert.equal(result.count,mode==='3d'?19:16);
+   assert.equal(result.count,stateCount);
    assert.equal(result.width,1440);assert.equal(result.height,420*Math.ceil(result.count/3));
    const name='preview_'+stem+(mode==='3d'?'_3d':'')+'.jpg';
    const bytes=Buffer.from(result.dataUrl.split(',')[1],'base64');assert(bytes.length>20000);
@@ -43,7 +45,7 @@ try{
   }
  }
  assert.deepEqual(errors,[]);
- assert.equal(manifest.length,16);assert.equal(manifest.reduce((n,x)=>n+x.count,0),280);
+ assert.equal(manifest.length,cats.length*2);assert.equal(manifest.reduce((n,x)=>n+x.count,0),cats.length*2*stateCount);
  writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2));
- console.log('16 張實際引擎 JPG、280 個狀態已驗證非空白');
+ console.log(manifest.length+' 張實際引擎 JPG、'+cats.length*2*stateCount+' 個狀態已驗證非空白');
 }finally{await browser.close();}

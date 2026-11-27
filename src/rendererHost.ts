@@ -97,7 +97,8 @@ export class RendererHost {
       Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
-        const engine = new TapPetEngine3D(surface, {...this.options,idleMotion:this.idleMotion});
+        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion});
+        const engine=this._privacy?create():this.idleMotion.preserveDuring(create);
         this.surface = surface;
         this.three = engine;
         surface.addEventListener('webglcontextlost', event => {

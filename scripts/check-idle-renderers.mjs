@@ -1,0 +1,62 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+mkdirSync('webgl-preview',{recursive:true});
+const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const url='http://127.0.0.1:5173/__idle-parity';
+ await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><div style="position:relative;width:540px;height:456px"><canvas id="pet" style="width:100%;height:100%"></canvas></div></body></html>'}));
+ await page.goto(url);
+ const result=await page.evaluate(async()=>{
+   const {RendererHost,TapPetEngine,IDLE_MOTIONS}=await import('/src/previewExport.ts');
+   const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
+   const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
+   const skin=BUILTIN_WEB_CATS.find(s=>s.id==='black');host.setCatAppearance(skin.id,skin);
+   const two=host.original;
+   // 啟動前的確定性手動逐步更新；不讓兩個 renderer 同時推進。
+   host.idleMotion.play('stretch');let now=performance.now();
+   for(let i=0;i<60;i++)two.update(1/60,now+i*1000/60);
+   const before=host.getIdleMotionPose();if(before.id!=='stretch'||before.weight<.65)throw Error('2.5D 未進入伸展');
+   if(await host.setRenderMode('3d')!=='3d')throw Error('WebGL 初始化失敗');
+   const same=()=>JSON.stringify(host.getIdleMotionPose());
+   if(same()!==JSON.stringify(before))throw Error('切換至 3D 重設了共用動作');
+   const three=host.three;three.update(1/60);
+   const after=host.getIdleMotionPose();
+   if(after.id!=='stretch'||after.exiting||after.progress<=before.progress)throw Error('3D 未續播共用動作');
+   await host.setRenderMode('2d');
+   if(same()!==JSON.stringify(after))throw Error('切回 2.5D 重設了共用動作');
+   // 真實按鍵優先；保護模式立即取消動作。
+   host.onKeyDown(65,false,false);two.update(1/60,performance.now());
+   if(!host.getIdleMotionPose().exiting||two.interaction.snapshot().pressedKeys!==1)throw Error('伸展未讓出真實鍵盤');
+   host.onKeyUp(65);host.setPrivacyMode(true);
+   if(host.getIdleMotionPose().id!==null)throw Error('防窺未立即取消自主動作');
+   host.setPrivacyMode(false);await host.setRenderMode('3d');
+   const frames=[];
+   const shots={};
+   for(const def of IDLE_MOTIONS){
+     const canvas=document.createElement('canvas');canvas.width=420;canvas.height=440;
+     canvas.style.cssText='width:420px;height:440px';document.body.append(canvas);
+     const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig('laptop','cat');engine.renderStatePreview(def.id);
+     const p2=engine.idleMotion.sample();
+     const px=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+     let visible=0;for(let i=3;i<px.length;i+=4)if(px[i]>20)visible++;
+     if(visible<500||p2.id!==def.id)throw Error(def.id+' 2.5D 無有效畫面／姿態');
+     shots[def.id+'-2d']=canvas.toDataURL('image/png');canvas.remove();
+     const source=three.captureStatePreview(skin,def.id,'image/png');const p3=three.idleMotion.sample();
+     const image=new Image();image.src=source;await image.decode();
+     const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
+     const rgba=ctx.getImageData(0,0,read.width,read.height).data;
+     let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
+     if(rendered<500||p3.id!==def.id)throw Error(def.id+' 3D 無有效畫面／姿態');
+     if(JSON.stringify(p2)!==JSON.stringify(p3))throw Error(def.id+' 共用相位／控制參數不一致');
+     shots[def.id+'-3d']=source;frames.push({id:def.id,progress:p2.progress,visible2d:visible,visible3d:rendered});
+   }
+   host.stop();return {frames,shots};
+ });
+ assert.equal(result.frames.length,8);assert.deepEqual(errors,[]);
+ for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
+ writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
+ console.log('八項自主動作、雙引擎實際非空畫面、共用相位及模式切換通過；仍需美術人工比對');
+}finally{await browser.close();}

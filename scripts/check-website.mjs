@@ -234,8 +234,8 @@ try {
     await page.locator('#gallery-mode-filter').selectOption('3d');
     assert.equal(await page.locator('#state-gallery-grid').getAttribute('data-mode'),'3d');
     assert(await page.locator('#gallery-state-filter').isVisible());
-    assert.equal((await page.locator('#gallery-state-filter option').count())-1,stateCount+3);
-    assert.equal(await page.locator('.state-shot').count(),8*(stateCount+3));
+    assert.equal((await page.locator('#gallery-state-filter option').count())-1,stateCount);
+    assert.equal(await page.locator('.state-shot').count(),8*stateCount);
     await page.locator('#gallery-state-filter').selectOption('yawn');
     const yawn=page.locator('.state-shot:visible[data-state-id="yawn"]');
     assert.equal(await yawn.count(),1);
@@ -247,8 +247,12 @@ try {
     const original3d=await yawn.locator('img').getAttribute('src');
     assert(original3d?.startsWith('data:image/'));
     await page.locator('#gallery-mode-filter').selectOption('2d');
-    assert.equal(await page.locator('#gallery-state-filter').inputValue(),'idle');
+    assert.equal(await page.locator('#gallery-state-filter').inputValue(),'yawn');
     assert.equal(await page.locator('.state-shot').count(),8*stateCount);
+    const yawn2d=page.locator('.state-shot:visible[data-state-id="yawn"]');
+    await yawn2d.scrollIntoViewIfNeeded();
+    await yawn2d.locator('.state-shot-trigger:not([disabled])').waitFor({timeout:60000});
+    assert((await yawn2d.locator('img').getAttribute('src'))?.startsWith('data:image/'));
     await page.locator('#gallery-mode-filter').selectOption('3d');
     await page.locator('#gallery-state-filter').selectOption('yawn');
     assert.equal(await yawn.locator('img').getAttribute('src'),original3d);

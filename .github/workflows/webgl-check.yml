@@ -8,6 +8,8 @@ on:
       - 'package*.json'
       - 'vite*.ts'
       - 'scripts/check-webgl.mjs'
+      - 'scripts/check-idle-renderers.mjs'
+      - 'scripts/check-idle-motion.mjs'
       - 'scripts/check-shared-render-frame.mjs'
       - 'scripts/check-render-performance.mjs'
       - 'scripts/check-catta-character.mjs'
@@ -26,6 +28,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run test:idle-motion
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
       - name: Verify actual 3D rendering and input dispatch
@@ -40,6 +43,7 @@ jobs:
           node scripts/check-shared-render-frame.mjs
           node scripts/check-render-performance.mjs
           node scripts/check-catta-character.mjs
+          node scripts/check-idle-renderers.mjs
           node scripts/check-webgl.mjs
       - uses: actions/upload-artifact@v4
         if: always()
