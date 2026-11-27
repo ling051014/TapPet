@@ -580,7 +580,7 @@ async function bootstrap(): Promise<void> {
     if(!visibilityEventSeen)applyRenderVisibility(visible);
     await listen('tappet-system-resume',()=>{
       if(!engine)return;
-      engine.stop();engine.resetTransient();
+      engine.stop();engine.resetTransient();syncPowerPolling();
       if(renderVisible){engine.resize();engine.start();}
     });
   }

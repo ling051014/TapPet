@@ -412,7 +412,7 @@ fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagn
 fn get_privacy_active()->bool{input_hook::password_privacy_active()}
 #[tauri::command]
 fn get_render_visibility(app:AppHandle,state:State<'_,AppState>)->bool{
-    !state.paused_guard.load(Ordering::Relaxed)&&app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(true))
+    !state.paused_guard.load(Ordering::Relaxed)&&!input_hook::system_locked()&&app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(true))
 }
 #[tauri::command]
 fn restart_as_admin(app:AppHandle){
@@ -1088,6 +1088,7 @@ fn start_hit_test_loop(
     std::thread::spawn(move || {
         let mut last_ignore: Option<bool> = None;
         let mut last_render_visible:Option<bool>=None;
+        let mut last_capture_suspended:Option<bool>=None;
         let mut last_poll=SystemTime::now();
         let mut last_geometry=None;
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
@@ -1114,12 +1115,18 @@ fn start_hit_test_loop(
                 input_hook::reset_after_system_resume();
                 last_render_visible=None;last_ignore=None;last_cursor=(i32::MIN,i32::MIN);
                 let _=app.emit_to("main","tappet-system-resume",());
+                obs::broadcast("system-resume","true");
                 startup_note("system-resume-input-reset");
             }
 
             let Some(win) = app.get_webview_window("main") else { continue; };
-            // Only explicit native hide/pause; a foreground game occluding the pet is not a pause.
-            let render_visible=!paused_guard.load(Ordering::Relaxed)&&win.is_visible().unwrap_or(true);
+            // Explicit native hide/pause/lock; a foreground game occluding the pet is not a pause.
+            let capture_suspended=paused_guard.load(Ordering::Relaxed)||input_hook::system_locked();
+            if last_capture_suspended!=Some(capture_suspended){
+                last_capture_suspended=Some(capture_suspended);
+                obs::broadcast("capture-suspended",if capture_suspended{"true"}else{"false"});
+            }
+            let render_visible=!capture_suspended&&win.is_visible().unwrap_or(true);
             if last_render_visible!=Some(render_visible){
                 last_render_visible=Some(render_visible);
                 let _=app.emit_to("main","tappet-render-visible",render_visible);
@@ -1475,7 +1482,7 @@ pub fn run() {
                 let state=activity_handle.state::<AppState>();
                 let environment=event.get("kind").is_some();
                 let enabled={let settings=state.settings.lock().unwrap();if environment{settings.environment_signals}else{settings.ai_activity_enabled}};
-                if !enabled||state.paused_guard.load(Ordering::Relaxed)||input_hook::password_privacy_active(){
+                if !enabled||state.paused_guard.load(Ordering::Relaxed)||input_hook::system_locked()||input_hook::password_privacy_active(){
                     return Err("狀態功能未啟用、暫停或防窺中".into());
                 }
                 let mut rate=activity_rate.lock().map_err(|_|"AI 狀態暫時不可用".to_string())?;

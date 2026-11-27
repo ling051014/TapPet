@@ -74,7 +74,7 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 
 // 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
-    if HOOKS_PAUSED.load(Ordering::SeqCst) { return; }
+    if capture_paused() { return; }
     // Secure Event Input 不可透過 HID 或任何備援管道繞過。
     #[cfg(target_os="macos")]
     if macos_hook::secure_input_enabled(){return;}
@@ -98,6 +98,18 @@ fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
 static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
 static ALT_HELD: AtomicBool = AtomicBool::new(false);
 static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
+static SYSTEM_LOCKED:AtomicBool=AtomicBool::new(false);
+pub fn system_locked()->bool{SYSTEM_LOCKED.load(Ordering::SeqCst)}
+fn capture_paused()->bool{HOOKS_PAUSED.load(Ordering::SeqCst)||system_locked()}
+#[cfg(windows)]
+fn set_system_locked(active:bool){
+    if SYSTEM_LOCKED.swap(active,Ordering::SeqCst)==active{return;}
+    ALT_HELD.store(false,Ordering::Relaxed);
+    if !active{set_password_privacy_active(true);}
+    if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
+    let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
+    if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}}
+}
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os="linux")]
 static LINUX_KEY_GUARD:AtomicBool=AtomicBool::new(true);
@@ -122,7 +134,7 @@ pub fn password_privacy_active()->bool { PASSWORD_PRIVACY_ACTIVE.load(Ordering::
 fn keyboard_publication_blocked()->bool{
     #[cfg(target_os="macos")]
     if macos_hook::secure_input_enabled(){return true;}
-    password_privacy_active()
+    system_locked()||password_privacy_active()
 }
 
 pub fn set_password_privacy_active(active: bool) {
@@ -338,7 +350,7 @@ fn detect_active_bopomofo_ime() -> Option<bool> { None }
 
 #[cfg(windows)]
 pub(crate) fn ime_monitor_suspended() -> bool {
-    PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) || HOOKS_PAUSED.load(Ordering::SeqCst)
+    PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) || capture_paused()
 }
 
 pub fn start_global_hooks(app: AppHandle) {
@@ -374,7 +386,7 @@ pub fn start_global_hooks(app: AppHandle) {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             };
             let private = keyboard_publication_blocked();
-            let paused = HOOKS_PAUSED.load(Ordering::SeqCst);
+            let paused = capture_paused();
             if private != was_private || paused != was_paused {
                 // 使用不含鍵碼的重設事件；不把密碼按鍵或暫停中的輸入傳給前端。
                 pending_mouse=None;last_mouse_xy=None;
@@ -571,7 +583,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
         CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
-    if code >= 0 && !HOOKS_PAUSED.load(Ordering::SeqCst) && !RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) {
+    if code >= 0 && !capture_paused() && !RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) {
         let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
         let msg = wparam as u32;
         // 區分數字鍵盤 Enter（具有 LLKHF_EXTENDED=0x01 的 VK_RETURN）與主鍵盤 Enter，供 108 鍵配置使用
@@ -610,7 +622,7 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: usize, lparam: isiz
         WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
     };
 
-    if code >= 0 && !HOOKS_PAUSED.load(Ordering::SeqCst) && !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
+    if code >= 0 && !capture_paused() && !RAW_MOUSE_ACTIVE.load(Ordering::Acquire) {
         let ms = &*(lparam as *const MSLLHOOKSTRUCT);
         let msg = wparam as u32;
         if let Some(tx) = HOOK_TX.get() {
@@ -761,7 +773,7 @@ fn flush_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND,tx:&mpsc::Sender<Ra
     };
     if RAW_MOUSE_TIMER.with(|p|p.replace(false)){unsafe{KillTimer(hwnd,RAW_MOUSE_FLUSH_TIMER);}}
     let Some((dx,dy,relative))=RAW_MOUSE_PENDING.with(|p|p.take())else{return;};
-    if HOOKS_PAUSED.load(Ordering::SeqCst)||!RAW_MOUSE_ACTIVE.load(Ordering::Acquire){return;}
+    if capture_paused()||!RAW_MOUSE_ACTIVE.load(Ordering::Acquire){return;}
     unsafe{
         let mut point:POINT=std::mem::zeroed();
         if GetCursorPos(&mut point)==0{return;}
@@ -794,17 +806,19 @@ unsafe extern "system" fn raw_input_window_proc(
         GetRawInputData,RAWINPUT,RAWINPUTHEADER,RAWKEYBOARD,RAWMOUSE,RID_INPUT,RIM_TYPEKEYBOARD,RIM_TYPEMOUSE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW,WM_INPUT,WM_INPUT_DEVICE_CHANGE,WM_TIMER};
-    if !HOOKS_PAUSED.load(Ordering::SeqCst){
+    // WTS 事件即使手動暫停也要處理；系統鎖與使用者暫停各自保留。
+    if msg==0x02B1{
+        match wparam{2|4|6|7=>set_system_locked(true),1|3|5|8=>set_system_locked(false),_=>{}}
+        reset_raw_mouse(hwnd);
+        return DefWindowProcW(hwnd,msg,wparam,lparam);
+    }
+    if !capture_paused(){
         if let Some(tx)=HOOK_TX.get(){
             if msg==WM_TIMER&&wparam==RAW_MOUSE_FLUSH_TIMER {
                 flush_raw_mouse(hwnd,tx);
-            }else if msg==WM_INPUT_DEVICE_CHANGE || (msg==0x02B1 && matches!(wparam,1|2|3|4|7|8)) {
+            }else if msg==WM_INPUT_DEVICE_CHANGE {
                 reset_raw_mouse(hwnd);
                 let _=tx.send(RawHookMsg::ResetDevices);
-                if msg==0x02B1&&matches!(wparam,1|3|5|8){
-                    let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
-                    if tid!=0{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}
-                }
             }else if msg==WM_INPUT{
                 // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
                 let mut input:RAWINPUT=std::mem::zeroed();
@@ -900,11 +914,11 @@ fn run_windows_hook_loop() {
                 if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
             }
         };
-        configure(HOOKS_PAUSED.load(Ordering::SeqCst));
+        configure(capture_paused());
         let mut msg:MSG=std::mem::zeroed();
         while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{
             if msg.message==WM_TAPPET_PAUSE_TOGGLE{
-                configure(HOOKS_PAUSED.load(Ordering::SeqCst));
+                configure(capture_paused());
             }else{
                 DispatchMessageW(&msg);
             }

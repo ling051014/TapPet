@@ -16,7 +16,8 @@ type Settings={environmentSignals?:boolean;calendarEnabled?:boolean;powerReactio
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
-let settings:Settings={},cats:CatSkinConfig[]=[],privateMode=true,gameActive=false;
+let settings:Settings={},cats:CatSkinConfig[]=[],privateMode=true,gameActive=false,captureSuspended=false;
+function suspendCapture(active:boolean){if(captureSuspended===active)return;captureSuspended=active;host.resetTransient();if(active)host.stop();else{host.setPrivacyMode(privateMode);host.start();}}
 catAudio.setEnabled(false);host.setPrivacyMode(true);host.start();
 function apply(){
   const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
@@ -36,10 +37,12 @@ const token=new URLSearchParams(location.search).get('token');
 if(!token){status.textContent='請從 TapPet 複製 OBS 來源網址';}
 else{
   const es=new EventSource('/obs/events?token='+encodeURIComponent(token));
-  es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);gameActive=Boolean(s.gameActive);host.setPrivacyMode(privateMode);apply();status.textContent='';});
+  es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);gameActive=Boolean(s.gameActive);host.setPrivacyMode(privateMode);apply();suspendCapture(Boolean(s.captureSuspended));status.textContent='';});
   es.addEventListener('settings',e=>{settings=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
+  es.addEventListener('capture-suspended',e=>suspendCapture(Boolean(JSON.parse((e as MessageEvent).data))));
+  es.addEventListener('system-resume',()=>host.resetTransient());
   es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setGameActive(gameActive);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
   es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(isManualPetAction(id))host.playIdleAction(id);});
   es.addEventListener('calendar-action',e=>{try{const id=JSON.parse((e as MessageEvent).data);if(settings.calendarEnabled&&CALENDAR_ACTIONS.includes(id as CalendarAction))host.playIdleAction(id);}catch{}});
@@ -50,6 +53,7 @@ else{
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
   es.addEventListener('input',e=>{
     const p=JSON.parse((e as MessageEvent).data);
+    if(captureSuspended&&p.kind!=='resetInputs')return;
     switch(p.kind){
       case 'keyDown':if(!privateMode)host.onKeyDown(p.vk,p.repeat,p.imeZhuyin??null);break;
       case 'keyUp':if(!privateMode)host.onKeyUp(p.vk);break;
@@ -58,7 +62,7 @@ else{
       case 'mouseWheel':host.onMouseWheel();break;
       case 'mouseMove':host.onGlobalMouseMove(p.nx,p.ny);break;
       case 'privacyTyping':host.onPrivacyTyping();break;
-      case 'resetInputs':host.clearHeldInputs();break;
+      case 'resetInputs':host.resetTransient();break;
     }
   });
   es.onerror=()=>{privateMode=true;host.clearHeldInputs();host.setPrivacyMode(true);status.textContent='OBS 來源已中斷，重新連線中';};

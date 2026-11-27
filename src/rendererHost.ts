@@ -73,7 +73,7 @@ export class RendererHost {
   clearAi():void{this.idleMotion.clearAi();}
   setKeyboardComet(active:boolean){this.current.setKeyboardComet(active);}
   setDragging(active:boolean){if(active){this.clearHeldInputs();this.idleMotion.interrupt(true);}this.current.setDragging(active);}
-  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
+  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.socialMotion.reset();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
   configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
   reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}

@@ -28,6 +28,9 @@ pub fn start_password_privacy_watcher(
 
             #[cfg(target_os="linux")]
             input_hook::set_linux_keyboard_guard(settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true));
+            // 鎖定期間保護獨立於密碼欄開關；解鎖後再執行兩次安全檢查。
+            if input_hook::system_locked(){if !active||!input_hook::password_privacy_active(){active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}continue;}
+            if input_hook::password_privacy_active()&&!active{active=true;clear_streak=0;let _=app.emit("tappet-privacy",true);}
             let guard_enabled = !paused_guard.load(Ordering::Relaxed)
                 && settings
                     .lock()
