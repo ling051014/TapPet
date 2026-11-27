@@ -13,7 +13,7 @@ import {normalizeCompanionCommand} from './companionSession';
 import {normalizeMonthDay,normalizeCalendar,type CalendarHistory} from './contextMotion';
 import type { RenderPerformance } from './motion';
 import {isCustomCollarColor,normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
-import type { TailKeyMode } from './tailKeys';
+import {DEFAULT_TAIL_KEY_IDS,type TailKeyMode} from './tailKeys';
 import { catAudio } from './audio';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
@@ -128,7 +128,7 @@ let settings: AppSettings = {
   keyboardColors: normalizeKeyboardColors(),
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
-  collarColor: 'none', headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: ['space','enter'], obsEnabled:false, headphoneAuto:false, displayPin:null,
+  collarColor: 'none', headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: [...DEFAULT_TAIL_KEY_IDS], obsEnabled:false, headphoneAuto:false, displayPin:null,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -303,7 +303,7 @@ function syncMenuUI(): void {
   engine?.setCollar(settings.collarColor || 'none');
   engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
   engine?.setMusicMode(settings.musicMode??'off');
-  engine?.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || ['space','enter']);
+  engine?.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || [...DEFAULT_TAIL_KEY_IDS]);
   const desired = settings.renderMode === '3d' ? '3d' : '2d';
   const status = document.getElementById('render-mode-status');
   const syncRender = (actual: RenderMode) => {
@@ -317,7 +317,7 @@ function syncMenuUI(): void {
   for(const id of ['performance-mode','sleep-delay','collar-color','tail-key-mode','tail-key-ids','headphones','music-mode']) {
     const el=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;
     if(!el)continue;
-    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':isCustomCollarColor(settings.collarColor)?'custom':normalizeCollarColor(settings.collarColor),'tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||['space','enter']).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)), 'music-mode':settings.musicMode??'off' }[id];
+    const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':isCustomCollarColor(settings.collarColor)?'custom':normalizeCollarColor(settings.collarColor),'tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||[...DEFAULT_TAIL_KEY_IDS]).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)), 'music-mode':settings.musicMode??'off' }[id];
     if(v!==undefined&&document.activeElement!==el) el.value=v;
   }
   const customCollar=document.getElementById('collar-custom-color') as HTMLInputElement|null;

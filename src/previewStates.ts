@@ -22,7 +22,7 @@ export const PREVIEW_STATES = [
   { id: 'key-hold', name: '長按', detail: '維持鍵帽按壓及爪落點' },
   { id: 'key-repeat', name: '按住重複', detail: '重複通知不額外累積手速或煩躁' },
   { id: 'three-keys', name: '三鍵齊按', detail: '雙前爪與第三隻後腳分工' },
-  { id: 'tail-key', name: '尾巴按鍵', detail: '自訂尾巴鍵位；保留雙前爪及第三隻後腳分工' },
+  { id: 'tail-key', name: '尾巴按鍵', detail: '僅尾巴所在側最外緣鍵帽；保留雙前爪及後腳分工' },
   { id: 'combo', name: '鍵鼠並用', detail: '滑鼠與鍵盤同時操作' },
   { id: 'hunt', name: '捕獵', detail: '大圓瞳、伏身與甩尾' },
   { id: 'mouse-left', name: '滑鼠左鍵', detail: '左鍵獨立高亮及按壓' },

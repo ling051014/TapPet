@@ -3,7 +3,7 @@ import {IDLE_MOTIONS,type IdleMotionId} from '../../src/idleMotion';
 import type {LifePreviewId} from '../../src/lifeMotion';
 import type {SocialPreviewId} from '../../src/socialMotion';
 import type {MusicPreviewId} from '../../src/signalMotion';
-import {isSpatialId,type SpatialId} from '../../src/spatialMotion.js';
+import {isSpatialId,spatialScenario,type SpatialId} from '../../src/spatialMotion.js';
 
 export type DemoPoint={x:number;y:number};
 type MouseButton='left'|'right'|'middle';
@@ -19,6 +19,7 @@ export type DemoCommand=
  |{kind:'music';id:MusicPreviewId}
  |{kind:'privacy';active:boolean}
  |{kind:'tail';active:boolean}
+ |{kind:'tail-key';down:boolean}
  |{kind:'game';active:boolean}
  |{kind:'drag';active:boolean}
  |{kind:'comet';active:boolean};
@@ -31,6 +32,7 @@ const mark=(at:number,id:PreviewStateId):DemoMark=>({at,id});
 const move=(at:number,x:number,y:number,duration:number,pet=false,visualOnly=false)=>event(at,{kind:'move',to:{x,y},duration,pet,visualOnly});
 const key=(at:number,vk:number,down:boolean,repeat=false)=>event(at,{kind:'key',vk,down,repeat});
 const mouse=(at:number,button:MouseButton,down:boolean)=>event(at,{kind:'mouse',button,down});
+const tailTap=(at:number,hold:number)=>[event(at,{kind:'tail-key',down:true}),event(at+hold,{kind:'tail-key',down:false})];
 const tap=(at:number,vk:number,hold=100)=>[key(at,vk,true),key(at+hold,vk,false)];
 const chord=(at:number,keys:readonly number[],hold=850)=>[...keys.map(v=>key(at,v,true)),...keys.slice().reverse().map(v=>key(at+hold,v,false))];
 const typing=(at:number,keys:readonly number[],gap=160,hold=65)=>keys.flatMap((v,i)=>tap(at+i*gap,v,hold));
@@ -67,11 +69,11 @@ export const DEMO_SCENES:readonly DemoScene[]=[
   scene('key-impact',1350,tap(0,0x4b,220)),
   scene('typing-flow',2400,typing(0,[0x41,0x4c,0x44,0x4a,0x53,0x4b,0x46,0x4a],155,80)),
   hold('two-keys',[0x41,0x4c]),hold('three-keys',[0x41,0x44,0x4c]),
-  scene('four-keys',2200,[event(0,{kind:'tail',active:true}),...chord(100,[0x41,0x44,0x4c,0x0d],1200)]),
-  scene('tail-key',1700,[event(0,{kind:'tail',active:true}),...tap(100,0x20,800)]),
+  scene('four-keys',2200,[event(0,{kind:'tail',active:true}),...chord(100,[0x41,0x44,0x4c],1200),...tailTap(100,1200)]),
+  scene('tail-key',1700,[event(0,{kind:'tail',active:true}),...tailTap(100,800)]),
   hold('key-hold',[0x41],2600),
   scene('key-repeat',2200,[key(0,0x41,true),...Array.from({length:8},(_,i)=>key(200+i*120,0x41,true,true)),key(1400,0x41,false)]),
-  scene('enter-tail',2200,[event(0,{kind:'tail',active:true}),...tap(100,0x0d,500),...tap(900,0x0d,500)]),
+  scene('enter-tail',2200,[event(0,{kind:'tail',active:true}),...tailTap(100,500),...tailTap(900,500)]),
   hold('key-gaze',[0x4c]),
   scene('mouse-grip',1900,[move(0,.26,.64,500),mouse(500,'left',true),mouse(1400,'left',false)]),
   click('mouse-middle',['middle']),click('mouse-both',['left','right']),
@@ -142,6 +144,19 @@ export const DEMO_SCENES:readonly DemoScene[]=[
 export const DEMO_CHAPTERS=[...new Set(DEMO_SCENES.map(s=>s.chapter))];
 export const DEMO_STATE_NAMES=new Map<PreviewStateId,string>(PREVIEW_STATES.map(s=>[s.id,s.name]));
 export function demoScenesFor(chapter:string){return chapter==='all'?DEMO_SCENES:DEMO_SCENES.filter(s=>s.chapter===chapter);}
+/** 連續時間（毫秒）與情境內偏移共用同一權威資料。 */
+export function buildDemoTimeline(scenes:readonly DemoScene[]){
+ let total=0;
+ const entries=scenes.map(scene=>{const duration=scene.spatial?spatialScenario(scene.spatial).seconds*1000+350:scene.duration;const start=total;total+=duration;return {scene,start,duration};});
+ return {entries,total};
+}
+export function locateDemoTime(timeline:ReturnType<typeof buildDemoTimeline>,time:number){
+ const t=Math.max(0,Math.min(Math.max(0,timeline.total-1),Number.isFinite(time)?time:0));
+ const index=Math.max(0,timeline.entries.findIndex(e=>t<e.start+e.duration));const entry=timeline.entries[index];
+ if(!entry)throw Error('空白展示時間軸');const offset=t-entry.start;
+ let markIndex=0;for(let i=1;i<entry.scene.marks.length;i++)if(entry.scene.marks[i].at<=offset)markIndex=i;
+ return {index,offset,markIndex,time:t,entry};
+}
 export function validateDemoCoverage(){
  const ids=DEMO_SCENES.flatMap(s=>s.marks.map(m=>m.id)),expected=PREVIEW_STATES.map(s=>s.id);
  const missing=expected.filter(id=>!ids.includes(id)),extra=ids.filter(id=>!expected.includes(id)),duplicates=ids.filter((id,i)=>ids.indexOf(id)!==i);

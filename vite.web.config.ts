@@ -41,6 +41,8 @@ export default defineConfig({
   plugins: [{
     name: 'published-windows-download',
     transformIndexHtml(html) {
+      const revision=process.env.CF_PAGES_COMMIT_SHA||process.env.GITHUB_SHA||'';
+      if(/^[0-9a-f]{40}$/i.test(revision))html=html.replace('data-web-build="local" title="官網實際建置來源">網站建置：本機','data-web-build="'+revision+'" title="官網實際建置來源 '+revision+'">網站建置：'+revision.slice(0,7));
       // No renamed release has been verified yet; keep both download controls disabled.
       if (!release.version || !release.commit || !release.publishedAt || !release.app || !release.installer) {
         return html.replace('id="windows-published-version"></span>', 'id="windows-published-version" data-status="pending">TapPet 建置尚未發布</span>');

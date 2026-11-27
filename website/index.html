@@ -41,11 +41,14 @@
     </div>
   </header>
   <main id="top">
-    <section class="hero-section" id="playground" aria-labelledby="intro-title">
-<div class="hero-grid intro-grid"><div class="intro-copy"><div class="project-status"><span class="status-dot"></span> 開發中 <span class="status-divider"></span> L1nG Projects</div><p class="product-name">TapPet</p><h1 id="intro-title">陪你打字，也陪你發呆。</h1></div><div class="intro-details"><p class="intro-desc">一隻為台灣輸入習慣設計的桌面貓咪。跟著你的鍵鼠活動，回應你的撫摸，也會在安靜的時候睡著。</p><div class="hero-actions">
+    <section class="hero-section" id="hero" aria-labelledby="intro-title">
+<div class="hero-grid landing-hero"><div class="intro-copy"><div class="project-status"><span class="status-dot"></span> 開發中 <span class="status-divider"></span> L1nG Projects</div><p class="product-name">TapPet</p><h1 id="intro-title">陪你打字，<br>也陪你發呆。</h1><p class="intro-desc">一隻為台灣輸入習慣設計的桌面貓咪。跟著你的鍵鼠活動，回應你的撫摸，也會在安靜的時候睡著。</p><div class="hero-actions">
             <a class="btn-primary" href="#trial-controls">開始試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a class="btn-outline" href="#download">取得桌寵</a>
-          </div><p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p><a id="preview-3d-link" class="inline-link" href="#state-gallery">查看 3D 貓咪互動狀態</a></div></div>
+          </div><p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p><a id="preview-3d-link" class="inline-link" href="#state-gallery">查看 3D 貓咪互動狀態</a></div><div class="hero-art"><div class="hero-art-orbit" aria-hidden="true"></div><canvas id="hero-cat-preview" aria-label="TapPet 小黑貓與鍵盤的實際引擎預覽"></canvas></div></div>
+    </section>
+    <section class="section-block trial-section" id="playground" aria-labelledby="trial-title">
+      <div class="section-header"><div><p class="eyebrow">TRY TAPPET</p><h2 id="trial-title">即時試玩</h2></div><p class="section-sub">左側查看動態，右側即時調整設定。自動展示時，滑鼠經過不會中斷；點擊畫布即可親自操作。</p></div>
 <div class="trial-workspace" id="trial-controls">
 <div class="playground-card hero-preview trial-preview" aria-label="即時試玩">
 <div class="playground-bar">
@@ -63,11 +66,11 @@
             <span>來回撫摸</span>
           </div>
           <div class="demo-cursor" id="demo-cursor" hidden aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M2 2 21 17l-9 1-4 8Z" fill="#fff" stroke="#30313b" stroke-width="1.8" stroke-linejoin="round"/></svg></div>
-          <span class="demo-caption" id="demo-caption" hidden aria-hidden="true"></span>
+          <span class="demo-caption" id="demo-caption">準備展示</span>
           <div class="stage-status-pill" id="stage-status-pill">筆電鍵盤 · 面向貓咪</div>
         </div>
 <div class="preview-footer trial-playback" id="demo-controls-heading" aria-label="自動展示控制">
-<div class="demo-progress-row"><progress id="demo-progress" max="178" value="0" aria-label="自動展示進度"></progress><small class="control-note" id="demo-status">完整狀態循環</small></div>
+<div class="demo-progress-row"><input id="demo-progress" class="demo-seek" type="range" min="0" max="1" step="1" value="0" aria-label="拖曳自動展示時間軸"><div class="demo-meta"><small class="control-note" id="demo-status">完整狀態循環</small><span id="demo-time" class="demo-time">0:00 / 0:00</span></div></div>
 <div class="trial-playback-controls"><div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部狀態</option></select></div><div class="demo-nav demo-transport"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放完整圖鑑情境">▶ 自動展示</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div></div>
 </div></div>
 <div class="playground-card controls-card trial-settings" id="trial-settings">
@@ -188,7 +191,7 @@
     <section class="section-block" id="guide">
       <div class="section-header"><div><p class="eyebrow">GETTING STARTED</p><h2>使用指南</h2></div><p class="section-sub">網頁試玩、Windows 開發版下載，或從原始碼自行建置。</p></div>
       <div class="guide-grid">
-        <article class="feature"><h3>網頁試玩</h3><p>切換外觀、渲染模式及鍵盤配置。輸入文字或操作滑鼠時，自動展示會停止。</p><a class="inline-link" href="#playground">前往試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
+        <article class="feature"><h3>網頁試玩</h3><p>切換外觀、渲染模式及鍵盤配置。實際點擊畫布或輸入鍵盤時切換手動互動；滑鼠經過不會停止自動展示。</p><a class="inline-link" href="#playground">前往試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
         <article class="feature"><h3>Windows 桌面開發版</h3><p>下載免安裝版或安裝版，不需 Node.js 或 Rust。也可依 GitHub README 自行建置。</p><a class="inline-link" href="#download">查看下載方式 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h6v6m0-6-8 8"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a></article>
       </div>
     </section>
@@ -207,7 +210,7 @@
       <div class="final-actions"><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/DEVELOPMENT_STATUS.md">開發進度</a><a class="btn-outline" href="https://github.com/ling051014/KuroCat-TW/issues">回報問題</a></div>
     </section>
   </main>
-  <footer class="site-footer"><div><strong>TapPet</strong><span>© 2026 L1nG · MIT License</span></div><nav aria-label="專案資訊"><a href="https://github.com/ling051014/KuroCat-TW">GitHub</a><a href="https://github.com/ling051014/KuroCat-TW/actions">自動化驗證</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/LICENSE">授權</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/THIRD_PARTY_NOTICES.md">第三方授權</a></nav></footer>
+  <footer class="site-footer"><div><strong>TapPet</strong><span>© 2026 L1nG · MIT License</span><span id="web-build-revision" data-web-build="local" title="官網實際建置來源">網站建置：本機</span></div><nav aria-label="專案資訊"><a href="https://github.com/ling051014/KuroCat-TW">GitHub</a><a href="https://github.com/ling051014/KuroCat-TW/actions">自動化驗證</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/LICENSE">授權</a><a href="https://github.com/ling051014/KuroCat-TW/blob/main/docs/THIRD_PARTY_NOTICES.md">第三方授權</a></nav></footer>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

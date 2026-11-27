@@ -75,8 +75,8 @@ export class InteractionBehavior {
   mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): boolean {
     const distance = Math.hypot((nx - this.lastMouseX) * logicalW, (ny - this.lastMouseY) * logicalH);
     const threshold = this.sleepiness > 0.35 ? 2.6 : 1.0;
-    if (this.lastMouseTime > 0 && distance < threshold) return false;
-    if (this.lastMouseTime > 0) {
+    if (now-this.lastMouseTime<10000 && distance < threshold) return false;
+    if (now-this.lastMouseTime<10000) {
       const dt = Math.max(0.008, (now - this.lastMouseTime) / 1000);
       if (dt < 0.45) {
         const dx = (nx - this.lastMouseX) * logicalW;
@@ -118,6 +118,12 @@ export class InteractionBehavior {
     this.huntTarget = 0;
     this.hunting = 0;
     this.combo = false;
+  }
+
+  /** 展示跳轉時重新建立匿名輸入時鐘，保留使用者的睡眠設定。 */
+  resetTimeline(now:number):void{
+    this.reset();this.nextOrder=0;this.lastActivity=now;this.lastMouseMove=this.lastMouseTime=this.lastKeyTime=this.lastPetTime=this.huntUntil=now-100000;
+    this.lastMouseX=this.lastMouseY=.5;this.velocity=this.sleepiness=this.yaw=this.pitch=this.yawSpeed=this.pitchSpeed=this.eyeAlert=0;this.lastKeyPoint={x:.5,y:.7};
   }
 
   chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId, excludedIds: ReadonlySet<string> = new Set()): InteractionKeys {

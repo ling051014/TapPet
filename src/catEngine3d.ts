@@ -11,7 +11,7 @@ import {SpatialView3D} from './spatialView3d';
 import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
 import type { KeyboardOrientation } from './catEngine';
-import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
+import { DEFAULT_TAIL_KEY_IDS, isTailKey, isTailEdgeKey, tailDemoKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
@@ -1371,6 +1371,15 @@ export class TapPetEngine3D {
     this.updateCameraFrame(this.sOrbitAz.x*Math.PI/180,this.sOrbitEl.x*Math.PI/180);
   }
 
+  /** 官網時間軸重播不建立第二個渲染迴圈；最後一步才更新幾何與畫布。 */
+  setDemoReplayClock(_now:number|null):void{}
+  advanceDemoReplay(dt:number,_now:number,draw:boolean):void{this.update(dt,draw);if(draw)this.renderer.render(this.scene,this.camera);}
+  resetDemoInputPose(_now:number):void{
+    this.behavior.resetTimeline(this.elapsed*1000);this.lastInput=this.elapsed;this.lastKey=this.lastMouse=this.cursorActiveAt=this.curiousUntil=this.petUntil=this.elapsed-100;
+    this.lastMouseNX=this.lastMouseNY=this.lastCursorRelX=this.lastCursorRelY=.5;this.cursorNdc.set(0,0);
+    this.pointerSamples=[];this.lastSampleX=this.lastSampleY=null;this.lastSampleT=this.elapsed-100;
+    this.petting=false;this.petX=this.rub=this.squintAmt=0;
+  }
   public start(): void {
     if (this.rafId !== null || this.idleTimer !== null) return;
     this.lastFrameMs=performance.now();
@@ -1590,17 +1599,17 @@ export class TapPetEngine3D {
       switch(state){
         case 'idle':frames=1;break;
         case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
-          frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>this.setTailKeyConfig('custom',['enter']),game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
+          frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
         case 'look-up':this.onWindowCursor(.16,.16,false);break;
         case 'look-down':this.onWindowCursor(.85,.80,false);break;
         case 'typing':press(0x4b,0x55);break;
         case 'two-keys':press(0x41,0x4c);break;
-        case 'four-keys':this.setTailKeyConfig('custom',['enter']);press(0x41,0x44,0x4c,0x0d);break;
+        case 'four-keys':{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
         case 'key-hold':press(0x41);frames=120;break;
         case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
         case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
         case 'three-keys':press(0x4c,0x44,0x41);break;
-        case 'tail-key':this.setTailKeyConfig('custom',['enter']);press(0x0d);break;
+        case 'tail-key':{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
         case 'combo':press(0x41,0x44);this.onMouseDown('left');break;
         case 'hunt':move(.13,.32);advance(2);move(.88,.24);this.triggerCuriousDemo(3.6);break;
         case 'mouse-left':move(.40,.53);this.onMouseDown('left');break;
@@ -1816,10 +1825,10 @@ export class TapPetEngine3D {
   public triggerTailPatDemo(): void {
     this.wake();
     this.isCross = false;
-    const targetId = this.desk.getKeyById('enter') ? 'enter' : 'space';
-    this.triggerTailKey(targetId, targetId === 'enter' ? 'Enter' : 'Space');
+    const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation()),targetId=key.id;
+    this.triggerTailKey(targetId,key.label);
     window.setTimeout(() => {
-      if (this.tailTap.keyId === targetId) this.tailTap.down = false;
+      if (this.tailTap.keyId === targetId&&!this.tailHeld.size){this.tailTap.down=false;this.desk.setKeyDown(targetId,false);}
     }, 180);
   }
 
@@ -2058,6 +2067,7 @@ export class TapPetEngine3D {
   }
 
   private triggerTailKey(keyId: string, bubbleLabel: string): void {
+    const key=this.desk.getKeyById(keyId);if(!key||!isTailEdgeKey(key.spec,this.desk.getLayoutId(),this.desk.getOrientation()))return;
     this.tailTap.keyId = keyId;
     this.tailTap.from = this.tailTap.reach;
     this.tailTap.t0 = this.elapsed;
@@ -2426,11 +2436,11 @@ export class TapPetEngine3D {
       const tipWorld = this.desk
         .keyTopWorld(this.tailTap.keyId, this.tailTap.tip)
         .add(new THREE.Vector3(0, this.tailTap.hover + 0.045, 0));
-      const root = this.tailCurve.points[0];
+      const root = this.tailCurve.points[0],outer=Math.max(root.x+.40,tipWorld.x+.34);
       const path = [
         new THREE.Vector3(root.x + 0.36, 0.28, root.z + 0.22),
-        new THREE.Vector3(tipWorld.x + 0.36, 0.30, mix(root.z, tipWorld.z, 0.52)),
-        new THREE.Vector3(tipWorld.x + 0.26, 0.32, tipWorld.z - 0.06),
+        new THREE.Vector3(outer, 0.30, mix(root.z, tipWorld.z, 0.52)),
+        new THREE.Vector3(outer, 0.32, tipWorld.z - 0.06),
         new THREE.Vector3(tipWorld.x + 0.12, mix(0.32, tipWorld.y + 0.02, 0.5), tipWorld.z + 0.02),
         tipWorld,
       ];

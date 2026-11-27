@@ -1,3 +1,4 @@
+import {blinkEnvelope} from './eyeClosure';
 /** 共用自主動作時鐘與姿態通道。渲染器只能消費姿態，不自行抽選動作。 */
 import {CompanionSession,type CompanionCommand,type CompanionGate} from './companionSession';
 import {AiActivity} from './aiActivity';
@@ -230,7 +231,7 @@ export class IdleMotionController {
     switch(c.id){
       case 'head-tilt':p.headRoll=c.side*.19*env;break;
       case 'ear-twitch':{const flick=Math.sin(u*Math.PI*2)*.22*release;if(c.side<0)p.earLeft=flick;else p.earRight=flick;break;}
-      case 'slow-blink':p.blink=arc;break;
+      case 'slow-blink':p.blink=blinkEnvelope(u)*release;break;
       case 'look-around':p.headYaw=c.side*.22*env;p.gazeX=c.side*.85;p.gazeWeight=env;break;
       case 'tail-watch':p.headYaw=.16*env;p.headPitch=.09*env;p.gazeX=.82;p.gazeWeight=env;p.tailSway=1.35*env;break;
       case 'stretch':p.stretch=env;p.headPitch=-.18*env;p.blink=.82*env;break;
@@ -255,7 +256,7 @@ export class IdleMotionController {
       case 'smug':p.smile=env;p.blink=.46*env;p.headRoll=c.side*.16*env;p.gazeX=c.side*.45;p.gazeWeight=env;break;
       case 'confused':p.headRoll=c.side*.24*env;p.gazeX=Math.sin(t*4)*.65;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env;break;
       case 'rub-cursor':p.lean=c.side*.6*env;p.headRoll=c.side*.17*env;p.blink=.88*env;p.purr=.8*env;break;
-      case 'purr':p.purr=env;p.blink=.83*env;p.lift=.035*Math.sin(t*22)*env;p.blush=.55*env;break;
+      case 'purr':p.purr=env;p.blink=env;p.lift=.035*Math.sin(t*22)*env;p.blush=.55*env;break;
       case 'feed-eat':{
         const grip=smooth(.8,1.28,t)*(1-smooth(3.8,4.2,t))*release;
         const bite=(.5+.5*Math.cos((t-1.8)*Math.PI*2*1.55))*smooth(1.8,1.98,t)*(1-smooth(3.65,3.95,t))*release;
@@ -291,7 +292,7 @@ export class IdleMotionController {
       case 'birthday':p.glyph='cake';p.glyphAlpha=env;p.smile=env;p.lift=(.16+.18*Math.max(0,Math.sin(t*9)))*env;p.tailSway=1.5*env;p.pawTarget='beg';p.pawReach=.55*env;break;
       case 'halloween':p.glyph='pumpkin';p.glyphAlpha=env;p.headRoll=.22*env;p.smile=.75*env;p.earLeft=.1*Math.sin(t*7)*env;p.gazeWeight=env;p.gazeX=.6;break;
       case 'lunar-new-year':p.glyph='lantern';p.glyphAlpha=env;p.smile=.9*env;p.pawTarget='beg';p.pawReach=p.leftPawReach=.65*env;p.lift=.15*env;p.headPitch=.10*Math.sin(t*8)*env;break;
-      case 'winter-curl':p.tuck=.95*env;p.tailNear=.9*env;p.lift=-.72*env;p.headPitch=.28*env;p.blink=.75*env;break;
+      case 'winter-curl':p.tuck=.95*env;p.tailNear=.9*env;p.lift=-.72*env;p.headPitch=.28*env;p.blink=env;break;
       case 'late-night':p.glyph='moon';p.glyphAlpha=env;p.yawn=.65*arc;p.blink=.7*env;p.headPitch=.16*env;p.tuck=.35*env;break;
       case 'snowfall':p.snow=env;p.gazeWeight=env;p.gazeY=-.8;p.gazeX=.5*Math.sin(t*3);p.headPitch=-.14*env;p.pawTarget='beg';p.pawReach=.45*Math.max(0,Math.sin(t*5))*env;break;
       case 'low-battery':p.glyph='battery';p.glyphAlpha=env;p.headPitch=.23*env;p.lift=-.5*env;p.blink=.6*env;p.tuck=.6*env;break;

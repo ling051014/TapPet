@@ -114,7 +114,8 @@ try {
     await openTrialTab('input');await page.locator('#trial-tab-input').press('ArrowRight');assert.equal(await page.locator('#trial-tab-companion').getAttribute('aria-selected'),'true');
     await openTrialTab('appearance');await page.locator('#trial-settings-body').evaluate(e=>e.scrollTop=0);
     assert.equal(await page.evaluate(()=>window.scrollY),geometry.scrollY,'切換設定分頁不得捲動頁面');
-    assert.equal(await page.locator('#demo-progress').getAttribute('max'),'178');
+    assert.equal(await page.locator('#demo-progress').getAttribute('type'),'range');
+    assert(Number(await page.locator('#demo-progress').getAttribute('max'))>178000,'時間軸必須是實際播放毫秒而非圖鑑索引');
     assert(await page.locator('#web-demo-chapter option').count()>10);
     for(const id of ['demo-prev','demo-next','demo-show-cursor','demo-show-caption'])assert.equal(await page.locator('#'+id).count(),1);
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
@@ -122,7 +123,27 @@ try {
     await page.waitForFunction(()=>!document.getElementById('demo-cursor').hidden,null,{timeout:12000});
     const cursorBefore=await page.locator('#demo-cursor').getAttribute('style');
     await page.waitForFunction(before=>document.getElementById('demo-cursor').getAttribute('style')!==before,cursorBefore,{timeout:8000});
-    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.demoState==='捕獵',null,{timeout:15000});
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.demoState==='捕獵',null,{timeout:18000});
+    // 持續觀察跨情境邊界，任何隱藏標籤都算回歸。
+    await page.evaluate(()=>{const c=document.getElementById('demo-caption');window.__captionHidden=false;window.__captionObserver=new MutationObserver(()=>{if(c.hidden)window.__captionHidden=true;});window.__captionObserver.observe(c,{attributes:true,attributeFilter:['hidden']});});
+    const beforeHover=Number(await page.locator('#demo-progress').inputValue());
+    const stage=await viewport.boundingBox();assert(stage);
+    await page.mouse.move(stage.x+stage.width*.25,stage.y+stage.height*.3);
+    await page.mouse.move(stage.x+stage.width*.75,stage.y+stage.height*.6,{steps:8});
+    await page.waitForTimeout(2700);
+    assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','滑鼠經過不能停止自動展示');
+    assert(Number(await page.locator('#demo-progress').inputValue())>beforeHover,'滑鼠經過後展示必須繼續');
+    assert(await page.locator('#demo-caption').isVisible());
+    assert.equal(await page.evaluate(()=>{window.__captionObserver.disconnect();return window.__captionHidden;}),false,'跨情境標籤不得閃爍');
+    // 直接拖曳到後段，再回到前段；狀態、時間軸與實際渲染器仍需繼續。
+    const seek=page.locator('#demo-progress');
+    await seek.scrollIntoViewIfNeeded();
+    const range=await seek.boundingBox();assert(range);
+    await page.mouse.move(range.x+range.width*.25,range.y+range.height/2);
+    await page.mouse.down();await page.mouse.move(range.x+range.width*.72,range.y+range.height/2,{steps:8});await page.mouse.up();
+    await page.waitForFunction(()=>{const p=document.getElementById('demo-progress'),v=document.getElementById('canvas-viewport');return Number(p.value)>Number(p.max)*.60&&v.dataset.demoStateId&&document.getElementById('btn-auto-demo').getAttribute('aria-pressed')==='true';},null,{timeout:15000});
+    await page.locator('#web-demo-chapter').evaluate(el=>{el.selectedIndex=0;el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.demoStateId==='typing');
     assert(Number(await viewport.getAttribute('data-pixel-ratio-limit'))<=2);
     assert(await page.locator('#tappet-canvas').evaluate(c=>c.width<=Math.ceil(c.clientWidth*2)),'官網不得使用無上限的 DPR');
     await page.locator('#faq').scrollIntoViewIfNeeded();
@@ -233,8 +254,10 @@ try {
     await page.screenshot({path:'website-preview/'+name+'-light.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 橫向溢出');
     if(name==='desktop'){
-      const box=await page.locator('#canvas-viewport').boundingBox();
-      assert(box&&box.y>=0&&box.y+box.height<=height,'首頁試玩應位於第一個畫面');
+      const box=await page.locator('#hero-cat-preview').boundingBox();
+      assert(box&&box.y>=0&&box.y+box.height<=height,'首屏應有獨立主視覺');
+      assert.equal(await page.locator('#hero #trial-controls').count(),0,'禁止把試玩工作區塞入主視覺');
+      await page.waitForFunction(()=>document.getElementById('hero-cat-preview').dataset.heroReady==='true');
     }
     const toggle=page.locator('#theme-toggle');
     await toggle.click();

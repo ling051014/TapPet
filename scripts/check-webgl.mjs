@@ -225,6 +225,7 @@ try {
       e.lifeMotion.seekIdleForPreview(5);
       for(let i=0;i<180;i++)e.update(1/60);
       if(e.sleepAmt<0.90)throw Error(id+': 未進入睡眠');
+      if(e.cattaFace.eyes.some(eye=>eye.rim.visible||eye.iris.visible||eye.pupil.visible||!eye.lid.visible))throw Error(id+': 熟睡仍有虹膜／瞳孔或眼皮未閉合');
       const root=e.tailCurve.points[0],expected=e.attachLocal(e.tailSleepPts[0],root.clone());
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
       shots[id+'-sleep']=render(1);
@@ -244,10 +245,13 @@ try {
     if(e.keyHeld.size||e.hindKey||e.popups.length)throw Error('隱私模式未清理輸入');
     shots['privacy']=render(20);
     host.setPrivacyMode(false);
-    host.setTailKeyConfig('custom',['enter']);host.onKeyDown(13,false);
-    if(!e.tailHeld.size||e.hindKey)throw Error('尾巴按鍵未分配');
+    host.setTailKeyConfig('custom',['enter','space','a','np_add']);host.onKeyDown(13,false);host.onKeyDown(32,false);host.onKeyDown(65,false);
+    if(e.tailHeld.size)throw Error('自訂鍵位不得突破尾巴側邊限制');
+    host.onKeyUp(13);host.onKeyUp(32);host.onKeyUp(65);
+    host.onKeyDown(0x6b,false);
+    if(!e.tailHeld.size||e.hindKey)throw Error('尾巴外緣按鍵未分配');
     shots['tail-key']=render(20);
-    host.onKeyUp(13);
+    host.onKeyUp(0x6b);
     if(e.tailHeld.size)throw Error('尾巴放開事件未清理');
     host.setTailKeyConfig('off',[]);
     host.setCollar('pink');host.setHeadphones(true);

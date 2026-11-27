@@ -2,7 +2,8 @@ import {initSpatialStage} from './spatialStage';
 import {setupEnvironmentDemo} from './environmentDemo';
 import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
-import type { KeyboardOrientation } from '../../src/catEngine';
+import {TapPetEngine,type KeyboardOrientation} from '../../src/catEngine';
+import {tailDemoKey} from '../../src/tailKeys';
 import { RendererHost } from '../../src/rendererHost';
 import {MANUAL_PET_ACTIONS} from '../../src/manualPetActions';
 import {normalizeCompanionCommand} from '../../src/companionSession';
@@ -14,10 +15,23 @@ import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
-import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
+import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {spatialScenario,type SpatialMotion} from '../../src/spatialMotion.js';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
  
+/** Hero 是獨立的實際引擎靜態畫面，不啟動第二套即時動畫。 */
+function initHeroPreview():void{
+  const canvas=document.getElementById('hero-cat-preview') as HTMLCanvasElement|null;if(!canvas)return;
+  let visible=false,preview:TapPetEngine|null=null,lastSize='';
+  const draw=()=>{
+    if(!visible||document.hidden||!canvas.clientWidth||!canvas.clientHeight)return;
+    const size=canvas.clientWidth+'x'+canvas.clientHeight;if(size===lastSize)return;
+    try{if(!preview){preview=new TapPetEngine(canvas,{embedded:true,snapshot:true,pixelRatioLimit:1.5});preview.setCatAppearance('black',BUILTIN_WEB_CATS[0]);preview.setKeyboardConfig('laptop','cat');}preview.resize();preview.renderStatePreview('idle');lastSize=size;canvas.dataset.heroReady='true';}
+    catch(error){console.warn('主視覺預覽無法繪製',error);}
+  };
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)draw();}).observe(canvas);
+  new ResizeObserver(draw).observe(canvas);document.addEventListener('visibilitychange',draw);
+}
 function initPlayground(): void {
   const canvas = document.getElementById('tappet-canvas') as HTMLCanvasElement | null;
   const viewport = document.getElementById('canvas-viewport') as HTMLDivElement | null;
@@ -293,24 +307,32 @@ function initPlayground(): void {
   const demoCursor=document.getElementById('demo-cursor')!;
   const demoCaption=document.getElementById('demo-caption')!;
   const demoChapter=document.getElementById('web-demo-chapter') as HTMLSelectElement;
-  const demoProgress=document.getElementById('demo-progress') as HTMLProgressElement;
+  const demoProgress=document.getElementById('demo-progress') as HTMLInputElement;
+  const demoTime=document.getElementById('demo-time')!;
   const demoStatus=document.getElementById('demo-status')!;
   const cursorToggle=document.getElementById('demo-show-cursor') as HTMLInputElement;
   const captionToggle=document.getElementById('demo-show-caption') as HTMLInputElement;
   validateDemoCoverage();
   DEMO_CHAPTERS.forEach(chapter=>demoChapter.add(new Option(chapter,chapter)));
-  let demoScenes=demoScenesFor('all'),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
+  let demoScenes=demoScenesFor('all'),timeline=buildDemoTimeline(demoScenes),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
+  let pendingSeek:number|null=null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
   let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
   let demoPrivacy=false,spatial:SpatialMotion|null=null;
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
   const demoButtons=new Set<string>();
-  const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');demoCaption.hidden=true;};
+  const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');};
+  const clockLabel=(ms:number)=>{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+  const renderProgress=(time:number)=>{
+    const t=Math.max(0,Math.min(timeline.total,time));demoProgress.max=String(timeline.total);demoProgress.value=String(t);
+    demoProgress.style.setProperty('--demo-fill',(100*t/Math.max(1,timeline.total))+'%');demoTime.textContent=clockLabel(t)+' / '+clockLabel(timeline.total);
+  };
+  renderProgress(0);demoCaption.textContent='準備展示';demoCaption.hidden=!captionToggle.checked;
   const showDemoCaption=(index:number)=>{
     if(!activeScene)return;
     const mark=activeScene.marks[index],caption=DEMO_STATE_NAMES.get(mark.id)??mark.id;
     const count=demoScenes.slice(0,demoIndex).reduce((n,s)=>n+s.marks.length,0)+index+1,total=demoScenes.reduce((n,s)=>n+s.marks.length,0);
-    demoCaption.textContent=activeScene.chapter+' · '+caption;demoCaption.hidden=!captionToggle.checked;
-    demoProgress.max=total;demoProgress.value=count;
+    demoCaption.textContent=caption;demoCaption.hidden=!captionToggle.checked;
+    demoProgress.setAttribute('aria-valuetext',caption+'，'+clockLabel(timeline.entries[demoIndex].start+elapsed));
     demoStatus.textContent=count+' / '+total+' · '+activeScene.chapter+' · '+caption;
     viewport.dataset.demoState=caption;viewport.dataset.demoStateId=mark.id;viewport.dataset.demoProgress=String(count);
   };
@@ -329,8 +351,9 @@ function initPlayground(): void {
     const wasSpatial=!!spatial;
     if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
     if(activeScene)engine.resetDemoScene();
-    activeScene=null;spatial=null;movement=null;demoButtons.clear();lastTick=0;
-    hideDemoCursor();delete viewport.dataset.demoState;delete viewport.dataset.demoStateId;delete viewport.dataset.demoProgress;delete viewport.dataset.demoSpatial;
+    activeScene=null;spatial=null;movement=null;demoButtons.clear();lastTick=0;demoTailVk=null;
+    // 標籤與游標生命週期分離：情境接續、暫停、離屏不清除最後名稱。
+    hideDemoCursor();delete viewport.dataset.demoSpatial;
     if(wasSpatial&&stageRunning&&isStageVisible())engine.start();
   };
   const clearDemoTimers=()=>{
@@ -347,13 +370,15 @@ function initPlayground(): void {
     btnAutoDemo.classList.toggle('active',autoDemoRunning);
     btnAutoDemo.setAttribute('aria-pressed',String(autoDemoRunning));
     btnAutoDemo.textContent=autoDemoRunning?(stageRunning?'⏸ 停止展示':'⏸ 展示暫停'):'▶ 自動展示';
-    if(!autoDemoRunning)demoStatus.textContent='已停止 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';
+    if(!autoDemoRunning){demoStatus.textContent='手動互動 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;}
   };
   const stopAutoDemo = () => {
-    autoDemoRunning=false;clearDemoTimers();engine.setDemoControlled(false);syncDemoButton();syncFrameLimit();
+    autoDemoRunning=false;scrubbing=false;scrubChanged=false;pendingSeek=null;clearDemoTimers();engine.setDemoControlled(false);
+    delete viewport.dataset.demoState;delete viewport.dataset.demoStateId;delete viewport.dataset.demoProgress;
+    if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();
   };
   const scheduleDemo=(ms=33)=>{
-    if(autoDemoRunning&&stageRunning&&isStageVisible()&&autoDemoTimer===null)autoDemoTimer=window.setTimeout(runDemoTick,ms);
+    if(autoDemoRunning&&!scrubbing&&stageRunning&&isStageVisible()&&autoDemoTimer===null)autoDemoTimer=window.setTimeout(runDemoTick,ms);
   };
   const runCommand=(command:DemoCommand,at:number)=>{
     switch(command.kind){
@@ -370,39 +395,64 @@ function initPlayground(): void {
         if(command.active){demoPrivacy=true;engine.setPrivacyMode(true);engine.onPrivacyTyping();}
         else if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
         break;
-      case 'tail':engine.setTailKeyConfig(command.active?'custom':'off',command.active?['space','enter']:[]);break;
+      case 'tail':{const k=tailDemoKey(currentLayout,currentOrient);demoTailVk=command.active?k.vkCodes[0]:null;engine.setTailKeyConfig(command.active?'custom':'off',command.active?[k.id]:[]);break;}
+      case 'tail-key':if(demoTailVk!==null){if(command.down)engine.onKeyDown(demoTailVk,false);else engine.onKeyUp(demoTailVk);}break;
       case 'game':engine.setGameActive(command.active);engine.setHeadphones(command.active);break;
       case 'drag':engine.setDragging(command.active);break;
       case 'comet':engine.setKeyboardComet(command.active);break;
       default:{const unhandled:never=command;throw Error('未實作展示命令：'+unhandled);}
     }
   };
-  const runDemoTick = () => {
-    autoDemoTimer=null;
-    if(!autoDemoRunning||!stageRunning||!isStageVisible())return;
-    if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
-    const now=performance.now();
-    if(!activeScene){
-      activeScene=demoScenes[demoIndex];if(!activeScene){stopAutoDemo();return;}
-      engine.resetDemoScene();elapsed=0;lastTick=now;eventIndex=0;markIndex=-1;sceneDuration=activeScene.duration;demoPoint={...DEMO_START};
-      if(activeScene.spatial){const setup=spatialScenario(activeScene.spatial);spatial=setup.scene;sceneDuration=setup.seconds*1000+350;engine.stop();viewport.dataset.demoSpatial='prototype';}
-    }
-    // 可視時間；不因頁面卡頓或離屏補播一大串按鍵。
-    const dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed+=dt;
-    const s=activeScene;
+  const processEventsTo=(time:number)=>{
+    if(!activeScene)return;
     const updateMovement=(at:number)=>{
       if(!movement)return;
       const u=Math.max(0,Math.min(1,(at-movement.at)/movement.duration));
       moveDemoCursor(demoInterpolate(movement.from,movement.to,u),movement.pet,movement.visualOnly);
       if(u>=1)movement=null;
     };
-    while(eventIndex<s.events.length&&s.events[eventIndex].at<=elapsed){
-      const item=s.events[eventIndex++];updateMovement(item.at);runCommand(item.command,item.at);
+    while(eventIndex<activeScene.events.length&&activeScene.events[eventIndex].at<=time){
+      const item=activeScene.events[eventIndex++];updateMovement(item.at);runCommand(item.command,item.at);
     }
-    updateMovement(elapsed);
-    while(markIndex+1<s.marks.length&&s.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
+    updateMovement(time);
+  };
+  const enterDemoScene=(now:number)=>{
+    activeScene=demoScenes[demoIndex];if(!activeScene)return false;
+    const requested=Math.max(0,Math.min(timeline.entries[demoIndex].duration-1,pendingSeek??0));pendingSeek=null;
+    const replayStart=now-requested;
+    if(requested>0){engine.stop();engine.setDemoReplayClock(replayStart);}
+    try{
+      engine.resetDemoScene();elapsed=0;eventIndex=0;markIndex=-1;sceneDuration=timeline.entries[demoIndex].duration;demoPoint={...DEMO_START};
+      if(activeScene.spatial){const setup=spatialScenario(activeScene.spatial);spatial=setup.scene;engine.stop();viewport.dataset.demoSpatial='prototype';}
+      if(requested>0){
+        // 只重播目標情境，最多十多秒的狀態時計；不從整段開頭重播、不跳靜態縮圖。
+        processEventsTo(0);
+        for(let t=0;t<requested;){
+          const next=Math.min(requested,t+1000/60),dt=(next-t)/1000;t=next;
+          engine.setDemoReplayClock(replayStart+t);processEventsTo(t);
+          if(spatial)spatial.step(dt);else engine.advanceDemoReplay(dt,replayStart+t,t===requested);
+        }
+        elapsed=requested;
+        if(spatial)engine.renderSpatialDemo(spatial.sample());
+      }else processEventsTo(0);
+    }finally{engine.setDemoReplayClock(null);if(!spatial&&stageRunning&&isStageVisible())engine.start();}
+    lastTick=performance.now();
+    while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed)markIndex++;
+    showDemoCaption(Math.max(0,markIndex));renderProgress(timeline.entries[demoIndex].start+elapsed);
+    return true;
+  };
+  const runDemoTick = () => {
+    autoDemoTimer=null;
+    if(!autoDemoRunning||scrubbing||!stageRunning||!isStageVisible())return;
+    if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
+    if(!activeScene&&!enterDemoScene(performance.now())){stopAutoDemo();return;}
+    if(!activeScene)return;
+    const now=performance.now(),dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
+    processEventsTo(elapsed);
+    while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
     if(spatial)engine.renderSpatialDemo(spatial.step(dt/1000));
-    if(elapsed>=sceneDuration){finishDemoScene();demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(200);return;}
+    renderProgress(timeline.entries[demoIndex].start+elapsed);
+    if(elapsed>=sceneDuration){finishDemoScene();demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(33);return;}
     scheduleDemo();
   };
   let stopEnvironment=()=>{};
@@ -414,9 +464,9 @@ function initPlayground(): void {
       engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
       const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
     }
-    clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
+    scrubbing=false;scrubChanged=false;clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
-    syncDemoButton();syncFrameLimit();scheduleDemo();
+    if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();scheduleDemo();
   };
   const runManual=(action:()=>void)=>{
     stopAutoDemo();clearManualTimers();engine.clearHeldInputs();pendingManual=null;
@@ -433,14 +483,29 @@ function initPlayground(): void {
   }
 
   const jumpDemo=(delta:number)=>{
-    clearDemoTimers();demoIndex=(demoIndex+delta+demoScenes.length)%demoScenes.length;
+    clearDemoTimers();pendingSeek=null;demoIndex=(demoIndex+delta+demoScenes.length)%demoScenes.length;
     startAutoDemo();ensurePreviewVisible();
   };
   document.getElementById('demo-prev')?.addEventListener('click',()=>jumpDemo(-1));
   document.getElementById('demo-next')?.addEventListener('click',()=>jumpDemo(1));
-  demoChapter.addEventListener('change',()=>{clearDemoTimers();demoScenes=demoScenesFor(demoChapter.value);demoIndex=0;startAutoDemo();ensurePreviewVisible();});
+  demoChapter.addEventListener('change',()=>{clearDemoTimers();pendingSeek=null;demoScenes=demoScenesFor(demoChapter.value);timeline=buildDemoTimeline(demoScenes);demoIndex=0;renderProgress(0);startAutoDemo();ensurePreviewVisible();});
+  const commitScrub=()=>{
+    if(!scrubChanged){scrubbing=false;return;}
+    const target=locateDemoTime(timeline,Number(demoProgress.value));scrubbing=false;scrubChanged=false;
+    if(manualPrivacyPinned||pwdInputFocused){renderProgress(timeline.entries[demoIndex].start+elapsed);return;}
+    clearDemoTimers();demoIndex=target.index;pendingSeek=target.offset;startAutoDemo();ensurePreviewVisible();
+  };
+  demoProgress.addEventListener('input',()=>{
+    if(manualPrivacyPinned||pwdInputFocused)return;
+    if(!scrubbing){scrubbing=true;if(autoDemoTimer!==null)window.clearTimeout(autoDemoTimer);autoDemoTimer=null;if(autoDemoRunning)engine.stop();}
+    scrubChanged=true;const target=locateDemoTime(timeline,Number(demoProgress.value));const caption=DEMO_STATE_NAMES.get(target.entry.scene.marks[target.markIndex].id)??'';
+    renderProgress(target.time);demoStatus.textContent='跳轉至 · '+target.entry.scene.chapter+' · '+caption;demoProgress.setAttribute('aria-valuetext',caption+'，'+clockLabel(target.time));
+  });
+  demoProgress.addEventListener('change',commitScrub);
+  demoProgress.addEventListener('pointercancel',commitScrub);
+  demoProgress.addEventListener('blur',commitScrub);
   cursorToggle.addEventListener('change',()=>{if(!cursorToggle.checked)demoCursor.hidden=true;});
-  captionToggle.addEventListener('change',()=>{demoCaption.hidden=!captionToggle.checked||!activeScene;});
+  captionToggle.addEventListener('change',()=>{demoCaption.hidden=!captionToggle.checked;});
 
   // 獨立滑鼠左右鍵示範按鈕（方便手機使用者）
   const musicSelect=document.getElementById('web-music-mode') as HTMLSelectElement|null;
@@ -524,10 +589,13 @@ function initPlayground(): void {
   });
 
   // 切換分頁時清除可能缺少 keyup 的暫存按鍵，避免貓爪卡在敲擊狀態。
-  window.addEventListener('blur', () => {clearDemoTimers();clearManualTimers();engine.clearHeldInputs();if(stageRunning)scheduleDemo();});
+  window.addEventListener('blur', () => {
+    if(autoDemoRunning&&!scrubbing)return; // 真實焦點移出不會清除仍在播放的虛擬按鍵。
+    scrubbing=false;scrubChanged=false;realMouseButtons.clear();clearDemoTimers();clearManualTimers();engine.clearHeldInputs();if(stageRunning&&isStageVisible()){engine.start();scheduleDemo();}
+  });
 
   window.addEventListener('keyup', (e) => {
-    if(!stageRunning)return;
+    if(!stageRunning||autoDemoRunning)return;
     const vk = keyboardEventToVk(e);
     if (vk !== null) {
       engine.onKeyUp(vk);
@@ -536,12 +604,13 @@ function initPlayground(): void {
 
   // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
   let orbitPointer:number|null=null,orbitX=0,orbitY=0,orbitTravel=0,orbitStarted=0;
+  const realMouseButtons=new Set<number>();
   document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
   let pendingPointer:{clientX:number;clientY:number}|null=null,pointerFrame=0;
   const cancelPointer=()=>{if(pointerFrame)cancelAnimationFrame(pointerFrame);pointerFrame=0;pendingPointer=null;};
   const flushPointer=()=>{
     if(pointerFrame)cancelAnimationFrame(pointerFrame);pointerFrame=0;
-    const e=pendingPointer;pendingPointer=null;if(!stageRunning||!e)return;
+    const e=pendingPointer;pendingPointer=null;if(!stageRunning||autoDemoRunning||!e)return;
     const rect = viewport.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
@@ -564,33 +633,35 @@ function initPlayground(): void {
   viewport.addEventListener('pointermove',e=>{
     if(!stageRunning)return;
     if(orbitPointer===e.pointerId){orbitTravel+=Math.hypot(e.clientX-orbitX,e.clientY-orbitY);engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
-    // 真實移動立刻取得控制權；禁止模擬游標和真正指標互相爭搶。
-    if(autoDemoRunning)stopAutoDemo();
+    // 自動展示擁有模擬輸入；滑鼠經過不接管、不觸發撫摸，也不暫停。
+    if(autoDemoRunning)return;
     pendingPointer={clientX:e.clientX,clientY:e.clientY};if(!pointerFrame)pointerFrame=requestAnimationFrame(flushPointer);
   });
 
   viewport.addEventListener('pointerleave', () => {
     cancelPointer();
     viewport.classList.remove('petting');
-    engine.onWindowCursor(0.5, 0.5, false,false);
+    if(!autoDemoRunning)engine.onWindowCursor(0.5, 0.5, false,false);
   });
 
   viewport.addEventListener('pointerdown', (e) => {
     if(!stageRunning)return;
-    flushPointer();
-    if (autoDemoRunning) stopAutoDemo();
+    if(autoDemoRunning)stopAutoDemo();
+    pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();
     if(manualTimers.size){clearManualTimers();engine.clearHeldInputs();}pendingManual=null;
     if(e.button===0&&engine.renderMode==='3d'){orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;orbitTravel=0;orbitStarted=performance.now();viewport.setPointerCapture(e.pointerId);return;}
+    if(e.button<0||e.button>2)return;realMouseButtons.add(e.button);
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseDown(btnName);
   });
 
-  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;engine.cancelPetTap();engine.onMouseUp('left',false);});
+  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;if(!autoDemoRunning){engine.cancelPetTap();for(const b of realMouseButtons)engine.onMouseUp(b===2?'right':b===1?'middle':'left',false);}realMouseButtons.clear();});
   viewport.addEventListener('lostpointercapture',()=>{orbitPointer=null;});
   window.addEventListener('pointerup', (e) => {
-    if(!stageRunning)return;
+    if(!stageRunning||autoDemoRunning)return;
     flushPointer();
     if(orbitPointer===e.pointerId){orbitPointer=null;if(orbitTravel<5&&performance.now()-orbitStarted<350)engine.onLocalPetTap();return;}
+    if(!realMouseButtons.delete(e.button))return;
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseUp(btnName);
   });
@@ -600,7 +671,7 @@ function initPlayground(): void {
   });
 
   viewport.addEventListener('wheel', () => {
-    if(autoDemoRunning)stopAutoDemo();
+    if(autoDemoRunning)return;
     engine.onMouseWheel();
   }, { passive: true });
 
@@ -614,7 +685,7 @@ function initPlayground(): void {
       if(action)action();else scheduleDemo();
     }else{
       if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
-      orbitPointer=null;cancelPointer();viewport.classList.remove('petting');
+      scrubbing=false;scrubChanged=false;orbitPointer=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
       clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();
     }
     syncDemoButton();
@@ -622,7 +693,7 @@ function initPlayground(): void {
   viewport.dataset.playback='paused';
   const visibility=new IntersectionObserver(syncStage,{threshold:0});visibility.observe(viewport);
   document.addEventListener('visibilitychange',syncStage);
-  window.addEventListener('pagehide',()=>{cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
+  window.addEventListener('pagehide',()=>{scrubbing=false;scrubChanged=false;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
   // 捲動期間先讓瀏覽器完成版面及合成；停止捲動才恢復試玩動畫。
@@ -704,6 +775,7 @@ function initSiteControls(): void {
 }
 
 initSiteControls();
+initHeroPreview();
 initPlayground();
 initStateGallery();
 initSpatialStage();

@@ -27,7 +27,8 @@ import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,pr
 import {drawMotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
 import {clampRenderScale,renderLayout,renderViewport,deskProjection,projectDesk,sharedRenderFrame} from './renderFrame';
-import { isTailKey, type TailKeyMode } from './tailKeys';
+import { isTailKey, tailDemoKey, type TailKeyMode } from './tailKeys';
+import {eyeClosureTarget,eyesFullyClosed} from './eyeClosure';
 import {normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 
 export const LOGICAL_W = 420;
@@ -207,7 +208,7 @@ export class TapPetEngine {
 
   public onPrivacyTyping(): void {
     this.wakeRender();
-    this.privacyTypingAt = performance.now();
+    this.privacyTypingAt = this.inputNow();
   }
 
   public setRenderScale(scale: number): void {
@@ -548,6 +549,18 @@ export class TapPetEngine {
     },wait);
   }
 
+  /** 官網時間軸跳轉：停止 RAF 後以真實控制器重播選定情境。 */
+  setDemoReplayClock(now:number|null):void{this.previewNow=now;}
+  advanceDemoReplay(dt:number,now:number,draw:boolean):void{this.previewNow=now;this.update(dt,now);if(draw)this.render();}
+  resetDemoInputPose(now:number):void{
+    this.interaction.resetTimeline(now);this.petStroke.reset();this.cursorOverCat=false;this.cursorRelX=this.cursorRelY=.5;
+    this.petEnergy=this.petHeadEnergy=this.petBodyEnergy=this.squintAmount=this.huntIntensity=0;
+    this.lastAnyKeyAt=this.lastMouseMoveAt=this.lastPetSparkleAt=now-100000;this.lastPetCursorX=this.lastPetCursorY=null;
+    this.mouseLeftPress=this.mouseRightPress=this.mouseMiddlePress=this.mouseScrollFlash=this.tailPressWeight=0;
+    this.mouseOffsetX=this.mouseOffsetY=this.mouseTargetOffsetX=this.mouseTargetOffsetY=0;
+    this.bubbles.length=0;this.petSparkles.length=0;
+    for(const paw of [this.leftPaw,this.rightPaw]){paw.mode='idle';paw.lastActiveAt=now-100000;paw.smears.length=0;}
+  }
   public start(): void {
     if (this.running) return;
     this.running = true;
@@ -617,7 +630,7 @@ export class TapPetEngine {
     switch (state) {
       case 'idle':break;
       case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
-        frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>this.setTailKeyConfig('custom',['enter']),game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
+        frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
       case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
       case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
         frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
@@ -633,7 +646,7 @@ export class TapPetEngine {
         press(0x4b, 0x55); // K、U
         break;
       case 'two-keys':press(0x41,0x4c);break;
-      case 'four-keys':this.setTailKeyConfig('custom',['enter']);press(0x41,0x44,0x4c,0x0d);break;
+      case 'four-keys':{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
       case 'key-hold':press(0x41);frames=120;break;
       case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
       case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
@@ -642,10 +655,7 @@ export class TapPetEngine {
         // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
         press(0x4c, 0x44, 0x41);
         break;
-      case 'tail-key':
-        this.setTailKeyConfig('custom',['enter']);
-        press(0x0d);
-        break;
+      case 'tail-key':{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
       case 'combo':
         // 左前爪握滑鼠、右前爪按 D、右後腳按 A（各有獨立鍵位）。
         press(0x41, 0x44);
@@ -1083,7 +1093,7 @@ export class TapPetEngine {
 
   public onMouseWheel(): void {
     if(!this.privacyMode)this.lifeMotion.activity('move');
-    const now = performance.now();
+    const now = this.inputNow();
     this.interaction.mouseClick(now);
     this.idleMotion.interrupt();
     this.wakeRender();
@@ -1103,7 +1113,7 @@ export class TapPetEngine {
     if (overCat && !this.privacyMode && !this.mouseLeftDown && !this.mouseRightDown && !this.mouseMiddleDown) {
       const px = relX * this.logicalW;
       const py = relY * this.logicalH;
-      const now = performance.now();
+      const now = this.inputNow();
       const headY = this.spinePoint(0.35, 0).y;
       const region = py < headY + 12 ? 'head' : 'back';
       const dist = this.petStroke.sample(px, py, now, region);
@@ -2059,8 +2069,9 @@ export class TapPetEngine {
     if(activeLayer){
       const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
       const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
-      cp1X=lerp(cp1X,Math.max(startX+30,tx+18)); cp1Y=lerp(cp1Y,startY+18);
-      cp2X=lerp(cp2X,Math.max(startX+16,tx+25)); cp2Y=lerp(cp2Y,ty-22);
+      const outer=Math.max(startX+30,tx+25);
+      cp1X=lerp(cp1X,outer); cp1Y=lerp(cp1Y,startY+18);
+      cp2X=lerp(cp2X,outer); cp2Y=lerp(cp2Y,ty-22);
       endX=lerp(endX,tx);endY=lerp(endY,ty);
     }
 
@@ -2683,7 +2694,7 @@ export class TapPetEngine {
    * 呈現不同色澤和厚度。臉部表情的弧度可不同，但筆觸配色保持一致。
    */
   private getClosedEyeColor(skin?: ResolvedSkin): string {
-    return skin?.squintColor ?? (this.catBreed === 'ragdoll' ? '#679cd5' : '#d4f044');
+    return skin?.outlineColor ?? (skin?.squintColor&&skin.squintColor!==skin.eyeColorTop?skin.squintColor:(this.catBreed === 'ragdoll' ? '#35303A' : '#85818B'));
   }
 
   private drawClosedEyeLid(
@@ -2692,7 +2703,7 @@ export class TapPetEngine {
     expression: 'relaxed' | 'privacy',
   ): void {
     ctx.strokeStyle = color;
-    ctx.lineWidth = expression === 'privacy' ? 2.9 : 3.1;
+    ctx.lineWidth = expression === 'privacy' ? 2.5 : 2.3;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (expression === 'privacy') {
@@ -2778,10 +2789,10 @@ export class TapPetEngine {
     const isRagdoll = this.catBreed === 'ragdoll';
     const closedEyeColor = this.getClosedEyeColor();
     const blinkVal = this.lifePose.blink;
-    const closedness = Math.max(
+    const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
       this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
-    );
+    ));
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
     const eyeXs = [cx - 23.0, cx + 23.0];
@@ -2797,7 +2808,7 @@ export class TapPetEngine {
       ctx.translate(cx + eyePoint.x, eyePoint.y);
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
-      if (this.privacyClose > 0.45) {
+      if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
         ctx.restore();
         continue;
@@ -2814,6 +2825,7 @@ export class TapPetEngine {
         ctx.restore();
         continue;
       }
+      if(eyesFullyClosed(closedness)){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         if (isRagdoll) {
           // 流線、慵懶的下垂眼縫，下緣帶一點水晶藍光澤
@@ -2845,7 +2857,7 @@ export class TapPetEngine {
         continue;
       }
 
-      if(closedness>.82){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
+      
       const openRy = Math.max(1.2, ry * (1 - closedness));
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
       ctx.rotate(curiousTilt);
@@ -3281,7 +3293,7 @@ export class TapPetEngine {
       ctx.fillStyle = '#fbcfe8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const dots = performance.now() - this.privacyTypingAt < 350 ? ' • • •' : '';
+      const dots = this.inputNow() - this.privacyTypingAt < 350 ? ' • • •' : '';
       const label = '🔒 密碼輸入中 · 已隱藏按鍵';
       const center = this.projectDeskPoint(0, 0, camera.wallHeight + this.keycapRise(0), camera);
       ctx.fillText(label + dots, center.x, center.y);
@@ -3670,7 +3682,7 @@ export class TapPetEngine {
   }
 
   private drawKeyBubbles(ctx: CanvasRenderingContext2D): void {
-    const now = performance.now();
+    const now = this.inputNow();
 
     for (const b of this.bubbles) {
       const age = now - b.createdAt;
@@ -4241,10 +4253,10 @@ export class TapPetEngine {
   private drawCustomEyes(ctx: CanvasRenderingContext2D, s: ResolvedSkin, cx: number, eyeY: number): void {
     const closedEyeColor = this.getClosedEyeColor(s);
     const blinkVal = this.lifePose.blink;
-    const closedness = Math.max(
+    const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
       this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.75, this.socialPose.chin*.96, this.socialPose.nose*.85,
-    );
+    ));
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + Math.max(this.huntIntensity,this.socialPose.alert) * 0.85;
     const ry = 13.4 - this.typingHunch * 0.5 + Math.max(this.huntIntensity,this.socialPose.alert) * 1.4;
@@ -4256,7 +4268,7 @@ export class TapPetEngine {
       ctx.translate(cx + eyePoint.x, eyePoint.y);
       ctx.scale(1 - Math.max(0, side * this.headYaw) * 0.18, 1 - Math.abs(this.headPitch) * 0.07);
 
-      if (this.privacyClose > 0.45) {
+      if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
         ctx.restore();
         continue;
@@ -4272,6 +4284,7 @@ export class TapPetEngine {
         ctx.restore();
         continue;
       }
+      if(eyesFullyClosed(closedness)){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       if (this.squintAmount > 0.38 && blinkVal < 0.3 && this.socialPose.alert < .1) {
         if (s.squintGlowColor) {
           ctx.strokeStyle = s.squintGlowColor;
@@ -4293,7 +4306,7 @@ export class TapPetEngine {
         continue;
       }
 
-      if(closedness>.82){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
+      
       const openRy = Math.max(1.2, ry * (1 - closedness));
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
       ctx.rotate(curiousTilt);

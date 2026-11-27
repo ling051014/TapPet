@@ -1,3 +1,4 @@
+import {blinkEnvelope} from './eyeClosure';
 /** 共用睡眠、打字情緒及尾巴節拍；僅保留有界的匿名敲擊時間，不保存鍵碼。 */
 export type LifePhase='awake'|'doze'|'sleep-enter'|'sleep'|'deep-sleep'|'wake';
 export type LifeActivity='move'|'key'|'click'|'pet';
@@ -102,7 +103,7 @@ export class LifeMotionController {
       this.blinkElapsed=-1;this.blinkWait=Math.max(.55,this.blinkWait);
     }else if(this.blinkElapsed>=0){
       this.blinkElapsed+=d;
-      if(this.blinkElapsed>=.18){this.blinkElapsed=-1;this.blinkWait=2.8+clamp(this.random())*3.6;}
+      if(this.blinkElapsed>=.20){this.blinkElapsed=-1;this.blinkWait=2.8+clamp(this.random())*3.6;}
     }else{
       this.blinkWait-=d;
       if(this.blinkWait<=0){this.blinkElapsed=0;this.blinkWait=0;}
@@ -132,7 +133,7 @@ export class LifeMotionController {
     this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
     return this.sample();
   }
-  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {drag:this.dragWeight,dragging:this.dragging,cometPhase:this.cometPhase,cometStrength:this.cometStrength,breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
+  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:blinkEnvelope(this.blinkElapsed/.20);return {drag:this.dragWeight,dragging:this.dragging,cometPhase:this.cometPhase,cometStrength:this.cometStrength,breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑：自然眨眼起始相位。 */
   seekBlinkForPreview():void{this.blinkElapsed=0;this.blinkWait=0;}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */

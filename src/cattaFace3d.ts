@@ -5,6 +5,7 @@
  * 保留 TapPet 色票、輸入、隱私與動畫狀態管理。
  */
 import * as THREE from 'three';
+import {stepEyeClosure,eyesFullyClosed} from './eyeClosure';
 import type {FurPalette3D} from './furShader3d';
 import {CATTA_HEAD_R as HEAD_R,CATTA_SHAPE as P,CATTA_HEAD_SCALE} from './catForm3d';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -66,7 +67,7 @@ export class CattaFace3D{
     this.update(1/60,0,0,0,false,false,false,0,0);
   }
   setPalette(p:FurPalette3D){
-    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(p.squintLine);
+    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(p.isDarkFur?'#85818b':p.lid===p.eyeTop?'#35303a':p.lid);
     this.M.shut.color.set(p.isDarkFur?p.eyeTop:p.lid);this.M.stripe.color.set(p.dark);this.M.mask.color.set(p.point);
     this.eyeRim=p.eyeCatchlight&&!p.isDarkFur&&p.id!=='siamese';
     this.mask.visible=false; // 重點色由頭部 shader 繪製，不疊純色橢圓。
@@ -78,12 +79,11 @@ export class CattaFace3D{
   }
   /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
   update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number,anger=0,alert=0,mouthOpen=0,smile=0,blush=0){
-    const target=clamp(close,0,1);this.lid+=(target-this.lid)*(1-Math.exp(-dt*(target>this.lid?34:16)));
-    if(privateMode)this.lid=1;
+    this.lid=stepEyeClosure(this.lid,close,dt,privateMode);
     if(!updateGeometry)return;
     const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74*(1+.16*alert),widen=(typing?1.25:1)*(1+.62*alert);
     for(const e of this.eyes){
-      const shut=c>.82,h=iry*Math.max(.08,1-smooth(0,1,c));
+      const shut=eyesFullyClosed(c),h=iry*Math.max(.015,1-smooth(0,1,c));
       const tilt=e.s*(P.eyeTilt+.32*anger);
       const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
       e.rim.visible=this.eyeRim&&!shut;
@@ -93,9 +93,9 @@ export class CattaFace3D{
       const prx=er*.3*widen,dx=clamp(gazeX*er*.42,-(er*.9-prx),er*.9-prx);
       const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx*.7)/er)**2));
       const pry=Math.min(er*.62,room*.68),dy=clamp(gazeY*iry*.34,-(room-pry),room-pry);
-      e.pupil.visible=c<.45&&!privateMode;e.lid.visible=shut;
+      e.pupil.visible=!shut&&c<.45&&!privateMode;e.lid.visible=shut;
       if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,tilt*.5,.013);
-      if(shut)fillPatch(e.lid,e.s*ex,ey,er*.82,.012,e.s*P.eyeTilt,.014,pet?.042:-.038);
+      if(shut)fillPatch(e.lid,e.s*ex,ey,er*.82,.009,e.s*P.eyeTilt,.014,pet?.042:-.038);
       const joy=Math.max(pet?smooth(.5,1,c):0,privateMode?0:blush);e.blush.visible=joy>.02;
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
     }

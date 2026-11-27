@@ -52,6 +52,7 @@ export class RendererHost {
   private _show = true;
   private _bubble: BubbleInputMode = 'auto';
   private _privacy = false;
+  private demoReplayClock:number|null=null;
   private demoSaved:{tailMode:TailKeyMode;tailIds:string[];game:boolean;headphones:boolean}|null=null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
@@ -75,9 +76,11 @@ export class RendererHost {
     this.resetDemoScene();const saved=this.demoSaved!;this.demoSaved=null;this.idleMotion.setDemoControlled(false);
     this.setTailKeyConfig(saved.tailMode,saved.tailIds);this.setGameActive(saved.game);this.setHeadphones(saved.headphones);
   }
+  setDemoReplayClock(now:number|null):void{this.demoReplayClock=now;this.original.setDemoReplayClock(now);this.three?.setDemoReplayClock(now);}
+  advanceDemoReplay(dt:number,now:number,draw:boolean):void{if(this.demoSaved)this.current.advanceDemoReplay(dt,now,draw);}
   resetDemoScene():void{
     if(!this.demoSaved)return;
-    this.resetTransient();this.lifeMotion.reset();this.lifeMotion.setCometEnabled(false);this.musicMotion.resetPreview();
+    this.resetTransient();this.current.resetDemoInputPose(this.demoReplayClock??performance.now());this.lifeMotion.reset();this.lifeMotion.setCometEnabled(false);this.musicMotion.resetPreview();
     this.setGameActive(false);this.setHeadphones(this.demoSaved.headphones);this.setTailKeyConfig('off',[]);
     this.current.syncLifePose();this.current.syncSocialPose();this.current.syncMotionPose();
   }
@@ -266,14 +269,14 @@ export class RendererHost {
   onWindowCursor(x:number,y:number,over:boolean,allowTouch=true):void {
     const allowed=allowTouch&&!this._privacy&&this.current.canSocialReact();
     const region=allowed?this.current.getSocialTarget(x,y,over):null;
-    this.socialMotion.observe(x,y,region,performance.now(),allowed);
+    this.socialMotion.observe(x,y,region,this.demoReplayClock??performance.now(),allowed);
     this.current.onWindowCursor(x,y,over&&allowTouch);
   }
   /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
   onLocalPetTap():void {this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
   cancelPetTap():void {this.socialMotion.finishPointer();}
-  onMouseDown(button:string):void {if(!this._privacy)this.idleMotion.noteActivity();this.heldInputs.mouseDown(button);if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
-  onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
+  onMouseDown(button:string):void {if(!this._privacy)this.idleMotion.noteActivity();this.heldInputs.mouseDown(button);if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(this.demoReplayClock??performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
+  onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(this.demoReplayClock??performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
   onMouseWheel():void {this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
 }

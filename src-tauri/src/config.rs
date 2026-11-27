@@ -180,7 +180,7 @@ fn default_performance_mode() -> String { "auto".into() }
 fn default_sleep_delay() -> u32 { 28 }
 fn default_collar_color() -> String { "none".into() }
 fn default_tail_key_mode() -> String { "off".into() }
-fn default_tail_key_ids() -> Vec<String> { vec!["space".into(),"enter".into()] }
+fn default_tail_key_ids() -> Vec<String> { vec!["caps".into(),"np_6".into(),"np_add".into(),"np_ent".into()] }
 fn default_music_mode() -> String { "off".into() }
 
 pub fn normalize_render_settings(s: &mut AppSettings) {
