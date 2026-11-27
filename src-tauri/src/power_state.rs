@@ -43,4 +43,4 @@ fn parse_pmset(s:&str)->Option<PowerState>{
 #[cfg(not(any(windows,target_os="linux",target_os="macos")))]
 pub fn read()->Option<PowerState>{None}
 #[cfg(test)]
-mod tests{use super::*;#[test]fn mac_status(){let p=parse_pmset("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=42) 12%; discharging;").unwrap();assert_eq!(p.level,.12);assert!(!p.charging);assert!(parse_pmset("Now drawing from 'AC Power'\n").is_none());}}
+mod tests{use super::*;#[test]fn mac_status(){let p=parse_pmset("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=42) 12%; discharging;").unwrap();assert_eq!(p.level,0.12);assert!(!p.charging);assert!(parse_pmset("Now drawing from 'AC Power'\n").is_none());}}

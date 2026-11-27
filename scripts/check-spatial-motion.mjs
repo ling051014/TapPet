@@ -1,0 +1,6 @@
+import {SPATIAL_STATES,spatialPreview,routePlatforms,demoWorld,RoamActor,SpatialMotion} from '../src/spatialMotion.js';
+const checks=(()=>{const fail=(v,m)=>{if(!v)throw Error(m);};let n=0;
+for(const d of SPATIAL_STATES){const s=spatialPreview(d.id),a=s.actors[0];fail(s.actors.length>0,d.id);fail(s.actors.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.feet.length===4&&p.x>=0&&p.x<=640&&p.y>=-40&&p.y<=340),d.id+' bounds');const expected=d.id==='carry-object'?a.carry:d.id==='snowpack'?s.snow>.75:d.id==='snow-footprint'?s.footprints.length>=3:a.id===d.id;fail(expected,d.id+' missing: '+a.id);n++;}
+const w=demoWorld();fail(routePlatforms(w,'home','upper'),'route');const w2=demoWorld();w2.areas[1].left=400;fail(!routePlatforms(w2,'floor-a','floor-b'),'disconnected');
+const a=new RoamActor(w,{x:265,y:170},'shelf');a.removePlatform('shelf');for(let i=0;i<120;i++)a.step(1/60);fail(a.platform==='floor-a'&&a.pos.y===310,'fall');
+const sc=new SpatialMotion(demoWorld(),true);sc.actors[0].setRole('keyboard');sc.actors[1].setRole('mouse');fail(sc.routeInput('key')===0&&sc.routeInput('mouse')===1,'routing');sc.step(.016,true);fail(sc.actors.every(a=>!a.active),'cancel');return n+4;})();console.log(checks+' spatial checks passed');
