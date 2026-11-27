@@ -45,6 +45,8 @@ function avatar3d(skin:CatSkinConfig):Promise<string>{
     .finally(()=>{pending.delete(key);if(!pending.size)releaseWhenIdle();});
   pending.set(key,task);return task;
 }
+/** 官網離屏工作佇列使用的原始圖片來源；不偽裝失敗的 3D 為 3D。 */
+export async function captureCatAvatarSource(skin:CatSkinConfig,mode:RenderMode):Promise<string>{return mode==='3d'?avatar3d(skin):avatar2d(skin);}
 /** 模式與完整外觀皆是 cache key；過期請求不能覆蓋較新的模式或自訂花紋。 */
 export function updateCatAvatar(img:HTMLImageElement,skin:CatSkinConfig,mode:RenderMode='2d'):void{
   const key=keyFor(skin,mode);

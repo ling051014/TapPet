@@ -2,6 +2,7 @@ import {TapPetEngine} from '../../src/catEngine';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
 import {BUILTIN_WEB_CATS} from './builtinCats';
 import {PREVIEW_STATES,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
+import {memoryPreview,previewKey,previewTurn,readPreview,savePreview} from './webPreviewCache';
 
 type Mode='2d'|'3d';
 type Task={mode:Mode;skinId:string;stateId:PreviewState3DId;img:HTMLImageElement;trigger:HTMLButtonElement;shot:HTMLElement;queued:boolean;finished:boolean};
@@ -28,7 +29,7 @@ export function initStateGallery():void{
     cancelRelease();
     releaseTimer=window.setTimeout(()=>{
       releaseTimer=null;
-      if(activeMode()==='3d'||working)return;
+      if(working)return;
       if(renderer3d){const stage=renderer3dCanvas?.parentElement;renderer3d.dispose();renderer3d=null;renderer3dCanvas=null;stage?.remove();}
       renderer3dError=null;
     },8000);
@@ -53,21 +54,26 @@ export function initStateGallery():void{
   const skinFilter=makeFilter('gallery-skin-filter','外觀',[{id:'all',name:'全部外觀'},...BUILTIN_WEB_CATS],'all');
   const stateFilter=makeFilter('gallery-state-filter','狀態',[{id:'all',name:'全部狀態'},...PREVIEW_STATES],'idle');
   const count=document.createElement('span');count.className='state-gallery-count';count.setAttribute('role','status');toolbar.append(count);
-  const savedRows=new Map<Mode,GalleryRow[]>();
   const visibleShots=new Set<HTMLElement>(),queue:Task[]=[];
-  let working=false,mountedMode:Mode|null=null,rows:GalleryRow[]=[];
+  let working=false,rows:GalleryRow[]=[];
   const activeMode=():Mode=>modeFilter.value==='3d'?'3d':'2d';
   function needed(job:Task):boolean{
-    return job.mode===activeMode()&&!job.finished&&!!root?.contains(job.shot)&&!job.shot.hidden&&
+    return !document.hidden&&job.mode===activeMode()&&!job.finished&&!!root?.contains(job.shot)&&!job.shot.hidden&&
       !job.shot.closest('.state-skin-row')?.hasAttribute('hidden')&&visibleShots.has(job.shot);
   }
+  function complete(job:Task,source:string){
+    job.img.src=source;job.img.classList.add('ready');job.shot.classList.add('ready');job.trigger.disabled=false;job.finished=true;observer.unobserve(job.shot);visibleShots.delete(job.shot);
+  }
   async function renderNext():Promise<void>{
-    const job=queue.shift();if(!job){working=false;if(activeMode()!=='3d'&&renderer3d)releaseInactive3d();return;}job.queued=false;
+    const job=queue.shift();if(!job){working=false;if(renderer3d)releaseInactive3d();return;}job.queued=false;
     try{
       if(!needed(job))return;
       const skin=BUILTIN_WEB_CATS.find(s=>s.id===job.skinId);
       if(!skin)throw new Error('找不到外觀：'+job.skinId);
-      let source:string;
+      const key=previewKey('state',job.mode,job.skinId,job.stateId);
+      let source=await readPreview(key);if(!needed(job))return;
+      if(source){complete(job,source);return;}
+      cancelRelease();
       if(job.mode==='3d'){
         if(renderer3dError)throw renderer3dError;
         if(!renderer3d){
@@ -86,27 +92,27 @@ export function initStateGallery():void{
         engine.renderStatePreview(job.stateId as PreviewStateId);source=canvas2d.toDataURL('image/webp',.86);
       }
       if(!source.startsWith('data:image/'))throw new Error('縮圖無法匯出');
-      job.img.src=source;job.img.classList.add('ready');job.shot.classList.add('ready');job.trigger.disabled=false;job.finished=true;
+      savePreview(key,source);complete(job,source);
     }catch(error){
       if(needed(job)){console.warn('狀態預覽無法產生',job.mode,job.skinId,job.stateId,error);job.img.alt+='（產生失敗）';job.shot.classList.add('failed');job.finished=true;}
-    }finally{requestAnimationFrame(()=>{void renderNext();});}
+    }finally{if(document.hidden){working=false;if(renderer3d)releaseInactive3d();}else void previewTurn().then(renderNext);}
   }
   function scheduleVisible(){
     for(const {row,tasks} of rows){
       if(row.hidden)continue;
       for(const task of tasks){if(task.queued||!needed(task))continue;task.queued=true;queue.push(task);}
     }
-    if(!working&&queue.length){working=true;requestAnimationFrame(()=>{void renderNext();});}
+    if(!document.hidden&&!working&&queue.length){working=true;void previewTurn().then(renderNext);}
   }
   function buildRows(mode:Mode):GalleryRow[]{
-    const states=statesFor(mode);
-    return BUILTIN_WEB_CATS.map(skin=>{
+    const states=statesFor(mode),selected=stateFilter.value,selectedSkin=skinFilter.value;
+    return BUILTIN_WEB_CATS.filter(skin=>selectedSkin==='all'||skin.id===selectedSkin).map(skin=>{
       const row=document.createElement('article');row.className='state-skin-row';row.dataset.skinId=skin.id;
       const header=document.createElement('header');header.className='state-skin-heading';
       const heading=document.createElement('h3');heading.textContent=(skin.emoji||'🐱')+' '+skin.name;
       const meta=document.createElement('span');meta.textContent=states.length+' 種預覽狀態 · 筆電鍵盤';header.append(heading,meta);
       const grid=document.createElement('div');grid.className='state-shot-grid';
-      const tasks:Task[]=states.map(state=>{
+      const tasks:Task[]=states.filter(state=>selected==='all'||state.id===selected).map(state=>{
         const shot=document.createElement('figure');shot.className='state-shot';shot.dataset.stateId=state.id;
         const trigger=document.createElement('button');trigger.type='button';trigger.className='state-shot-trigger';trigger.disabled=true;
         trigger.setAttribute('aria-label','放大預覽：'+skin.name+'－'+state.name+'（'+modeName(mode)+'）');
@@ -118,7 +124,9 @@ export function initStateGallery():void{
         trigger.append(img);
         const caption=document.createElement('figcaption'),stateName=document.createElement('strong'),description=document.createElement('span');
         stateName.textContent=state.name;description.textContent=state.detail;caption.append(stateName,description);shot.append(trigger,caption);grid.append(shot);
-        return {mode,skinId:skin.id,stateId:state.id,img,trigger,shot,queued:false,finished:false};
+        const job:Task={mode,skinId:skin.id,stateId:state.id,img,trigger,shot,queued:false,finished:false};
+        const cached=memoryPreview(previewKey('state',mode,skin.id,state.id));if(cached){img.src=cached;img.classList.add('ready');shot.classList.add('ready');trigger.disabled=false;job.finished=true;}
+        return job;
       });
       row.append(header,grid);return {row,skinId:skin.id,tasks};
     });
@@ -126,31 +134,22 @@ export function initStateGallery():void{
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries){const shot=entry.target as HTMLElement;if(entry.isIntersecting&&root.contains(shot))visibleShots.add(shot);else visibleShots.delete(shot);}
     scheduleVisible();
-  },{rootMargin:'240px 0px'});
+  },{rootMargin:'80px 0px'});
   function updateGallery(){
     queue.splice(0).forEach(task=>{task.queued=false;});
     const mode=activeMode();
-    if(mode==='3d')cancelRelease();else if(renderer3d)releaseInactive3d();
-    if(mountedMode!==mode){
-      const selected=stateFilter.value;
-      stateFilter.replaceChildren(new Option('全部狀態','all'),...statesFor(mode).map(s=>new Option(s.name,s.id)));
-      stateFilter.value=selected==='all'||statesFor(mode).some(s=>s.id===selected)?selected:'idle';
-      observer.disconnect();observer.takeRecords();visibleShots.clear();
-      if(!savedRows.has(mode))savedRows.set(mode,buildRows(mode));
-      rows=savedRows.get(mode)!;root.replaceChildren(...rows.map(x=>x.row));root.dataset.mode=mode;mountedMode=mode;
-    }
-    const allStates=stateFilter.value==='all';root.classList.toggle('show-all-states',allStates);
-    let catCount=0,shotCount=0;observer.disconnect();observer.takeRecords();visibleShots.clear();
-    for(const {row,skinId,tasks} of rows){
-      row.hidden=skinFilter.value!=='all'&&skinFilter.value!==skinId;
-      if(!row.hidden)catCount++;
-      for(const task of tasks){
-        task.shot.hidden=!allStates&&task.stateId!==stateFilter.value;
-        if(!row.hidden&&!task.shot.hidden){shotCount++;if(!task.finished)observer.observe(task.shot);}
-      }
-    }
-    count.textContent=catCount+' 款外觀 · '+shotCount+' 張預覽';
+    observer.disconnect();observer.takeRecords();visibleShots.clear();
+    rows=buildRows(mode);root.replaceChildren(...rows.map(x=>x.row));root.dataset.mode=mode;
+    root.classList.toggle('show-all-states',stateFilter.value==='all');
+    let shotCount=0;
+    for(const {tasks} of rows)for(const task of tasks){shotCount++;if(!task.finished)observer.observe(task.shot);}
+    count.textContent=rows.length+' 款外觀 · '+shotCount+' 張預覽';
+    if(!working&&renderer3d)releaseInactive3d();
   }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){queue.splice(0).forEach(task=>{task.queued=false;});if(renderer3d&&!working)releaseInactive3d();}
+    else scheduleVisible();
+  });
   modeFilter.addEventListener('change',updateGallery);skinFilter.addEventListener('change',updateGallery);stateFilter.addEventListener('change',updateGallery);
   document.getElementById('preview-3d-link')?.addEventListener('click',()=>{modeFilter.value='3d';updateGallery();});
   updateGallery();

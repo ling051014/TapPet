@@ -1,9 +1,39 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
-import { cpSync, mkdirSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import {createHash} from 'node:crypto';
 import release from './website/src/windowsRelease.json';
 
+// 來源內容而非手動版號決定圖像快取，防止新版動畫或毛色仍使用舊圖。
+const sourceRoot=path.resolve(__dirname,'src');
+const hash=createHash('sha256');
+function hashSources(dir:string){
+  for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+    const file=path.join(dir,entry.name);
+    if(entry.isDirectory())hashSources(file);
+    else if(/\.(ts|json)$/.test(entry.name)){hash.update(path.relative(sourceRoot,file).replaceAll('\\','/'));hash.update(readFileSync(file));}
+  }
+}
+hashSources(sourceRoot);
+hash.update(readFileSync(path.resolve(__dirname,'website/src/builtinCats.ts')));
+hash.update('web-preview-v1');
+const previewVersion=hash.digest('hex').slice(0,20);
+const previewRoot=path.resolve(__dirname,'website/public/preview-assets');
+let previewFiles:string[]=[];
+const manifestPath=path.join(previewRoot,'manifest.json');
+if(existsSync(manifestPath)){
+  try{
+    const manifest=JSON.parse(readFileSync(manifestPath,'utf8'));
+    if(manifest.version===previewVersion&&Array.isArray(manifest.files)){
+      previewFiles=[...new Set<string>(manifest.files.filter((file:unknown):file is string=>typeof file==='string'&&/^(avatar|state)\/(2d|3d)\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\.(png|webp)$/.test(file)))].filter(file=>existsSync(path.join(previewRoot,previewVersion,file)));
+    }
+  }catch(error){console.warn('預產縮圖清冊無效，改用按需產生',error);}
+}
 export default defineConfig({
+  define:{
+    __TAPPET_WEB_PREVIEW_VERSION__:JSON.stringify(previewVersion),
+    __TAPPET_WEB_PREVIEW_FILES__:JSON.stringify(previewFiles),
+  },
   root: path.resolve(__dirname, 'website'),
   // Relative production asset URLs work at both / and the existing /kurocat/ preview URL.
   base: './',

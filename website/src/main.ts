@@ -1,4 +1,4 @@
-import {catAvatar,updateCatAvatar} from '../../src/catAvatar';
+import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
@@ -59,14 +59,12 @@ function initPlayground(): void {
   const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors));
   updateStatusPill();
 
+  const avatars=createWebAvatarGrid();
   let renderRequest=0;
   const syncRenderMode=()=>{
     const actual=engine.renderMode;
     document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
-    for(const btn of document.querySelectorAll<HTMLButtonElement>('#skin-pills .skin-btn')){
-      const skin=BUILTIN_WEB_CATS.find(item=>item.id===btn.dataset.skinId);
-      const img=btn.querySelector<HTMLImageElement>('.cat-choice-avatar');if(skin&&img)updateCatAvatar(img,skin,actual);
-    }
+    avatars.setMode(actual);
   };
   // 依實際模式同步，包含 WebGL context lost 自動回退。
   new MutationObserver(syncRenderMode).observe(canvas,{attributes:true,attributeFilter:['data-render-mode']});
@@ -92,7 +90,7 @@ function initPlayground(): void {
       btn.className = `skin-btn${skin.id === currentSkinId ? ' active' : ''}`;
       btn.dataset.skinId = skin.id;
       btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
-      const name=document.createElement('span');name.textContent=skin.name;btn.append(catAvatar(skin,engine.renderMode),name);
+      const name=document.createElement('span');name.textContent=skin.name;btn.append(avatars.create(skin,engine.renderMode),name);
       btn.addEventListener('click', () => {
         currentSkinId = skin.id;
         engine.setCatAppearance(skin.id, skin);
