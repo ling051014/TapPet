@@ -10,6 +10,7 @@ import { catAudio } from './audio';
 import {IdleMotionController,type IdleMotionId} from './idleMotion';
 import {KeyReactionController,MusicMotionController,type MusicMode} from './signalMotion';
 import {LifeMotionController} from './lifeMotion';
+import type {CompanionCommand} from './companionSession';
 import {SocialMotionController} from './socialMotion';
 import type { TailKeyMode } from './tailKeys';
 
@@ -64,6 +65,8 @@ export class RendererHost {
   getMusicPose(){return this.musicMotion.sample();}
   getKeyReactionPose(){return this.keyReaction.sample();}
   playIdleAction(id:IdleMotionId):boolean{return this.current.playIdleAction(id);}
+  setCompanion(command:CompanionCommand):void{this.idleMotion.setCompanion(command);}
+  getCompanionMode(){return this.idleMotion.companionMode;}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }

@@ -1,5 +1,5 @@
 /** 兩種渲染器共用的小道具與粒子繪圖；所有素材皆為程序化形狀。 */
-export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump'|'gift'|'note'|'water'|'coffee';
+export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump'|'gift'|'note'|'water'|'coffee'|'crown'|'clock'|'break-note';
 export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:number,y:number,size:number,alpha=1,rotation=0):void{
   if(alpha<=.001||size<=0)return;
   ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size/32,size/32);ctx.globalAlpha*=Math.max(0,Math.min(1,alpha));ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.7;
@@ -52,6 +52,13 @@ export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:
   }else if(kind==='thump'){
     ellipse(-10,5,5,3,'#d7d4df');ellipse(10,4,5,3,'#d7d4df');ellipse(-7,9,3,2,'#e7e4ec');ellipse(7,8,3,2,'#e7e4ec');
     ctx.fillStyle='#fff0be';ctx.strokeStyle='#b79762';ctx.beginPath();for(let i=0;i<12;i++){const a=i*Math.PI/6,r=i%2?3.5:10;const x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();
+  }else if(kind==='crown'){
+    ctx.fillStyle='#f4ca76';ctx.strokeStyle='#a57b39';ctx.beginPath();ctx.moveTo(-13,-8);ctx.lineTo(-7,-2);ctx.lineTo(0,-12);ctx.lineTo(7,-2);ctx.lineTo(13,-8);ctx.lineTo(10,9);ctx.lineTo(-10,9);ctx.closePath();ctx.fill();ctx.stroke();line(-9,5,9,5,'#fff2b9');ellipse(0,0,2,2,'#dc8ba4');
+  }else if(kind==='clock'){
+    ellipse(0,0,12,12,'#e9e1fa');ctx.strokeStyle='#81759c';ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.stroke();line(0,0,0,-7,'#75688d');line(0,0,5,3,'#75688d');
+  }else if(kind==='break-note'){
+    ctx.fillStyle='#fff7db';ctx.strokeStyle='#bca878';ctx.beginPath();ctx.roundRect(-14,-12,28,24,3);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#78654c';ctx.font='600 8px "Noto Sans TC","Microsoft JhengHei",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('休息一下',0,-1,25);
   }else if(kind==='star'){
     ctx.fillStyle='#ffdd85';ctx.strokeStyle='#a57832';ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?5:13;const x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();
   }else if(kind==='heart'){

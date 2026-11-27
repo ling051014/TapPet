@@ -143,8 +143,8 @@ try{
    }
    host.stop();return {frames,shots};
  });
- assert.equal(result.frames.length,98);assert.deepEqual(errors,[]);
+ assert.equal(result.frames.length,104);assert.deepEqual(errors,[]);
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
  writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
- console.log('九十八項輸入、自主、生命、親密、玩耍、道具及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
+ console.log('一百零四項輸入、自主、生命、親密、玩耍、道具及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
 }finally{await browser.close();}
