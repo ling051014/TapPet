@@ -123,3 +123,5 @@ export async function exportPreviewSheet3D(skinId:string){
   if(!dataUrl.startsWith('data:image/jpeg;base64,'))throw new Error('3D JPEG 產生失敗');
   return {dataUrl,width:sheet.width,height:sheet.height,count:states.length};
 }
+
+export {LIFE_PREVIEWS} from '../../src/lifeMotion';

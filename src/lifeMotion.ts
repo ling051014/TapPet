@@ -1,0 +1,130 @@
+/** 共用睡眠、打字情緒及尾巴節拍；僅保留有界的匿名敲擊時間，不保存鍵碼。 */
+export type LifePhase='awake'|'doze'|'sleep-enter'|'sleep'|'deep-sleep'|'wake';
+export type LifeActivity='move'|'key'|'click'|'pet';
+export interface LifePose {
+  phase:LifePhase; idleSeconds:number; sleep:number; drowsy:number; cps:number; typing:number;
+  annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
+  thumpLift:number; thumpLash:number; impact:number; slamSerial:number;
+}
+export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean}
+const clamp=(x:number)=>Math.max(0,Math.min(1,x));
+const smooth=(x:number)=>{const u=clamp(x);return u*u*(3-2*u);};
+const approach=(x:number,to:number,rate:number,dt:number)=>{
+  const v=x+(to-x)*(1-Math.exp(-rate*dt));return Math.abs(v-to)<.001?to:v;
+};
+const OPEN:LifeGate={privacy:false,held:false,petting:false,tailBusy:false};
+export class LifeMotionController {
+  private time=0;
+  private delay=28;
+  private idle=0;
+  private sleep=0;
+  private drowsy=0;
+  private deepTime=0;
+  private stamps:number[]=[];
+  private typing=0;
+  private annoyance=0;
+  private angry=false;
+  private anger=0;
+  private lastPoke=-100;
+  private angrySince=-100;
+  private grumpUntil=-100;
+  private phase:LifePhase='awake';
+  private thumpPhase=0;
+  private lift=0;
+  private lash=0;
+  private impact=0;
+  private serial=0;
+  setSleepDelay(seconds:number):void{
+    this.delay=seconds===0?Infinity:Math.max(10,Math.min(600,Number.isFinite(seconds)?seconds:28));
+  }
+  reset():void{
+    this.idle=this.sleep=this.drowsy=this.deepTime=this.typing=this.annoyance=this.anger=0;
+    this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
+    this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
+  }
+  clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
+  activity(kind:LifeActivity):void{
+    // 只有明確敲鍵或點擊吵醒熟睡，微小移動及撫摸不是起床氣。
+    if((kind==='key'||kind==='click')&&this.phase==='deep-sleep'){
+      this.annoyance=Math.max(this.annoyance,.78);this.lastPoke=this.time;this.grumpUntil=this.time+3.2;
+    }
+    this.idle=0;this.deepTime=0;
+    if(this.sleep>.001||this.drowsy>.001)this.phase='wake';
+  }
+  keyStroke(repeat=false):void{
+    this.activity('key');if(repeat)return;
+    this.stamps.push(this.time);if(this.stamps.length>32)this.stamps.shift();
+    if(this.stamps.filter(t=>this.time-t<=.18).length>=4){this.annoyance=clamp(this.annoyance+.32);this.lastPoke=this.time;}
+  }
+  step(dt:number,gate:LifeGate=OPEN):LifePose{
+    const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
+    if(gate.privacy){this.reset();return this.sample();}
+    if(gate.held||gate.petting)this.idle=0;else this.idle+=d;
+    const into=this.idle-this.delay;
+    const wantsSleep=into>=0&&!gate.held&&!gate.petting;
+    const target=wantsSleep?smooth((into-.8)/2.5):0;
+    this.sleep=approach(this.sleep,target,target>this.sleep?5.5:9,d);
+    this.drowsy=approach(this.drowsy,wantsSleep?1:0,wantsSleep?5:12,d);
+    if(this.sleep>=.98&&wantsSleep)this.deepTime+=d;else this.deepTime=0;
+    this.phase=wantsSleep?(into<.8?'doze':this.sleep<.98?'sleep-enter':this.deepTime>=8?'deep-sleep':'sleep'):
+      this.sleep>.001||this.drowsy>.001?'wake':'awake';
+    this.stamps=this.stamps.filter(t=>this.time-t<1);
+    const cps=this.stamps.length;this.typing=approach(this.typing,clamp(cps/7.5),9,d);
+    if(wantsSleep){this.clearEmotion();}
+    else {
+      if(gate.petting){this.annoyance=clamp(this.annoyance-1.1*d);this.grumpUntil=-100;}
+      else if(cps>8.5){this.annoyance=clamp(this.annoyance+(cps-8.5)*.055*d);this.lastPoke=this.time;}
+      else if(this.angry&&cps>=4)this.lastPoke=this.time;
+      else if(this.time-this.lastPoke>2.2)this.annoyance=clamp(this.annoyance-.15*d);
+      if(!this.angry&&this.annoyance>=.62){this.angry=true;this.angrySince=this.time;this.thumpPhase=0;}
+      if(this.angry&&this.annoyance<.26&&(gate.petting||this.time-this.angrySince>3.2))this.angry=false;
+      this.anger=approach(this.anger,this.angry?1:this.annoyance*.35,12,d);
+    }
+    this.impact=approach(this.impact,0,16,d);
+    let lift=0,lash=0;
+    if(this.angry&&!gate.tailBusy&&!gate.petting&&!wantsSleep){
+      const before=this.thumpPhase;this.thumpPhase+=d*2.55;
+      const beat=Math.floor(this.thumpPhase),u=this.thumpPhase-beat;
+      if(beat%4!==3){lift=u<.58?smooth(u/.58):u<.72?1-((u-.58)/.14)**2:0;}
+      lash=Math.sin(this.thumpPhase*Math.PI*.5);
+      for(let b=Math.floor(before);b<=beat;b++)if(b%4!==3&&before<b+.72&&this.thumpPhase>=b+.72){this.serial++;this.impact=1;}
+    }else if(gate.tailBusy||gate.petting){this.thumpPhase=0;this.impact=0;}
+    this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
+    return this.sample();
+  }
+  sample():LifePose{return {phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial};}
+  /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
+  seekIdleForPreview(secondsAfterDelay=0):void{this.reset();this.idle=(Number.isFinite(this.delay)?this.delay:28)+secondsAfterDelay;}
+}
+export const LIFE_PREVIEWS=[
+  {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
+  {id:'sleep-enter',name:'準備入睡',detail:'頭部、四肢及尾巴逐漸收攏'},
+  {id:'deep-sleep',name:'熟睡',detail:'低幅呼吸、完整伏睡姿態'},
+  {id:'wake',name:'喚醒',detail:'從睡姿平滑抬頭、睜眼'},
+  {id:'wake-grump',name:'起床氣',detail:'熟睡被明確輸入打斷後飛機耳'},
+  {id:'typing-fast',name:'快速打字',detail:'敲擊及尾巴隨按鍵頻率加速'},
+  {id:'typing-mash',name:'狂敲鍵盤',detail:'短時間爆發輸入累積煩躁'},
+  {id:'angry',name:'生氣／飛機耳',detail:'煩躁跨過門檻後壓低耳朵與瞇眼'},
+  {id:'desk-thump',name:'尾巴捶桌',detail:'三拍抬尾、落下、回彈與休止'},
+  {id:'calm-down',name:'消氣',detail:'摸頭或冷卻後情緒逐漸恢復'},
+] as const;
+export type LifePreviewId=typeof LIFE_PREVIEWS[number]['id'];
+/** 回傳圖鑑取樣前須由渲染器執行的真實幀數；兩模式採相同刺激與取樣。 */
+export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'sleep'):number{
+  c.reset();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
+  if(id==='doze'){c.seekIdleForPreview();return 30;}
+  if(id==='sleep-enter'){c.seekIdleForPreview();return 115;}
+  if(id==='sleep'){c.seekIdleForPreview(5);return 180;}
+  if(id==='deep-sleep'||id==='wake'||id==='wake-grump'){
+    c.seekIdleForPreview(5);advance(600);
+    if(id==='deep-sleep')return 45;
+    c.activity(id==='wake'?'move':'click');return id==='wake'?8:18;
+  }
+  if(id==='typing-fast'){for(let i=0;i<7;i++){c.keyStroke();advance(8);}return 10;}
+  for(let i=0;i<6;i++){c.keyStroke();advance(2);}
+  if(id==='typing-mash')return 12;
+  advance(35);
+  if(id==='angry')return 12;
+  if(id==='desk-thump')return 10;
+  advance(45,{...OPEN,petting:true});return 12;
+}

@@ -4,6 +4,7 @@
  * 圖片產生器會依清單長度計算排版，絕不寫死「六態」或「九態」。
  */
 import {IDLE_MOTIONS} from './idleMotion';
+import {LIFE_PREVIEWS} from './lifeMotion';
 export const PREVIEW_STATES = [
   { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
   { id: 'look-up', name: '左上追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
@@ -22,6 +23,7 @@ export const PREVIEW_STATES = [
   { id: 'sleep', name: '閒置睡眠', detail: '臉埋向收起的雙爪、背部高於頭頂、閉眼及浮動 Z' },
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
+  ...LIFE_PREVIEWS,
 ] as const;
 
 export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];

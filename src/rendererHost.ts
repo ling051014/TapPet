@@ -7,6 +7,7 @@ import type { TapPetEngine3D, CollarColorId } from './catEngine3d';
 import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {IdleMotionController} from './idleMotion';
+import {LifeMotionController} from './lifeMotion';
 import type { TailKeyMode } from './tailKeys';
 
 export type RenderMode = '2d' | '3d';
@@ -15,6 +16,7 @@ export type RenderMode = '2d' | '3d';
 export class RendererHost {
   readonly original: TapPetEngine;
   private readonly idleMotion=new IdleMotionController();
+  private readonly lifeMotion=new LifeMotionController();
   private three: TapPetEngine3D | null = null;
   private surface: HTMLCanvasElement | null = null;
   private loading: Promise<TapPetEngine3D> | null = null;
@@ -40,13 +42,14 @@ export class RendererHost {
   private _privacy = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
-    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion});
+    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion});
     canvas.dataset.renderMode = '2d';
     window.addEventListener('resize', () => this.resize());
   }
   get renderMode(): RenderMode { return this.active; }
   /** 不含鍵碼或輸入文字，供雙模式驗收確認動作時間軸。 */
   getIdleMotionPose(){return this.idleMotion.sample();}
+  getLifePose(){return this.lifeMotion.sample();}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -97,7 +100,7 @@ export class RendererHost {
       Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
-        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion});
+        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion});
         const engine=this._privacy?create():this.idleMotion.preserveDuring(create);
         this.surface = surface;
         this.three = engine;
@@ -140,6 +143,7 @@ export class RendererHost {
         engine.resize();
         };
         if(this._privacy)configure();else this.idleMotion.preserveDuring(configure);
+        engine.syncLifePose();
         this.active = '3d';
         this.canvas.style.opacity = '0';
         if(this.surface) this.surface.style.visibility = 'visible';
@@ -163,6 +167,7 @@ export class RendererHost {
     this.original.setPrivacyMode(this._privacy);
     };
     if(this._privacy)configure2D();else this.idleMotion.preserveDuring(configure2D);
+    this.original.syncLifePose();
     if (this.running) this.original.start();
     this.schedule3DRelease();
     return this.active;

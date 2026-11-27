@@ -65,6 +65,8 @@ export class InteractionBehavior {
     this.eyeAlert = Math.max(this.eyeAlert, 0.3);
   }
 
+  hasHeldKey(vk:number):boolean{return this.held.has(vk);}
+
   keyUp(vk: number): void {
     this.held.delete(vk);
   }
@@ -164,6 +166,7 @@ export class InteractionBehavior {
     petEnergy: number,
     privacy: boolean,
     mouseDown: boolean,
+    externalSleepiness?:number,
   ): InteractionState {
     const step = Math.min(0.2, Math.max(0.001, dt));
     const smooth = (rate: number): number => 1 - Math.exp(-rate * step);
@@ -182,7 +185,8 @@ export class InteractionBehavior {
     const sleepTarget = this.held.size === 0 && !mouseDown && !privacy && !petting && idleMs > this.sleepAfterMs
       ? Math.min(1, (idleMs - this.sleepAfterMs) / 2500)
       : 0;
-    this.sleepiness += (sleepTarget - this.sleepiness) * smooth(sleepTarget > 0 ? 1.5 : 6.0);
+    if(externalSleepiness===undefined)this.sleepiness += (sleepTarget - this.sleepiness) * smooth(sleepTarget > 0 ? 1.5 : 6.0);
+    else this.sleepiness=externalSleepiness;
 
     const recentTyping = now - this.lastKeyTime < 650 || this.held.size > 0;
     const recentMouse = now - this.lastMouseMove < 1200;

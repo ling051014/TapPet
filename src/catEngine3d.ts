@@ -11,6 +11,7 @@ import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames} from './idleMotion';
+import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import { PetStrokeGate, frameIntervalMs, FramePacer, DesktopFrameWatchdog, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {
@@ -746,20 +747,24 @@ export class TapPetEngine3D {
   private nextZ = 0;
   private privacyClose = 0;
 
-  private strokes: number[] = [];
   private excite = 0;
   private tailPhase = 0;
-  private annoy = 0;
-  private lastPoke = -100;
   private isCross = false;
-  private crossSince = -100;
   private crossHuffDir: -1 | 1 = -1;
-  private thumpPhase = 0;
   private thumpLift = 0;
   private thumpLash = 0;
   private lastSlam = -100;
   private curiousUntil = -100;
   private readonly idleMotion:IdleMotionController;
+  private readonly lifeMotion:LifeMotionController;
+  private lifePose:LifePose;
+  private lastLifeSlam=0;
+  public syncLifePose():void{
+    this.lifePose=this.lifeMotion.sample();this.sleepAmt=this.lifePose.sleep;
+    this.asleep=this.lifePose.phase!=='awake'&&this.lifePose.phase!=='wake';
+    this.isCross=this.lifePose.angry;this.excite=this.lifePose.typing;
+    this.thumpLift=this.lifePose.thumpLift;this.thumpLash=this.lifePose.thumpLash;this.lastLifeSlam=this.lifePose.slamSerial;
+  }
   private stretchWeight = 0;
 
   private readonly tailAttached=new THREE.Vector3();
@@ -772,9 +777,10 @@ export class TapPetEngine3D {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpRotV = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController }) {
     this.canvas = canvas;
     this.idleMotion=options?.idleMotion??new IdleMotionController();
+    this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
     this.embedded = Boolean(options?.embedded);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -1338,7 +1344,7 @@ export class TapPetEngine3D {
       const busy =
         this.elapsed - this.lastInput < 3.0 ||
         this.elapsed - this.cursorActiveAt < 2.4 ||
-        this.isCross ||
+        this.lifePose.anger>.01 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' ||
         this.petting ||
         this.elapsed < this.curiousUntil ||
         // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
@@ -1461,9 +1467,9 @@ export class TapPetEngine3D {
       this.pointerSamples=[];this.lastSampleX=this.lastSampleY=null;this.lastSampleT=-100;
       this.petting=false;this.petHead=true;this.petUntil=-100;this.petX=this.rub=this.squintAmt=0;
       this.asleep=false;this.sleepAmt=0;this.wakeAt=-100;this.nextZ=0;
-      this.strokes=[];this.excite=this.tailPhase=this.annoy=0;this.lastPoke=-100;
-      this.isCross=false;this.crossSince=-100;this.crossHuffDir=-1;
-      this.thumpPhase=this.thumpLift=this.thumpLash=0;this.lastSlam=this.curiousUntil=-100;
+      this.excite=this.tailPhase=0;this.crossHuffDir=-1;
+      this.lastSlam=this.curiousUntil=-100;
+      this.lifeMotion.reset();this.syncLifePose();
       this.idleMotion.reset(false);this.stretchWeight=0;this.nextBlink=Infinity;
       this.orbitAzimuthTarget=0;this.orbitElevTarget=24.5;this.sOrbitAz.set(0);this.sOrbitEl.set(24.5);
       for(const spring of [this.sShift,this.sHunch,this.sSquash,this.sYaw,this.sRoll,this.sGazeX,this.sGazeY,this.sEars,this.sCross,this.sCurious,this.sDeskHop,this.sHeadset])spring.set(0);
@@ -1503,7 +1509,11 @@ export class TapPetEngine3D {
           this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
           this.behavior.pet(this.elapsed*1000);frames=16;break;
         }
-        case 'sleep':this.triggerSleepDemo();frames=180;break;
+        case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'wake':case 'wake-grump':
+        case 'angry':case 'desk-thump':case 'calm-down':case 'typing-fast':case 'typing-mash':
+          frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
+          if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
+          break;
         case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
@@ -1572,7 +1582,7 @@ export class TapPetEngine3D {
   public setRenderScale(scale: number): void {
     this.renderScale=clampRenderScale(scale);
     this.cameraFitKey='';
-    this.wake();
+    this.refreshRenderPacing();
   }
 
   public onPrivacyTyping(): void {
@@ -1585,7 +1595,7 @@ export class TapPetEngine3D {
     return {
       asleep: this.asleep,
       sleepAmt: this.sleepAmt,
-      idleSec: Math.max(0, this.elapsed - this.lastInput),
+      idleSec: this.lifePose.idleSeconds,
       sleepAfterSec: this.sleepDelay,
     };
   }
@@ -1606,7 +1616,7 @@ export class TapPetEngine3D {
   }
   public setSleepDelay(seconds: number): void {
     this.sleepDelay = seconds;
-    this.behavior.setSleepDelay(seconds);
+    this.behavior.setSleepDelay(seconds);this.lifeMotion.setSleepDelay(seconds);
   }
   public clearHeldInputs(): void {
     this.idleMotion.interrupt();
@@ -1632,7 +1642,7 @@ export class TapPetEngine3D {
     if (active !== this.privacyMode) this.clearHeldInputs();
     this.privacyMode = active;
     if (active) {
-      this.idleMotion.interrupt(true);
+      this.idleMotion.interrupt(true);this.lifeMotion.reset();this.syncLifePose();
       this.petting = false;
       this.isCross = false;
       this.curiousUntil = -100;
@@ -1654,8 +1664,7 @@ export class TapPetEngine3D {
 
   public triggerCuriousDemo(durSec = 3.6): void {
     this.wake();
-    this.isCross = false;
-    this.annoy = 0;
+    this.lifeMotion.clearEmotion();this.syncLifePose();
     this.curiousUntil = this.elapsed + durSec;
     this.sCurious.kick(2.4);
     this.sEars.kick(2.2);
@@ -1664,17 +1673,11 @@ export class TapPetEngine3D {
   public triggerCrossDemo(): void {
     this.wake();
     this.curiousUntil = -100;
-    this.annoy = 0.96;
-    this.lastPoke = this.elapsed;
-    this.isCross = true;
-    this.crossSince = this.elapsed;
-    this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
-    this.thumpPhase = 0;
+    prepareLifePreview(this.lifeMotion,'angry');this.syncLifePose();
   }
 
   public triggerSleepDemo(): void {
-    this.isCross = false;
-    this.annoy = 0;
+    this.lifeMotion.seekIdleForPreview(5);this.syncLifePose();
     this.curiousUntil = -100;
     this.idleMotion.interrupt();
     this.asleep = true;
@@ -1724,9 +1727,7 @@ export class TapPetEngine3D {
     if (this.keyHeld.has(vk)) return;
     this.keyHeld.set(vk, k.spec.id);
     this.lastKey = this.elapsed;
-    this.strokes.push(this.elapsed);
-    const burst = this.strokes.filter((t) => this.elapsed - t < 0.18).length;
-    if (burst >= 4) this.pokeAnnoy(0.32);
+    this.lifeMotion.keyStroke(repeat);
     const label = formatBubbleForVk(vk, k.spec, this.bubbleInputMode === 'zhuyin' || (this.bubbleInputMode === 'auto' && imeZhuyin === true));
     const useTail = isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation());
     this.desk.setKeyDown(k.spec.id, true);
@@ -1762,6 +1763,7 @@ export class TapPetEngine3D {
 
   public onGlobalMouseMove(nx: number, ny: number): void {
     if (!this.behavior.mouseMove(nx, ny, this.elapsed * 1000, 420, 440)) return;
+    this.lifeMotion.activity('move');
     this.lastMouseNX = nx;
     this.lastMouseNY = ny;
     this.wake();
@@ -1793,7 +1795,7 @@ export class TapPetEngine3D {
     const region = relY < 0.49 ? 'head' : 'back';
     if (overCat && !this.privacyMode && !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown && this.strokeGate.sample(relX * 420, relY * 440, this.elapsed * 1000, region)) {
       this.petHead = region === 'head';
-      this.behavior.pet(this.elapsed * 1000);
+      this.behavior.pet(this.elapsed * 1000);this.lifeMotion.activity('pet');
       this.petting = true;
       this.petUntil = this.elapsed + 0.36;
       this.petX = clamp(this.cursorNdc.x * 2.0, -1, 1);
@@ -1802,6 +1804,7 @@ export class TapPetEngine3D {
   }
 
   public onMouseDown(btn: string): void {
+    if(!this.privacyMode)this.lifeMotion.activity('click');
     this.wake();
     this.lastMouse = this.elapsed;
     this.paws.L.lastActive = this.elapsed;
@@ -1818,6 +1821,7 @@ export class TapPetEngine3D {
   }
 
   public onMouseWheel(): void {
+    if(!this.privacyMode)this.lifeMotion.activity('move');
     this.wake();
     this.lastMouse = this.elapsed;
     this.paws.L.lastActive = this.elapsed;
@@ -1866,6 +1870,7 @@ export class TapPetEngine3D {
       const hits = this.raycaster.intersectObjects(this.petMeshes, false);
       overHead = hits.length > 0 && hits[0].point.y >= 1.15;
       if (overHead) {
+        this.lifeMotion.activity('pet');
         this.petting = true;
         this.petUntil = this.elapsed + 0.30;
         this.petX = clamp(this.cursorNdc.x * 2.5, -1, 1);
@@ -1923,11 +1928,6 @@ export class TapPetEngine3D {
       !this.asleep &&
       (this.leftMouseDown || this.rightMouseDown || this.middleMouseDown || this.elapsed - this.lastMouse < 1.2)
     );
-  }
-
-  private pokeAnnoy(amount: number): void {
-    this.annoy = Math.min(1, this.annoy + amount);
-    this.lastPoke = this.elapsed;
   }
 
   private triggerTailKey(keyId: string, bubbleLabel: string): void {
@@ -2049,21 +2049,17 @@ export class TapPetEngine3D {
     const el=this.sOrbitEl.step(this.orbitElevTarget,dt)*Math.PI/180;
     this.updateCameraFrame(az,el);
 
-    // 2) Emotional state machine
-    this.strokes = this.strokes.filter((s) => t - s < 1.0);
-    const cps = this.strokes.length;
-    this.excite += (Math.min(1, cps / 7.5) - this.excite) * approach(7.5, dt);
-
-    const idleSec = t - this.lastInput;
-    const state = this.behavior.update(dt, t * 1000, this.lastCursorRelX, this.lastCursorRelY, 0.5, 0.35,
-      this.petting ? 1 : 0, this.privacyMode, this.leftMouseDown || this.rightMouseDown || this.middleMouseDown || this.tailHeld.size > 0);
-    const wantSleep = state.sleepiness;
-    if (!this.asleep && wantSleep > 0.05) {
-      this.asleep = true; this.isCross = false; this.idleMotion.interrupt(); this.nextZ = t + 0.9;
-    }
-    if (wantSleep < 0.002) this.asleep = false;
-    this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep > this.sleepAmt ? 3.5 : 6.5, dt);
-    if (this.sleepAmt < 0.002 && wantSleep < 0.002) this.sleepAmt = 0;
+    // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
+    if(this.petting&&t>this.petUntil)this.petting=false;
+    const wasAsleep=this.asleep,wasCross=this.isCross;
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0});
+    this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
+    this.asleep=this.lifePose.phase!=='awake'&&this.lifePose.phase!=='wake';this.isCross=this.lifePose.angry;
+    if(this.asleep&&!wasAsleep){this.idleMotion.interrupt();this.nextZ=t+.9;}
+    if(this.isCross&&!wasCross){this.curiousUntil=-100;this.idleMotion.interrupt();}
+    const state=this.behavior.update(dt,t*1000,this.lastCursorRelX,this.lastCursorRelY,.5,.35,
+      this.petting?1:0,this.privacyMode,this.leftMouseDown||this.rightMouseDown||this.middleMouseDown||this.tailHeld.size>0,
+      Math.max(this.lifePose.sleep,this.lifePose.drowsy*.2));
     if (state.hunting > 0.1 && !this.privacyMode && !this.asleep) this.curiousUntil = Math.max(this.curiousUntil, t + 0.18);
     this.syncKeyAssignments();
 
@@ -2072,7 +2068,7 @@ export class TapPetEngine3D {
     if (this.petting && t > this.petUntil) {
       this.petting = false;
     }
-    const petActive = this.petting && !this.privacyMode && !this.isCross;
+    const petActive = this.petting && !this.privacyMode;
     this.squintAmt += ((petActive ? (this.petHead ? 1 : 0.58) : 0) - this.squintAmt) * approach(12, dt);
 
     // Curious trigger from swift cursor sweep
@@ -2085,34 +2081,10 @@ export class TapPetEngine3D {
     const curiousNow = !this.asleep && !this.privacyMode && !this.isCross && t < this.curiousUntil;
     const curious = clamp(this.sCurious.step(curiousNow ? 1 : 0, dt), 0, 1);
 
-    // Grumpy annoyance state
-    if (!this.privacyMode && !this.asleep) {
-      if (cps > 8.5) {
-        this.pokeAnnoy((cps - 8.5) * 0.055 * dt);
-      } else if (this.isCross && t - this.lastKey < 0.9 && cps >= 4) {
-        this.lastPoke = t;
-      }
-      if (t - this.lastPoke > 2.2) {
-        this.annoy = Math.max(0, this.annoy - 0.15 * dt);
-      }
-      if (!this.isCross && this.annoy >= 0.62) {
-        this.isCross = true;
-        this.crossSince = t;
-        this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
-        this.thumpPhase = 0;
-        this.curiousUntil = -100;
-        this.idleMotion.interrupt();
-      } else if (this.isCross && this.annoy < 0.26 && t - this.crossSince > 3.2) {
-        this.isCross = false;
-      }
-    } else {
-      this.isCross = false;
-      this.annoy = Math.max(0, this.annoy - 0.35 * dt);
-    }
-    const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
+    const cross=this.lifePose.anger;
 
     // 自主動作的時間軸與姿態權重由兩種模式共用；真實輸入優先。
-    const pose=this.idleMotion.step(dt,this.asleep||this.privacyMode||petActive||this.isCross||curiousNow||
+    const pose=this.idleMotion.step(dt,this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);
@@ -2149,7 +2121,7 @@ export class TapPetEngine3D {
       this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
-      Math.sin(t * 2.0) * 0.014;
+      Math.sin(t * 2.0) * (this.lifePose.phase==='deep-sleep'?.008:.014);
 
     this.bend.x = this.sShift.step(targetShift, dt);
     this.bend.z = this.sHunch.step(targetHunch, dt);
@@ -2267,30 +2239,13 @@ export class TapPetEngine3D {
     blinkClose = Math.max(blinkClose,pose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,lickReach,yawn);
-    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38);
+    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle,cross);
     if(!this.snapshotCapturing)catAudio.setPurrIntensity(petActive?.85:0);
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
-    let targetThumpLift = 0;
-    let targetThumpLash = 0;
-    if (cross > 0.08 && this.tailTap.reach < 0.25) {
-      const prev = this.thumpPhase;
-      this.thumpPhase += dt * 2.55;
-      const beat = Math.floor(this.thumpPhase);
-      const u = this.thumpPhase - beat;
-      const restBeat = beat % 4 === 3;
-      if (!restBeat) {
-        targetThumpLift = u < 0.58 ? smoothstep(0, 0.58, u) : u < 0.72 ? 1 - ((u - 0.58) / 0.14) ** 2 : 0;
-      }
-      targetThumpLash = Math.sin(this.thumpPhase * Math.PI * 0.5);
-      const slamAt = beat + 0.72;
-      if (!restBeat && this.isCross && prev < slamAt && this.thumpPhase >= slamAt) {
-        this.spawnSlamFx();
-      }
-    }
-    this.thumpLift += (targetThumpLift - this.thumpLift) * approach(38, dt);
-    this.thumpLash += (targetThumpLash - this.thumpLash) * approach(18, dt);
+    this.thumpLift=this.lifePose.thumpLift;this.thumpLash=this.lifePose.thumpLash;
+    if(this.lifePose.slamSerial!==this.lastLifeSlam){this.lastLifeSlam=this.lifePose.slamSerial;this.spawnSlamFx();}
 
     const swayRate = mix(1.0, 2.5, this.excite) * (1 - 0.75 * this.sleepAmt);
     this.tailPhase += dt * swayRate;
@@ -2301,7 +2256,7 @@ export class TapPetEngine3D {
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
       const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
-      if (cross > 0.01) {
+      if (cross > 0.01 && this.tailHeld.size===0) {
         tmpTail.copy(this.tailThumpPts[i]);
         tmpTail.y += this.thumpLift * 1.02 * w ** 1.4;
         tmpTail.x -= this.thumpLift * 0.18 * w ** 2;

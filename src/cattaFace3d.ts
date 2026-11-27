@@ -77,23 +77,24 @@ export class CattaFace3D{
     }
   }
   /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
-  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number){
+  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number,anger=0){
     const target=clamp(close,0,1);this.lid+=(target-this.lid)*(1-Math.exp(-dt*(target>this.lid?34:16)));
     if(privateMode)this.lid=1;
     if(!updateGeometry)return;
     const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74,widen=typing?1.25:1;
     for(const e of this.eyes){
       const shut=c>.82,h=iry*Math.max(.08,1-smooth(0,1,c));
+      const tilt=e.s*(P.eyeTilt+.32*anger);
       const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
       e.rim.visible=this.eyeRim&&!shut;
-      if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,e.s*P.eyeTilt,.006);
+      if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006);
       e.iris.material=this.M.eye;e.iris.visible=!shut;
-      if(e.iris.visible)fillPatch(e.iris,e.s*ex,eyc,er,h,e.s*P.eyeTilt,.008);
+      if(e.iris.visible)fillPatch(e.iris,e.s*ex,eyc,er,h,tilt,.008);
       const prx=er*.3*widen,dx=clamp(gazeX*er*.42,-(er*.9-prx),er*.9-prx);
       const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx*.7)/er)**2));
       const pry=Math.min(er*.62,room*.68),dy=clamp(gazeY*iry*.34,-(room-pry),room-pry);
       e.pupil.visible=c<.45&&!privateMode;e.lid.visible=shut;
-      if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,e.s*P.eyeTilt*.5,.013);
+      if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,tilt*.5,.013);
       if(shut)fillPatch(e.lid,e.s*ex,ey,er*.82,.012,e.s*P.eyeTilt,.014,pet?.042:-.038);
       const joy=pet?smooth(.5,1,c):0;e.blush.visible=joy>.02;
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
