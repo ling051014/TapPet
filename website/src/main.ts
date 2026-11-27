@@ -2,6 +2,7 @@ import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
+import {MANUAL_PET_ACTIONS} from '../../src/manualPetActions';
 import {normalizeCollarColor} from '../../src/collarColors';
 import { catAudio } from '../../src/audio';
 import type { KeyboardLayoutId } from '../../src/keyboardLayout';
@@ -327,7 +328,7 @@ function initPlayground(): void {
     const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
     if(mode!=='off'&&!isStageVisible())viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});
   });
-  for(const [button,id] of [['btn-firefly-demo','firefly-chase'],['btn-fish-demo','prey-play'],['btn-mouse-demo','prey-mouse'],['btn-spider-demo','prey-spider'],['btn-feed-demo','feed-eat'],['btn-cup-demo','object-push'],['btn-groom-demo','groom-face']] as const){
+  for(const {webButton:button,id} of MANUAL_PET_ACTIONS){
     document.getElementById(button)?.addEventListener('click',()=>{
       runManual(()=>{engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}engine.playIdleAction(id);});
     });

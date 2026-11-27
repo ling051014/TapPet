@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
@@ -162,3 +162,5 @@ for(const [id,target] of [['gift','gift'],['pet-note','note'],['water-reminder',
   for(let i=0;i<3600;i++){ordinary.step(1/60,false);assert.notEqual(ordinary.sample().id,id,'手動陪伴不得隨機觸發');}
 }
 console.log('禮物、便條、飲水與咖啡的共用持物／中斷／模式切換及手動限定通過');
+
+assert.equal(MANUAL_PET_ACTIONS.length,11);for(const action of MANUAL_PET_ACTIONS){assert(ids.includes(action.id));assert(isManualPetAction(action.id));}assert(!isManualPetAction('unknown-action'));assert(!isManualPetAction(null));

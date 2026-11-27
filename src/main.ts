@@ -8,6 +8,7 @@ import { listen,emit } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { KeyboardOrientation } from './catEngine';
 import { RendererHost, type RenderMode } from './rendererHost';
+import {MANUAL_PET_ACTIONS,isManualPetAction} from './manualPetActions';
 import type { RenderPerformance } from './motion';
 import {isCustomCollarColor,normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 import type { TailKeyMode } from './tailKeys';
@@ -658,10 +659,10 @@ async function bootstrap(): Promise<void> {
   });
 
   if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
-    const id=ev.payload;if(renderVisible&&(id==='feed-eat'||id==='object-push'||id==='groom-face'||id==='firefly-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider'))engine?.playIdleAction(id);
+    const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
   if(isSettingsWindow){
-    for(const [button,id] of [['pet-feed','feed-eat'],['pet-cup','object-push'],['pet-groom','groom-face'],['pet-firefly','firefly-chase'],['pet-fish','prey-play'],['pet-mouse','prey-mouse'],['pet-spider','prey-spider']] as const){
+    for(const {desktopButton:button,id} of MANUAL_PET_ACTIONS){
       document.getElementById(button)?.addEventListener('click',()=>{
         const status=document.getElementById('pet-action-status');
         if(!settingsLoaded){if(status)status.textContent='尚未讀取設定。';return;}

@@ -160,7 +160,8 @@ try {
       const layout=await page.locator('.interaction-field-grid').evaluate(el=>[...el.children].map(field=>({w:field.getBoundingClientRect().width,inside:field.scrollWidth<=field.clientWidth+1})));
       assert.equal(layout.length,6);assert(layout.every(x=>Math.abs(x.w-layout[0].w)<2&&x.inside),'互動設定六欄必須等寬且不溢出');
       assert.equal(await page.locator('.interaction-toggle-grid button').count(),3);
-      assert.equal(await page.locator('.interaction-action-grid button').count(),8);
+      assert.equal(await page.locator('.interaction-action-grid button').count(),12);
+      for(const id of ['btn-gift-demo','btn-note-demo','btn-water-demo','btn-coffee-demo'])assert.equal(await page.locator('#'+id).count(),1);
     };
     await verifyGrid();
     const popupStyle=async(id)=>{
@@ -174,7 +175,7 @@ try {
       return style;
     };
     const lightPopup=await popupStyle('web-music-mode');
-    // 97 項狀態仍使用有界、可捲動的清單；鍵盤選取與 Escape 不傳入試玩鍵鼠。
+    // 全部狀態仍使用有界、可捲動的清單；鍵盤選取與 Escape 不傳入試玩鍵鼠。
     await dropdown('gallery-state-filter').scrollIntoViewIfNeeded();
     await dropdown('gallery-state-filter').press('ArrowDown');await page.locator('#gallery-state-filter-listbox').waitFor({state:'visible'});
     assert(await page.locator('#gallery-state-filter-listbox').evaluate(e=>e.scrollHeight>e.clientHeight));
