@@ -19,6 +19,7 @@ function installDismiss(){
     if(!opened||positionFrame)return;
     positionFrame=requestAnimationFrame(()=>{positionFrame=0;opened?.reposition();});
   };
+  document.addEventListener('scroll',schedulePosition,{capture:true,passive:true});
   window.addEventListener('scroll',schedulePosition,{passive:true});
   window.addEventListener('resize',schedulePosition,{passive:true});
   window.visualViewport?.addEventListener('resize',schedulePosition,{passive:true});
@@ -74,7 +75,8 @@ function mount(select:HTMLSelectElement){
     const right=left+(vv?.width??document.documentElement.clientWidth),bottom=top+(vv?.height??window.innerHeight);
     const nav=document.querySelector<HTMLElement>('.global-nav')?.getBoundingClientRect();
     const safeTop=nav&&nav.bottom>top&&nav.top<=top+1?Math.max(top+PAD,nav.bottom+PAD):top+PAD;
-    if(!trigger.isConnected||r.bottom<=top||r.top>=bottom||r.right<=left||r.left>=right){close();return;}
+    const pane=trigger.closest<HTMLElement>('.trial-settings-body')?.getBoundingClientRect();
+    if(!trigger.isConnected||!trigger.getClientRects().length||r.bottom<=top||r.top>=bottom||r.right<=left||r.left>=right||pane&&(r.bottom<=pane.top||r.top>=pane.bottom)){close();return;}
     const maxWidth=Math.max(1,right-left-PAD*2);
     const width=Math.min(maxWidth,Math.max(r.width,select.options.length>16?220:160));
     const x=Math.min(Math.max(r.left,left+PAD),right-PAD-width);

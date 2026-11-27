@@ -35,11 +35,40 @@ function initPlayground(): void {
   let stageRunning=false,scrolling=false,scrollEndTimer:number|null=null;
   let pendingManual:(()=>void)|null=null;
   const manualTimers=new Set<number>();
-  const isStageVisible=()=>{
-    if(document.hidden||scrolling)return false;
-    const rect=viewport.getBoundingClientRect();
-    return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
+  const workspace=document.getElementById('trial-controls')!;
+  const nav=document.querySelector<HTMLElement>('.global-nav');
+  const updateNavHeight=()=>workspace.style.setProperty('--trial-nav-height',Math.ceil(nav?.getBoundingClientRect().height??0)+'px');
+  updateNavHeight();if(nav)new ResizeObserver(updateNavHeight).observe(nav);
+  const isStageInViewport=()=>{
+    if(document.hidden)return false;
+    const rect=viewport.getBoundingClientRect(),top=Math.max(0,nav?.getBoundingClientRect().bottom??0);
+    return rect.width>0&&rect.height>0&&rect.bottom>top&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
   };
+  const isStageVisible=()=>!scrolling&&isStageInViewport();
+  // 右欄捲動不影響舞台；只有真正離屏才導回整個工作區。
+  const ensurePreviewVisible=()=>{if(!isStageInViewport())workspace.scrollIntoView({block:'start',behavior:'instant'});};
+  const settingsBody=document.getElementById('trial-settings-body')!;
+  const trialTabs=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-trial-tab]'));
+  const tabScroll=new Map<string,number>();
+  let activeTrialTab='appearance';
+  const selectTrialTab=(id:string,focus=false)=>{
+    const selected=trialTabs.find(tab=>tab.dataset.trialTab===id);if(!selected)return;
+    if(activeTrialTab!==id)tabScroll.set(activeTrialTab,settingsBody.scrollTop);
+    for(const tab of trialTabs){
+      const on=tab===selected;tab.classList.toggle('active',on);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
+      const panel=document.getElementById(tab.getAttribute('aria-controls')??'');if(panel)panel.hidden=!on;
+    }
+    if(activeTrialTab!==id){activeTrialTab=id;settingsBody.scrollTop=tabScroll.get(id)??0;}
+    if(focus)selected.focus({preventScroll:true});
+  };
+  trialTabs.forEach((tab,i)=>{
+    tab.addEventListener('click',()=>selectTrialTab(tab.dataset.trialTab!));
+    tab.addEventListener('keydown',e=>{
+      const n=e.key==='ArrowRight'?(i+1)%trialTabs.length:e.key==='ArrowLeft'?(i+trialTabs.length-1)%trialTabs.length:e.key==='Home'?0:e.key==='End'?trialTabs.length-1:-1;
+      if(n<0)return;e.preventDefault();e.stopPropagation();selectTrialTab(trialTabs[n].dataset.trialTab!,true);
+    });
+  });
+  selectTrialTab(activeTrialTab);
   const coarsePointer=window.matchMedia('(pointer: coarse)');
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const lowPower=()=>coarsePointer.matches||window.innerWidth<=768||(navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4);
@@ -167,7 +196,7 @@ function initPlayground(): void {
     try108Btn.addEventListener('click', () => {
       setLayout('108');
       setOrient('viewer');
-      document.getElementById('playground')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      selectTrialTab('input');workspace.scrollIntoView({behavior:'instant',block:'start'});
       startAutoDemo();
     });
   }
@@ -392,24 +421,24 @@ function initPlayground(): void {
   const runManual=(action:()=>void)=>{
     stopAutoDemo();clearManualTimers();engine.clearHeldInputs();pendingManual=null;
     if(stageRunning&&isStageVisible())action();
-    else {pendingManual=action;viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});}
+    else {pendingManual=action;ensurePreviewVisible();}
   };
 
   stopEnvironment=setupEnvironmentDemo(engine,action=>runManual(()=>{engine.setMusicMode('off');const music=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(music){music.value='off';syncStyledSelect(music);}action();}),()=>stageRunning&&isStageVisible()).stop;
   if (btnAutoDemo) {
     btnAutoDemo.addEventListener('click', () => {
       if (autoDemoRunning) stopAutoDemo();
-      else {startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});}
+      else {startAutoDemo();ensurePreviewVisible();}
     });
   }
 
   const jumpDemo=(delta:number)=>{
     clearDemoTimers();demoIndex=(demoIndex+delta+demoScenes.length)%demoScenes.length;
-    startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:'instant'});
+    startAutoDemo();ensurePreviewVisible();
   };
   document.getElementById('demo-prev')?.addEventListener('click',()=>jumpDemo(-1));
   document.getElementById('demo-next')?.addEventListener('click',()=>jumpDemo(1));
-  demoChapter.addEventListener('change',()=>{clearDemoTimers();demoScenes=demoScenesFor(demoChapter.value);demoIndex=0;startAutoDemo();if(!isStageVisible())viewport.scrollIntoView({block:'center',behavior:'instant'});});
+  demoChapter.addEventListener('change',()=>{clearDemoTimers();demoScenes=demoScenesFor(demoChapter.value);demoIndex=0;startAutoDemo();ensurePreviewVisible();});
   cursorToggle.addEventListener('change',()=>{if(!cursorToggle.checked)demoCursor.hidden=true;});
   captionToggle.addEventListener('change',()=>{demoCaption.hidden=!captionToggle.checked||!activeScene;});
 
@@ -418,7 +447,7 @@ function initPlayground(): void {
   musicSelect?.addEventListener('change',()=>{
     stopAutoDemo();clearManualTimers();pendingManual=null;engine.clearHeldInputs();
     const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
-    if(mode!=='off'&&!isStageVisible())viewport.scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});
+    if(mode!=='off')ensurePreviewVisible();
   });
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-web-companion-mode]')){
     button.addEventListener('click',()=>{
@@ -476,7 +505,7 @@ function initPlayground(): void {
   // 實體鍵盤即時互動
   window.addEventListener('keydown', (e) => {
     if(!stageRunning||!isStageVisible())return;
-    if((e.target as HTMLElement|null)?.closest('[role=combobox], [role=listbox]'))return;
+    if((e.target as HTMLElement|null)?.closest('[role=combobox], [role=listbox], [role=tablist], #trial-settings-body'))return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Space/Enter on a focused website control should activate the control, not simulate a key.

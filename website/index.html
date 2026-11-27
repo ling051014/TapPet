@@ -42,20 +42,13 @@
   </header>
   <main id="top">
     <section class="hero-section" id="playground" aria-labelledby="intro-title">
-      <div class="hero-grid">
-        <div class="intro-copy">
-          <div class="project-status"><span class="status-dot"></span> 開發中 <span class="status-divider"></span> L1nG Projects</div>
-          <p class="product-name">TapPet</p>
-          <h1 id="intro-title">陪你打字，<br>也陪你發呆。</h1>
-          <p class="intro-desc">一隻為台灣輸入習慣設計的桌面貓咪。跟著你的鍵鼠活動，回應你的撫摸，也會在安靜的時候睡著。</p>
-          <div class="hero-actions">
+<div class="hero-grid intro-grid"><div class="intro-copy"><div class="project-status"><span class="status-dot"></span> 開發中 <span class="status-divider"></span> L1nG Projects</div><p class="product-name">TapPet</p><h1 id="intro-title">陪你打字，也陪你發呆。</h1></div><div class="intro-details"><p class="intro-desc">一隻為台灣輸入習慣設計的桌面貓咪。跟著你的鍵鼠活動，回應你的撫摸，也會在安靜的時候睡著。</p><div class="hero-actions">
             <a class="btn-primary" href="#trial-controls">開始試玩 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
             <a class="btn-outline" href="#download">取得桌寵</a>
-          </div>
-          <p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p><a id="preview-3d-link" class="inline-link" href="#state-gallery">查看 3D 貓咪互動狀態</a>
-        </div>
-        <div class="playground-card hero-preview">
-          <div class="playground-bar">
+          </div><p class="hero-note">開源個人專案 · Windows 開發版建置 · 正式版尚未發布</p><a id="preview-3d-link" class="inline-link" href="#state-gallery">查看 3D 貓咪互動狀態</a></div></div>
+<div class="trial-workspace" id="trial-controls">
+<div class="playground-card hero-preview trial-preview" aria-label="即時試玩">
+<div class="playground-bar">
             <div class="playground-bar-left"><span class="status-dot"></span><span class="playground-title">即時互動</span></div>
             <div class="backdrop-pills" role="group" aria-label="預覽背景">
               <button class="mini-pill" data-backdrop="dark" type="button" aria-pressed="false">深色背景</button>
@@ -73,66 +66,35 @@
           <span class="demo-caption" id="demo-caption" hidden aria-hidden="true"></span>
           <div class="stage-status-pill" id="stage-status-pill">筆電鍵盤 · 面向貓咪</div>
         </div>
-
-
-          <div class="preview-footer"><span>實際渲染引擎</span><a href="#trial-controls">調整試玩設定 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></a></div>
-        </div>
-      </div>
-      <div class="playground-card controls-card" id="trial-controls">
-        <div class="controls-heading"><div><h2>試玩設定</h2><p>選擇外觀與操作方式，直接體驗上方的貓咪。</p></div><span class="subtle-label"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg> 網頁預覽</span></div>
-        <div class="playground-dock">
-          
-          <div class="dock-row">
+<div class="preview-footer trial-playback" id="demo-controls-heading" aria-label="自動展示控制">
+<div class="demo-progress-row"><progress id="demo-progress" max="178" value="0" aria-label="自動展示進度"></progress><small class="control-note" id="demo-status">完整狀態循環</small></div>
+<div class="trial-playback-controls"><div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部狀態</option></select></div><div class="demo-nav demo-transport"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放完整圖鑑情境">▶ 自動展示</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div></div>
+</div></div>
+<div class="playground-card controls-card trial-settings" id="trial-settings">
+<div class="controls-heading"><h2>試玩設定</h2><span class="subtle-label">即時套用</span></div>
+<div class="trial-tabs" role="tablist" aria-label="試玩設定分類"><button class="trial-tab active" id="trial-tab-appearance" type="button" role="tab" aria-selected="true" aria-controls="trial-panel-appearance" tabindex="0" data-trial-tab="appearance">外觀</button><button class="trial-tab" id="trial-tab-input" type="button" role="tab" aria-selected="false" aria-controls="trial-panel-input" tabindex="-1" data-trial-tab="input">操作</button><button class="trial-tab" id="trial-tab-companion" type="button" role="tab" aria-selected="false" aria-controls="trial-panel-companion" tabindex="-1" data-trial-tab="companion">陪伴</button><button class="trial-tab" id="trial-tab-context" type="button" role="tab" aria-selected="false" aria-controls="trial-panel-context" tabindex="-1" data-trial-tab="context">情境</button></div>
+<div class="playground-dock trial-settings-body" id="trial-settings-body" tabindex="0" aria-label="試玩設定內容">
+<section class="trial-panel" id="trial-panel-appearance" role="tabpanel" aria-labelledby="trial-tab-appearance"><div class="interaction-section"><div class="interaction-field-grid appearance-field-grid"><div class="interaction-field"><span class="interaction-label">渲染模式</span><div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2.5D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div></div><div class="interaction-field"><label class="interaction-label" for="web-collar-color">項圈</label><div class="interaction-value-row"><select class="control-select" id="web-collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input class="control-color" type="color" id="web-collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></div></div></div><div class="interaction-orbit" id="web-orbit-controls" hidden>
+                  <small class="control-note">3D 模式可拖曳旋轉視角。</small><button type="button" class="chip-btn" id="web-reset-orbit">重設 3D 視角</button>
+                </div><small class="control-note control-status" id="web-render-status" role="status"></small></div><div class="dock-row scale-row"><span class="dock-label">顯示尺寸</span><input id="web-scale-slider" class="scale-slider" type="range" min="20" max="150" step="1" value="100" aria-label="縮放比例 20% 到 150%" /><button class="scale-val-btn" id="web-scale-val" type="button" title="點選重置為 100%">100%</button></div><div class="dock-row">
             <span class="dock-label">貓咪外觀</span>
             <div class="skin-pills" id="skin-pills" role="group" aria-label="選擇貓咪外觀"></div>
-          </div>
-          <div class="dock-row"><span class="dock-label">鍵鼠配色</span><div id="web-keyboard-colors" class="keyboard-colors"></div></div>
-
-          
-          <section class="dock-row interaction-settings" aria-labelledby="interaction-heading">
-            <h3 class="dock-label" id="interaction-heading">互動設定</h3>
-            <div class="interaction-content">
-              <div class="interaction-section">
-                <h4 class="interaction-section-title">顯示與操作</h4>
-                <div class="interaction-field-grid">
-                  <div class="interaction-field"><span class="interaction-label">渲染模式</span><div class="seg-control" role="group" aria-label="渲染模式"><button class="seg-btn active" data-web-render-mode="2d" type="button" aria-pressed="true">2.5D 手繪</button><button class="seg-btn" data-web-render-mode="3d" type="button" aria-pressed="false">3D 立體</button></div></div>
-                  <div class="interaction-field"><span class="interaction-label">鍵盤配置</span><div class="seg-control" role="group" aria-label="鍵盤配置">
+          </div><div class="dock-row"><span class="dock-label">鍵鼠配色</span><div id="web-keyboard-colors" class="keyboard-colors"></div></div></section>
+<section class="trial-panel" id="trial-panel-input" role="tabpanel" aria-labelledby="trial-tab-input" hidden><div class="interaction-section"><h3 class="interaction-section-title" id="interaction-heading">鍵鼠與氣泡</h3><div class="interaction-field-grid"><div class="interaction-field"><span class="interaction-label">鍵盤配置</span><div class="seg-control" role="group" aria-label="鍵盤配置">
                 <button class="seg-btn active" data-layout="laptop" type="button" aria-pressed="true">筆電鍵盤</button>
                 <button class="seg-btn" data-layout="108" type="button" aria-pressed="false">全108鍵</button>
-              </div></div>
-                  <div class="interaction-field"><span class="interaction-label">鍵盤視角</span><div class="seg-control" role="group" aria-label="鍵盤視角">
+              </div></div><div class="interaction-field"><span class="interaction-label">鍵盤視角</span><div class="seg-control" role="group" aria-label="鍵盤視角">
                 <button class="seg-btn active" data-orient="cat" type="button" aria-pressed="true">面向貓咪</button>
                 <button class="seg-btn" data-orient="viewer" type="button" aria-pressed="false">面向觀眾</button>
-              </div></div>
-                  <div class="interaction-field"><span class="interaction-label">氣泡文字</span><div class="seg-control" role="group" aria-label="試玩氣泡文字" title="網頁無法讀取其他視窗的輸入法，請手動切換">
+              </div></div><div class="interaction-field"><span class="interaction-label">氣泡文字</span><div class="seg-control" role="group" aria-label="試玩氣泡文字" title="網頁無法讀取其他視窗的輸入法，請手動切換">
                 <button class="seg-btn active" data-web-bubble-mode="english" type="button" aria-pressed="true">英文氣泡</button>
                 <button class="seg-btn" data-web-bubble-mode="zhuyin" type="button" aria-pressed="false">注音氣泡</button>
-              </div></div>
-                  <div class="interaction-field"><label class="interaction-label" for="web-collar-color">項圈</label><div class="interaction-value-row"><select class="control-select" id="web-collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input class="control-color" type="color" id="web-collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></div></div>
-                  <div class="interaction-field"><label class="interaction-label" for="web-music-mode">音樂節奏（模擬）</label><select class="control-select" id="web-music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></div>
-                </div>
-                <div class="interaction-orbit" id="web-orbit-controls" hidden>
-                  <small class="control-note">3D 模式可拖曳旋轉視角。</small><button type="button" class="chip-btn" id="web-reset-orbit">重設 3D 視角</button>
-                </div>
-                <small class="control-note control-status" id="web-render-status" role="status"></small>
-              </div>
-              <div class="interaction-section">
-                <h4 class="interaction-section-title" id="interaction-toggle-heading">功能開關</h4>
-                <div class="interaction-toggle-grid" role="group" aria-labelledby="interaction-toggle-heading">
-                  <button class="chip-btn active" id="btn-auto-demo" type="button" aria-pressed="true" title="循環播放完整圖鑑情境">▶ 自動展示</button>
-                  <button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button>
-                  <button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button>
-                </div>
-              </div>
-              <div class="interaction-section" aria-labelledby="demo-controls-heading">
-                <h4 class="interaction-section-title" id="demo-controls-heading">自動展示設定</h4>
-                <div class="demo-control-row"><label class="interaction-label" for="web-demo-chapter">展示範圍</label><select class="control-select" id="web-demo-chapter"><option value="all">全部狀態</option></select></div>
-                <div class="demo-progress-row"><progress id="demo-progress" max="178" value="0" aria-label="自動展示進度"></progress><small class="control-note" id="demo-status">完整狀態循環</small></div>
-                <div class="demo-nav"><button type="button" class="chip-btn" id="demo-prev">上一情境</button><button type="button" class="chip-btn" id="demo-next">下一情境</button></div>
-                <div class="demo-nav demo-options"><label><input type="checkbox" id="demo-show-cursor" checked> 模擬游標</label><label><input type="checkbox" id="demo-show-caption" checked> 狀態名稱</label></div>
-                <small class="control-note">完整循環依情境播放，日曆、AI、音樂訊號與空間原型均為示範；真實操作會停止展示。</small>
-              </div>
-              <div class="interaction-section">
+              </div></div></div></div><div class="interaction-section"><h3 class="interaction-section-title" id="interaction-toggle-heading">顯示與音效</h3><div class="interaction-toggle-grid" role="group" aria-labelledby="interaction-toggle-heading"><button class="chip-btn active" id="btn-bubbles" type="button" aria-pressed="true" title="開關懸浮按鍵氣泡">💬 氣泡</button><button class="chip-btn active" id="btn-purr" type="button" aria-pressed="true" title="開關摸頭呼嚕聲">🔊 呼嚕</button></div><div class="demo-nav demo-options"><label><input type="checkbox" id="demo-show-cursor" checked> 模擬游標</label><label><input type="checkbox" id="demo-show-caption" checked> 狀態名稱</label></div></div><div class="dock-row privacy-row">
+            <span class="dock-label">密碼測試</span>
+            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="輸入任意測試文字" aria-label="密碼防窺測試輸入框" />
+            <button class="chip-btn" id="btn-privacy-demo" type="button" aria-pressed="false" title="手動切換密碼防窺展示">🔒 密碼防窺</button>
+          </div></section>
+<section class="trial-panel" id="trial-panel-companion" role="tabpanel" aria-labelledby="trial-tab-companion" hidden><div class="interaction-section">
                 <h4 class="interaction-section-title" id="interaction-action-heading">陪伴與操作示範</h4>
                 <div class="interaction-action-grid" role="group" aria-labelledby="interaction-action-heading">
                   <button class="chip-btn" id="btn-feed-demo" type="button">投餵魚乾</button>
@@ -148,35 +110,15 @@
                   <button class="chip-btn" id="btn-water-demo" type="button" title="手動展示陪伴動作">喝水提醒</button>
                   <button class="chip-btn" id="btn-coffee-demo" type="button" title="手動展示陪伴動作">端咖啡</button>
                 </div>
-              </div>
-              <div class="interaction-section">
+              </div><div class="interaction-section">
                 <h4 class="interaction-section-title">陪伴計時（選配）</h4>
                 <div class="companion-duration-row"><label class="interaction-label" for="web-companion-minutes">時長（分鐘）</label><input class="companion-duration" id="web-companion-minutes" type="number" min="1" max="120" step="1" value="25"></div>
                 <div class="companion-session-buttons" role="group" aria-label="陪伴計時"><button class="chip-btn" type="button" data-web-companion-mode="companion">啟動陪伴</button><button class="chip-btn" type="button" data-web-companion-mode="focus">開始專注</button><button class="chip-btn" type="button" data-web-companion-mode="off">結束計時</button></div>
                 <small class="control-note">僅本次執行；專注時減少自主動作。自動展示會結束計時。</small>
                 <small class="control-note control-status" id="web-companion-status" role="status"></small>
-              </div>
-              <div class="interaction-section"><h4 class="interaction-section-title">AI 狀態示範</h4><div class="ai-demo-row"><label class="interaction-label" for="web-ai-demo-state">模擬事件</label><select id="web-ai-demo-state" class="control-select"><option value="working">工作中</option><option value="command">執行指令</option><option value="waiting">等待確認</option><option value="done">完成</option><option value="error">失敗</option><option value="interrupted">中斷</option><option value="multi">多會話</option><option value="off">停止模擬</option></select><button id="btn-ai-demo" class="chip-btn" type="button">展示</button></div><small class="control-note">僅模擬本機狀態，不連接 AI 或執行指令。</small></div>
-              <div class="interaction-section"><h4 class="interaction-section-title">音樂與會議訊號</h4><div class="ai-demo-row"><label class="interaction-label" for="web-environment-demo">模擬事件</label><select id="web-environment-demo" class="control-select"><option value="meeting">會議耳麥</option><option value="camera">開鏡頭洗臉</option><option value="spectrum">示範頻譜</option><option value="off">停止</option></select><button class="chip-btn" id="btn-environment-demo" type="button">展示</button></div><div class="audio-demo-row"><label class="interaction-label">選取本機音訊<input type="file" id="web-audio-file" accept="audio/*"></label><button class="chip-btn" id="web-audio-play" type="button">播放音訊</button></div><audio id="web-local-audio" controls hidden preload="none"></audio><small class="control-note" id="web-environment-status" role="status">音訊檔僅在本機分析，不上傳或讀取麥克風；離屏即停止。會議及攝影機為示範。</small></div>
-              <div class="interaction-section"><h4 class="interaction-section-title">節日與環境示範</h4><div class="ai-demo-row"><label class="interaction-label" for="web-context-demo">情境</label><select class="control-select" id="web-context-demo"><option value="greeting">久別重逢</option><option value="sulk">生悶氣</option><option value="anniversary">相識紀念日</option><option value="birthday">生日</option><option value="christmas">聖誕節</option><option value="halloween">萬聖節</option><option value="lunar-new-year">春節</option><option value="winter-curl">冬季縮姿</option><option value="late-night">深夜提醒</option><option value="self-type">自主打字</option><option value="snowfall">飄雪</option><option value="low-battery">低電量</option><option value="charging">充電</option></select><button class="chip-btn" id="btn-context-demo" type="button">展示</button></div><small class="control-note">僅示範，官網不讀取或保存真實活動日期與電量。</small></div>
-            </div>
-          </section>
-
-          <div class="dock-row privacy-row">
-            <span class="dock-label">密碼測試</span>
-            <input id="web-pwd-test" class="pwd-test-input" type="password" autocomplete="off" placeholder="輸入任意測試文字，觀察貓咪的防窺反應" aria-label="密碼防窺測試輸入框" />
-            <button class="chip-btn" id="btn-privacy-demo" type="button" aria-pressed="false" title="手動切換密碼防窺展示">🔒 密碼防窺</button>
-          </div>
-
-          
-          <div class="dock-row scale-row">
-            <span class="dock-label">顯示尺寸</span>
-            <input id="web-scale-slider" class="scale-slider" type="range" min="20" max="150" step="1" value="100" aria-label="縮放比例 20% 到 150%" />
-            <button class="scale-val-btn" id="web-scale-val" type="button" title="點選重置為 100%">100%</button>
-          </div>
-        </div>
-
-      </div>
+              </div></section>
+<section class="trial-panel" id="trial-panel-context" role="tabpanel" aria-labelledby="trial-tab-context" hidden><div class="interaction-section"><h3 class="interaction-section-title">音樂節奏</h3><div class="interaction-field"><label class="interaction-label" for="web-music-mode">音樂節奏（模擬）</label><select class="control-select" id="web-music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></div></div><div class="interaction-section"><h4 class="interaction-section-title">音樂與會議訊號</h4><div class="ai-demo-row"><label class="interaction-label" for="web-environment-demo">模擬事件</label><select id="web-environment-demo" class="control-select"><option value="meeting">會議耳麥</option><option value="camera">開鏡頭洗臉</option><option value="spectrum">示範頻譜</option><option value="off">停止</option></select><button class="chip-btn" id="btn-environment-demo" type="button">展示</button></div><div class="audio-demo-row"><label class="interaction-label">選取本機音訊<input type="file" id="web-audio-file" accept="audio/*"></label><button class="chip-btn" id="web-audio-play" type="button">播放音訊</button></div><audio id="web-local-audio" controls hidden preload="none"></audio><small class="control-note" id="web-environment-status" role="status">音訊檔僅在本機分析，不上傳或讀取麥克風；離屏即停止。會議及攝影機為示範。</small></div><div class="interaction-section"><h4 class="interaction-section-title">AI 狀態示範</h4><div class="ai-demo-row"><label class="interaction-label" for="web-ai-demo-state">模擬事件</label><select id="web-ai-demo-state" class="control-select"><option value="working">工作中</option><option value="command">執行指令</option><option value="waiting">等待確認</option><option value="done">完成</option><option value="error">失敗</option><option value="interrupted">中斷</option><option value="multi">多會話</option><option value="off">停止模擬</option></select><button id="btn-ai-demo" class="chip-btn" type="button">展示</button></div><small class="control-note">僅模擬本機狀態，不連接 AI 或執行指令。</small></div><div class="interaction-section"><h4 class="interaction-section-title">節日與環境示範</h4><div class="ai-demo-row"><label class="interaction-label" for="web-context-demo">情境</label><select class="control-select" id="web-context-demo"><option value="greeting">久別重逢</option><option value="sulk">生悶氣</option><option value="anniversary">相識紀念日</option><option value="birthday">生日</option><option value="christmas">聖誕節</option><option value="halloween">萬聖節</option><option value="lunar-new-year">春節</option><option value="winter-curl">冬季縮姿</option><option value="late-night">深夜提醒</option><option value="self-type">自主打字</option><option value="snowfall">飄雪</option><option value="low-battery">低電量</option><option value="charging">充電</option></select><button class="chip-btn" id="btn-context-demo" type="button">展示</button></div><small class="control-note">僅示範，官網不讀取或保存真實活動日期與電量。</small></div></section>
+</div></div></div>
       <div class="project-stats" aria-label="專案特色">
         <div><strong>8</strong><span>款貓咪外觀</span></div>
         <div><strong>2.5D / 3D</strong><span>雙渲染模式</span></div>

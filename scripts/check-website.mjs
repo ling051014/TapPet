@@ -39,6 +39,8 @@ try {
     await verifyBundles('http://127.0.0.1:5173/','/');
     await verifyBundles('http://127.0.0.1:5173/kurocat/#download','/kurocat/');
     assert.equal(new URL(page.url()).hash,'#download');
+    const openTrialTab=async(id)=>{const tab=page.locator('#trial-tab-'+id);if(await tab.getAttribute('aria-selected')!=='true')await tab.click();};
+    const revealTrialControl=async(locator)=>{const tab=await locator.evaluate(e=>e.closest('.trial-panel')?.id.replace('trial-panel-','')??null);if(tab)await openTrialTab(tab);};
     await page.locator('#skin-pills .skin-btn').last().waitFor();
     assert.equal(await page.locator('#skin-pills .skin-btn').count(),8);
     await page.locator('#skin-pills').scrollIntoViewIfNeeded();
@@ -96,10 +98,27 @@ try {
       return false;
     });
     const viewport=page.locator('#canvas-viewport');
+    await page.locator('#trial-controls').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
+    await openTrialTab('appearance');
+    const geometry=await page.evaluate(()=>{const a=document.querySelector('.trial-preview').getBoundingClientRect(),b=document.getElementById('trial-settings').getBoundingClientRect(),v=document.getElementById('canvas-viewport').getBoundingClientRect();return {a:{x:a.x,y:a.y,right:a.right,bottom:a.bottom,height:a.height},b:{x:b.x,y:b.y,bottom:b.bottom,height:b.height},v:{x:v.x,y:v.y,bottom:v.bottom,height:v.height},scrollY:window.scrollY};});
+    if(width>=900){assert(geometry.a.right<geometry.b.x&&Math.abs(geometry.a.y-geometry.b.y)<2&&Math.abs(geometry.a.height-geometry.b.height)<2,'桌面必須左預覽右設定、等高');}
+    else assert(geometry.a.bottom<=geometry.b.y+1,'手機應上下排列');
+    assert(geometry.v.y>=0&&geometry.v.bottom<=height+1,'試玩畫布必須可見');
+    await page.locator('#trial-settings-body').evaluate(e=>e.scrollTop=e.scrollHeight);
+    await page.waitForTimeout(220);
+    const after=await viewport.boundingBox();assert(after&&Math.abs(after.y-geometry.v.y)<2,'右欄捲動不能移動試玩舞台');
+    assert.equal(await page.evaluate(()=>window.scrollY),geometry.scrollY,'右欄捲動不得捲動頁面');
+    assert.equal(await viewport.getAttribute('data-playback'),'running','右欄捲動不得暫停試玩');
+    await openTrialTab('companion');assert(await page.locator('#trial-panel-companion').isVisible());assert(!(await page.locator('#trial-panel-appearance').isVisible()));
+    await openTrialTab('input');await page.locator('#trial-tab-input').press('ArrowRight');assert.equal(await page.locator('#trial-tab-companion').getAttribute('aria-selected'),'true');
+    await openTrialTab('appearance');await page.locator('#trial-settings-body').evaluate(e=>e.scrollTop=0);
+    assert.equal(await page.evaluate(()=>window.scrollY),geometry.scrollY,'切換設定分頁不得捲動頁面');
     assert.equal(await page.locator('#demo-progress').getAttribute('max'),'178');
     assert(await page.locator('#web-demo-chapter option').count()>10);
     for(const id of ['demo-prev','demo-next','demo-show-cursor','demo-show-caption'])assert.equal(await page.locator('#'+id).count(),1);
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
+    await page.locator('#web-demo-chapter').evaluate(el=>{el.selectedIndex=0;el.dispatchEvent(new Event('change',{bubbles:true}));});
     await page.waitForFunction(()=>!document.getElementById('demo-cursor').hidden,null,{timeout:12000});
     const cursorBefore=await page.locator('#demo-cursor').getAttribute('style');
     await page.waitForFunction(before=>document.getElementById('demo-cursor').getAttribute('style')!==before,cursorBefore,{timeout:8000});
@@ -122,6 +141,7 @@ try {
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
     assert.equal(await page.locator('#btn-mouse-demo').count(),1);assert.equal(await page.locator('#btn-click-demo').count(),1);
     const checkThumb=async selector=>{
+      await revealTrialControl(page.locator(selector));
       await page.waitForFunction(selector=>{
         const group=document.querySelector(selector);
         const active=group?.querySelector('button.active');
@@ -143,7 +163,7 @@ try {
     });
     // 新增表單控制項必須沿用圖鑑既有的共同樣式，不落回瀏覽器預設。
     const dropdown=id=>page.locator('[data-select-for="'+id+'"]');
-    const pick=async(id,value)=>{const trigger=dropdown(id);await trigger.scrollIntoViewIfNeeded();await trigger.click();const list=page.locator('#'+id+'-listbox');await list.waitFor({state:'visible'});await list.locator('[data-option-value="'+value+'"]').click();assert.equal(await page.locator('#'+id).inputValue(),value);assert.equal(await trigger.getAttribute('aria-expanded'),'false');};
+    const pick=async(id,value)=>{const trigger=dropdown(id);await revealTrialControl(trigger);await trigger.scrollIntoViewIfNeeded();await trigger.click();const list=page.locator('#'+id+'-listbox');await list.waitFor({state:'visible'});await list.locator('[data-option-value="'+value+'"]').click();assert.equal(await page.locator('#'+id).inputValue(),value);assert.equal(await trigger.getAttribute('aria-expanded'),'false');};
     const controlStyles=()=>page.evaluate(()=>{
       const ids=['web-collar-color','web-music-mode','gallery-mode-filter','gallery-skin-filter','gallery-state-filter'];
       const items=ids.map(id=>{const el=document.querySelector('[data-select-for="'+id+'"]'),cs=getComputedStyle(el);return {id,shared:el.classList.contains('control-select'),bg:cs.backgroundColor,ink:cs.color,border:cs.borderTopColor,radius:cs.borderTopLeftRadius,font:cs.fontSize,height:cs.minHeight,appearance:cs.appearance};});
@@ -165,9 +185,10 @@ try {
     };
     const lightControls=await verifyControls();
     const verifyGrid=async()=>{
-      const layout=await page.locator('.interaction-field-grid').evaluate(el=>[...el.children].map(field=>({w:field.getBoundingClientRect().width,inside:field.scrollWidth<=field.clientWidth+1})));
-      assert.equal(layout.length,6);assert(layout.every(x=>Math.abs(x.w-layout[0].w)<2&&x.inside),'互動設定六欄必須等寬且不溢出');
-      assert.equal(await page.locator('.interaction-toggle-grid button').count(),3);
+      await openTrialTab('input');
+      const layout=await page.locator('#trial-panel-input .interaction-field-grid').evaluate(el=>[...el.children].map(field=>({w:field.getBoundingClientRect().width,inside:field.scrollWidth<=field.clientWidth+1})));
+      assert.equal(layout.length,3);assert(layout.every(x=>Math.abs(x.w-layout[0].w)<2&&x.inside),'鍵鼠設定必須等寬且不溢出');
+      assert.equal(await page.locator('.interaction-toggle-grid button').count(),2);
       assert.equal(await page.locator('.interaction-action-grid button').count(),12);
       assert.equal(await page.locator('.companion-session-buttons button').count(),3);
       assert.equal(await page.locator('#web-companion-minutes').inputValue(),'25');
@@ -175,7 +196,7 @@ try {
     };
     await verifyGrid();
     const popupStyle=async(id)=>{
-      await dropdown(id).scrollIntoViewIfNeeded();await dropdown(id).click();
+      await revealTrialControl(dropdown(id));await dropdown(id).scrollIntoViewIfNeeded();await dropdown(id).click();
       const popup=page.locator('#'+id+'-listbox');await popup.waitFor({state:'visible'});
       const style=await popup.evaluate(el=>{const cs=getComputedStyle(el),rect=el.getBoundingClientRect(),selected=el.querySelector('[aria-selected="true"]');return {bg:cs.backgroundColor,radius:cs.borderTopLeftRadius,position:cs.position,height:rect.height,inBounds:rect.left>=0&&rect.right<=innerWidth+1&&rect.top>=0&&rect.bottom<=innerHeight+1,selected:!!selected,selectedBg:selected?getComputedStyle(selected).backgroundColor:null};});
       assert.equal(style.position,'fixed');assert.equal(style.radius,'9px');assert(style.inBounds&&style.height<=321&&style.selected&&style.selectedBg!==style.bg,'展開選單樣式或位置錯誤');
@@ -191,7 +212,7 @@ try {
     assert(await page.locator('#gallery-state-filter-listbox').evaluate(e=>e.scrollHeight>e.clientHeight));
     await dropdown('gallery-state-filter').press('End');await dropdown('gallery-state-filter').press('Escape');
     assert.equal(await page.locator('#gallery-state-filter').inputValue(),'idle');
-    await dropdown('web-music-mode').scrollIntoViewIfNeeded();
+    await revealTrialControl(dropdown('web-music-mode'));await dropdown('web-music-mode').scrollIntoViewIfNeeded();
     await dropdown('web-music-mode').press('Enter');await dropdown('web-music-mode').press('ArrowDown');await dropdown('web-music-mode').press('Enter');
     assert.equal(await page.locator('#web-music-mode').inputValue(),'nod');
     await pick('web-music-mode','off');
@@ -282,6 +303,7 @@ try {
     await page.locator('#tab-macos').press('ArrowLeft');
     assert(await page.locator('#panel-windows').isVisible());
     await checkThumb('.platform-tabs');
+    await openTrialTab('input');
     const layoutGroup=page.locator('.seg-control:has([data-layout])');
     await checkThumb('.seg-control:has([data-layout])');
     // 記錄真實 CSS transitionrun，而不是僅檢查樣式字串。
@@ -297,12 +319,12 @@ try {
     await page.locator('[data-web-bubble-mode="zhuyin"]').click();
     await checkThumb('.seg-control:has([data-web-bubble-mode])');
     assert.equal(await page.locator('[data-web-bubble-mode="zhuyin"]').getAttribute('aria-pressed'),'true');
-    await page.locator('#skin-pills .skin-btn').last().click();
+    await openTrialTab('appearance');await page.locator('#skin-pills .skin-btn').last().click();
     assert.equal(await page.locator('#skin-pills .skin-btn').last().getAttribute('aria-pressed'),'true');
     await page.locator('[data-backdrop="dark"]').click();
     assert.match(await page.locator('#canvas-viewport').getAttribute('class'),/backdrop-dark/);
     await checkThumb('.backdrop-pills');
-    const bubbles=page.locator('#btn-bubbles');
+    await openTrialTab('input');const bubbles=page.locator('#btn-bubbles');
     await bubbles.click();
     assert.equal(await bubbles.getAttribute('aria-pressed'),'false');
     // 點擊後游標還在按鈕上時使用 hover 色，移開後才應回到關閉底色。
