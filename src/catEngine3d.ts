@@ -10,7 +10,7 @@ import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInpu
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
-import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,type IdleMotionId} from './idleMotion';
+import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph,type MotionGlyph} from './motionGlyph';
@@ -1615,7 +1615,7 @@ export class TapPetEngine3D {
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);return capture();
@@ -2099,9 +2099,9 @@ export class TapPetEngine3D {
       const tex=getMotionGlyphTexture(kind);if(mat.map!==tex){mat.map=tex;mat.needsUpdate=true;}
       mat.opacity=alpha;mat.rotation=-rotation;sprite.position.copy(pos);sprite.scale.setScalar(size);
     };
-    const prop=p.playTarget==='treat'?this.getFoodPoint(p.playY,new THREE.Vector3()):this.getPlayPoint(p.playX,p.playY,new THREE.Vector3());
-    if(p.playTarget==='treat'&&p.propGrip>.001){const center=this.paws.L.pos.clone().add(this.paws.R.pos).multiplyScalar(.5);center.y+=.055;center.z+=.045;prop.lerp(center,p.propGrip);}
-    const size=p.playTarget==='cup'?.42:p.playTarget==='fish'?.39:p.playTarget==='treat'?.27:.32;
+    const prop=isHeldProp(p.playTarget)?this.getFoodPoint(p.playY,new THREE.Vector3()):this.getPlayPoint(p.playX,p.playY,new THREE.Vector3());
+    if(isHeldProp(p.playTarget)&&p.propGrip>.001){const center=this.paws.L.pos.clone().add(this.paws.R.pos).multiplyScalar(.5);center.y+=.055;center.z+=.045;prop.lerp(center,p.propGrip);}
+    const size=p.playTarget==='note'?.57:p.playTarget==='gift'?.42:p.playTarget==='water'||p.playTarget==='coffee'?.39:p.playTarget==='cup'?.42:p.playTarget==='fish'?.39:p.playTarget==='treat'?.27:.32;
     draw(0,p.playTarget,p.playAlpha,prop,size*p.propScale,p.propRotation);
     draw(1,p.glyph,p.glyphAlpha,h.clone().add(new THREE.Vector3(.68,.45,.12)),.32);
     draw(2,k.glyph,k.alpha,h.clone().add(new THREE.Vector3(-.65,.40-k.offset*.009,.14)),.34);
@@ -2466,7 +2466,7 @@ export class TapPetEngine3D {
         if(pose.pawTarget==='face'){this.cattaFace.root.updateWorldMatrix(true,false);goal.set(pose.pawX*.68,-pose.pawY*.48,.61);this.cattaFace.root.localToWorld(goal);}
         else if(pose.pawTarget==='tail')goal.copy(this.tailCurve.points[this.tailCurve.points.length-1]);
         else if(pose.pawTarget==='play')this.getPlayPoint(pose.pawX,pose.pawY,goal);
-        else if(pose.pawTarget==='hold'){this.getFoodPoint(pose.playY,goal);goal.x+=paw.side*.10;goal.y-=.055;}
+        else if(pose.pawTarget==='hold'){this.getFoodPoint(pose.playY,goal);goal.x+=paw.side*(pose.playTarget==='note'?.19:pose.playTarget==='gift'?.14:.10);goal.y-=.055;}
         else this.attachLocal(goal.set(.33,.68,.72),goal);
         goal.lerp(tuckHome,1-reach);paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }

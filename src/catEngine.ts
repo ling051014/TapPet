@@ -15,7 +15,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
-import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,type IdleMotionPose,type IdleMotionId} from './idleMotion';
+import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionPose,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph} from './motionGlyph';
@@ -672,7 +672,7 @@ export class TapPetEngine {
         frames=preparePlayPreview(this.idleMotion,state);break;
       case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
       case 'stretch':case 'lick':case 'yawn':
-      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':
+      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':
         this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
       default: {
         const unhandled: never = state;
@@ -1861,7 +1861,7 @@ export class TapPetEngine {
         if(p.pawTarget==='face'){const q=this.projectHeadSurface(this.faceTurnX*.72+p.pawX*42,p.pawY*52,12),a=this.headTilt;x=head.x+q.x*Math.cos(a)-q.y*Math.sin(a);y=head.y+q.x*Math.sin(a)+q.y*Math.cos(a);}
         else if(p.pawTarget==='tail'){x=tail.endX;y=tail.endY;}
         else if(p.pawTarget==='play'){const target=this.getPlayPoint(p.pawX,p.pawY);x=target.x;y=target.y;}
-        else if(p.pawTarget==='hold'){const target=this.getFoodPoint(p.playY);x=target.x+sign*11;y=target.y+6;}
+        else if(p.pawTarget==='hold'){const target=this.getFoodPoint(p.playY),half=p.playTarget==='note'?20:p.playTarget==='gift'?14:11;x=target.x+sign*half;y=target.y+6;}
         paw.target={x:rest.x+(x-rest.x)*extra,y:rest.y+(y-rest.y)*extra};
       }else if(dance>.015){paw.target={x:rest.x+sign*7*dance,y:rest.y-25*dance};
       }else if(paw.side==='right'&&this.idlePose.lickReach>0){
@@ -1970,9 +1970,9 @@ export class TapPetEngine {
     if(this.privacyMode)return;
     const p=this.idlePose,k=this.keyReactionPose,h=this.spinePoint(.24,0);
     if(p.playTarget&&p.playAlpha>.001){
-      const q=p.playTarget==='treat'?this.getFoodPoint(p.playY):this.getPlayPoint(p.playX,p.playY);
-      if(p.playTarget==='treat'&&p.propGrip>.001){q.x+=(.5*(this.leftPaw.pos.x+this.rightPaw.pos.x)-q.x)*p.propGrip;q.y+=(.5*(this.leftPaw.pos.y+this.rightPaw.pos.y)-6-q.y)*p.propGrip;}
-      const size=p.playTarget==='cup'?35:p.playTarget==='fish'?33:p.playTarget==='treat'?24:28;
+      const q=isHeldProp(p.playTarget)?this.getFoodPoint(p.playY):this.getPlayPoint(p.playX,p.playY);
+      if(isHeldProp(p.playTarget)&&p.propGrip>.001){q.x+=(.5*(this.leftPaw.pos.x+this.rightPaw.pos.x)-q.x)*p.propGrip;q.y+=(.5*(this.leftPaw.pos.y+this.rightPaw.pos.y)-6-q.y)*p.propGrip;}
+      const size=p.playTarget==='note'?50:p.playTarget==='gift'?36:p.playTarget==='water'||p.playTarget==='coffee'?33:p.playTarget==='cup'?35:p.playTarget==='fish'?33:p.playTarget==='treat'?24:28;
       drawMotionGlyph(ctx,p.playTarget,q.x,q.y,size*p.propScale,p.playAlpha,p.propRotation);
     }
     if(p.glyph)drawMotionGlyph(ctx,p.glyph,h.x+58,h.y-48,27,p.glyphAlpha);

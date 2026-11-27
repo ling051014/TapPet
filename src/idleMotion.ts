@@ -35,12 +35,17 @@ export const IDLE_MOTIONS = [
   {id:'object-push',name:'推倒杯子',detail:'偷瞄、試探、推落虛擬杯子',duration:4.6,frames:164},
   {id:'caught',name:'搗蛋被發現',detail:'停住動作、收回前爪',duration:1.4,frames:39},
   {id:'innocent',name:'裝無辜',detail:'側眼、微笑後恢復自然待機',duration:1.6,frames:48},
+  {id:'gift',name:'贈送禮物（手動）',detail:'雙爪捧起蝴蝶結禮物、開心展示再放下',duration:3.8,frames:126},
+  {id:'pet-note',name:'留言（手動）',detail:'舉起寫著「辛苦了」的虛擬便條，溫柔側頭',duration:3.6,frames:118},
+  {id:'water-reminder',name:'喝水提醒（手動）',detail:'捧起水杯，抬頭提醒後收回',duration:3.7,frames:120},
+  {id:'coffee',name:'端咖啡（手動）',detail:'雙爪捧起冒著蒸氣的咖啡，展示後放下',duration:4,frames:138},
 ] as const;
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
 type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
 export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null;
-export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|null;
-export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'return'|null;
+export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|'gift'|'note'|'water'|'coffee'|null;
+export function isHeldProp(kind:PlayTarget):boolean{return kind==='treat'||kind==='gift'||kind==='note'||kind==='water'||kind==='coffee';}
+export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'gift'|'pet-note'|'water-reminder'|'coffee'|'return'|null;
 export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
@@ -64,7 +69,7 @@ const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
-const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent']);
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee']);
 const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
@@ -204,6 +209,24 @@ export class IdleMotionController {
         break;}
       case 'caught':p.propPhase='caught';p.headRoll=-.13*env;p.headPitch=-.14*env;p.gazeX=-.7;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env*.72;p.tuck=.55*env;break;
       case 'innocent':p.propPhase='innocent';p.headYaw=-.20*env;p.gazeX=-.85;p.gazeWeight=env;p.smile=.65*env;p.blink=.38*env;break;
+      case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':{
+        // 手動陪伴：伸爪接物、捧起展示、降下並收爪，共用 clip 計時。
+        const hold=smooth(.12,.27,u)*(1-smooth(.73,.91,u))*release;
+        const show=smooth(.25,.43,u)*(1-smooth(.68,.85,u));
+        const finish=smooth(.56,.68,u)*(1-smooth(.78,.98,u))*release;
+        p.propPhase=u<.84?c.id:'return';
+        p.playTarget=c.id==='gift'?'gift':c.id==='pet-note'?'note':c.id==='water-reminder'?'water':'coffee';
+        p.playY=-.77+(c.id==='pet-note'?.50:c.id==='gift'?.32:.39)*show;
+        p.playAlpha=smooth(.08,.24,u)*(1-smooth(.83,.99,u))*release;
+        p.pawTarget='hold';p.pawReach=hold;p.leftPawReach=hold;p.propGrip=.78*hold;
+        p.headPitch=(.14*(1-show)-.06*show)*env;p.gazeWeight=env;p.gazeY=.52*(1-show);
+        p.headRoll=(c.id==='pet-note'?.15:c.id==='water-reminder'?.07:.04)*c.side*env;
+        p.smile=(c.id==='gift'?.8:.45)*show*release;p.blink=.20*show*release;
+        p.blush=c.id==='gift'?.5*finish:0;p.tailSway=(c.id==='gift'?1.35:.35)*env;
+        if(c.id==='gift'){p.glyph='heart';p.glyphAlpha=.8*finish;p.lift=.13*finish;}
+        else if(c.id==='water-reminder'){p.headPitch-=.13*Math.sin(t*7)*finish;p.glyph='heart';p.glyphAlpha=.5*finish;}
+        else if(c.id==='coffee'){p.purr=.35*finish;}
+        break;}
       case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':{
         const q=smooth(.35,1.2,t),aim=smooth(1.1,1.8,t)*(1-smooth(2.55,3.15,t));
         const wiggle=smooth(1.8,2.05,t)*(1-smooth(2.4,2.65,t));

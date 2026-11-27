@@ -7,7 +7,7 @@ const {HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,L
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
-assert.equal(ids.length,100);
+assert.equal(ids.length,104);
 const advance=(m,n,blocked=false)=>{for(let i=0;i<n;i++)m.step(1/60,blocked);};
 for(const def of IDLE_MOTIONS){
   assert(ids.includes(def.id));
@@ -114,7 +114,7 @@ for(const def of PROP_PREVIEWS){const a=new IdleMotionController(()=>.5),b=new I
 const food=new IdleMotionController(()=>.5);food.requestAction('feed-eat');advance(food,30);assert.equal(food.sample().id,'feed-eat');const seen=new Set();for(let i=0;i<330;i++){food.step(1/60,false);const p=food.sample();seen.add(p.propPhase);if(p.propPhase==='feed-hold')assert(Math.abs(p.pawReach-p.leftPawReach)<1e-9);}for(const phase of ['feed-offer','feed-hold','feed-eat','feed-burp'])assert(seen.has(phase));food.requestAction('feed-eat');advance(food,40);assert.equal(food.sample().id,'feed-full');
 const trouble=new IdleMotionController(()=>.5);trouble.play('object-push');advance(trouble,140);trouble.interrupt();advance(trouble,30,true);advance(trouble,40);assert.equal(trouble.sample().id,'caught');advance(trouble,120);assert.equal(trouble.sample().id,'innocent');trouble.interrupt(true);assert.equal(trouble.sample().playAlpha,0);
 const awakeMusic=new LifeMotionController();awakeMusic.setSleepDelay(10);advanceLife(awakeMusic,2400,{...gate,keepAwake:true});assert.equal(awakeMusic.sample().phase,'awake');
-console.log('100 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
+console.log('104 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
 
 const tracker=new HeldInputTracker();
 tracker.keyDown(65);tracker.keyDown(65);tracker.keyDown(13);tracker.mouseDown('left');tracker.mouseDown('right');
@@ -149,3 +149,16 @@ const gentle=new LifeMotionController(()=>.5);advanceLife(gentle,prepareLifePrev
 const slam=new LifeMotionController(()=>.5);advanceLife(slam,prepareLifePreview(slam,'thump-fx'));assert(slam.sample().impact>.1);
 slam.step(1/60,{...gate,privacy:true});assert.equal(slam.sample().impact,0);
 console.log('共用自然眨眼、熟睡驚醒及捶桌衝擊回歸通過');
+
+for(const [id,target] of [['gift','gift'],['pet-note','note'],['water-reminder','water'],['coffee','coffee']]){
+  const a=new IdleMotionController(()=>.5),b=new IdleMotionController(()=>.5);
+  a.requestAction(id);b.requestAction(id);advance(a,140);advance(b,140);
+  const pose=a.sample();assert.equal(pose.id,id);assert.equal(pose.playTarget,target);
+  assert(pose.playAlpha>.8&&pose.propGrip>.6&&pose.pawReach>.8&&pose.leftPawReach===pose.pawReach);
+  assert.deepEqual(pose,b.sample());a.preserveDuring(()=>a.interrupt(true));assert.deepEqual(a.sample(),pose);
+  a.interrupt();advance(a,18,true);assert.equal(a.sample().playTarget,null);
+  b.interrupt(true);assert.equal(b.sample().playAlpha,0);
+  const ordinary=new IdleMotionController(()=>.999);
+  for(let i=0;i<3600;i++){ordinary.step(1/60,false);assert.notEqual(ordinary.sample().id,id,'手動陪伴不得隨機觸發');}
+}
+console.log('禮物、便條、飲水與咖啡的共用持物／中斷／模式切換及手動限定通過');

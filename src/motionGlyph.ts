@@ -1,5 +1,5 @@
 /** 兩種渲染器共用的小道具與粒子繪圖；所有素材皆為程序化形狀。 */
-export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump';
+export type MotionGlyph='firefly'|'light'|'fish'|'mouse'|'spider'|'question'|'heart'|'sneeze'|'star'|'sweat'|'save'|'copy'|'paste'|'camera'|'treat'|'cup'|'crumb'|'burp'|'thump'|'gift'|'note'|'water'|'coffee';
 export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:number,y:number,size:number,alpha=1,rotation=0):void{
   if(alpha<=.001||size<=0)return;
   ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size/32,size/32);ctx.globalAlpha*=Math.max(0,Math.min(1,alpha));ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.7;
@@ -25,6 +25,22 @@ export function drawMotionGlyph(ctx:CanvasRenderingContext2D,kind:MotionGlyph,x:
   }else if(kind==='treat'){
     ellipse(-1,0,9,4.2,'#d7aa75');ctx.fillStyle='#b68151';ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(13,-5);ctx.lineTo(13,5);ctx.closePath();ctx.fill();
     line(-5,-2,4,2,'#b98c61');ellipse(-6,-.5,1.15,1.15,'#715442');
+  }else if(kind==='gift'){
+    box(-12,-7,24,20,'#d8c5f3');box(-14,-10,28,5,'#eae0fa');
+    ctx.fillStyle='#e89bae';ctx.fillRect(-2.3,-10,4.6,23);ctx.fillRect(-12,1,24,3.8);
+    ctx.strokeStyle='#b76a84';ctx.beginPath();ctx.moveTo(0,-9);ctx.bezierCurveTo(-15,-21,-17,-7,0,-9);ctx.bezierCurveTo(17,-7,15,-21,0,-9);ctx.stroke();ellipse(0,-10,3,2,'#e89bae');
+  }else if(kind==='note'){
+    ctx.fillStyle='#fff6d9';ctx.strokeStyle='#bca878';ctx.beginPath();ctx.roundRect(-14,-11,28,22,3);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#856f4d';ctx.font='600 8.5px "Noto Sans TC","Microsoft JhengHei",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('辛苦了',0,-1);
+    ctx.fillStyle='#dc95a6';ctx.beginPath();ctx.moveTo(0,8);ctx.bezierCurveTo(-7,3,-2,1,0,4);ctx.bezierCurveTo(2,1,7,3,0,8);ctx.fill();
+  }else if(kind==='water'){
+    ctx.fillStyle='#d9f2f8';ctx.strokeStyle='#719baa';ctx.beginPath();ctx.moveTo(-10,-12);ctx.lineTo(10,-12);ctx.lineTo(7,12);ctx.quadraticCurveTo(0,15,-7,12);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#85cddd';ctx.beginPath();ctx.moveTo(-8,-2);ctx.quadraticCurveTo(0,1,8,-2);ctx.lineTo(6,11);ctx.quadraticCurveTo(0,13,-6,11);ctx.closePath();ctx.fill();ellipse(0,-12,10,2.8,'#b6e2ed');line(-6,-8,-5,6,'#fff');
+  }else if(kind==='coffee'){
+    ctx.fillStyle='#f3e4d2';ctx.strokeStyle='#947d72';ctx.beginPath();ctx.roundRect(-11,-4,21,17,4);ctx.fill();ctx.stroke();
+    ellipse(-.5,-4,10.5,3.4,'#a87d5a');ellipse(-.5,-4,7,2,'#d5ad83');
+    ctx.strokeStyle='#947d72';ctx.beginPath();ctx.moveTo(10,0);ctx.bezierCurveTo(19,-2,19,10,9,10);ctx.stroke();
+    ctx.strokeStyle='#b7adad';ctx.lineWidth=1.4;for(const x of [-4,3]){ctx.beginPath();ctx.moveTo(x,-8);ctx.bezierCurveTo(x-4,-11,x+4,-13,x,-17);ctx.stroke();}
   }else if(kind==='cup'){
     ctx.fillStyle='#d9d5ee';ctx.strokeStyle='#67647b';ctx.beginPath();ctx.moveTo(-11,-10);ctx.lineTo(10,-10);ctx.lineTo(7,11);ctx.quadraticCurveTo(-1,14,-8,11);ctx.closePath();ctx.fill();ctx.stroke();
     ellipse(-.5,-10,10.5,3.8,'#aaa2c9');ellipse(-.5,-9.6,8.1,2.4,'#786985');
