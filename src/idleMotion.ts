@@ -111,8 +111,8 @@ export class IdleMotionController {
   }
   // 同步的渲染器重建可能呼叫 wake/clear；只保護這段設定操作，不能跨 async 或隱私閘門。
   preserveDuring<T>(operation:()=>T):T{
-    const saved=this.clip?{...this.clip}:null,delay=this.cooldown,auto=this.autonomous,quiet=this.quiet,pending=this.pending?{...this.pending}:null,previousSocial=this.previousSocial,previousLife=this.previousLife;
-    try{return operation();}finally{this.clip=saved;this.cooldown=delay;this.autonomous=auto;this.quiet=quiet;this.pending=pending;this.previousSocial=previousSocial;this.previousLife=previousLife;}
+    const saved=this.clip?{...this.clip}:null,delay=this.cooldown,auto=this.autonomous,quiet=this.quiet,pending=this.pending?{...this.pending}:null,previousSocial=this.previousSocial,previousLife=this.previousLife,feedCooldown=this.feedCooldown;
+    try{return operation();}finally{this.clip=saved;this.cooldown=delay;this.autonomous=auto;this.quiet=quiet;this.pending=pending;this.previousSocial=previousSocial;this.previousLife=previousLife;this.feedCooldown=feedCooldown;}
   }
   step(dt:number,blocked:boolean):Readonly<IdleMotionPose>{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));

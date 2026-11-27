@@ -21,6 +21,8 @@ export class KeyReactionController {
   private clip:{id:KeyReactionId;t:number}|null=null;
   reset():void{this.clearHeld();this.clip=null;}
   clearHeld():void{this.held.clear();this.backspaces=[];}
+  /** 同步重建 renderer 時保留真正仍按住的修飾鍵及既有反應，不重播快捷鍵。 */
+  preserveHeldDuring<T>(operation:()=>T):T{const held=new Set(this.held),stamps=[...this.backspaces];try{return operation();}finally{this.held=held;this.backspaces=stamps;}}
   get active(){return this.clip!==null;}
   keyDown(vk:number,repeat:boolean):void{
     if(repeat||this.held.has(vk))return;

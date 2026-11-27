@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
@@ -115,3 +115,13 @@ const food=new IdleMotionController(()=>.5);food.requestAction('feed-eat');advan
 const trouble=new IdleMotionController(()=>.5);trouble.play('object-push');advance(trouble,140);trouble.interrupt();advance(trouble,30,true);advance(trouble,40);assert.equal(trouble.sample().id,'caught');advance(trouble,120);assert.equal(trouble.sample().id,'innocent');trouble.interrupt(true);assert.equal(trouble.sample().playAlpha,0);
 const awakeMusic=new LifeMotionController();awakeMusic.setSleepDelay(10);advanceLife(awakeMusic,2400,{...gate,keepAwake:true});assert.equal(awakeMusic.sample().phase,'awake');
 console.log('89 個唯一預覽 ID、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
+
+const tracker=new HeldInputTracker();
+tracker.keyDown(65);tracker.keyDown(65);tracker.keyDown(13);tracker.mouseDown('left');tracker.mouseDown('right');
+assert.deepEqual(tracker.snapshot(),{keys:[65,13],buttons:['left','right']});
+tracker.keyUp(65);tracker.mouseUp('left');assert.deepEqual(tracker.snapshot(),{keys:[13],buttons:['right']});
+tracker.setPrivacy(true);tracker.keyDown(66);tracker.mouseDown('left');assert.deepEqual(tracker.snapshot(),{keys:[],buttons:[]});
+tracker.setPrivacy(false);assert.deepEqual(tracker.snapshot(),{keys:[],buttons:[]});
+const shortcut=new KeyReactionController();shortcut.keyDown(0x11,false);
+shortcut.preserveHeldDuring(()=>shortcut.clearHeld());shortcut.keyDown(0x53,false);assert.equal(shortcut.sample().id,'shortcut-save');
+console.log('目前按鍵快照、防窺清空及修飾鍵保留測試通過');

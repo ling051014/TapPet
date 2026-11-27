@@ -968,6 +968,25 @@ export class TapPetEngine {
     }
   }
 
+  /** 恢復目前按壓，不重送 keyDown、氣泡、音效、情緒或快捷鍵。 */
+  public restoreHeldInputs(keys:readonly number[],buttons:readonly string[]):void {
+    if(this.privacyMode)return;
+    const now=performance.now();
+    this.bubbles.length=0;
+    for(const vk of keys){
+      const spec=resolveKeyByVk(vk,this.keyboardLayout);if(!spec)continue;
+      const point=this.getKeyWorldCenter(spec);
+      this.interaction.keyDown(vk,spec,now,point.x/this.logicalW,point.y/this.logicalH);
+      const anim=this.keyAnims.get(spec.id);if(anim){anim.pressed=true;anim.pressAmount=1;anim.lastHitAt=now;}
+      if(isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation))this.tailHeld.set(vk,spec);
+    }
+    this.lastAnyKeyAt=keys.length?now:-10000;
+    this.lastMouseMoveAt=buttons.length?now:-10000;
+    this.mouseLeftDown=buttons.includes('left');this.mouseRightDown=buttons.includes('right');this.mouseMiddleDown=buttons.includes('middle');
+    if(buttons.length){this.leftPaw.mode='mouse';this.leftPaw.lastActiveAt=now;}
+    this.wakeRender();
+  }
+
   /** 網頁預覽失去焦點時，清除未收到放開事件的暫存按鍵。 */
   public clearHeldInputs(): void {
     this.idleMotion.interrupt();
@@ -988,7 +1007,7 @@ export class TapPetEngine {
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
     const anim = this.keyAnims.get(spec.id);
-    if (anim) anim.pressed = false;
+    if (anim && !this.interaction.hasHeldSpec(spec.id)) anim.pressed = false;
   }
 
   public onGlobalMouseMove(nx: number, ny: number): void {

@@ -2,7 +2,8 @@ import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {clampRenderScale} from './renderFrame';
 import { TapPetEngine, type KeyboardOrientation } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
-import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
+import {resolveKeyByVk,type KeyboardLayoutId,type BubbleInputMode} from './keyboardLayout';
+import {HeldInputTracker} from './heldInputTracker';
 import type { TapPetEngine3D, CollarColorId } from './catEngine3d';
 import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
@@ -18,6 +19,7 @@ export type RenderMode = '2d' | '3d';
 export class RendererHost {
   readonly original: TapPetEngine;
   private readonly idleMotion=new IdleMotionController();
+  private readonly heldInputs=new HeldInputTracker();
   private readonly lifeMotion=new LifeMotionController();
   private readonly socialMotion=new SocialMotionController();
   private readonly keyReaction=new KeyReactionController();
@@ -110,7 +112,7 @@ export class RendererHost {
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
         const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
-        const engine=this._privacy?create():this.idleMotion.preserveDuring(create);
+        const engine=this._privacy?create():this.idleMotion.preserveDuring(()=>this.keyReaction.preserveHeldDuring(create));
         this.surface = surface;
         this.three = engine;
         surface.addEventListener('webglcontextlost', event => {
@@ -134,7 +136,7 @@ export class RendererHost {
         const engine = await this.load();
         if (version !== this.generation) {if(this.desired==='2d')this.schedule3DRelease();return this.active;}
         const configure=()=>{
-        this.clearHeldInputs();
+        this.clearRendererInputs();
         this.original.stop();
         engine.setCatSkin(this.skin);
         engine.setKeyboardConfig(this.layout,this.orientation);
@@ -151,7 +153,8 @@ export class RendererHost {
         engine.setPrivacyMode(this._privacy);
         engine.resize();
         };
-        if(this._privacy)configure();else this.idleMotion.preserveDuring(configure);
+        if(this._privacy)configure();else this.idleMotion.preserveDuring(()=>this.keyReaction.preserveHeldDuring(configure));
+        if(!this._privacy){const held=this.heldInputs.snapshot();engine.restoreHeldInputs(held.keys,held.buttons);}
         engine.syncLifePose();engine.syncSocialPose();engine.syncMotionPose();
         this.active = '3d';
         this.canvas.style.opacity = '0';
@@ -166,7 +169,7 @@ export class RendererHost {
       }
     }
     const configure2D=()=>{
-    this.clearHeldInputs();
+    this.clearRendererInputs();
     this.three?.stop();
     if (this.surface) this.surface.style.visibility = 'hidden';
     this.canvas.style.opacity = '';
@@ -175,7 +178,8 @@ export class RendererHost {
     catAudio.setPurrIntensity(0);
     this.original.setPrivacyMode(this._privacy);
     };
-    if(this._privacy)configure2D();else this.idleMotion.preserveDuring(configure2D);
+    if(this._privacy)configure2D();else this.idleMotion.preserveDuring(()=>this.keyReaction.preserveHeldDuring(configure2D));
+    if(!this._privacy){const held=this.heldInputs.snapshot();this.original.restoreHeldInputs(held.keys,held.buttons);}
     this.original.syncLifePose();this.original.syncSocialPose();this.original.syncMotionPose();
     if (this.running) this.original.start();
     this.schedule3DRelease();
@@ -188,7 +192,9 @@ export class RendererHost {
   }
   setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.original.setKeyboardColors(this.keyboardColors);this.three?.setKeyboardColors(this.keyboardColors);}
   setKeyboardConfig(layout:KeyboardLayoutId,orientation:KeyboardOrientation):void {
-    this.layout=layout==='108'?'108':'laptop'; this.orientation=orientation;
+    const nextLayout=layout==='108'?'108':'laptop';
+    if(nextLayout!==this.layout||orientation!==this.orientation)this.clearHeldInputs();
+    this.layout=nextLayout; this.orientation=orientation;
     this.original.setKeyboardConfig(this.layout,orientation);
     this.three?.setKeyboardConfig(this.layout,orientation);
   }
@@ -200,12 +206,18 @@ export class RendererHost {
   setHeadphones(active:boolean):void {this.headphones=active;this.current.setHeadphones(active);}
   setMusicMode(mode:MusicMode):void{this.current.setMusicMode(mode);}
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
-    this.tailMode=mode;this.tailIds=[...ids];this.original.setTailKeyConfig(mode,ids);this.three?.setTailKeyConfig(mode,ids);
+    const normalized=[...new Set(ids.map(id=>String(id).trim().toLowerCase()).filter(Boolean))];
+    if(mode!==this.tailMode||normalized.length!==this.tailIds.length||normalized.some(id=>!this.tailIds.includes(id)))this.clearHeldInputs();
+    this.tailMode=mode;this.tailIds=normalized;this.original.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
   }
-  setPrivacyMode(active:boolean):void { this._privacy=active;if(active)this.socialMotion.reset();this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
-  clearHeldInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
-  onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void { this.socialMotion.cancelTap();this.current.onKeyDown(vk,repeat,imeZhuyin); }
-  onKeyUp(vk:number):void {this.current.onKeyUp(vk);}
+  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
+  private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
+  clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
+  onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {
+    if(!this._privacy&&resolveKeyByVk(vk,this.layout))this.heldInputs.keyDown(vk);
+    this.socialMotion.cancelTap();this.current.onKeyDown(vk,repeat,imeZhuyin);
+  }
+  onKeyUp(vk:number):void {this.heldInputs.keyUp(vk);this.current.onKeyUp(vk);}
   onGlobalMouseMove(x:number,y:number):void {this.socialMotion.rawMove(x,y);this.current.onGlobalMouseMove(x,y);}
   onWindowCursor(x:number,y:number,over:boolean,allowTouch=true):void {
     const allowed=allowTouch&&!this._privacy&&this.current.canSocialReact();
@@ -216,8 +228,8 @@ export class RendererHost {
   /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
   onLocalPetTap():void {this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
   cancelPetTap():void {this.socialMotion.finishPointer();}
-  onMouseDown(button:string):void {if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
-  onMouseUp(button:string,allowPetTap=true):void {this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
+  onMouseDown(button:string):void {this.heldInputs.mouseDown(button);if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
+  onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
   onMouseWheel():void {this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
 }

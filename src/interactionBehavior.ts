@@ -66,6 +66,7 @@ export class InteractionBehavior {
   }
 
   hasHeldKey(vk:number):boolean{return this.held.has(vk);}
+  hasHeldSpec(id:string):boolean{return [...this.held.values()].some(k=>k.spec.id===id);}
 
   keyUp(vk: number): void {
     this.held.delete(vk);

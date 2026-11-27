@@ -33,6 +33,17 @@ try{
    host.onKeyUp(65);host.setPrivacyMode(true);
    if(host.getIdleMotionPose().id!==null)throw Error('防窺未立即取消自主動作');
    host.setPrivacyMode(false);await host.setRenderMode('3d');
+   // 實際按住雙鍵與雙滑鼠鍵切換；不得重複計數或遺留卡鍵。
+   host.onKeyDown(65,false,false);host.onKeyDown(76,false,false);host.onMouseDown('left');host.onMouseDown('right');
+   const cpsBefore=host.getLifePose().cps;
+   await host.setRenderMode('2d');
+   if(two.interaction.snapshot().pressedKeys!==2||!two.mouseLeftDown||!two.mouseRightDown||host.getLifePose().cps!==cpsBefore)throw Error('切到 2.5D 遺失按壓或重複計數');
+   await host.setRenderMode('3d');
+   if(three.keyHeld.size!==2||!three.leftMouseDown||!three.rightMouseDown||host.getLifePose().cps!==cpsBefore)throw Error('切到 3D 遺失按壓或重複計數');
+   host.onKeyUp(65);host.onMouseUp('left');await host.setRenderMode('2d');
+   if(two.interaction.snapshot().pressedKeys!==1||two.mouseLeftDown||!two.mouseRightDown)throw Error('放開單鍵未反映到下一個 renderer');
+   host.setPrivacyMode(true);host.setPrivacyMode(false);await host.setRenderMode('3d');
+   if(three.keyHeld.size||three.leftMouseDown||three.rightMouseDown)throw Error('防窺後重播舊按壓');
    // 深睡及喚醒時切換，不能重新計算等待時間或重放起床氣。
    host.lifeMotion.seekIdleForPreview(5);
    for(let i=0;i<600;i++)three.update(1/60,i===599);

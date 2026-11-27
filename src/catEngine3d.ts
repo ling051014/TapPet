@@ -1659,6 +1659,23 @@ export class TapPetEngine3D {
     this.sleepDelay = seconds;
     this.behavior.setSleepDelay(seconds);this.lifeMotion.setSleepDelay(seconds);
   }
+  /** 直接重建鍵帽及肢體分工；不得觸發第二次真實鍵盤反應。 */
+  public restoreHeldInputs(keys:readonly number[],buttons:readonly string[]):void{
+    if(this.privacyMode)return;
+    this.leftMouseDown=buttons.includes('left');this.rightMouseDown=buttons.includes('right');this.middleMouseDown=buttons.includes('middle');
+    this.lastMouse=buttons.length?this.elapsed:-100;
+    this.lastKey=keys.length?this.elapsed:-100;
+    for(const vk of keys){
+      const k=this.desk.resolveKey(vk);if(!k)continue;
+      this.keyHeld.set(vk,k.spec.id);this.desk.setKeyDown(k.spec.id,true);
+      if(isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation()))this.tailHeld.set(vk,k.spec.id);
+      else this.behavior.keyDown(vk,k.spec,this.elapsed*1000,clamp(k.x/3+.5,0,1),.8);
+    }
+    const tail=[...this.tailHeld.values()].pop();
+    if(tail){this.tailTap.keyId=tail;this.tailTap.from=this.tailTap.reach;this.tailTap.t0=this.elapsed;this.tailTap.dur=.135;this.tailTap.down=true;this.tailTap.landAt=this.elapsed;}
+    this.syncKeyAssignments();this.refreshRenderPacing();
+  }
+
   public clearHeldInputs(): void {
     this.idleMotion.interrupt();this.keyReaction.clearHeld();
     this.behavior.reset();
