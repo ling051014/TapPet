@@ -182,6 +182,7 @@ assert.equal(session.step(.1,safe,65001),'focus-complete');assert.equal(session.
 session.set({mode:'companion',minutes:1,startedAt:0});
 for(let i=0;i<310;i++)session.step(.2,{...safe,available:false,privacy:true},0);
 assert.equal(session.step(.2,safe,0),null);
+for(let i=0;i<400;i++)assert.equal(session.step(.2,{...safe,idleSeconds:i*.2},i*200),null,'無實際活動時不應開始工作計時');
 session.step(.1,{...safe,cps:7,available:false},0);
 assert.equal(session.step(.1,safe,0),'typing-record');
 for(let i=0;i<3;i++){session.step(.1,{...safe,social:'happy',available:false},0);session.step(.1,safe,0);}
