@@ -119,6 +119,8 @@ pub struct AppSettings {
     pub cat_breed: String,
     #[serde(default = "default_mcp_enabled")]
     pub mcp_enabled: bool,
+    #[serde(default)]
+    pub ai_activity_enabled: bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_port: u16,
     #[serde(default = "default_keyboard_layout")]
@@ -191,7 +193,7 @@ impl Default for AppSettings {
             sound_enabled: true,
             autostart: false,
             cat_breed: default_cat_breed(),
-            mcp_enabled: default_mcp_enabled(),
+            mcp_enabled: default_mcp_enabled(), ai_activity_enabled:false,
             mcp_port: default_mcp_port(),
             keyboard_layout: default_keyboard_layout(),
             keyboard_orientation: default_keyboard_orientation(),

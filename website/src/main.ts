@@ -323,6 +323,7 @@ function initPlayground(): void {
   };
   const startAutoDemo = () => {
     if(engine.privacyMode)return;
+    engine.setAiEnabled(false);
     if(engine.getCompanionMode()!=='off'){
       engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
       const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
@@ -366,6 +367,19 @@ function initPlayground(): void {
       if(status)status.textContent=command.mode==='off'?'已結束陪伴計時。':command.mode==='focus'?'已開始 '+command.minutes+' 分鐘專注；到期後於可用狀態慶祝。':'陪伴已啟動；每累計 '+command.minutes+' 分鐘活動提醒休息。';
     });
   }
+  document.getElementById('btn-ai-demo')?.addEventListener('click',()=>{
+    const state=(document.getElementById('web-ai-demo-state') as HTMLSelectElement).value;
+    runManual(()=>{
+      engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}
+      engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
+      engine.setAiEnabled(false);engine.setAiEnabled(state!=='off');if(state==='off')return;
+      if(state==='multi'){engine.reportAi({sessionId:'demo-1',state:'working'});engine.reportAi({sessionId:'demo-2',state:'working'});}
+      else{
+        if(['done','error','interrupted'].includes(state))engine.reportAi({sessionId:'demo-1',state:'working'});
+        engine.reportAi({sessionId:'demo-1',state});
+      }
+    });
+  });
   for(const {webButton:button,id} of MANUAL_PET_ACTIONS){
     document.getElementById(button)?.addEventListener('click',()=>{
       runManual(()=>{engine.setMusicMode('off');if(musicSelect){musicSelect.value='off';syncStyledSelect(musicSelect);}engine.playIdleAction(id);});

@@ -562,3 +562,5 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .companion-duration:focus{border-color:var(--accent)}
 .companion-session-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-width:0}
 .companion-session-buttons .chip-btn{min-width:0;width:100%;min-height:34px;padding:6px 4px;white-space:normal;overflow-wrap:anywhere}
+
+.ai-demo-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}.ai-demo-row .control-select{width:100%}.ai-demo-row .chip-btn{min-height:36px}

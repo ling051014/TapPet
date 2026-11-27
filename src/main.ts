@@ -29,6 +29,7 @@ interface AppSettings {
   autostart: boolean;
   catBreed: string;
   mcpEnabled: boolean;
+  aiActivityEnabled: boolean;
   mcpPort: number;
   keyboardLayout: KeyboardLayoutId;
   keyboardOrientation: KeyboardOrientation;
@@ -116,7 +117,7 @@ let settings: AppSettings = {
   soundEnabled: true,
   autostart: false,
   catBreed: 'black',
-  mcpEnabled: true,
+  mcpEnabled: true, aiActivityEnabled:false,
   mcpPort: 27420,
   keyboardLayout: 'laptop',
   keyboardOrientation: 'cat',
@@ -214,6 +215,7 @@ function syncMenuUI(): void {
   setCheck('chk-top', settings.alwaysOnTop);
   setCheck('chk-autostart', settings.autostart);
   setCheck('chk-mcp', settings.mcpEnabled);
+  setCheck('chk-ai-activity',Boolean(settings.aiActivityEnabled));
   setCheck('chk-obs',settings.obsEnabled);
   void invoke<{id:string;label:string}[]>('list_displays').then(displays=>{
     const el=document.getElementById('display-pin') as HTMLSelectElement|null;if(!el)return;
@@ -264,6 +266,7 @@ function syncMenuUI(): void {
   catAudio.setEnabled(settings.soundEnabled);
   engine?.setPerformanceMode(settings.performanceMode || 'auto');
   engine?.setGameActive(gameActive);
+  engine?.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));
   engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
   engine?.setCollar(settings.collarColor || 'none');
   engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
@@ -662,6 +665,7 @@ async function bootstrap(): Promise<void> {
   if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
+  if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible)engine?.reportAi(ev.payload);});
   if(!isSettingsWindow)await listen<unknown>('tappet-companion-session',ev=>{
     const command=normalizeCompanionCommand(ev.payload);if(command)engine?.setCompanion(command);
   });
@@ -896,6 +900,8 @@ async function bootstrap(): Promise<void> {
       case 'copy-obs': {
         void (async()=>{const hint=document.getElementById('obs-hint');try{const url=await invoke<string>('get_obs_source_url');if(navigator.clipboard)await navigator.clipboard.writeText(url);else {const el=document.createElement('textarea');el.value=url;document.body.appendChild(el);el.select();document.execCommand('copy');el.remove();}if(hint)hint.textContent='✓ 已複製';}catch(e){if(hint)hint.textContent=String(e);}})();break;
       }
+      case 'toggle-ai-activity':
+        void applySettingsPatch({aiActivityEnabled:!settings.aiActivityEnabled});break;
       case 'toggle-mcp':
         void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
         break;

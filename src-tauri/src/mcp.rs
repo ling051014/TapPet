@@ -133,6 +133,11 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "report_ai_state",
+            "description": "Optional local desktop animation event. Only opaque session ID and state; no prompts, commands, filenames or text. Requires running HTTP MCP and user opt-in. Repeat active state every 60 seconds; send done/error/interrupted at completion.",
+            "inputSchema":{"type":"object","properties":{"sessionId":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"},"state":{"type":"string","enum":["working","command","waiting","done","error","interrupted"]}},"required":["sessionId","state"],"additionalProperties":false}
+        },
+        {
             "name": "get_settings",
             "description": "Read current TapPet desktop pet settings (active cat, scale, bubbles, petting purr sound, always-on-top, click-through lock, MCP status).",
             "inputSchema": {
@@ -310,7 +315,20 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
     }
 }
 
+fn validate_ai_event(args:&Value)->Option<Value>{
+    let obj=args.as_object()?;
+    if obj.len()!=2{return None;}
+    let session=obj.get("sessionId")?.as_str()?;
+    let state=obj.get("state")?.as_str()?;
+    if session.is_empty()||session.len()>64||!session.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'||c==b'-'){return None;}
+    if !matches!(state,"working"|"command"|"waiting"|"done"|"error"|"interrupted"){return None;}
+    Some(json!({"sessionId":session,"state":state}))
+}
+
 pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
+    handle_jsonrpc_activity(req,on_change,None)
+}
+fn handle_jsonrpc_activity(req:&Value,on_change:&dyn Fn(),activity:Option<&dyn Fn(&Value)->Result<(),String>>)->Option<Value>{
     let id = req.get("id").cloned();
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -348,7 +366,13 @@ pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
         "tools/call" => {
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            Ok(execute_tool(tool_name, &args, on_change))
+            if tool_name=="report_ai_state"{
+                Ok(match (activity,validate_ai_event(&args)){
+                    (_,None)=>err_text("Invalid event: only sessionId and allowed state are accepted"),
+                    (None,_)=>err_text("AI status requires the running native-local HTTP MCP and user opt-in"),
+                    (Some(report),Some(event))=>match report(&event){Ok(())=>ok_text(json!({"dispatched":true})),Err(e)=>err_text(&e)}
+                })
+            }else{Ok(execute_tool(tool_name, &args, on_change))}
         }
         _ => Err((-32601, format!("Method not found: {}", method))),
     };
@@ -404,11 +428,12 @@ pub fn run_stdio_mcp() {
 }
 
 /// 傳輸方式 2：僅允許本機回環連線的輕量 Streamable HTTP MCP 端點（`http://127.0.0.1:<port>/mcp`）
-pub fn start_http_mcp_server<F>(port: u16, enabled: Arc<AtomicBool>, on_change: F)
+pub fn start_http_mcp_server<F,A>(port: u16, enabled: Arc<AtomicBool>, on_change: F,on_activity:A)
 where
     F: Fn() + Send + Sync + 'static,
+    A: Fn(&Value)->Result<(),String> + Send + Sync + 'static,
 {
-    let on_change = Arc::new(on_change);
+    let on_change = Arc::new(on_change);let on_activity=Arc::new(on_activity);
     std::thread::spawn(move || {
         let addr = format!("127.0.0.1:{}", port);
         let Ok(listener) = TcpListener::bind(&addr) else {
@@ -419,9 +444,9 @@ where
                 continue;
             };
             let flag = enabled.clone();
-            let notify = on_change.clone();
+            let notify = on_change.clone();let activity=on_activity.clone();
             std::thread::spawn(move || {
-                handle_http_conn(stream, &flag, &*notify);
+                handle_http_conn(stream, &flag, &*notify,&*activity);
             });
         }
     });
@@ -439,7 +464,7 @@ fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str,
     let _ = stream.flush();
 }
 
-fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn Fn()) {
+fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn Fn(),on_activity:&dyn Fn(&Value)->Result<(),String>) {
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
@@ -458,6 +483,7 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
     let path = parts[1];
 
     let mut content_length: usize = 0;
+    let mut browser_origin=false;
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).is_err() {
@@ -468,6 +494,7 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
             break;
         }
         if let Some((k, v)) = trimmed.split_once(':') {
+            if k.eq_ignore_ascii_case("origin")||k.eq_ignore_ascii_case("sec-fetch-site"){browser_origin=true;}
             if k.eq_ignore_ascii_case("content-length") {
                 content_length = v.trim().parse().unwrap_or(0);
             }
@@ -529,10 +556,11 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
             }
         };
 
+        let activity=if browser_origin{None}else{Some(on_activity)};
         if let Some(arr) = parsed.as_array() {
             let mut responses = Vec::new();
             for item in arr {
-                if let Some(resp) = handle_jsonrpc(item, on_change) {
+                if let Some(resp) = handle_jsonrpc_activity(item, on_change,activity) {
                     responses.push(resp);
                 }
             }
@@ -542,7 +570,7 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
                 let body = serde_json::to_string(&responses).unwrap_or_else(|_| "[]".to_string());
                 write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
             }
-        } else if let Some(resp) = handle_jsonrpc(&parsed, on_change) {
+        } else if let Some(resp) = handle_jsonrpc_activity(&parsed, on_change,activity) {
             let body = resp.to_string();
             write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
         } else {
@@ -557,4 +585,11 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
         "application/json; charset=utf-8",
         r#"{"error":"Not found. Use POST /mcp or GET /health"}"#,
     );
+}
+
+#[cfg(test)]
+mod ai_activity_tests{
+ use super::*;
+ #[test]fn accepts_only_opaque_status(){assert!(validate_ai_event(&json!({"sessionId":"session_1","state":"working"})).is_some());assert!(validate_ai_event(&json!({"sessionId":"session_1","state":"working","prompt":"secret"})).is_none());assert!(validate_ai_event(&json!({"sessionId":"a/b","state":"done"})).is_none());assert!(validate_ai_event(&json!({"sessionId":"a","state":"run"})).is_none());}
+ #[test]fn stdio_refuses_activity(){let req=json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"report_ai_state","arguments":{"sessionId":"a","state":"working"}}});assert_eq!(handle_jsonrpc(&req,&||{}).unwrap()["result"]["isError"],true);}
 }
