@@ -1,9 +1,9 @@
 /** 共用自繪單選選單。原 select 保留唯一資料來源與 change 事件；展開內容不交給 OS。 */
 type Item={index:number;node:HTMLDivElement};
-type Controller={sync:()=>void;close:(focus?:boolean)=>void;trigger:HTMLButtonElement;popup:HTMLDivElement};
+type Controller={sync:()=>void;close:(focus?:boolean)=>void;reposition:()=>void;trigger:HTMLButtonElement;popup:HTMLDivElement};
 const controllers=new WeakMap<HTMLSelectElement,Controller>();
 let opened:Controller|null=null;
-let listening=false;
+let listening=false,positionFrame=0;
 const PAD=8,GAP=5;
 function installDismiss(){
   if(listening)return;listening=true;
@@ -13,11 +13,16 @@ function installDismiss(){
   document.addEventListener('focusin',event=>{
     if(opened&&event.target instanceof Node&&!opened.trigger.contains(event.target)&&!opened.popup.contains(event.target))opened.close();
   });
-  // 只在頁面捲動時關閉；選項清單本身可獨立捲動。
-  window.addEventListener('scroll',()=>opened?.close(),{passive:true});
-  window.addEventListener('resize',()=>opened?.close(),{passive:true});
-  window.visualViewport?.addEventListener('resize',()=>opened?.close(),{passive:true});
-  window.visualViewport?.addEventListener('scroll',()=>opened?.close(),{passive:true});
+  // 聚焦或行動瀏覽器網址列收合也可能觸發捲動；錨點仍可見就重新定位。
+  // 只有選單開啟時才排程一次，沒有持續的動畫迴圈。
+  const schedulePosition=()=>{
+    if(!opened||positionFrame)return;
+    positionFrame=requestAnimationFrame(()=>{positionFrame=0;opened?.reposition();});
+  };
+  window.addEventListener('scroll',schedulePosition,{passive:true});
+  window.addEventListener('resize',schedulePosition,{passive:true});
+  window.visualViewport?.addEventListener('resize',schedulePosition,{passive:true});
+  window.visualViewport?.addEventListener('scroll',schedulePosition,{passive:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)opened?.close();});
 }
 function mount(select:HTMLSelectElement){
@@ -29,10 +34,10 @@ function mount(select:HTMLSelectElement){
   trigger.className='control-select styled-select-trigger';trigger.dataset.selectFor=select.id;
   trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');
   trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',select.id+'-listbox');
-  if(label){label.htmlFor=trigger.id;if(!label.id)label.id=select.id+'-label';trigger.setAttribute('aria-labelledby',label.id);}
+  if(label){label.htmlFor=trigger.id;if(!label.id)label.id=select.id+'-label';trigger.setAttribute('aria-labelledby',label.id+' '+select.id+'-value');}
   else trigger.setAttribute('aria-label',accessibleName);
   if(select.title)trigger.title=select.title;
-  const value=document.createElement('span');value.className='styled-select-value';
+  const value=document.createElement('span');value.className='styled-select-value';value.id=select.id+'-value';
   trigger.append(value);select.before(wrapper);wrapper.append(trigger);
   const popup=document.createElement('div');popup.className='styled-select-menu';popup.id=select.id+'-listbox';
   popup.setAttribute('role','listbox');popup.setAttribute('aria-label',accessibleName);popup.hidden=true;
@@ -69,6 +74,7 @@ function mount(select:HTMLSelectElement){
     const right=left+(vv?.width??document.documentElement.clientWidth),bottom=top+(vv?.height??window.innerHeight);
     const nav=document.querySelector<HTMLElement>('.global-nav')?.getBoundingClientRect();
     const safeTop=nav&&nav.bottom>top&&nav.top<=top+1?Math.max(top+PAD,nav.bottom+PAD):top+PAD;
+    if(!trigger.isConnected||r.bottom<=top||r.top>=bottom||r.right<=left||r.left>=right){close();return;}
     const maxWidth=Math.max(1,right-left-PAD*2);
     const width=Math.min(maxWidth,Math.max(r.width,select.options.length>16?220:160));
     const x=Math.min(Math.max(r.left,left+PAD),right-PAD-width);
@@ -76,6 +82,11 @@ function mount(select:HTMLSelectElement){
     const down=below>=Math.min(220,items.length*34+10)||below>=above;
     const available=down?below:above;
     popup.style.left=x+'px';popup.style.width=width+'px';
+    if(available<100){
+      // 極短可視區改以有界清單覆蓋，不壓成無法操作的一小條。
+      popup.style.maxHeight=Math.max(1,Math.min(320,bottom-PAD-safeTop))+'px';
+      popup.style.top=safeTop+'px';popup.style.bottom='auto';return;
+    }
     popup.style.maxHeight=Math.max(1,Math.min(320,available))+'px';
     popup.style.top=down?(r.bottom+GAP)+'px':'auto';
     popup.style.bottom=down?'auto':Math.max(0,window.innerHeight-r.top+GAP)+'px';
@@ -104,9 +115,9 @@ function mount(select:HTMLSelectElement){
       node.append(text,check);items.push({index,node});popup.append(node);
     }
     opened=controller;popup.hidden=false;trigger.setAttribute('aria-expanded','true');popup.scrollTop=0;
-    position();setActive(enabled().includes(select.selectedIndex)?select.selectedIndex:enabled()[0]);
+    position();if(opened===controller)setActive(enabled().includes(select.selectedIndex)?select.selectedIndex:enabled()[0]);
   }
-  const controller:Controller={sync,close,trigger,popup};controllers.set(select,controller);
+  const controller:Controller={sync,close,reposition:position,trigger,popup};controllers.set(select,controller);
   trigger.addEventListener('click',()=>{if(opened===controller)close(true);else open();});
   // Mouse clicking should not blur the combobox; touch scroll stays native.
   popup.addEventListener('mousedown',event=>event.preventDefault());

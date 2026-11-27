@@ -168,6 +168,8 @@ try {
       const popup=page.locator('#'+id+'-listbox');await popup.waitFor({state:'visible'});
       const style=await popup.evaluate(el=>{const cs=getComputedStyle(el),rect=el.getBoundingClientRect(),selected=el.querySelector('[aria-selected="true"]');return {bg:cs.backgroundColor,radius:cs.borderTopLeftRadius,position:cs.position,height:rect.height,inBounds:rect.left>=0&&rect.right<=innerWidth+1&&rect.top>=0&&rect.bottom<=innerHeight+1,selected:!!selected,selectedBg:selected?getComputedStyle(selected).backgroundColor:null};});
       assert.equal(style.position,'fixed');assert.equal(style.radius,'9px');assert(style.inBounds&&style.height<=321&&style.selected&&style.selectedBg!==style.bg,'展開選單樣式或位置錯誤');
+      await page.evaluate(()=>new Promise(resolve=>{window.dispatchEvent(new Event('scroll'));requestAnimationFrame(()=>requestAnimationFrame(resolve));}));
+      assert(await popup.isVisible(),'錨點可見時捲動事件不得立即關閉選單');
       await dropdown(id).press('Escape');assert.equal(await dropdown(id).getAttribute('aria-expanded'),'false');
       return style;
     };
