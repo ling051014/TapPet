@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/previewStates.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
-assert(ids.length>=42);
+assert(ids.length>=79);
 const advance=(m,n,blocked=false)=>{for(let i=0;i<n;i++)m.step(1/60,blocked);};
 for(const def of IDLE_MOTIONS){
   assert(ids.includes(def.id));
@@ -22,7 +22,7 @@ for(const def of IDLE_MOTIONS){
 }
 const c=new IdleMotionController(()=>0);advance(c,300);assert.equal(c.sample().id,'head-tilt');
 c.interrupt(true);advance(c,600,true);assert.equal(c.sample().id,null);
-console.log('共用圖鑑、八項動作、冷卻、平滑中斷、隱私取消與保留時間軸通過');
+console.log('共用圖鑑、自主動作、冷卻、平滑中斷、隱私取消與保留時間軸通過');
 
 const gate={privacy:false,held:false,petting:false,tailBusy:false};
 const advanceLife=(life,n,g=gate)=>{for(let i=0;i<n;i++)life.step(1/60,g);return life.sample();};
@@ -44,7 +44,7 @@ for(const def of LIFE_PREVIEWS){
   const n=prepareLifePreview(a,def.id);assert.equal(prepareLifePreview(b,def.id),n);
   assert.deepEqual(advanceLife(a,n),advanceLife(b,n));
 }
-console.log('十項生命週期／情緒圖鑑、熟睡與喚醒、重複鍵過濾、安撫、尾巴占用與隱私通過');
+console.log('生命週期／情緒圖鑑、熟睡與喚醒、重複鍵過濾、安撫、尾巴占用與隱私通過');
 
 const socialGate={privacy:false,held:false,sleeping:false};
 const tickSocial=(c,n,g=socialGate)=>{for(let i=0;i<n;i++)c.step(1/60,g);return c.sample();};
@@ -68,3 +68,44 @@ for(let i=0;i<20;i++){social.observe(i%2?.47:.51,.4,'body',1050+i*50,true);tickS
 social.play('fright');tickSocial(social,45);social.step(1/60,{...socialGate,privacy:true});assert.equal(social.sample().puff,0);
 for(const def of SOCIAL_PREVIEWS){assert(ids.includes(def.id));const a=new SocialMotionController(),b=new SocialMotionController();const n=prepareSocialPreview(a,def.id);assert.equal(n,prepareSocialPreview(b,def.id));const x=tickSocial(a,n),y=tickSocial(b,n);assert.deepEqual(x,y);assert.equal(x.phase,def.id);}
 console.log('八項受驚與親密互動、共用相位、短按／拖曳辨識、中斷與隱私通過');
+
+const playPhases=['watch','aim','wiggle','pounce','hit','miss'];
+for(const [i,def] of PLAY_PREVIEWS.entries()){
+  assert(ids.includes(def.id));
+  const a=new IdleMotionController(()=>.5),b=new IdleMotionController(()=>.5);
+  a.reset(false);b.reset(false);
+  const n=preparePlayPreview(a,def.id);assert.equal(n,preparePlayPreview(b,def.id));
+  advance(a,n);advance(b,n);assert.equal(a.sample().playPhase,playPhases[i]);assert.deepEqual(a.sample(),b.sample());
+  a.interrupt();advance(a,16,true);assert.equal(a.sample().id,null);
+}
+const queued=new IdleMotionController(()=>.5);
+queued.queue('firefly-chase');queued.preserveDuring(()=>{queued.interrupt(true);});
+advance(queued,30);assert.equal(queued.sample().id,'firefly-chase','切換不得清除排隊中的玩耍動作');
+const dream=new LifeMotionController();dream.setSleepDelay(0);advanceLife(dream,3600);
+assert.equal(dream.sample().phase,'awake');
+const dreamFrames=prepareLifePreview(dream,'sleep-twitch');advanceLife(dream,dreamFrames);
+assert.equal(dream.sample().phase,'deep-sleep');assert(Math.abs(dream.sample().dreamTwitch)>.01);
+for(const def of KEY_REACTION_PREVIEWS){
+  assert(ids.includes(def.id));const a=new KeyReactionController(),b=new KeyReactionController();
+  const n=prepareKeyReactionPreview(a,def.id);assert.equal(n,prepareKeyReactionPreview(b,def.id));
+  for(let i=0;i<n;i++){a.step(1/60,false);b.step(1/60,false);}
+  assert.equal(a.sample().id,def.id);assert(a.sample().alpha>0);assert.deepEqual(a.sample(),b.sample());
+  a.step(1/60,true);assert.equal(a.sample().id,null);
+}
+const repeat=new KeyReactionController();for(let i=0;i<20;i++)repeat.keyDown(8,true);assert.equal(repeat.sample().id,null);
+repeat.keyDown(0x11,false);repeat.keyDown(0x53,false);assert.equal(repeat.sample().id,'shortcut-save');
+repeat.clearHeld();repeat.step(1/60,true);repeat.keyDown(0x53,false);assert.equal(repeat.sample().id,null);
+for(const def of MUSIC_PREVIEWS){
+  assert(ids.includes(def.id));const a=new MusicMotionController(),b=new MusicMotionController();
+  const n=prepareMusicPreview(a,def.id);assert.equal(n,prepareMusicPreview(b,def.id));
+  for(let i=0;i<n;i++){a.step(1/60,false,0,false);b.step(1/60,false,0,false);}
+  assert.deepEqual(a.sample(),b.sample());assert(a.sample().headphones>.9);
+  if(def.id!=='headphones')assert(a.sample().weight>.9);
+}
+const music=new MusicMotionController();music.setMode('dance');
+for(let i=0;i<75;i++)music.step(1/60,false,0,false);
+const dancing=music.sample();music.setMode('off');assert.deepEqual({...music.sample(),mode:'dance'},dancing);
+for(let i=0;i<120;i++)music.step(1/60,true,1,false);
+assert.equal(music.sample().weight,0);assert(Math.abs(music.sample().paw)<.001);
+music.setMode('dance');music.step(1/60,false,0,true);assert.equal(music.sample().weight,0);
+console.log('捕獵階段、排程保留、睡夢抽動、快捷鍵、模擬音樂淡入淡出通過');
