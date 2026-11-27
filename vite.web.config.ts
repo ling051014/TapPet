@@ -16,6 +16,7 @@ function hashSources(dir:string){
 }
 hashSources(sourceRoot);
 hash.update(readFileSync(path.resolve(__dirname,'website/src/builtinCats.ts')));
+hash.update(readFileSync(path.resolve(__dirname,'package-lock.json')));
 hash.update('web-preview-v1');
 const previewVersion=hash.digest('hex').slice(0,20);
 const previewRoot=path.resolve(__dirname,'website/public/preview-assets');

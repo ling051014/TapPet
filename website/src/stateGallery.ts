@@ -61,7 +61,8 @@ export function initStateGallery():void{
     return !document.hidden&&job.mode===activeMode()&&!job.finished&&!!root?.contains(job.shot)&&!job.shot.hidden&&
       !job.shot.closest('.state-skin-row')?.hasAttribute('hidden')&&visibleShots.has(job.shot);
   }
-  function complete(job:Task,source:string){
+  function complete(job:Task,source:string,fromCache=false){
+    job.img.dataset.previewSource=fromCache?(source.startsWith('data:')?'cache':'static'):'rendered';
     job.img.src=source;job.img.classList.add('ready');job.shot.classList.add('ready');job.trigger.disabled=false;job.finished=true;observer.unobserve(job.shot);visibleShots.delete(job.shot);
   }
   async function renderNext():Promise<void>{
@@ -72,7 +73,7 @@ export function initStateGallery():void{
       if(!skin)throw new Error('找不到外觀：'+job.skinId);
       const key=previewKey('state',job.mode,job.skinId,job.stateId);
       let source=await readPreview(key);if(!needed(job))return;
-      if(source){complete(job,source);return;}
+      if(source){complete(job,source,true);return;}
       cancelRelease();
       if(job.mode==='3d'){
         if(renderer3dError)throw renderer3dError;
@@ -94,7 +95,7 @@ export function initStateGallery():void{
       if(!source.startsWith('data:image/'))throw new Error('縮圖無法匯出');
       savePreview(key,source);complete(job,source);
     }catch(error){
-      if(needed(job)){console.warn('狀態預覽無法產生',job.mode,job.skinId,job.stateId,error);job.img.alt+='（產生失敗）';job.shot.classList.add('failed');job.finished=true;}
+      if(needed(job)){console.warn('狀態預覽無法產生',job.mode,job.skinId,job.stateId,error);job.img.alt+='（產生失敗）';job.shot.classList.add('failed');job.finished=true;observer.unobserve(job.shot);visibleShots.delete(job.shot);}
     }finally{if(document.hidden){working=false;if(renderer3d)releaseInactive3d();}else void previewTurn().then(renderNext);}
   }
   function scheduleVisible(){
@@ -125,7 +126,7 @@ export function initStateGallery():void{
         const caption=document.createElement('figcaption'),stateName=document.createElement('strong'),description=document.createElement('span');
         stateName.textContent=state.name;description.textContent=state.detail;caption.append(stateName,description);shot.append(trigger,caption);grid.append(shot);
         const job:Task={mode,skinId:skin.id,stateId:state.id,img,trigger,shot,queued:false,finished:false};
-        const cached=memoryPreview(previewKey('state',mode,skin.id,state.id));if(cached){img.src=cached;img.classList.add('ready');shot.classList.add('ready');trigger.disabled=false;job.finished=true;}
+        const cached=memoryPreview(previewKey('state',mode,skin.id,state.id));if(cached){img.src=cached;img.dataset.previewSource=cached.startsWith('data:')?'cache':'static';img.classList.add('ready');shot.classList.add('ready');trigger.disabled=false;job.finished=true;}
         return job;
       });
       row.append(header,grid);return {row,skinId:skin.id,tasks};

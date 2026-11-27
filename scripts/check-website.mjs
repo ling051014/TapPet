@@ -100,6 +100,13 @@ try {
     const still=await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL());
     await page.waitForTimeout(350);assert.equal(await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL()),still,'離屏畫布不得持續重繪');
     await viewport.scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
+    // 模擬瀏覽器 visibilitychange，另保留前面的實際捲動驗證。
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='paused');
+    const backgroundFrame=await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL());
+    await page.waitForTimeout(350);assert.equal(await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL()),backgroundFrame,'背景分頁不得持續重繪');
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
     assert.equal(await page.locator('#btn-mouse-demo').count(),1);assert.equal(await page.locator('#btn-click-demo').count(),1);
     const checkThumb=async selector=>{
       await page.waitForFunction(selector=>{
@@ -289,6 +296,13 @@ try {
     assert.equal(await page.locator('a[href*="workbuddy.host"],a[href*="qianyiai"],a[href*="chanke17"]').count(),0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 互動後橫向溢出');
     assert.deepEqual(errors,[]);
+    // 新文件應從 Cache Storage 或靜態素材復用圖片，而非再跑真實引擎。
+    const hasCache=await page.evaluate(async()=>{try{return (await caches.keys()).some(k=>k.startsWith('tappet-web-preview-v1-'));}catch{return false;}});
+    if(hasCache){
+      await page.waitForFunction(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('tappet-web-preview-v1-'));for(const name of names){if((await (await caches.open(name)).keys()).some(r=>r.url.includes('/avatar/2d/')))return true;}return false;},null,{timeout:10000});
+      await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
+      assert(await page.locator('#skin-pills .cat-choice-avatar').evaluateAll(images=>images.every(img=>['cache','static'].includes(img.dataset.previewSource))),'重整應復用同版本頭像');
+    }
     await page.close();
     console.log(name+': 版面、實際畫布、主題、平台分頁、圖鑑及試玩控制通過');
   }

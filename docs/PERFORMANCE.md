@@ -87,3 +87,7 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 
 - 官網頭像僅在選擇器接近可視範圍時產生，一次處理一張，模式切換忽略過期請求；已生成圖片依內建外觀、模式與渲染來源雜湊分開快取。圖鑑預設只建立 8 張待機卡片，不建立 8×97 張隱藏卡片；篩選後只建立對應子集。全狀態仍可瀏覽，離屏列使用 content-visibility 並限制可視生成範圍；分頁隱藏暫停排程。完成後 8 秒無工作釋放圖鑑 WebGL context。圖鑑與外觀使用 96 項記憶體／160 項選配 Cache Storage 上限；儲存不可用時回退記憶體。快取只含公開內建貓咪圖片，無使用者資料。快取版本由渲染原始碼與內建外觀計算，來源改變即失效。
 - 已預產且清冊雜湊吻合的靜態圖片優先直接載入；其餘仍按需產生，缺檔不阻斷官網。尚未產生實際新版靜態資產，也未執行完整瀏覽器效能驗收。
+
+### 維護者預產靜態素材（選配、不占用一般 Cloudflare 建置）
+
+安裝 Playwright（`npm install --no-save --package-lock=false playwright`，`npx playwright install chromium`），執行 `npm run previews:web` 會以實際雙引擎預產 16 張頭像及 16 張待機圖；`npm run previews:web -- --all` 則生成兩模式全部圖鑑。程式自啟本機 Vite、驗證格式、非空白像素及唯一檔名，全部成功後才更新 `website/public/preview-assets/manifest.json`。生成的素材及清冊須一併提交才會被部署；普通 `npm run build:web` 不啟動 Chromium、不要求額外 Actions 額度。此輪只有產圖及讀取流程，尚未實際生成或提交圖片，正式官網可先使用按需生成及持久化快取。

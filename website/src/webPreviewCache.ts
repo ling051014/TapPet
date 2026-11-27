@@ -62,5 +62,13 @@ export function savePreview(key:string,source:string):void{
 }
 /** 每一張即時圖片獨立讓出主執行緒，不連續塞滿一整批 WebGL 工作。 */
 export function previewTurn():Promise<void>{
-  return new Promise(resolve=>requestAnimationFrame(()=>window.setTimeout(resolve,0)));
+  // rAF 在背景分頁可能無限停住；隱藏時只結束本次排程，不執行渲染。
+  return new Promise(resolve=>{
+    if(document.hidden){resolve();return;}
+    let frame=0,timer=0,done=false;
+    const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timer);document.removeEventListener('visibilitychange',onVisibility);resolve();};
+    const onVisibility=()=>{if(document.hidden)finish();};
+    document.addEventListener('visibilitychange',onVisibility);
+    frame=requestAnimationFrame(()=>{timer=window.setTimeout(finish,0);});
+  });
 }

@@ -24,8 +24,9 @@ export function createWebAvatarGrid(){
         try{
           let source=await readPreview(key);
           if(!needed(entry)||entry.request!==request)continue;
+          const fromCache=!!source;
           if(!source){source=await captureCatAvatarSource(entry.skin,mode);savePreview(key,source);}
-          apply(entry,request,source,mode);
+          if(entry.request===request){entry.img.dataset.previewSource=fromCache?(source.startsWith('data:')?'cache':'static'):'rendered';apply(entry,request,source,mode);}
         }catch{
           if(entry.request!==request||!needed(entry))continue;
           try{
@@ -48,7 +49,7 @@ export function createWebAvatarGrid(){
     if(entry.mode===mode&&entry.request>0)return;
     entry.mode=mode;entry.request++;entry.finished=false;
     entry.img.dataset.avatarRequestedMode=mode;entry.img.dataset.avatarState='loading';
-    const cached=memoryPreview(previewKey('avatar',mode,entry.skin.id));if(cached)apply(entry,entry.request,cached,mode);
+    const cached=memoryPreview(previewKey('avatar',mode,entry.skin.id));if(cached){entry.img.dataset.previewSource=cached.startsWith('data:')?'cache':'static';apply(entry,entry.request,cached,mode);}
   }
   return {
     create(skin:CatSkinConfig,mode:RenderMode):HTMLImageElement{
