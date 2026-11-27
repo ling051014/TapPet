@@ -17,6 +17,7 @@ import { InteractionBehavior, type InteractionKeys } from './interactionBehavior
 import type { PreviewStateId } from './previewStates';
 import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionPose,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
+import {prepareInputPreview} from './inputScenarios';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
@@ -119,6 +120,8 @@ export class TapPetEngine {
   private readonly petStroke = new PetStrokeGate();
   private lastTime = 0;
   private elapsed = 0;
+  private previewNow:number|null=null;
+  private inputNow():number{return this.previewNow??performance.now();}
 
   public showKeyBubbles = true;
   public bubbleInputMode: BubbleInputMode = 'auto';
@@ -560,9 +563,11 @@ export class TapPetEngine {
    * 型別由 src/previewStates.ts 衍生，新狀態未補對應行為會編譯失敗。
    */
   public renderStatePreview(state: PreviewStateId): void {
-    const now = performance.now();
+    const now = performance.now();this.previewNow=now;
+    try{
+    this.setGameActive(false);
     const statesWithBubbles: PreviewStateId[] = [
-      'typing', 'typing-fast', 'typing-mash', 'two-keys', 'four-keys', 'key-hold', 'key-repeat', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
+      'typing', 'typing-fast', 'typing-mash','typing-annoy','typing-alternate','key-impact','typing-flow','enter-tail','key-gaze','game', 'two-keys', 'four-keys', 'key-hold', 'key-repeat', 'three-keys', 'combo', 'mouse-left', 'mouse-right', 'mouse-middle', 'tail-key',
     ];
     this.showKeyBubbles = statesWithBubbles.includes(state);
     this.setPrivacyMode(false);
@@ -575,6 +580,7 @@ export class TapPetEngine {
     this.lifeMotion.reset();this.syncLifePose();this.keyReaction.reset();this.musicMotion.resetPreview();this.syncMotionPose();
     let frames = state === 'sleep' ? 180 : state === 'idle' ? 20 : 25;
 
+    const advance=(n:number)=>{for(let i=0;i<n;i++){this.previewNow=(this.previewNow??now)+1000/60;this.update(1/60,this.previewNow);}};
     const press = (...keys: number[]): void => {
       keys.forEach(vk => this.onKeyDown(vk, false));
     };
@@ -597,10 +603,12 @@ export class TapPetEngine {
 
     switch (state) {
       case 'idle':break;
-      case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
-      case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
+      case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
+        frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>this.setTailKeyConfig('custom',['enter']),game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
+      case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+      case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
         frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
-        if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
+        if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
         break;
       case 'look-up':
         move(0.16, 0.16);
@@ -665,7 +673,7 @@ export class TapPetEngine {
         frames=prepareSocialPreview(this.socialMotion,state);break;
       case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':
         frames=prepareKeyReactionPreview(this.keyReaction,state);break;
-      case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':
+      case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':
         frames=prepareMusicPreview(this.musicMotion,state);break;
       case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':
@@ -680,10 +688,8 @@ export class TapPetEngine {
       }
     }
 
-    for (let i = 0; i < frames; i++) {
-      this.update(1 / 60, now + i * (1000 / 60));
-    }
-    this.render();
+    advance(frames);this.render();
+    }finally{this.previewNow=null;}
   }
 
   // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----
@@ -848,7 +854,7 @@ export class TapPetEngine {
       if (!repeat) this.onPrivacyTyping();
       return;
     }
-    const now = performance.now();
+    const now = this.inputNow();
     const spec = resolveKeyByVk(vk, this.keyboardLayout);
     if (!spec) return;
     this.wakeRender();
@@ -1019,7 +1025,7 @@ export class TapPetEngine {
   }
 
   public onGlobalMouseMove(nx: number, ny: number): void {
-    const now = performance.now();
+    const now = this.inputNow();
     if (!this.interaction.mouseMove(nx, ny, now, this.logicalW, this.logicalH)) return;
     this.lifeMotion.activity('move');this.idleMotion.interrupt();
     this.wakeRender();
@@ -1033,7 +1039,7 @@ export class TapPetEngine {
 
   public onMouseDown(button: string): void {
     if(!this.privacyMode)this.lifeMotion.activity('click');
-    const now = performance.now();
+    const now = this.inputNow();
     this.interaction.mouseClick(now);
     this.idleMotion.interrupt();
     this.wakeRender();
@@ -1924,8 +1930,7 @@ export class TapPetEngine {
     ctx.translate(frame.offsetX,frame.offsetY);
     ctx.scale(frame.scale,frame.scale);
 
-    const breath = Math.sin(this.elapsed * 2.1) * (1 - this.sleepPose) +
-      Math.sin(this.elapsed * 1.25) * (this.lifePose.phase==='deep-sleep'?.48:.75) * this.sleepPose;
+    const breath=this.lifePose.breath;
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
     this.drawTail(ctx);

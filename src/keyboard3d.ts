@@ -280,15 +280,15 @@ function makeMouseLabelTexture(char: 'L' | 'R', rotated180: boolean): THREE.Canv
 function applyDeskRelief(material:THREE.MeshBasicMaterial,kind:'cap'|'chassis',height=1,base=0):THREE.MeshBasicMaterial{
   material.toneMapped=false;
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 vDeskRelief;\\n'+shader.vertexShader;
+    shader.vertexShader='varying vec3 vDeskRelief;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\\nvDeskRelief=vec3(normal.x,normal.z,clamp((position.y-('+base.toFixed(6)+'))/'+Math.max(.00001,height).toFixed(6)+',0.0,1.0));');
-    shader.fragmentShader='varying vec3 vDeskRelief;\\n'+shader.fragmentShader;
+      '#include <begin_vertex>\nvDeskRelief=vec3(normal.x,normal.z,clamp((position.y-('+base.toFixed(6)+'))/'+Math.max(.00001,height).toFixed(6)+',0.0,1.0));');
+    shader.fragmentShader='varying vec3 vDeskRelief;\n'+shader.fragmentShader;
     const relief=kind==='cap'
       ? 'float left=max(0.0,-vDeskRelief.x); float right=max(0.0,vDeskRelief.x); float front=max(0.0,vDeskRelief.y); rgb=mix(rgb,vec3(1.0),left*0.20); rgb=mix(rgb,vec3(0.09,0.10,0.12),right*0.22+front*mix(0.37,0.10,vDeskRelief.z));'
       : 'float side=clamp(abs(vDeskRelief.x)+abs(vDeskRelief.y),0.0,1.0); rgb*=mix(1.0,mix(0.68,1.15,vDeskRelief.z),side);';
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\\nvec3 rgb=pow(max(diffuseColor.rgb,vec3(0.0)),vec3(1.0/2.2)); '+relief+' diffuseColor.rgb=pow(clamp(rgb,0.0,1.0),vec3(2.2));');
+      '#include <color_fragment>\nvec3 rgb=pow(max(diffuseColor.rgb,vec3(0.0)),vec3(1.0/2.2)); '+relief+' diffuseColor.rgb=pow(clamp(rgb,0.0,1.0),vec3(2.2));');
   };
   material.customProgramCacheKey=()=> 'tappet-desk-relief-v1:'+kind+':'+height+':'+base;
   return material;

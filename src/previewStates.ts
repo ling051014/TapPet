@@ -7,6 +7,7 @@ import {IDLE_MOTIONS,PLAY_PREVIEWS,PROP_PREVIEWS} from './idleMotion';
 import {KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS} from './signalMotion';
 import {LIFE_PREVIEWS} from './lifeMotion';
 import {SOCIAL_PREVIEWS} from './socialMotion';
+import {INPUT_PREVIEWS} from './inputScenarios';
 export const PREVIEW_STATES = [
   { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
   { id: 'look-up', name: '左上追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
@@ -31,6 +32,7 @@ export const PREVIEW_STATES = [
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
   ...LIFE_PREVIEWS,
+  ...INPUT_PREVIEWS,
   ...PLAY_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
   ...PROP_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
   ...KEY_REACTION_PREVIEWS,

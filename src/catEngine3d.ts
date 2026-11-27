@@ -12,6 +12,7 @@ import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
+import {prepareInputPreview} from './inputScenarios';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph,type MotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
@@ -1538,7 +1539,7 @@ export class TapPetEngine3D {
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
     this.snapshotCapturing=true;
     try{
-      this.setKeyboardConfig('laptop','cat');
+      this.setGameActive(false);this.setKeyboardConfig('laptop','cat');
       if(this.currentSkin!==skin)this.setCatSkin(skin);
       this.clearHeldInputs();
       this.behavior=new InteractionBehavior();this.behavior.begin(0);
@@ -1577,6 +1578,8 @@ export class TapPetEngine3D {
       let frames=25;
       switch(state){
         case 'idle':frames=1;break;
+        case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
+          frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>this.setTailKeyConfig('custom',['enter']),game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
         case 'look-up':this.onWindowCursor(.16,.16,false);break;
         case 'look-down':this.onWindowCursor(.85,.80,false);break;
         case 'typing':press(0x4b,0x55);break;
@@ -1601,16 +1604,16 @@ export class TapPetEngine3D {
           this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
           this.behavior.pet(this.elapsed*1000);frames=16;break;
         }
-        case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
-        case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
+        case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+        case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
           frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
-          if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
+          if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
           break;
         case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
         case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':case 'blink-reply':
           frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':frames=prepareKeyReactionPreview(this.keyReaction,state);break;
-        case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':frames=prepareMusicPreview(this.musicMotion,state);break;
+        case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':frames=prepareMusicPreview(this.musicMotion,state);break;
         case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
@@ -2252,7 +2255,7 @@ export class TapPetEngine3D {
       this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
-      Math.sin(t * 2.0) * (this.lifePose.phase==='deep-sleep'?.008:.014);
+      this.lifePose.breath*.014;
 
     this.bend.x = this.sShift.step(targetShift, dt);
     this.bend.z = this.sHunch.step(targetHunch, dt);

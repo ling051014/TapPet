@@ -5,7 +5,7 @@ export interface LifePose {
   phase:LifePhase; idleSeconds:number; sleep:number; drowsy:number; cps:number; typing:number;
   annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
   thumpLift:number; thumpLash:number; impact:number; slamSerial:number; dreamTwitch:number;
-  blink:number; blinkActive:boolean; startleWake:number;
+  blink:number; blinkActive:boolean; startleWake:number; breath:number;
 }
 export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean;keepAwake?:boolean;blinkBlocked?:boolean}
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -38,6 +38,7 @@ export class LifeMotionController {
   private lash=0;
   private impact=0;
   private serial=0;
+  private breathPhase=0;
   private blinkWait=2.8;
   private blinkElapsed=-1;
   private wakeElapsed=-1;
@@ -50,7 +51,7 @@ export class LifeMotionController {
     this.nextDream=9;this.dreamElapsed=-1;this.dreamTwitch=0;
     this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
-    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;
+    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;
   }
   clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
   activity(kind:LifeActivity):void{
@@ -69,7 +70,7 @@ export class LifeMotionController {
   }
   step(dt:number,gate:LifeGate=OPEN):LifePose{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
-    if(gate.privacy){this.reset();return this.sample();}
+    if(gate.privacy){const phase=this.breathPhase;this.reset();this.breathPhase=(phase+2.1*d)%(Math.PI*2);return this.sample();}
     if(gate.held||gate.petting||gate.keepAwake)this.idle=0;else this.idle+=d;
     const into=this.idle-this.delay;
     const wantsSleep=into>=0&&!gate.held&&!gate.petting&&!gate.keepAwake;
@@ -95,6 +96,7 @@ export class LifeMotionController {
       this.blinkWait-=d;
       if(this.blinkWait<=0){this.blinkElapsed=0;this.blinkWait=0;}
     }
+    this.breathPhase=(this.breathPhase+(2.1-.85*this.sleep)*d)%(Math.PI*2);
     this.stamps=this.stamps.filter(t=>this.time-t<1);
     const cps=this.stamps.length;this.typing=approach(this.typing,clamp(cps/7.5),9,d);
     if(wantsSleep){this.clearEmotion();}
@@ -119,13 +121,14 @@ export class LifeMotionController {
     this.lift=approach(this.lift,lift,38,d);this.lash=approach(this.lash,lash,18,d);
     return this.sample();
   }
-  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
+  sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:Math.sin(Math.PI*clamp(this.blinkElapsed/.18));return {breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑：自然眨眼起始相位。 */
   seekBlinkForPreview():void{this.blinkElapsed=0;this.blinkWait=0;}
   /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
   seekIdleForPreview(secondsAfterDelay=0):void{this.reset();if(!Number.isFinite(this.delay))this.delay=28;this.idle=this.delay+secondsAfterDelay;}
 }
 export const LIFE_PREVIEWS=[
+  {id:'breathing',name:'自然呼吸',detail:'清醒至深睡沿用同一呼吸相位，連續調整振幅'},
   {id:'blink',name:'自然眨眼',detail:'清醒時共用的快速閉眼再睜開'},
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},
   {id:'sleep-enter',name:'準備入睡',detail:'頭部、四肢及尾巴逐漸收攏'},
@@ -136,6 +139,10 @@ export const LIFE_PREVIEWS=[
   {id:'wake-grump',name:'起床氣',detail:'熟睡被明確輸入打斷後飛機耳'},
   {id:'typing-fast',name:'快速打字',detail:'敲擊及尾巴隨按鍵頻率加速'},
   {id:'typing-mash',name:'狂敲鍵盤',detail:'短時間爆發輸入累積煩躁'},
+  {id:'typing-annoy',name:'持續高速煩躁',detail:'持續有效敲鍵逐步累積煩躁'},
+  {id:'annoyed',name:'不耐煩',detail:'生氣門檻之前的微幅壓耳與甩尾'},
+  {id:'airplane-ears',name:'飛機耳',detail:'情緒升高後雙耳壓低，沿共用強度變化'},
+  {id:'tail-lash',name:'甩尾',detail:'煩躁時尾巴連續擺動，尾巴按鍵優先'},
   {id:'angry',name:'生氣／飛機耳',detail:'煩躁跨過門檻後壓低耳朵與瞇眼'},
   {id:'desk-thump',name:'尾巴捶桌',detail:'三拍抬尾、落下、回彈與休止'},
   {id:'thump-fx',name:'捶桌震動與煙塵',detail:'尾巴落桌時星芒及煙塵依共用衝擊強度淡出'},
@@ -145,6 +152,7 @@ export type LifePreviewId=typeof LIFE_PREVIEWS[number]['id'];
 /** 回傳圖鑑取樣前須由渲染器執行的真實幀數；兩模式採相同刺激與取樣。 */
 export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'sleep'):number{
   c.reset();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
+  if(id==='breathing')return 45;
   if(id==='blink'){c.seekBlinkForPreview();return 5;}
   if(id==='doze'){c.seekIdleForPreview();return 30;}
   if(id==='sleep-enter'){c.seekIdleForPreview();return 115;}
@@ -156,11 +164,14 @@ export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'slee
     c.activity(id==='wake'?'move':'click');return id==='wake'?8:id==='startle-wake'?10:18;
   }
   if(id==='typing-fast'){for(let i=0;i<7;i++){c.keyStroke();advance(8);}return 10;}
+  if(id==='annoyed'){for(let i=0;i<4;i++){c.keyStroke();advance(2);}return 10;}
+  if(id==='typing-annoy'){for(let i=0;i<90;i++){c.keyStroke();advance(5);}return 12;}
   for(let i=0;i<6;i++){c.keyStroke();advance(2);}
   if(id==='typing-mash')return 12;
   if(id==='thump-fx')return 16;
   advance(35);
-  if(id==='angry')return 12;
+  if(id==='angry'||id==='airplane-ears')return 12;
+  if(id==='tail-lash')return 14;
   if(id==='desk-thump')return 10;
   advance(45,{...OPEN,petting:true});return 12;
 }

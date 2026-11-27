@@ -71,6 +71,7 @@ export const MUSIC_PREVIEWS=[
   {id:'music-nod',name:'音樂點頭（模擬）',detail:'120 BPM 模擬節拍點頭'},
   {id:'music-sway',name:'音樂搖擺（模擬）',detail:'120 BPM 模擬節拍左右擺動'},
   {id:'music-dance',name:'音樂舞蹈（模擬）',detail:'節拍帶動頭、身體及雙爪'},
+  {id:'music-fallback',name:'模擬節奏（無音訊）',detail:'無真實節拍來源時明確手動啟用固定 120 BPM'},
   {id:'music-bounce',name:'節拍彈跳（模擬）',detail:'舞步中的重拍彈動及抬爪'},
 ] as const;
 export type MusicPreviewId=typeof MUSIC_PREVIEWS[number]['id'];
@@ -108,6 +109,6 @@ export class MusicMotionController{
 }
 export function prepareMusicPreview(c:MusicMotionController,id:MusicPreviewId):number{
   c.resetPreview();if(id==='headphones'){c.setHeadphones(true);return 60;}
-  c.setMode(id==='music-nod'?'nod':id==='music-sway'?'sway':'dance');
-  return id==='music-bounce'?68:75;
+  c.setMode(id==='music-nod'?'nod':id==='music-sway'||id==='music-fallback'?'sway':'dance');
+  return id==='music-bounce'?68:id==='music-fallback'?48:75;
 }
