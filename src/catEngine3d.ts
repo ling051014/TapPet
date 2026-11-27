@@ -1,5 +1,5 @@
 import type {KeyboardColors} from './keyboardColors';
-import {clampRenderScale,renderViewport,sharedRenderFrame} from './renderFrame';
+import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
 import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
 import {CattaFace3D} from './cattaFace3d';
 import {createCattaLimb} from './cattaLimb3d';
@@ -12,6 +12,7 @@ import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
+import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
 import { PetStrokeGate, frameIntervalMs, FramePacer, DesktopFrameWatchdog, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {
@@ -757,6 +758,25 @@ export class TapPetEngine3D {
   private curiousUntil = -100;
   private readonly idleMotion:IdleMotionController;
   private readonly lifeMotion:LifeMotionController;
+  private readonly socialMotion:SocialMotionController;
+  private socialPose:Readonly<SocialPose>=SOCIAL_REST;
+  public syncSocialPose():void{this.socialPose=this.socialMotion.sample();}
+  public canSocialReact():boolean{return !this.privacyMode&&this.keyHeld.size===0&&this.lifeMotion.sample().phase==='awake';}
+  public getSocialTarget(relX:number,relY:number,overCat:boolean):SocialTarget{
+    if(relX<0||relX>1||relY<0||relY>1)return null;
+    const layout=this.desk.getLayoutId(),dim=renderLayout(layout),frame=sharedRenderFrame(layout,this.viewW,this.viewH,this.embedded,this.renderScale);
+    const x=frame.offsetX+relX*dim.width*frame.scale,y=frame.offsetY+relY*dim.height*frame.scale;
+    const distance=(world:THREE.Vector3)=>{const q=world.clone().project(this.camera);return q.z>1||q.z< -1?Infinity:Math.hypot(x-(q.x+1)*this.viewW/2,y-(1-q.y)*this.viewH/2)/Math.max(.01,frame.scale);};
+    this.headMount.updateWorldMatrix(true,false);this.cattaFace.root.updateWorldMatrix(true,false);
+    const center=this.headMount.getWorldPosition(new THREE.Vector3()),front=this.cattaFace.root.localToWorld(new THREE.Vector3(0,0,.6));
+    if(front.clone().sub(center).dot(this.camera.position.clone().sub(center))>0){
+      const nose=this.cattaFace.root.localToWorld(new THREE.Vector3(0,-.19,.6)),chin=this.cattaFace.root.localToWorld(new THREE.Vector3(0,-.39,.48));
+      if(distance(nose)<10)return 'nose';if(distance(chin)<15)return 'chin';
+    }
+    if(overCat&&distance(center)<53)return 'head';
+    if(!this.tailHeld.size&&!overCat){for(let i=6;i<=12;i++)if(distance(this.tailCurve.getPoint(i/12))<12)return 'tail';}
+    return overCat?'body':null;
+  }
   private lifePose:LifePose;
   private lastLifeSlam=0;
   public syncLifePose():void{
@@ -777,10 +797,11 @@ export class TapPetEngine3D {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpRotV = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController }) {
     this.canvas = canvas;
     this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
+    this.socialMotion=options?.socialMotion??new SocialMotionController();
     this.embedded = Boolean(options?.embedded);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -1348,7 +1369,7 @@ export class TapPetEngine3D {
         this.petting ||
         this.elapsed < this.curiousUntil ||
         // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
-        this.idleMotion.active ||
+        this.idleMotion.active || this.socialMotion.active ||
         this.stretchWeight > 0.005 ||
         (!this.asleep && this.nextBlink - this.elapsed < 0.12) ||
         this.popups.length > 0 ||
@@ -1470,7 +1491,7 @@ export class TapPetEngine3D {
       this.excite=this.tailPhase=0;this.crossHuffDir=-1;
       this.lastSlam=this.curiousUntil=-100;
       this.lifeMotion.reset();this.syncLifePose();
-      this.idleMotion.reset(false);this.stretchWeight=0;this.nextBlink=Infinity;
+      this.idleMotion.reset(false);this.socialMotion.reset();this.syncSocialPose();this.stretchWeight=0;this.nextBlink=Infinity;
       this.orbitAzimuthTarget=0;this.orbitElevTarget=24.5;this.sOrbitAz.set(0);this.sOrbitEl.set(24.5);
       for(const spring of [this.sShift,this.sHunch,this.sSquash,this.sYaw,this.sRoll,this.sGazeX,this.sGazeY,this.sEars,this.sCross,this.sCurious,this.sDeskHop,this.sHeadset])spring.set(0);
       this.sPitch.set(-.04);this.headsetOn=false;this.setCollar('none');
@@ -1515,6 +1536,8 @@ export class TapPetEngine3D {
           if(state==='typing-fast'||state==='typing-mash')press(0x4b,0x55);
           break;
         case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
+        case 'startle':case 'puff-up':case 'alert':case 'happy':case 'chin-scratch':case 'nose-boop':case 'tail-poke':case 'knead':
+          frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
@@ -1642,7 +1665,7 @@ export class TapPetEngine3D {
     if (active !== this.privacyMode) this.clearHeldInputs();
     this.privacyMode = active;
     if (active) {
-      this.idleMotion.interrupt(true);this.lifeMotion.reset();this.syncLifePose();
+      this.idleMotion.interrupt(true);this.lifeMotion.reset();this.syncLifePose();this.socialMotion.reset();this.syncSocialPose();
       this.petting = false;
       this.isCross = false;
       this.curiousUntil = -100;
@@ -2054,6 +2077,7 @@ export class TapPetEngine3D {
     const wasAsleep=this.asleep,wasCross=this.isCross;
     this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0});
     this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
+    this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     this.asleep=this.lifePose.phase!=='awake'&&this.lifePose.phase!=='wake';this.isCross=this.lifePose.angry;
     if(this.asleep&&!wasAsleep){this.idleMotion.interrupt();this.nextZ=t+.9;}
     if(this.isCross&&!wasCross){this.curiousUntil=-100;this.idleMotion.interrupt();}
@@ -2081,10 +2105,10 @@ export class TapPetEngine3D {
     const curiousNow = !this.asleep && !this.privacyMode && !this.isCross && t < this.curiousUntil;
     const curious = clamp(this.sCurious.step(curiousNow ? 1 : 0, dt), 0, 1);
 
-    const cross=this.lifePose.anger;
+    const cross=this.lifePose.anger*(1-this.socialPose.alert);
 
     // 自主動作的時間軸與姿態權重由兩種模式共用；真實輸入優先。
-    const pose=this.idleMotion.step(dt,this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
+    const pose=this.idleMotion.step(dt,this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);
@@ -2096,7 +2120,7 @@ export class TapPetEngine3D {
     this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyClose,updateGeometry);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
-    const mousing = this.isMousing();
+    const mousing = this.isMousing()&&(this.socialPose.knead<.015||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);
     const typingActive = t - this.lastKey < 0.65 || this.paws.L.down || this.paws.R.down;
     const striking =
       this.paws.L.down && (!this.paws.R.down || this.paws.L.t0 >= this.paws.R.t0)
@@ -2116,8 +2140,9 @@ export class TapPetEngine3D {
 
     targetShift = mix(targetShift,-0.10,this.sleepAmt);
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
-    const targetHunch = mix(awakeHunch + stretch * 0.11,0.10,this.sleepAmt);
+    const targetHunch = mix(awakeHunch + stretch * 0.11+.10*this.socialPose.puff-.09*this.socialPose.nose,0.10,this.sleepAmt);
     const targetSquash =
+      -.035*this.socialPose.startle-.045*this.socialPose.puff+.045*this.socialPose.nose+
       this.sleepAmt * 0.34 + stretch * 0.065 +
       (petActive ? 0.06 : 0) -
       curious * 0.04 +
@@ -2126,7 +2151,7 @@ export class TapPetEngine3D {
     this.bend.x = this.sShift.step(targetShift, dt);
     this.bend.z = this.sHunch.step(targetHunch, dt);
     this.bend.squash = this.sSquash.step(targetSquash, dt);
-    this.bend.bellySwell = this.sleepAmt * 0.095 + (typingActive ? 0.035 : 0);
+    this.bend.bellySwell = this.sleepAmt * 0.095 + (typingActive ? 0.035 : 0) + this.socialPose.puff*.23;
 
     // 5) Head pose & silky eye tracking
     const gx = Math.tanh(this.cursorNdc.x * 1.45);
@@ -2172,7 +2197,8 @@ export class TapPetEngine3D {
     }
 
     // 伸展時胸口前移、頭部輕抬，沒有另外替換模型或切換外觀。
-    targetPitch += pose.headPitch;
+    targetPitch += pose.headPitch-.18*this.socialPose.chin-.10*this.socialPose.nose;
+    targetYaw+=.18*this.socialPose.tailRetract;targetRoll+=.16*this.socialPose.nose+.12*this.socialPose.tailRetract;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
     targetPitch=mix(targetPitch,.43,this.sleepAmt);
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
@@ -2222,9 +2248,9 @@ export class TapPetEngine3D {
     const earState = this.sEars.step(earTarget, dt);
     for (const e of this.ears) {
       const flick=e.s<0?pose.earLeft:pose.earRight;
-      const airplaneFold = cross * 0.56;
+      const airplaneFold = cross * 0.56+this.socialPose.alert*.47;
       e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
-      e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10;
+      e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10 - this.socialPose.alert*.15;
       e.group.position.set(e.s*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x+e.s*cross*.035,.3*CATTA_HEAD_SCALE.y-cross*.035,-.04*CATTA_HEAD_SCALE.z);
     }
 
@@ -2239,9 +2265,9 @@ export class TapPetEngine3D {
     blinkClose = Math.max(blinkClose,pose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38);
-    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle,cross);
-    if(!this.snapshotCapturing)catAudio.setPurrIntensity(petActive?.85:0);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.75,this.socialPose.chin*.96,this.socialPose.nose*.85);
+    this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle,cross,this.socialPose.alert);
+    if(!this.snapshotCapturing)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85)*(1-this.socialPose.alert));
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
     this.thumpLift=this.lifePose.thumpLift;this.thumpLash=this.lifePose.thumpLash;
@@ -2256,6 +2282,7 @@ export class TapPetEngine3D {
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
       const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
+      if(!this.tailHeld.size){const tailWeight=Math.pow(w,1.5);pt.x-=.32*this.socialPose.tailRetract*tailWeight;pt.y+=.38*this.socialPose.puff*tailWeight-.09*this.socialPose.tailRetract*tailWeight;}
       if (cross > 0.01 && this.tailHeld.size===0) {
         tmpTail.copy(this.tailThumpPts[i]);
         tmpTail.y += this.thumpLift * 1.02 * w ** 1.4;
@@ -2294,7 +2321,7 @@ export class TapPetEngine3D {
 
     if(updateGeometry)this.tailLimb.update(
       (u, out) => this.tailCurve.getPoint(u, out),
-      u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2),
+      u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2)*(1+this.socialPose.puff*(1-this.tailTap.reach)*smoothstep(.05,.35,u)*(.75+.09*Math.sin(u*35))),
     );
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws!
@@ -2302,12 +2329,13 @@ export class TapPetEngine3D {
       const activeForMouse = isLeft && mousing;
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
       const activeForLick=licking&&!isLeft&&!activeForKey&&!activeForMouse;
-      const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0)) : 0;
+      const knead=this.socialPose.knead,pressWeight=isLeft?this.socialPose.kneadLeft:this.socialPose.kneadRight;
+      const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0))*(1-.85*knead) : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
-        new THREE.Vector3(paw.side * (mix(0.24,0.18,this.sleepAmt) + stretch * 0.035),
-          mix(0.16,0.12,this.sleepAmt) - stretch * 0.035, mix(0.54,0.56,this.sleepAmt) + stretch * 0.18),
+        new THREE.Vector3(paw.side * (mix(0.24,0.18,this.sleepAmt) + stretch * 0.035 + knead*.035),
+          mix(0.16,0.12,this.sleepAmt) - stretch * 0.035 + knead*.06-pressWeight*.12, mix(0.54,0.56,this.sleepAmt) + stretch * 0.18 + pressWeight*.11),
         this.tmpV3,
       );
 

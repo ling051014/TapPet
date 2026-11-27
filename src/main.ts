@@ -725,8 +725,8 @@ async function bootstrap(): Promise<void> {
     if(isSettingsWindow||!renderVisible)return;
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
-    engine?.onWindowCursor(c.relX, c.relY, c.overCat);
     const interactive = !settings.clickThroughLocked || altOverride;
+    engine?.onWindowCursor(c.relX, c.relY, c.overCat,interactive);
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });
 
@@ -734,7 +734,7 @@ async function bootstrap(): Promise<void> {
   let orbitPointer:number|null=null,orbitX=0,orbitY=0;
   canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!e.shiftKey||engine?.renderMode!=='3d'||(settings.clickThroughLocked&&!altOverride&&!e.altKey))return;orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;canvas.setPointerCapture(e.pointerId);e.preventDefault();});
   canvas.addEventListener('pointermove',e=>{if(orbitPointer!==e.pointerId)return;engine?.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;});
-  const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left');}};
+  const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left',false);}};
   canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',stopOrbit);
   document.getElementById('reset-orbit')?.addEventListener('click',()=>{engine?.resetOrbit();closeContextMenu();});
   canvas.addEventListener('mousedown', async (e) => {
@@ -748,7 +748,7 @@ async function bootstrap(): Promise<void> {
         await getCurrentWindow().startDragging();
       } finally {
         canvas.classList.remove('pet-dragging');
-        engine?.onMouseUp('left');
+        engine?.onMouseUp('left',false);
         void invoke('set_dragging', { dragging: false });
         void invoke('save_window_pos');
       }

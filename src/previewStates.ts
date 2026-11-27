@@ -5,6 +5,7 @@
  */
 import {IDLE_MOTIONS} from './idleMotion';
 import {LIFE_PREVIEWS} from './lifeMotion';
+import {SOCIAL_PREVIEWS} from './socialMotion';
 export const PREVIEW_STATES = [
   { id: 'idle', name: '待機', detail: '自然呼吸與坐姿' },
   { id: 'look-up', name: '左上追視', detail: '頭部、耳朵、眼睛與鬍鬚視差' },
@@ -24,6 +25,7 @@ export const PREVIEW_STATES = [
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
   ...LIFE_PREVIEWS,
+  ...SOCIAL_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
 ] as const;
 
 export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];

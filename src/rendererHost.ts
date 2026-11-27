@@ -8,6 +8,7 @@ import type { RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {IdleMotionController} from './idleMotion';
 import {LifeMotionController} from './lifeMotion';
+import {SocialMotionController} from './socialMotion';
 import type { TailKeyMode } from './tailKeys';
 
 export type RenderMode = '2d' | '3d';
@@ -17,6 +18,7 @@ export class RendererHost {
   readonly original: TapPetEngine;
   private readonly idleMotion=new IdleMotionController();
   private readonly lifeMotion=new LifeMotionController();
+  private readonly socialMotion=new SocialMotionController();
   private three: TapPetEngine3D | null = null;
   private surface: HTMLCanvasElement | null = null;
   private loading: Promise<TapPetEngine3D> | null = null;
@@ -42,7 +44,7 @@ export class RendererHost {
   private _privacy = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
-    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion});
+    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion});
     canvas.dataset.renderMode = '2d';
     window.addEventListener('resize', () => this.resize());
   }
@@ -50,6 +52,7 @@ export class RendererHost {
   /** 不含鍵碼或輸入文字，供雙模式驗收確認動作時間軸。 */
   getIdleMotionPose(){return this.idleMotion.sample();}
   getLifePose(){return this.lifeMotion.sample();}
+  getSocialPose(){return this.socialMotion.sample();}
   addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
@@ -100,7 +103,7 @@ export class RendererHost {
       Object.assign(surface.style, { position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', visibility:'hidden' });
       this.canvas.insertAdjacentElement('afterend', surface);
       try {
-        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion});
+        const create=()=>new TapPetEngine3D(surface,{...this.options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion});
         const engine=this._privacy?create():this.idleMotion.preserveDuring(create);
         this.surface = surface;
         this.three = engine;
@@ -143,7 +146,7 @@ export class RendererHost {
         engine.resize();
         };
         if(this._privacy)configure();else this.idleMotion.preserveDuring(configure);
-        engine.syncLifePose();
+        engine.syncLifePose();engine.syncSocialPose();
         this.active = '3d';
         this.canvas.style.opacity = '0';
         if(this.surface) this.surface.style.visibility = 'visible';
@@ -167,7 +170,7 @@ export class RendererHost {
     this.original.setPrivacyMode(this._privacy);
     };
     if(this._privacy)configure2D();else this.idleMotion.preserveDuring(configure2D);
-    this.original.syncLifePose();
+    this.original.syncLifePose();this.original.syncSocialPose();
     if (this.running) this.original.start();
     this.schedule3DRelease();
     return this.active;
@@ -192,14 +195,22 @@ export class RendererHost {
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
     this.tailMode=mode;this.tailIds=[...ids];this.original.setTailKeyConfig(mode,ids);this.three?.setTailKeyConfig(mode,ids);
   }
-  setPrivacyMode(active:boolean):void { this._privacy=active;this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
-  clearHeldInputs():void {this.original.clearHeldInputs();this.three?.clearHeldInputs();}
-  onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void { this.current.onKeyDown(vk,repeat,imeZhuyin); }
+  setPrivacyMode(active:boolean):void { this._privacy=active;if(active)this.socialMotion.reset();this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active); }
+  clearHeldInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
+  onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void { this.socialMotion.cancelTap();this.current.onKeyDown(vk,repeat,imeZhuyin); }
   onKeyUp(vk:number):void {this.current.onKeyUp(vk);}
-  onGlobalMouseMove(x:number,y:number):void {this.current.onGlobalMouseMove(x,y);}
-  onWindowCursor(x:number,y:number,over:boolean):void {this.current.onWindowCursor(x,y,over);}
-  onMouseDown(button:string):void {this.current.onMouseDown(button);}
-  onMouseUp(button:string):void {this.current.onMouseUp(button);}
+  onGlobalMouseMove(x:number,y:number):void {this.socialMotion.rawMove(x,y);this.current.onGlobalMouseMove(x,y);}
+  onWindowCursor(x:number,y:number,over:boolean,allowTouch=true):void {
+    const allowed=allowTouch&&!this._privacy&&this.current.canSocialReact();
+    const region=allowed?this.current.getSocialTarget(x,y,over):null;
+    this.socialMotion.observe(x,y,region,performance.now(),allowed);
+    this.current.onWindowCursor(x,y,over&&allowTouch);
+  }
+  /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
+  onLocalPetTap():void {this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
+  cancelPetTap():void {this.socialMotion.cancelTap();}
+  onMouseDown(button:string):void {if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
+  onMouseUp(button:string,allowPetTap=true):void {this.current.onMouseUp(button);if(button==='left'&&allowPetTap)this.socialMotion.release(performance.now(),!this._privacy&&this.current.canSocialReact());}
   onMouseWheel():void {this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
 }

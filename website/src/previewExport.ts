@@ -125,3 +125,5 @@ export async function exportPreviewSheet3D(skinId:string){
 }
 
 export {LIFE_PREVIEWS} from '../../src/lifeMotion';
+
+export {SOCIAL_PREVIEWS} from '../../src/socialMotion';
