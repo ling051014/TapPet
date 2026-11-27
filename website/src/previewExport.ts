@@ -1,5 +1,5 @@
 import { TapPetEngine } from '../../src/catEngine';
-import { PREVIEW_STATES,PREVIEW_STATES_3D } from '../../src/previewStates';
+import { PREVIEW_STATES } from '../../src/previewStates';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
 import { BUILTIN_WEB_CATS } from './builtinCats';
 
@@ -93,7 +93,7 @@ let sheet3d:TapPetEngine3D|null=null;
 export async function exportPreviewSheet3D(skinId:string){
   const skin=BUILTIN_WEB_CATS.find(cat=>cat.id===skinId);
   if(!skin)throw new Error('找不到桌寵外觀：'+skinId);
-  const states=PREVIEW_STATES_3D,rows=Math.ceil(states.length/COLS);
+  const states=PREVIEW_STATES,rows=Math.ceil(states.length/COLS);
   const sheet=document.createElement('canvas');sheet.width=CELL_W*COLS;sheet.height=CELL_H*rows;
   const ctx=sheet.getContext('2d',{alpha:false});if(!ctx)throw new Error('無法建立 3D 圖鑑畫布');
   ctx.fillStyle=BACKGROUND;ctx.fillRect(0,0,sheet.width,sheet.height);

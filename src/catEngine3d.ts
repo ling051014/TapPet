@@ -10,6 +10,7 @@ import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInpu
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
+import {IdleMotionController,idlePreviewFrames} from './idleMotion';
 import { PetStrokeGate, frameIntervalMs, FramePacer, DesktopFrameWatchdog, type RenderPerformance } from './motion';
 import { catAudio } from './audio';
 import {
@@ -72,12 +73,6 @@ interface Fx3D {
   baseX: number;
 }
 
-interface IdleAct3D {
-  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'stretch' | 'lick' | 'yawn';
-  t0: number;
-  dur: number;
-  side: -1 | 1;
-}
 
 interface SimpleLimb3D {
   fill: {mesh:THREE.Mesh};
@@ -764,9 +759,8 @@ export class TapPetEngine3D {
   private thumpLash = 0;
   private lastSlam = -100;
   private curiousUntil = -100;
-  private idleAct: IdleAct3D | null = null;
+  private readonly idleMotion:IdleMotionController;
   private stretchWeight = 0;
-  private nextIdleAct = 4.5;
 
   private readonly tailAttached=new THREE.Vector3();
   private readonly tailScratch=new THREE.Vector3();
@@ -778,8 +772,9 @@ export class TapPetEngine3D {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpRotV = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController }) {
     this.canvas = canvas;
+    this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.embedded = Boolean(options?.embedded);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -1347,7 +1342,7 @@ export class TapPetEngine3D {
         this.petting ||
         this.elapsed < this.curiousUntil ||
         // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
-        this.idleAct !== null ||
+        this.idleMotion.active ||
         this.stretchWeight > 0.005 ||
         (!this.asleep && this.nextBlink - this.elapsed < 0.12) ||
         this.popups.length > 0 ||
@@ -1469,7 +1464,7 @@ export class TapPetEngine3D {
       this.strokes=[];this.excite=this.tailPhase=this.annoy=0;this.lastPoke=-100;
       this.isCross=false;this.crossSince=-100;this.crossHuffDir=-1;
       this.thumpPhase=this.thumpLift=this.thumpLash=0;this.lastSlam=this.curiousUntil=-100;
-      this.idleAct=null;this.stretchWeight=0;this.nextIdleAct=this.nextBlink=Infinity;
+      this.idleMotion.reset(false);this.stretchWeight=0;this.nextBlink=Infinity;
       this.orbitAzimuthTarget=0;this.orbitElevTarget=24.5;this.sOrbitAz.set(0);this.sOrbitEl.set(24.5);
       for(const spring of [this.sShift,this.sHunch,this.sSquash,this.sYaw,this.sRoll,this.sGazeX,this.sGazeY,this.sEars,this.sCross,this.sCurious,this.sDeskHop,this.sHeadset])spring.set(0);
       this.sPitch.set(-.04);this.headsetOn=false;this.setCollar('none');
@@ -1510,9 +1505,8 @@ export class TapPetEngine3D {
         }
         case 'sleep':this.triggerSleepDemo();frames=180;break;
         case 'privacy':this.setPrivacyMode(true);this.onPrivacyTyping();break;
-        case 'stretch':this.idleAct={kind:'stretch',t0:this.elapsed,dur:2.4,side:1};frames=65;break;
-        case 'lick':this.idleAct={kind:'lick',t0:this.elapsed,dur:3.2,side:1};frames=60;break;
-        case 'yawn':this.idleAct={kind:'yawn',t0:this.elapsed,dur:1.9,side:1};frames=52;break;
+        case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
+        case 'stretch':case 'lick':case 'yawn':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);this.renderer.render(this.scene,this.camera);
@@ -1615,6 +1609,7 @@ export class TapPetEngine3D {
     this.behavior.setSleepDelay(seconds);
   }
   public clearHeldInputs(): void {
+    this.idleMotion.interrupt();
     this.behavior.reset();
     this.keyHeld.clear();
     this.tailHeld.clear();
@@ -1637,6 +1632,7 @@ export class TapPetEngine3D {
     if (active !== this.privacyMode) this.clearHeldInputs();
     this.privacyMode = active;
     if (active) {
+      this.idleMotion.interrupt(true);
       this.petting = false;
       this.isCross = false;
       this.curiousUntil = -100;
@@ -1680,7 +1676,7 @@ export class TapPetEngine3D {
     this.isCross = false;
     this.annoy = 0;
     this.curiousUntil = -100;
-    this.idleAct = null;
+    this.idleMotion.interrupt();
     this.asleep = true;
     this.lastInput = this.elapsed - 90;
     this.behavior.begin(this.elapsed * 1000 - 90000);
@@ -1911,8 +1907,7 @@ export class TapPetEngine3D {
   private wake(): void {
     this.lastInput = this.elapsed;
     // 真實輸入優先：停止隨機動作，伸展的權重由更新迴圈平滑回收。
-    this.idleAct = null;
-    this.nextIdleAct = Math.max(this.nextIdleAct, this.elapsed + 4.5);
+    this.idleMotion.interrupt();
     this.behavior.mouseClick(this.elapsed * 1000);
     this.refreshRenderPacing();
     if (this.asleep) {
@@ -2064,7 +2059,7 @@ export class TapPetEngine3D {
       this.petting ? 1 : 0, this.privacyMode, this.leftMouseDown || this.rightMouseDown || this.middleMouseDown || this.tailHeld.size > 0);
     const wantSleep = state.sleepiness;
     if (!this.asleep && wantSleep > 0.05) {
-      this.asleep = true; this.isCross = false; this.idleAct = null; this.nextZ = t + 0.9;
+      this.asleep = true; this.isCross = false; this.idleMotion.interrupt(); this.nextZ = t + 0.9;
     }
     if (wantSleep < 0.002) this.asleep = false;
     this.sleepAmt += (wantSleep - this.sleepAmt) * approach(wantSleep > this.sleepAmt ? 3.5 : 6.5, dt);
@@ -2106,7 +2101,7 @@ export class TapPetEngine3D {
         this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
         this.thumpPhase = 0;
         this.curiousUntil = -100;
-        this.idleAct = null;
+        this.idleMotion.interrupt();
       } else if (this.isCross && this.annoy < 0.26 && t - this.crossSince > 3.2) {
         this.isCross = false;
       }
@@ -2116,47 +2111,13 @@ export class TapPetEngine3D {
     }
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
-    // Calm idle fidgets
-    if (this.idleAct && t > this.idleAct.t0 + this.idleAct.dur) this.idleAct = null;
-    if (
-      !this.idleAct &&
-      t >= this.nextIdleAct &&
-      idleSec > 2.6 &&
-      !this.asleep &&
-      !this.privacyMode &&
-      !petActive &&
-      !this.isCross &&
-      !curiousNow &&
-      this.keyHeld.size === 0 &&
-      !this.leftMouseDown && !this.rightMouseDown && !this.middleMouseDown &&
-      this.tailHeld.size === 0
-    ) {
-      const kinds: IdleAct3D['kind'][] = ['tilt','ear','slowBlink','look','tail','stretch','lick','lick','yawn'];
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const durMap: Record<IdleAct3D['kind'], number> = {
-        tilt: 1.9,
-        ear: 0.46,
-        slowBlink: 1.45,
-        look: 2.1,
-        tail: 1.1,
-        stretch: 2.4,
-        lick:3.2,
-        yawn:1.9,
-      };
-      this.idleAct = { kind, t0: t, dur: durMap[kind], side: Math.random() < 0.5 ? -1 : 1 };
-      this.nextIdleAct = t + 3.8 + Math.random() * 4.5;
-    }
-    const act = this.idleAct;
-    const actU = act ? clamp((t - act.t0) / act.dur, 0, 1) : 0;
-    const actEnv = act ? smoothstep(0, 0.25, actU) * (1 - smoothstep(0.7, 1, actU)) : 0;
-    // TapPet 原生幾何上的伸展：同一姿態權重驅動胸腹、頭與兩隻前爪。
-    // 輸入、睡眠、隱私或撫摸打斷時，保留一小段平滑回收，不跳回清醒位置。
-    const stretchTarget = act?.kind === 'stretch' && !this.asleep && !this.privacyMode && !petActive ? actEnv : 0;
-    this.stretchWeight += (stretchTarget - this.stretchWeight) * approach(stretchTarget > this.stretchWeight ? 7 : 12, dt);
-    if (this.stretchWeight < 0.001 && stretchTarget === 0) this.stretchWeight = 0;
-    const stretch = this.stretchWeight * (1 - this.sleepAmt);
-    const licking=act?.kind==='lick'&&!this.asleep&&!this.privacyMode&&!petActive&&this.keyHeld.size===0;
-    const yawn=act?.kind==='yawn'&&!this.asleep&&!this.privacyMode&&!petActive?Math.pow(Math.max(0,Math.sin(actU*Math.PI)),.7):0;
+    // 自主動作的時間軸與姿態權重由兩種模式共用；真實輸入優先。
+    const pose=this.idleMotion.step(dt,this.asleep||this.privacyMode||petActive||this.isCross||curiousNow||
+      this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0);
+    const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
+    const lickReach=pose.lickReach*(1-this.sleepAmt);
+    const licking=lickReach>.015&&!this.privacyMode;
+    const yawn=pose.yawn*(1-this.sleepAmt);
 
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
@@ -2230,22 +2191,16 @@ export class TapPetEngine3D {
       targetGazeY = -0.52;
     }
 
-    if (act) {
-      if (act.kind === 'tilt') targetRoll += act.side * 0.19 * actEnv;
-      if (act.kind === 'look') {
-        targetYaw += act.side * 0.22 * actEnv;
-        targetGazeX = mix(targetGazeX, act.side * 0.85, actEnv);
-      }
-    }
+    targetRoll+=pose.headRoll;
+    targetYaw+=pose.headYaw;
+    targetGazeX=mix(targetGazeX,pose.gazeX,pose.gazeWeight);
     if (cross > 0.05) {
       targetYaw = mix(targetYaw, this.crossHuffDir * 0.20, cross * 0.65);
       targetGazeX = mix(targetGazeX, this.crossHuffDir * 0.72, cross * 0.65);
     }
 
     // 伸展時胸口前移、頭部輕抬，沒有另外替換模型或切換外觀。
-    targetPitch -= stretch*.18;
-    if(licking){targetPitch=.34+Math.sin(t*1000/140)*.09;targetRoll=-.12;}
-    if(yawn>0)targetPitch=-.30*yawn;
+    targetPitch += pose.headPitch;
     // 頭、胸腹、視線皆使用同一連續睡眠進度；喚醒不突兀抖頭。
     targetPitch=mix(targetPitch,.43,this.sleepAmt);
     targetRoll=mix(targetRoll,0.10,this.sleepAmt);
@@ -2293,9 +2248,8 @@ export class TapPetEngine3D {
       0.56 * cross -
       0.10 * this.sleepAmt;
     const earState = this.sEars.step(earTarget, dt);
-    const earFlick = act && act.kind === 'ear' ? Math.sin(actU * Math.PI * 2) * 0.22 : 0;
     for (const e of this.ears) {
-      const flick = act && act.kind === 'ear' && act.side === e.s ? earFlick : 0;
+      const flick=e.s<0?pose.earLeft:pose.earRight;
       const airplaneFold = cross * 0.56;
       e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
       e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10;
@@ -2310,14 +2264,11 @@ export class TapPetEngine3D {
       if (bt < 0.14) blinkClose = Math.sin((bt / 0.14) * Math.PI);
       else this.nextBlink = t + 2.8 + Math.random() * 3.8;
     }
-    if (act && act.kind === 'slowBlink') {
-      blinkClose = Math.max(blinkClose, Math.sin(actU * Math.PI));
-    }
-    blinkClose = Math.max(blinkClose, stretch * 0.82);
+    blinkClose = Math.max(blinkClose,pose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,licking?1:0,yawn>.25?yawn:0);
-    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry);
+    const close=Math.max(sleepClose,this.privacyClose,blinkClose,petActive?(this.petHead?.92:.38):0,lickReach,yawn);
+    this.cattaFace.update(dt,gazeX,gazeY,close,petActive&&!this.privacyMode,typingActive,licking,yawn,t,this.privacyMode,updateGeometry,lickReach,pose.lickCycle);
     if(!this.snapshotCapturing)catAudio.setPurrIntensity(petActive?.85:0);
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
@@ -2343,7 +2294,7 @@ export class TapPetEngine3D {
 
     const swayRate = mix(1.0, 2.5, this.excite) * (1 - 0.75 * this.sleepAmt);
     this.tailPhase += dt * swayRate;
-    const tailSway = (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious) + (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
+    const tailSway = (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious) + pose.tailSway;
 
     const attached = this.tailAttached;
     const tmpTail = this.tailScratch;
@@ -2396,7 +2347,7 @@ export class TapPetEngine3D {
       const activeForMouse = isLeft && mousing;
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
       const activeForLick=licking&&!isLeft&&!activeForKey&&!activeForMouse;
-      const wantTuck = !activeForMouse&&!activeForKey&&!activeForLick ? 1-stretch*.45 : 0;
+      const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0)) : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
       const tuckHome = this.attachLocal(
@@ -2433,6 +2384,7 @@ export class TapPetEngine3D {
         const goal=this.tmpV1.copy(this.cattaFace.tongue.position);
         goal.y-=.13;goal.z+=.06;
         this.cattaFace.root.localToWorld(goal);
+        goal.lerp(tuckHome,1-lickReach);
         paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
       // Smoothly tuck sleek paws onto front tummy above the keyboard when calm/idle!

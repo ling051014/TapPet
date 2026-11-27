@@ -1,12 +1,12 @@
 import {TapPetEngine} from '../../src/catEngine';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
 import {BUILTIN_WEB_CATS} from './builtinCats';
-import {PREVIEW_STATES,PREVIEW_STATES_3D,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
+import {PREVIEW_STATES,type PreviewStateId,type PreviewState3DId} from '../../src/previewStates';
 
 type Mode='2d'|'3d';
 type Task={mode:Mode;skinId:string;stateId:PreviewState3DId;img:HTMLImageElement;trigger:HTMLButtonElement;shot:HTMLElement;queued:boolean;finished:boolean};
 type GalleryRow={row:HTMLElement;skinId:string;tasks:Task[]};
-const statesFor=(mode:Mode)=>mode==='3d'?PREVIEW_STATES_3D:PREVIEW_STATES;
+const statesFor=(_mode:Mode)=>PREVIEW_STATES;
 const modeName=(mode:Mode)=>mode==='3d'?'3D 立體':'2.5D 手繪';
 
 /** 共用圖鑑；只有目前可見、已選取的縮圖才使用實際引擎繪製。 */

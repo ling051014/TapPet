@@ -77,7 +77,7 @@ export class CattaFace3D{
     }
   }
   /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
-  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true){
+  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number){
     const target=clamp(close,0,1);this.lid+=(target-this.lid)*(1-Math.exp(-dt*(target>this.lid?34:16)));
     if(privateMode)this.lid=1;
     if(!updateGeometry)return;
@@ -99,15 +99,15 @@ export class CattaFace3D{
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);
     }
     this.tongue.visible=lick&&!privateMode;
-    const lickPhase=(1+Math.sin(t*1000/140))*.5;
-    const open=lick?.32+.24*lickPhase:yawn;
+    const lickPhase=sharedLickPhase??(1+Math.sin(t*1000/140))*.5;
+    const open=Math.max(yawn,lick?lickAmount*(.32+.24*lickPhase):0);
     this.mouth.visible=open>.04&&!privateMode;
     if(this.mouth.visible)fillPatch(this.mouth,0,-.29-.035*open,.028+.065*open,.009+.095*open,0,.012);
     if(this.tongue.visible){
       const y=-.32-.08*lickPhase;
       const z=HEAD_R[2]*Math.sqrt(Math.max(0,1-(y/HEAD_R[1])**2));
       this.tongue.position.set(0,y,z+.035);
-      this.tongue.scale.set(.035,.038+.03*lickPhase,.026);
+      this.tongue.scale.set(.035*lickAmount,(.038+.03*lickPhase)*lickAmount,.026*lickAmount);
     }
   }
 }
