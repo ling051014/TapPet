@@ -1,3 +1,4 @@
+import {initSpatialStage} from './spatialStage';
 import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
@@ -608,6 +609,7 @@ function initSiteControls(): void {
 initSiteControls();
 initPlayground();
 initStateGallery();
+initSpatialStage();
 initStyledSelects();
 initMcp();
 initSelectionMotion(); 
