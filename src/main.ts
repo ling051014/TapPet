@@ -4,7 +4,7 @@ import {mountKeyboardColorControls} from './keyboardColorControls';
 import {catAvatar} from './catAvatar';
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { listen,emit } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { KeyboardOrientation } from './catEngine';
 import { RendererHost, type RenderMode } from './rendererHost';
@@ -651,6 +651,19 @@ async function bootstrap(): Promise<void> {
     engine?.setRenderScale(scale);
   });
 
+  if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
+    const id=ev.payload;if(renderVisible&&(id==='feed-eat'||id==='object-push'||id==='groom-face'||id==='firefly-chase'))engine?.playIdleAction(id);
+  });
+  if(isSettingsWindow){
+    for(const [button,id] of [['pet-feed','feed-eat'],['pet-cup','object-push'],['pet-groom','groom-face'],['pet-firefly','firefly-chase']] as const){
+      document.getElementById(button)?.addEventListener('click',()=>{
+        const status=document.getElementById('pet-action-status');
+        if(!settingsLoaded){if(status)status.textContent='尚未讀取設定。';return;}
+        if(settings.musicMode&&settings.musicMode!=='off'){if(status)status.textContent='請先關閉模擬音樂再玩耍。';return;}
+        void emit('tappet-pet-action',id).then(()=>{if(status)status.textContent='已送出互動請求；空閒時執行，逾時取消。';}).catch(()=>{if(status)status.textContent='無法送出互動請求。';});
+      });
+    }
+  }
   await listen<AppSettings>('tappet-settings', (ev) => {
     const prevLock = lastKnownLockState;
     settings = ev.payload;

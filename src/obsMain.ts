@@ -7,8 +7,9 @@ import type { KeyboardOrientation } from './catEngine';
 import type { CollarColorId } from './catEngine3d';
 import type { TailKeyMode } from './tailKeys';
 import type { RenderPerformance } from './motion';
+import type {MusicMode} from './signalMotion';
 
-type Settings={keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+type Settings={keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
@@ -24,7 +25,7 @@ function apply(){
   host.setPerformanceMode(settings.performanceMode||'auto');
   host.setGameActive(gameActive);
   host.setSleepDelay(settings.sleepDelaySeconds??28);
-  host.setCollar(settings.collarColor||'none');host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));
+  host.setCollar(settings.collarColor||'none');host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
   host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
   void host.setRenderMode(settings.renderMode==='3d'?'3d':'2d');
 }
@@ -37,6 +38,7 @@ else{
   es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
   es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setGameActive(gameActive);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
+  es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(id==='feed-eat'||id==='object-push'||id==='groom-face'||id==='firefly-chase')host.playIdleAction(id);});
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
   es.addEventListener('input',e=>{
     const p=JSON.parse((e as MessageEvent).data);

@@ -1,7 +1,7 @@
 import { TapPetEngine } from '../../src/catEngine';
 import { PREVIEW_STATES } from '../../src/previewStates';
 export {PREVIEW_STATES} from '../../src/previewStates';
-export {IDLE_MOTIONS,PLAY_PREVIEWS} from '../../src/idleMotion';
+export {IDLE_MOTIONS,PLAY_PREVIEWS,PROP_PREVIEWS} from '../../src/idleMotion';
 export {KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS} from '../../src/signalMotion';
 import type {TapPetEngine3D} from '../../src/catEngine3d';
 import { BUILTIN_WEB_CATS } from './builtinCats';

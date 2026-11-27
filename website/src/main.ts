@@ -298,10 +298,11 @@ function initPlayground(): void {
     stopAutoDemo();engine.clearHeldInputs();
     const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
   });
-  document.getElementById('btn-firefly-demo')?.addEventListener('click',()=>{
-    stopAutoDemo();engine.clearHeldInputs();engine.setMusicMode('off');if(musicSelect)musicSelect.value='off';
-    engine.playIdleAction('firefly-chase');
-  });
+  for(const [button,id] of [['btn-firefly-demo','firefly-chase'],['btn-feed-demo','feed-eat'],['btn-cup-demo','object-push'],['btn-groom-demo','groom-face']] as const){
+    document.getElementById(button)?.addEventListener('click',()=>{
+      stopAutoDemo();engine.clearHeldInputs();engine.setMusicMode('off');if(musicSelect)musicSelect.value='off';engine.playIdleAction(id);
+    });
+  }
 
   const btnMouseDemo = document.getElementById('btn-mouse-demo');
   if (btnMouseDemo) {

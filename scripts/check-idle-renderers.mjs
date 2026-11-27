@@ -10,7 +10,7 @@ try{
  await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><body><div style="position:relative;width:540px;height:456px"><canvas id="pet" style="width:100%;height:100%"></canvas></div></body></html>'}));
  await page.goto(url);
  const result=await page.evaluate(async()=>{
-   const {RendererHost,TapPetEngine,IDLE_MOTIONS,LIFE_PREVIEWS,SOCIAL_PREVIEWS,PLAY_PREVIEWS,KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS}=await import('/src/previewExport.ts');
+   const {RendererHost,TapPetEngine,IDLE_MOTIONS,LIFE_PREVIEWS,SOCIAL_PREVIEWS,PLAY_PREVIEWS,PROP_PREVIEWS,KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS}=await import('/src/previewExport.ts');
    const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    const skin=BUILTIN_WEB_CATS.find(s=>s.id==='black');host.setCatAppearance(skin.id,skin);
@@ -105,7 +105,7 @@ try{
      if(rendered<500||JSON.stringify(a)!==JSON.stringify(b))throw Error(def.id+' 共用反應不一致');
      shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.phase,visible2d:visible,visible3d:rendered});
    }
-   for(const [defs,controller] of [[PLAY_PREVIEWS,'idleMotion'],[KEY_REACTION_PREVIEWS,'keyReaction'],[MUSIC_PREVIEWS,'musicMotion']]){
+   for(const [defs,controller] of [[PLAY_PREVIEWS,'idleMotion'],[PROP_PREVIEWS,'idleMotion'],[KEY_REACTION_PREVIEWS,'keyReaction'],[MUSIC_PREVIEWS,'musicMotion']]){
      for(const def of defs){
        const canvas=document.createElement('canvas');canvas.width=420;canvas.height=440;canvas.style.cssText='width:420px;height:440px';document.body.append(canvas);
        const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig('laptop','cat');engine.renderStatePreview(def.id);
@@ -122,8 +122,8 @@ try{
    }
    host.stop();return {frames,shots};
  });
- assert.equal(result.frames.length,63);assert.deepEqual(errors,[]);
+ assert.equal(result.frames.length,73);assert.deepEqual(errors,[]);
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
  writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
- console.log('六十三項自主、生命、親密、玩耍及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
+ console.log('七十三項自主、生命、親密、玩耍、道具及訊號動作、雙引擎非空畫面、共用相位及模式切換通過；仍需美術人工比對');
 }finally{await browser.close();}
