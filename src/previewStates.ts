@@ -3,7 +3,7 @@
  * 新增已實作互動時，請在此登錄並於 TapPetEngine.renderStatePreview 補上對應模擬。
  * 圖片產生器會依清單長度計算排版，絕不寫死「六態」或「九態」。
  */
-import {IDLE_MOTIONS,PLAY_PREVIEWS} from './idleMotion';
+import {IDLE_MOTIONS,PLAY_PREVIEWS,PROP_PREVIEWS} from './idleMotion';
 import {KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS} from './signalMotion';
 import {LIFE_PREVIEWS} from './lifeMotion';
 import {SOCIAL_PREVIEWS} from './socialMotion';
@@ -27,6 +27,7 @@ export const PREVIEW_STATES = [
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
   ...LIFE_PREVIEWS,
   ...PLAY_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
+  ...PROP_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),
   ...KEY_REACTION_PREVIEWS,
   ...MUSIC_PREVIEWS,
   ...SOCIAL_PREVIEWS.map(({id,name,detail})=>({id,name,detail})),

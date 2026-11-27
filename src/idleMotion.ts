@@ -28,48 +28,66 @@ export const IDLE_MOTIONS = [
   {id:'firefly-chase',name:'追螢火蟲',detail:'追視螢火蟲、蓄力、出爪',duration:5,frames:180},
   {id:'light-chase',name:'追光點',detail:'追視游移光點並嘗試捕捉',duration:5,frames:180},
   {id:'prey-play',name:'追逐小魚',detail:'觀察虛擬魚、蓄力及出爪',duration:5,frames:180},
+  {id:'feed-eat',name:'啃食魚乾',detail:'捧住食物、分次啃食、收起雙爪',duration:5.2,frames:166},
+  {id:'feed-full',name:'吃飽搖頭',detail:'剛吃完時輕搖頭拒絕再餵',duration:1.7,frames:51},
+  {id:'object-push',name:'推倒杯子',detail:'偷瞄、試探、推落虛擬杯子',duration:4.6,frames:164},
+  {id:'caught',name:'搗蛋被發現',detail:'停住動作、收回前爪',duration:1.4,frames:39},
+  {id:'innocent',name:'裝無辜',detail:'側眼、微笑後恢復自然待機',duration:1.6,frames:48},
 ] as const;
 export type IdleMotionId = typeof IDLE_MOTIONS[number]['id'];
 type Clip = {id:IdleMotionId;side:-1|1;elapsed:number;release:number|null;miss:boolean};
 export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null;
-export type PlayTarget='firefly'|'light'|'fish'|null;
-export type IdleGlyph='question'|'heart'|'sneeze'|'star'|null;
+export type PlayTarget='firefly'|'light'|'fish'|'treat'|'cup'|null;
+export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'return'|null;
+export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
   stretch:number; lickReach:number; lickCycle:number; yawn:number; blink:number;
   headRoll:number; headPitch:number; headYaw:number; gazeX:number; gazeWeight:number;
   earLeft:number; earRight:number; tailSway:number;
-  lean:number; lift:number; tuck:number; pawReach:number; pawTarget:'face'|'tail'|'beg'|'play'|null;
+  lean:number; lift:number; tuck:number; pawReach:number; pawTarget:'face'|'tail'|'beg'|'play'|'hold'|null;
   pawX:number; pawY:number; gazeY:number; groomTongue:number; mouthOpen:number; smile:number; blush:number; purr:number;
   tailNear:number; glyph:IdleGlyph; glyphAlpha:number;
   playPhase:PlayPhase; playTarget:PlayTarget; playX:number; playY:number; playAlpha:number;
+  propPhase:PropPhase; leftPawReach:number; propGrip:number; propRotation:number; propScale:number;
 };
 export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
   id:null,progress:0,exiting:false,weight:0,stretch:0,lickReach:0,lickCycle:0,yawn:0,blink:0,
   headRoll:0,headPitch:0,headYaw:0,gazeX:0,gazeWeight:0,earLeft:0,earRight:0,tailSway:0,
   lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,groomTongue:0,mouthOpen:0,smile:0,blush:0,purr:0,
   tailNear:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
+  propPhase:null,leftPawReach:0,propGrip:0,propRotation:0,propScale:1,
 });
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*u*(3-2*u);};
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play';
-const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake']);
-const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play']);
+const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent']);
+const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
   private clip:Clip|null=null;
   private cooldown=4.5;
   private autonomous=true;
   private quiet=0;
-  private pending:{id:IdleMotionId;ttl:number;side:-1|1}|null=null;
+  private pending:{id:IdleMotionId;ttl:number;side:-1|1;manual:boolean}|null=null;
+  private feedCooldown=0;
   private previousSocial:string|null=null;
   private previousLife='awake';
   constructor(private readonly random:()=>number=Math.random){}
   get active():boolean{return this.clip!==null;}
-  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;this.quiet=0;this.pending=null;this.previousSocial=null;this.previousLife='awake';}
+  reset(autonomous=true):void{this.clip=null;this.cooldown=4.5;this.autonomous=autonomous;this.quiet=0;this.pending=null;this.previousSocial=null;this.previousLife='awake';this.feedCooldown=0;}
   play(id:IdleMotionId,side:-1|1=1,miss=false):void{this.clip={id,side,elapsed:0,release:null,miss};}
-  queue(id:IdleMotionId,side:-1|1=1):void{if(this.autonomous)this.pending={id,side,ttl:10};}
+  queue(id:IdleMotionId,side:-1|1=1,manual=false):void{if(this.autonomous&&(!this.pending?.manual||manual))this.pending={id,side,ttl:10,manual};}
+  /** 手動指令等待安全的四肢空檔；不攔截真實鍵鼠。冷卻僅存在本次執行。 */
+  requestAction(id:IdleMotionId):void{
+    if(!this.autonomous)return;
+    if(id==='feed-eat'){
+      if(this.clip?.id==='feed-eat'||this.pending?.id==='feed-eat')return;
+      if(this.feedCooldown>0)id='feed-full';
+    }
+    this.interrupt();this.queue(id,1,true);
+  }
   observeContext(social:string|null,life:string,side:-1|1=1):void{
     if(!this.autonomous)return;
     if(social!==this.previousSocial){
@@ -86,7 +104,10 @@ export class IdleMotionController {
   interrupt(immediate=false):void{
     this.cooldown=Math.max(this.cooldown,4.5);
     if(immediate){this.clip=null;this.pending=null;}
-    else if(this.clip&&this.clip.release===null)this.clip.release=0;
+    else if(this.clip&&this.clip.release===null){
+      if(this.autonomous&&this.clip.id==='object-push'&&this.clip.elapsed>=1.1&&this.clip.elapsed<3.1&&!this.pending)this.queue('caught');
+      this.clip.release=0;
+    }
   }
   // 同步的渲染器重建可能呼叫 wake/clear；只保護這段設定操作，不能跨 async 或隱私閘門。
   preserveDuring<T>(operation:()=>T):T{
@@ -95,6 +116,7 @@ export class IdleMotionController {
   }
   step(dt:number,blocked:boolean):Readonly<IdleMotionPose>{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));
+    this.feedCooldown=Math.max(0,this.feedCooldown-d);
     if(blocked){this.quiet=0;this.interrupt();}else this.quiet+=d;
     if(this.pending){this.pending.ttl-=d;if(this.pending.ttl<=0)this.pending=null;}
     if(this.clip){
@@ -107,6 +129,8 @@ export class IdleMotionController {
           const finished=this.clip;this.clip=null;this.cooldown=3.8+this.random()*4.5;
           if(this.autonomous&&!this.pending&&finished.id==='lick'){this.queue('groom-face');this.cooldown=.15;}
           if(this.autonomous&&!this.pending&&isPlay(finished.id)){this.queue(finished.miss?'confused':'smug');this.cooldown=.15;}
+          if(finished.id==='feed-eat')this.feedCooldown=30;
+          if(this.autonomous&&!this.pending&&finished.id==='caught'){this.queue('innocent');this.cooldown=.15;}
         }
       }
     }else if(!blocked&&this.autonomous){
@@ -156,6 +180,28 @@ export class IdleMotionController {
       case 'confused':p.headRoll=c.side*.24*env;p.gazeX=Math.sin(t*4)*.65;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env;break;
       case 'rub-cursor':p.lean=c.side*.6*env;p.headRoll=c.side*.17*env;p.blink=.88*env;p.purr=.8*env;break;
       case 'purr':p.purr=env;p.blink=.83*env;p.lift=.035*Math.sin(t*22)*env;p.blush=.55*env;break;
+      case 'feed-eat':{
+        const grip=smooth(.8,1.28,t)*(1-smooth(3.8,4.2,t))*release;
+        const bite=(.5+.5*Math.cos((t-1.8)*Math.PI*2*1.55))*smooth(1.8,1.98,t)*(1-smooth(3.65,3.95,t))*release;
+        const burp=smooth(3.95,4.14,t)*(1-smooth(4.35,4.8,t))*release;
+        p.propPhase=t<.9?'feed-offer':t<1.8?'feed-hold':t<3.95?'feed-eat':t<4.8?'feed-burp':'return';
+        p.playTarget='treat';p.playY=.95*(1-smooth(.12,.9,t));p.playAlpha=smooth(0,.2,t)*(1-smooth(3.6,3.95,t))*release;
+        p.propScale=1-.72*smooth(1.8,3.8,t);p.propGrip=grip;
+        p.pawTarget='hold';p.pawReach=grip;p.leftPawReach=grip;p.headPitch=.16*grip-.12*burp;
+        p.gazeY=.7;p.gazeWeight=env;p.blink=.25*grip+.4*burp;p.mouthOpen=.38*bite+.28*burp;
+        p.glyph=burp>.015?'burp':'crumb';p.glyphAlpha=Math.max(.85*burp,bite*.8);p.lift=.28*burp;p.smile=.55*burp;p.purr=.45*burp;
+        break;}
+      case 'feed-full':p.propPhase='feed-full';p.headYaw=Math.sin(t*16)*.30*env;p.headRoll=.09*env;p.blink=.62*env;p.tuck=.35*env;break;
+      case 'object-push':{
+        const push=smooth(2.05,2.85,t),fall=smooth(2.7,3.65,t);
+        p.propPhase=t<1.1?'cup-watch':t<2.2?'cup-test':t<3.8?'object-push':'return';
+        p.playTarget='cup';p.playX=.64+.64*push;p.playY=.12-.70*fall;
+        p.playAlpha=smooth(0,.3,t)*(1-smooth(3.65,4.3,t))*release;p.propRotation=1.55*fall;
+        p.pawTarget='play';p.pawReach=smooth(1.1,1.55,t)*(1-smooth(2.8,3.15,t))*release;p.pawX=.58+.50*push;p.pawY=.10;
+        p.headYaw=.22*env;p.gazeX=.85;p.gazeY=.55+.25*fall;p.gazeWeight=env;p.headPitch=.13*fall*release;p.smile=.6*smooth(3.35,3.8,t)*(1-smooth(4.1,4.6,t))*release;
+        break;}
+      case 'caught':p.propPhase='caught';p.headRoll=-.13*env;p.headPitch=-.14*env;p.gazeX=-.7;p.gazeWeight=env;p.glyph='question';p.glyphAlpha=env*.72;p.tuck=.55*env;break;
+      case 'innocent':p.propPhase='innocent';p.headYaw=-.20*env;p.gazeX=-.85;p.gazeWeight=env;p.smile=.65*env;p.blink=.38*env;break;
       case 'firefly-chase':case 'light-chase':case 'prey-play':{
         const q=smooth(.35,1.2,t),aim=smooth(1.1,1.8,t)*(1-smooth(2.55,3.15,t));
         const wiggle=smooth(1.8,2.05,t)*(1-smooth(2.4,2.65,t));
@@ -188,3 +234,14 @@ export type PlayPreviewId=typeof PLAY_PREVIEWS[number]['id'];
 export function preparePlayPreview(c:IdleMotionController,id:PlayPreviewId):number{
   const def=PLAY_PREVIEWS.find(x=>x.id===id)!;c.play('firefly-chase',1,def.miss);return def.frames;
 }
+
+/** 餵食與推杯的階段直接取樣完整動作；不新增獨立計時器。 */
+export const PROP_PREVIEWS=[
+ {id:'feed-offer',name:'投餵魚乾',detail:'小魚乾從上方落到貓咪面前',motion:'feed-eat',frames:30},
+ {id:'feed-hold',name:'捧食物',detail:'雙前爪接住魚乾',motion:'feed-eat',frames:85},
+ {id:'feed-burp',name:'打嗝',detail:'啃食完成、輕彈及打嗝',motion:'feed-eat',frames:262},
+ {id:'cup-watch',name:'觀察杯子',detail:'出現虛擬杯子、偷偷觀察',motion:'object-push',frames:45},
+ {id:'cup-test',name:'試探物品',detail:'伸爪輕碰杯子',motion:'object-push',frames:97},
+] as const;
+export type PropPreviewId=typeof PROP_PREVIEWS[number]['id'];
+export function preparePropPreview(c:IdleMotionController,id:PropPreviewId):number{const d=PROP_PREVIEWS.find(x=>x.id===id)!;c.play(d.motion);return d.frames;}

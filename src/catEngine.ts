@@ -15,7 +15,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
-import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,type IdleMotionPose,type IdleMotionId} from './idleMotion';
+import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,type IdleMotionPose,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph} from './motionGlyph';
@@ -143,7 +143,7 @@ export class TapPetEngine {
   public syncMotionPose():void{this.idlePose=this.idleMotion.sample();this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();}
   public setHeadphones(active:boolean):void{this.musicMotion.setHeadphones(active);this.wakeRender();}
   public setMusicMode(mode:MusicMode):void{this.musicMotion.setMode(mode);this.wakeRender();}
-  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown)return false;this.idleMotion.queue(id);this.wakeRender();return true;}
+  public playIdleAction(id:IdleMotionId):boolean{if(this.privacyMode||this.musicMotion.sample().mode!=='off')return false;this.lifeMotion.activity('move');this.idleMotion.requestAction(id);this.wakeRender();return true;}
   private readonly lifeMotion:LifeMotionController;
   private readonly socialMotion:SocialMotionController;
   private socialPose:Readonly<SocialPose>=SOCIAL_REST;
@@ -659,11 +659,12 @@ export class TapPetEngine {
         frames=prepareKeyReactionPreview(this.keyReaction,state);break;
       case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':
         frames=prepareMusicPreview(this.musicMotion,state);break;
+      case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':
         frames=preparePlayPreview(this.idleMotion,state);break;
       case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
       case 'stretch':case 'lick':case 'yawn':
-      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':
+      case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':
         this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
       default: {
         const unhandled: never = state;
@@ -1285,7 +1286,7 @@ export class TapPetEngine {
     }
     this.petSparkles = this.petSparkles.filter(light => light.age < light.life);
 
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off'});
     this.typingEnergy=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,sleeping:this.lifePose.phase!=='awake'});
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
@@ -1348,7 +1349,7 @@ export class TapPetEngine {
     this.sleepiness=behavior.sleepiness;this.sleepPose=this.lifePose.sleep;
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.cursorRelX<.5?-1:1);
-    this.idlePose=this.idleMotion.step(dt,this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1);
+    this.idlePose=this.idleMotion.step(dt,this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1);
     this.headYaw = Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36));
     this.headPitch = Math.max(-1,Math.min(1,behavior.headPitch+this.idlePose.headPitch/.36-this.socialPose.chin*.48-this.socialPose.nose*.30+(this.keyReactionPose.pitch+this.musicPose.nod)/.36));
     this.headTilt += (desiredHeadTilt+this.idlePose.headRoll+this.socialPose.nose*.16+this.socialPose.tailRetract*.12+this.musicPose.roll - this.headTilt) * (1 - Math.exp(-12 * dt));
@@ -1831,7 +1832,7 @@ export class TapPetEngine {
       }
     }
 
-    const p=this.idlePose,extra=paw.side==='right'?p.pawReach:0,dance=Math.max(0,(paw.side==='right'?1:-1)*this.musicPose.paw);
+    const p=this.idlePose,extra=paw.side==='right'?p.pawReach:p.leftPawReach,dance=Math.max(0,(paw.side==='right'?1:-1)*this.musicPose.paw);
     const gesture = Math.max(p.stretch,paw.side==='right'?p.lickReach:0,this.socialPose.knead,extra,dance);
     if (!this.privacyMode && !this.heldKeys[paw.side] && paw.mode==='idle' && gesture>.015) paw.mode='gesture';
     if(paw.mode==='gesture' && (gesture<=.015||this.privacyMode))paw.mode='idle';
@@ -1844,6 +1845,7 @@ export class TapPetEngine {
         if(p.pawTarget==='face'){const q=this.projectHeadSurface(this.faceTurnX*.72+p.pawX*42,p.pawY*52,12),a=this.headTilt;x=head.x+q.x*Math.cos(a)-q.y*Math.sin(a);y=head.y+q.x*Math.sin(a)+q.y*Math.cos(a);}
         else if(p.pawTarget==='tail'){x=tail.endX;y=tail.endY;}
         else if(p.pawTarget==='play'){const target=this.getPlayPoint(p.pawX,p.pawY);x=target.x;y=target.y;}
+        else if(p.pawTarget==='hold'){const target=this.getFoodPoint(p.playY);x=target.x+sign*11;y=target.y+6;}
         paw.target={x:rest.x+(x-rest.x)*extra,y:rest.y+(y-rest.y)*extra};
       }else if(dance>.015){paw.target={x:rest.x+sign*7*dance,y:rest.y-25*dance};
       }else if(paw.side==='right'&&this.idlePose.lickReach>0){
@@ -1944,10 +1946,19 @@ export class TapPetEngine {
   private getPlayPoint(x:number,y:number):Vec2{
     const root=this.spinePoint(.76,0);return {x:Math.max(18,Math.min(this.logicalW-18,root.x+82*x)),y:root.y-45-55*y};
   }
+  private getFoodPoint(y:number):Vec2{
+    const h=this.spinePoint(.24,0),q=this.projectHeadSurface(this.faceTurnX*.72,32,12),a=this.headTilt;
+    return {x:h.x+q.x*Math.cos(a)-q.y*Math.sin(a),y:h.y+q.x*Math.sin(a)+q.y*Math.cos(a)+12-y*65};
+  }
   private drawMotionExtras(ctx:CanvasRenderingContext2D):void{
     if(this.privacyMode)return;
     const p=this.idlePose,k=this.keyReactionPose,h=this.spinePoint(.24,0);
-    if(p.playTarget&&p.playAlpha>.001){const q=this.getPlayPoint(p.playX,p.playY);drawMotionGlyph(ctx,p.playTarget,q.x,q.y,p.playTarget==='fish'?33:28,p.playAlpha);}
+    if(p.playTarget&&p.playAlpha>.001){
+      const q=p.playTarget==='treat'?this.getFoodPoint(p.playY):this.getPlayPoint(p.playX,p.playY);
+      if(p.playTarget==='treat'&&p.propGrip>.001){q.x+=(.5*(this.leftPaw.pos.x+this.rightPaw.pos.x)-q.x)*p.propGrip;q.y+=(.5*(this.leftPaw.pos.y+this.rightPaw.pos.y)-6-q.y)*p.propGrip;}
+      const size=p.playTarget==='cup'?35:p.playTarget==='fish'?33:p.playTarget==='treat'?24:28;
+      drawMotionGlyph(ctx,p.playTarget,q.x,q.y,size*p.propScale,p.playAlpha,p.propRotation);
+    }
     if(p.glyph)drawMotionGlyph(ctx,p.glyph,h.x+58,h.y-48,27,p.glyphAlpha);
     if(k.glyph)drawMotionGlyph(ctx,k.glyph,h.x-57,h.y-40+k.offset,29,k.alpha);
   }

@@ -6,7 +6,7 @@ export interface LifePose {
   annoyance:number; angry:boolean; anger:number; wakeGrump:boolean;
   thumpLift:number; thumpLash:number; impact:number; slamSerial:number; dreamTwitch:number;
 }
-export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean}
+export interface LifeGate {privacy:boolean;held:boolean;petting:boolean;tailBusy:boolean;keepAwake?:boolean}
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const smooth=(x:number)=>{const u=clamp(x);return u*u*(3-2*u);};
 const approach=(x:number,to:number,rate:number,dt:number)=>{
@@ -63,9 +63,9 @@ export class LifeMotionController {
   step(dt:number,gate:LifeGate=OPEN):LifePose{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
     if(gate.privacy){this.reset();return this.sample();}
-    if(gate.held||gate.petting)this.idle=0;else this.idle+=d;
+    if(gate.held||gate.petting||gate.keepAwake)this.idle=0;else this.idle+=d;
     const into=this.idle-this.delay;
-    const wantsSleep=into>=0&&!gate.held&&!gate.petting;
+    const wantsSleep=into>=0&&!gate.held&&!gate.petting&&!gate.keepAwake;
     const target=wantsSleep?smooth((into-.8)/2.5):0;
     this.sleep=approach(this.sleep,target,target>this.sleep?5.5:9,d);
     this.drowsy=approach(this.drowsy,wantsSleep?1:0,wantsSleep?5:12,d);

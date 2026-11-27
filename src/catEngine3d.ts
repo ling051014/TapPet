@@ -10,7 +10,7 @@ import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInpu
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
 import { InteractionBehavior } from './interactionBehavior';
-import {IdleMotionController,idlePreviewFrames,preparePlayPreview,type IdleMotionId} from './idleMotion';
+import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {KeyReactionController,MusicMotionController,prepareKeyReactionPreview,prepareMusicPreview,type MusicMode,type MusicPose,type KeyReactionPose} from './signalMotion';
 import {drawMotionGlyph,type MotionGlyph} from './motionGlyph';
@@ -773,7 +773,7 @@ export class TapPetEngine3D {
   private musicPose:MusicPose;
   public syncMotionPose():void{this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();}
   public setMusicMode(mode:MusicMode):void{this.musicMotion.setMode(mode);this.refreshRenderPacing();}
-  public playIdleAction(id:IdleMotionId):boolean{if(!this.canSocialReact()||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown)return false;this.idleMotion.queue(id);this.refreshRenderPacing();return true;}
+  public playIdleAction(id:IdleMotionId):boolean{if(this.privacyMode||this.musicMotion.sample().mode!=='off')return false;this.lifeMotion.activity('move');this.idleMotion.requestAction(id);this.refreshRenderPacing();return true;}
   private readonly lifeMotion:LifeMotionController;
   private readonly socialMotion:SocialMotionController;
   private socialPose:Readonly<SocialPose>=SOCIAL_REST;
@@ -1559,10 +1559,11 @@ export class TapPetEngine3D {
           frames=prepareSocialPreview(this.socialMotion,state);break;
         case 'backspace-sweat':case 'shortcut-save':case 'shortcut-copy':case 'shortcut-paste':case 'shortcut-screenshot':frames=prepareKeyReactionPreview(this.keyReaction,state);break;
         case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':frames=prepareMusicPreview(this.musicMotion,state);break;
-        case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
+        case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
+      case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
         case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
         case 'stretch':case 'lick':case 'yawn':
-        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
+        case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);this.renderer.render(this.scene,this.camera);
@@ -2017,15 +2018,21 @@ export class TapPetEngine3D {
     return this.attachLocal(out.set(x*.86,.58+y*.5,.73),out);
   }
 
+  private getFoodPoint(y:number,out:THREE.Vector3):THREE.Vector3{
+    this.cattaFace.root.updateWorldMatrix(true,false);return this.cattaFace.root.localToWorld(out.set(0,-.49+y*.75,.64));
+  }
   private updateMotionExtras(p:ReturnType<IdleMotionController['sample']>):void{
     const h=this.headMount.getWorldPosition(new THREE.Vector3()),k=this.keyReactionPose;
-    const draw=(i:number,kind:MotionGlyph|null,alpha:number,pos:THREE.Vector3,size:number)=>{
+    const draw=(i:number,kind:MotionGlyph|null,alpha:number,pos:THREE.Vector3,size:number,rotation=0)=>{
       const sprite=this.motionSprites[i];sprite.visible=!this.privacyMode&&kind!==null&&alpha>.001;
       if(!sprite.visible||!kind)return;const mat=sprite.material;
       const tex=getMotionGlyphTexture(kind);if(mat.map!==tex){mat.map=tex;mat.needsUpdate=true;}
-      mat.opacity=alpha;sprite.position.copy(pos);sprite.scale.setScalar(size);
+      mat.opacity=alpha;mat.rotation=-rotation;sprite.position.copy(pos);sprite.scale.setScalar(size);
     };
-    draw(0,p.playTarget,p.playAlpha,this.getPlayPoint(p.playX,p.playY,new THREE.Vector3()),p.playTarget==='fish'?.39:.32);
+    const prop=p.playTarget==='treat'?this.getFoodPoint(p.playY,new THREE.Vector3()):this.getPlayPoint(p.playX,p.playY,new THREE.Vector3());
+    if(p.playTarget==='treat'&&p.propGrip>.001){const center=this.paws.L.pos.clone().add(this.paws.R.pos).multiplyScalar(.5);center.y+=.055;center.z+=.045;prop.lerp(center,p.propGrip);}
+    const size=p.playTarget==='cup'?.42:p.playTarget==='fish'?.39:p.playTarget==='treat'?.27:.32;
+    draw(0,p.playTarget,p.playAlpha,prop,size*p.propScale,p.propRotation);
     draw(1,p.glyph,p.glyphAlpha,h.clone().add(new THREE.Vector3(.68,.45,.12)),.32);
     draw(2,k.glyph,k.alpha,h.clone().add(new THREE.Vector3(-.65,.40-k.offset*.009,.14)),.34);
   }
@@ -2109,7 +2116,7 @@ export class TapPetEngine3D {
     // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
     const wasAsleep=this.asleep,wasCross=this.isCross;
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off'});
     this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
@@ -2145,7 +2152,7 @@ export class TapPetEngine3D {
 
     // 自主動作的時間軸與姿態權重由兩種模式共用；真實輸入優先。
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.lastCursorRelX<.5?-1:1);
-    const pose=this.idleMotion.step(dt,this.musicPose.mode!=='off'||this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
+    const pose=this.idleMotion.step(dt,this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0);
     const stretch=this.stretchWeight=pose.stretch*(1-this.sleepAmt);
     const lickReach=pose.lickReach*(1-this.sleepAmt);
@@ -2367,7 +2374,7 @@ export class TapPetEngine3D {
       const activeForKey = Boolean(paw.keyId && (paw.down || t - paw.t0 < 0.52)) && !this.asleep && !this.privacyMode;
       const activeForLick=licking&&!isLeft&&!activeForKey&&!activeForMouse;
       const knead=this.socialPose.knead,pressWeight=isLeft?this.socialPose.kneadLeft:this.socialPose.kneadRight;
-      const reach=isLeft?0:pose.pawReach,dance=Math.max(0,paw.side*this.musicPose.paw);
+      const reach=isLeft?pose.leftPawReach:pose.pawReach,dance=Math.max(0,paw.side*this.musicPose.paw);
       const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0))*(1-.85*knead)*(1-.95*Math.max(reach,dance)) : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
@@ -2404,6 +2411,7 @@ export class TapPetEngine3D {
         if(pose.pawTarget==='face'){this.cattaFace.root.updateWorldMatrix(true,false);goal.set(pose.pawX*.68,-pose.pawY*.48,.61);this.cattaFace.root.localToWorld(goal);}
         else if(pose.pawTarget==='tail')goal.copy(this.tailCurve.points[this.tailCurve.points.length-1]);
         else if(pose.pawTarget==='play')this.getPlayPoint(pose.pawX,pose.pawY,goal);
+        else if(pose.pawTarget==='hold'){this.getFoodPoint(pose.playY,goal);goal.x+=paw.side*.10;goal.y-=.055;}
         else this.attachLocal(goal.set(.33,.68,.72),goal);
         goal.lerp(tuckHome,1-reach);paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
