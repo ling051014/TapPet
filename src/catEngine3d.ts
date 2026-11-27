@@ -6,6 +6,9 @@ import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
 import type { CatSkinConfig } from './catSkins';
 import type {PreviewState3DId} from './previewStates';
+import {isSpatialId,spatialPreview} from './spatialMotion.js';
+import {SpatialView3D} from './spatialView3d';
+import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, type TailKeyMode } from './tailKeys';
@@ -1445,6 +1448,7 @@ export class TapPetEngine3D {
     for(const mat of materials)mat.dispose();
     // Shared texture caches may still be used by another preview renderer. Losing only
     // this context releases its GPU allocations without invalidating those other renderers.
+    this.spatialView?.dispose();this.spatialView=null;
     this.desk.dispose();this.furSystem.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -1532,7 +1536,9 @@ export class TapPetEngine3D {
     });
   }
 
+  private spatialView:SpatialView3D|null=null;
   public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
+    if(isSpatialId(state)){this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,spatialPreview(state),[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);return this.canvas.toDataURL(mime,.86);}
     return this.withPreparedPreview(skin,state,()=>{this.renderer.render(this.scene,this.camera);return this.canvas.toDataURL(mime,.86);});
   }
 

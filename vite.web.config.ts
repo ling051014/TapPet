@@ -11,7 +11,7 @@ function hashSources(dir:string){
   for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
     const file=path.join(dir,entry.name);
     if(entry.isDirectory())hashSources(file);
-    else if(/\.(ts|json)$/.test(entry.name)){hash.update(path.relative(sourceRoot,file).replaceAll('\\','/'));hash.update(readFileSync(file));}
+    else if(/\.(ts|js|json)$/.test(entry.name)){hash.update(path.relative(sourceRoot,file).replaceAll('\\','/'));hash.update(readFileSync(file));}
   }
 }
 hashSources(sourceRoot);

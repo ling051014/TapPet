@@ -15,6 +15,9 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
+import {isSpatialId,spatialPreview} from './spatialMotion.js';
+import {drawSpatial2d} from './spatialView2d';
+import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import {IdleMotionController,IDLE_REST,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionPose,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {prepareInputPreview} from './inputScenarios';
@@ -237,7 +240,9 @@ export class TapPetEngine {
     }
   }
 
+  private spatialSkin:CatSkinConfig=DEFAULT_BUILTIN_CATS[0];
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
+    this.spatialSkin=skin??DEFAULT_BUILTIN_CATS.find(x=>x.id===breedId)??DEFAULT_BUILTIN_CATS[0];
     this.wakeRender();
     if ((breedId === 'black' || breedId === 'ragdoll') && (!skin || skin.builtin)) {
       this.catBreed = breedId;
@@ -567,6 +572,7 @@ export class TapPetEngine {
    * 型別由 src/previewStates.ts 衍生，新狀態未補對應行為會編譯失敗。
    */
   public renderStatePreview(state: PreviewStateId): void {
+    if(isSpatialId(state)){this.ctx.save();this.ctx.setTransform(1,0,0,1,0,0);drawSpatial2d(this.ctx,spatialPreview(state),[this.spatialSkin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==this.spatialSkin.id)!]);this.ctx.restore();return;}
     const now = performance.now();this.previewNow=now;
     try{
     this.setGameActive(false);this.lifeMotion.setCometEnabled(false);
