@@ -50,10 +50,10 @@ export class PetStrokeGate {
 }
 export type RenderPerformance = 'auto' | 'smooth';
 /** 自適應模式限制遊戲時的渲染頻率；保留明確選擇的流暢模式。 */
-export function frameIntervalMs(idleMs:number,sleeping:boolean,busy:boolean,mode:RenderPerformance='auto',gameActive=false):number{
-  if(mode==='smooth')return 1000/60;
-  if(busy||idleMs<3000)return 1000/(gameActive?30:60);
-  return sleeping?100:50;
+export function frameIntervalMs(idleMs:number,sleeping:boolean,busy:boolean,mode:RenderPerformance='auto',gameActive=false,maxFps=60):number{
+  const cap=1000/Math.max(10,Math.min(60,Number.isFinite(maxFps)?maxFps:60));
+  const interval=mode==='smooth'?1000/60:busy||idleMs<3000?1000/(gameActive?30:60):sleeping?100:50;
+  return Math.max(cap,interval);
 }
 /** 使用單調的下一幀期限，而不是每幀 setTimeout(16) 後再等待 rAF。
  *  高更新率螢幕仍遵守上限，長幀不追趕、不累積 backlog。

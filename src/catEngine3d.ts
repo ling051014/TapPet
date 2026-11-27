@@ -700,6 +700,7 @@ export class TapPetEngine3D {
   private readonly frameWatchdog=new DesktopFrameWatchdog();
   private requestFrame(cb:FrameRequestCallback):number{return this.frameWatchdog.request(cb,this.renderInterval,!this.embedded);}
   private renderInterval=1000/60;
+  private frameRateLimit=60;
   private middleMouseDown = false;
   private petHead = true;
   private hindKey: string | null = null;
@@ -1367,7 +1368,7 @@ export class TapPetEngine3D {
     if (this.rafId !== null || this.idleTimer !== null) return;
     this.lastFrameMs=performance.now();
     this.framePacer.reset();
-    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive,this.frameRateLimit);
     const tick=(nowMs:number)=>{
       this.rafId=null;
       if(!this.tickFrame)return;
@@ -1398,7 +1399,7 @@ export class TapPetEngine3D {
         Math.abs(this.sOrbitAz.v) > 0.05 ||
         Math.abs(this.sOrbitEl.v) > 0.05;
 
-      this.renderInterval=frameIntervalMs((this.elapsed-this.lastInput)*1000,this.sleepAmt>.98,busy,this.performanceMode,this.gameActive);
+      this.renderInterval=frameIntervalMs((this.elapsed-this.lastInput)*1000,this.sleepAmt>.98,busy,this.performanceMode,this.gameActive,this.frameRateLimit);
       const wait=Math.max(0,this.renderInterval-17-(performance.now()-nowMs));
       if(wait<=1)this.rafId=this.requestFrame(tick);
       else this.idleTimer=window.setTimeout(()=>{
@@ -1686,6 +1687,7 @@ export class TapPetEngine3D {
     };
   }
 
+  public setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.refreshRenderPacing();}
   public setPerformanceMode(mode:RenderPerformance):void{
     this.performanceMode=mode;this.refreshRenderPacing();
   }
@@ -1694,7 +1696,7 @@ export class TapPetEngine3D {
     this.gameActive=active;this.refreshRenderPacing();
   }
   private refreshRenderPacing():void{
-    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive,this.frameRateLimit);
     if(this.idleTimer!==null&&this.tickFrame){
       window.clearTimeout(this.idleTimer);this.idleTimer=null;
       this.rafId=this.requestFrame(this.tickFrame);

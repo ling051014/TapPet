@@ -38,6 +38,7 @@ export class RendererHost {
   private orientation: KeyboardOrientation = 'cat';
   private scale = 1;
   private performance: RenderPerformance = 'auto';
+  private frameRateLimit=60;
   private gameActive=false;
   private sleepDelay = 28;
   private collar: CollarColorId = 'none';
@@ -143,6 +144,7 @@ export class RendererHost {
         engine.setKeyboardColors(this.keyboardColors);
         engine.setRenderScale(this.scale);
         engine.setPerformanceMode(this.performance);
+        engine.setFrameRateLimit(this.frameRateLimit);
         engine.setGameActive(this.gameActive);
         engine.setSleepDelay(this.sleepDelay);
         engine.setCollar(this.collar);
@@ -199,6 +201,7 @@ export class RendererHost {
     this.three?.setKeyboardConfig(this.layout,orientation);
   }
   setRenderScale(scale:number):void {this.scale=clampRenderScale(scale);this.original.setRenderScale(this.scale);this.three?.setRenderScale(this.scale);}
+  setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.original.setFrameRateLimit(fps);this.three?.setFrameRateLimit(fps);}
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }

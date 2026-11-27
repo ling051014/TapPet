@@ -115,6 +115,7 @@ export class TapPetEngine {
   private readonly frameWatchdog=new DesktopFrameWatchdog();
   private requestFrame():number{return this.frameWatchdog.request(this.frameTick,this.renderInterval,!this.embedded);}
   private renderInterval=1000/60;
+  private frameRateLimit=60;
   private readonly petStroke = new PetStrokeGate();
   private lastTime = 0;
   private elapsed = 0;
@@ -483,6 +484,7 @@ export class TapPetEngine {
     if(this.canvas.height!==h)this.canvas.height=h;
   }
 
+  public setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.wakeRender();}
   public setPerformanceMode(mode: RenderPerformance): void {
     this.performanceMode=mode==='smooth'?'smooth':'auto';
     this.wakeRender();
@@ -500,7 +502,7 @@ export class TapPetEngine {
 
   private wakeRender(): void {
     this.lastRenderActivity=performance.now();
-    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive,this.frameRateLimit);
     if (this.running && this.idleTimer) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = 0;
@@ -524,7 +526,7 @@ export class TapPetEngine {
       this.mouseMiddleDown || this.bubbles.length > 0 ||
       this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepPose<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 || this.lifePose.anger>.01 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' || this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
-    this.renderInterval=frameIntervalMs(now-this.lastRenderActivity,this.sleepPose>.98,busy,this.performanceMode,this.gameActive);
+    this.renderInterval=frameIntervalMs(now-this.lastRenderActivity,this.sleepPose>.98,busy,this.performanceMode,this.gameActive,this.frameRateLimit);
     const wait=Math.max(0,this.renderInterval-17-(performance.now()-now));
     if(wait<=1)this.rafId=this.requestFrame();
     else this.idleTimer=window.setTimeout(()=>{
@@ -538,7 +540,7 @@ export class TapPetEngine {
     this.running = true;
     this.lastTime=performance.now();
     this.framePacer.reset();
-    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive);
+    this.renderInterval=frameIntervalMs(0,false,true,this.performanceMode,this.gameActive,this.frameRateLimit);
     this.lastRenderActivity=this.lastTime;
     this.rafId = this.requestFrame();
   }

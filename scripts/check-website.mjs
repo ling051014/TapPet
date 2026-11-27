@@ -83,6 +83,8 @@ try {
     assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('tappet-logo.svg')));
     const logoResponse=await page.request.get('http://127.0.0.1:5173/kurocat/assets/tappet-logo.svg');
     assert(logoResponse.ok());
+    await page.locator('#canvas-viewport').scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
     await page.waitForFunction(()=>{
       const c=document.getElementById('tappet-canvas');
       if(!c||!c.width||!c.height)return false;
@@ -90,6 +92,14 @@ try {
       for(let i=3;i<pixels.length;i+=4)if(pixels[i]>100)return true;
       return false;
     });
+    const viewport=page.locator('#canvas-viewport');
+    assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
+    await page.locator('#faq').scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='paused');
+    const still=await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL());
+    await page.waitForTimeout(350);assert.equal(await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL()),still,'離屏畫布不得持續重繪');
+    await viewport.scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
+    assert.equal(await page.locator('#btn-mouse-demo').count(),1);assert.equal(await page.locator('#btn-click-demo').count(),1);
     const checkThumb=async selector=>{
       await page.waitForFunction(selector=>{
         const group=document.querySelector(selector);
