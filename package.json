@@ -14,7 +14,10 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "test:behavior-coverage": "node scripts/check-behavior-coverage.mjs",
+    "test:spatial": "node scripts/check-spatial-motion.mjs",
+    "test:environment": "node scripts/check-environment-signals.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",

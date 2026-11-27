@@ -792,7 +792,7 @@ async function bootstrap(): Promise<void> {
         break;
       case 'resetInputs':
         { const status = document.getElementById('ime-auto-status'); if (status) status.textContent = '尚未偵測'; }
-        engine?.clearHeldInputs();
+        engine?.resetTransient();
         break;
     }
   });

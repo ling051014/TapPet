@@ -103,9 +103,10 @@ pub fn system_locked()->bool{SYSTEM_LOCKED.load(Ordering::SeqCst)}
 fn capture_paused()->bool{HOOKS_PAUSED.load(Ordering::SeqCst)||system_locked()}
 #[cfg(windows)]
 fn set_system_locked(active:bool){
-    if SYSTEM_LOCKED.swap(active,Ordering::SeqCst)==active{return;}
-    ALT_HELD.store(false,Ordering::Relaxed);
+    if SYSTEM_LOCKED.load(Ordering::SeqCst)==active{return;}
     if !active{set_password_privacy_active(true);}
+    SYSTEM_LOCKED.store(active,Ordering::SeqCst);
+    ALT_HELD.store(false,Ordering::Relaxed);
     if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
     let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
     if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}}

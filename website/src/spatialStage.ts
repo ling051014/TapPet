@@ -3,6 +3,7 @@ import {drawSpatial2d} from '../../src/spatialView2d';
 import type {SpatialView3D} from '../../src/spatialView3d';
 import type {WebGLRenderer} from 'three';
 import {BUILTIN_WEB_CATS} from './builtinCats';
+import {syncStyledSelect} from './styledSelect';
 export function initSpatialStage(){
  const details=document.getElementById('spatial-experiment') as HTMLDetailsElement|null;if(!details)return;
  const canvas=document.getElementById('spatial-2d') as HTMLCanvasElement, surface=document.getElementById('spatial-3d') as HTMLCanvasElement;
@@ -12,7 +13,7 @@ export function initSpatialStage(){
  for(const item of BUILTIN_WEB_CATS)skin.append(new Option(item.name,item.id));
  let view:SpatialView3D|null=null,renderer:WebGLRenderer|null=null,scene:SpatialMotion|null=null,frame=0,last=0,remaining=0,visible=false,token=0;
  const stop=()=>{if(frame)cancelAnimationFrame(frame);frame=0;last=0;};
- const release=()=>{view?.dispose();renderer?.dispose();renderer?.forceContextLoss();view=null;renderer=null;};
+ const release=()=>{view?.dispose();renderer?.dispose();view=null;renderer=null;};
  const draw=()=>{if(!scene)return;const s=scene.sample(),a=BUILTIN_WEB_CATS.find(c=>c.id===skin.value)??BUILTIN_WEB_CATS[0],b=BUILTIN_WEB_CATS.find(c=>c.id!==a.id)!;
   if(mode.value==='3d'&&view&&renderer)view.render(renderer,s,[a,b]);else drawSpatial2d(canvas.getContext('2d')!,s,[a,b]);
   const def=SPATIAL_STATES.find(d=>d.id===s.actors[0].id);status.textContent=(def?.name??'待機')+' · '+(s.actors.length===2?'雙貓':'單貓')+' · 空間原型';
@@ -25,7 +26,7 @@ export function initSpatialStage(){
  const resume=()=>{if(!frame&&scene&&remaining>0&&details.open&&visible&&!document.hidden)frame=requestAnimationFrame(tick);};
  async function switchMode(){const t=++token;stop();if(mode.value==='3d'){
    try{if(!renderer){const [{WebGLRenderer},{SpatialView3D}]=await Promise.all([import('three'),import('../../src/spatialView3d')]);if(t!==token||!details.open)return;renderer=new WebGLRenderer({canvas:surface,alpha:true,antialias:true,powerPreference:'low-power'});renderer.setClearColor(0,0);view=new SpatialView3D();}canvas.hidden=true;surface.hidden=false;}
-   catch{mode.value='2d';status.textContent='此裝置無法啟用 WebGL；使用 2.5D。';release();canvas.hidden=false;surface.hidden=true;}
+   catch{mode.value='2d';syncStyledSelect(mode);status.textContent='此裝置無法啟用 WebGL；使用 2.5D。';release();canvas.hidden=false;surface.hidden=true;}
   }else{canvas.hidden=false;surface.hidden=true;}
   resize();resume();
  }
@@ -33,8 +34,8 @@ export function initSpatialStage(){
  play.addEventListener('click',launch);state.addEventListener('change',launch);skin.addEventListener('change',draw);mode.addEventListener('change',()=>void switchMode());
  recall.addEventListener('click',()=>{if(!scene)return;scene.recall();remaining=6;last=0;resume();});
  // Only explicit focused experiment input; never capture password or global input.
- details.addEventListener('keydown',e=>{if(e.target!==canvas&&e.target!==surface)return;if(e.key==='Escape'){scene?.recall();remaining=6;resume();}else if(!e.repeat&&scene?.routeInput('key')!==null){remaining=Math.max(remaining,1);resume();}});
- for(const c of [canvas,surface])c.addEventListener('pointerdown',()=>{c.focus();if(scene?.routeInput('mouse')!==null){remaining=Math.max(remaining,1);resume();}});
+ details.addEventListener('keydown',e=>{if(e.target!==canvas&&e.target!==surface)return;if(e.key==='Escape'){scene?.recall();remaining=6;resume();}else if(!e.repeat&&scene&&scene.routeInput('key')!==null){remaining=Math.max(remaining,1);resume();}});
+ for(const c of [canvas,surface])c.addEventListener('pointerdown',()=>{c.focus();if(scene&&scene.routeInput('mouse')!==null){remaining=Math.max(remaining,1);resume();}});
  details.addEventListener('toggle',()=>{if(details.open){resize();if(!scene)launch();void switchMode();}else{++token;stop();release();}});
  new IntersectionObserver(([e])=>{visible=e.isIntersecting;if(visible)resume();else stop();}).observe(details);
  new ResizeObserver(()=>{if(details.open)resize();}).observe(canvas.parentElement!);

@@ -16,7 +16,7 @@ class SpatialCat{
   parent.add(this.root);this.root.add(this.body,this.head,this.gift,this.sign);
   const torso=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),this.coat);torso.scale.set(27,17,15);this.body.add(torso);this.body.position.y=23;
   this.head.scale.setScalar(43);this.head.add(new THREE.Mesh(makeCatHead(),this.fur.createMaterial('CAT_BODY',0,'head')));
-  for(const side of [-1,1]){const ear=new THREE.Group();ear.position.set(side*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x,.3*CATTA_HEAD_SCALE.y,-.04*CATTA_HEAD_SCALE.z);ear.rotation.z=-side*.24;ear.scale.copy(CATTA_HEAD_SCALE).multiplyScalar(CATTA_SHAPE.earSize);const shell=new THREE.Mesh(makeCattaEar(),this.fur.createMaterial('EAR'));shell.scale.z=.5;ear.add(shell,new THREE.Mesh(makeCattaInnerEar(),this.fur.createMaterial('EAR')));this.head.add(ear);}
+  for(const side of [-1,1]){const ear=new THREE.Group();ear.position.set(side*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x,.3*CATTA_HEAD_SCALE.y,-.04*CATTA_HEAD_SCALE.z);ear.rotation.z=-side*.24;ear.scale.copy(CATTA_HEAD_SCALE).multiplyScalar(CATTA_SHAPE.earSize);const shell=new THREE.Mesh(makeCattaEar(),this.fur.createMaterial('EAR'));shell.scale.z=.5;ear.add(shell,new THREE.Mesh(makeCattaInnerEar(),new THREE.MeshBasicMaterial({color:'#caa3ae'})));this.head.add(ear);}
   this.face=new CattaFace3D(this.head);
   this.tail=new THREE.Mesh(new THREE.CapsuleGeometry(4,26,5,10),this.tailMat);this.tail.rotation.z=.72;this.tail.position.set(-29,28,-4);this.root.add(this.tail);
   const g=new THREE.SphereGeometry(1,16,12);
@@ -25,7 +25,7 @@ class SpatialCat{
  }
  apply(p:SpatialPose,skin:CatSkinConfig){
   const key=JSON.stringify(skin);if(key!==this.skinKey){this.skinKey=key;const s=resolveCustomSkin(skin),palette=resolveFurPalette3D(skin,'3d');this.fur.applyPalette(palette,skin.spots??[]);this.face.setPalette(palette);this.coat.color.set(s.furColor);this.paw.color.set(s.pawColor);this.tailMat.color.set(s.tailColor);}
-  this.root.visible=true;this.root.position.set(p.x,340-p.y,0);this.root.rotation.y=p.facing<0?Math.PI-.45:.45;
+  this.root.visible=true;this.root.position.set(p.x,340-p.y,0);this.root.scale.x=p.facing<0?-1:1;this.root.rotation.y=p.facing<0?-.32:.32;
   const curl=p.curl,drop=1-p.squash*.25,shake=p.shake*Math.sin(p.progress*37);
   this.body.position.y=23*drop-curl*7;this.body.scale.set(1+curl*.08,drop,1);this.body.rotation.z=shake*.08;
   this.head.position.set(20-curl*9,37*drop-curl*10,2);this.head.rotation.y=-.25;this.head.rotation.z=p.id==='edge-peek'?-0.16:shake*.06;

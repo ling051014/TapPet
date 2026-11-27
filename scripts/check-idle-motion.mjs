@@ -100,7 +100,9 @@ for(const def of MUSIC_PREVIEWS){
   const n=prepareMusicPreview(a,def.id);assert.equal(n,prepareMusicPreview(b,def.id));
   for(let i=0;i<n;i++){a.step(1/60,false,0,false);b.step(1/60,false,0,false);}
   assert.deepEqual(a.sample(),b.sample());assert(a.sample().headphones>.9);
-  if(def.id!=='headphones')assert(a.sample().weight>.9);
+  if(def.id==='meeting'||def.id==='meeting-shush'){assert(a.sample().environment.meeting);assert.equal(a.sample().weight,0);if(def.id==='meeting-shush')assert(a.sample().environment.shush>0);}
+  else if(def.id==='music-detect'||def.id==='music-spectrum'){assert(a.sample().environment.playing);assert(a.sample().weight>.7);assert.equal(Boolean(a.sample().environment.bands),def.id==='music-spectrum');}
+  else if(def.id!=='headphones')assert(a.sample().weight>.9);
 }
 const music=new MusicMotionController();music.setMode('dance');
 for(let i=0;i<75;i++)music.step(1/60,false,0,false);

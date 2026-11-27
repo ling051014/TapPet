@@ -40,11 +40,11 @@ export class LifeMotionController {
   private impact=0;
   private serial=0;
   private breathPhase=0;
-  private dragging=false;private dragWeight=0;private cometPhase=0;private cometStrength=0;private cometEnabled=false;
+  private dragging=false;private dragWeight=0;private cometPhase=0;private cometStrength=0;private cometEnabled=false;private cometEngaged=false;
   setDragging(active:boolean){this.dragging=active;if(active)this.activity('move');}
-  setCometEnabled(enabled:boolean){this.cometEnabled=enabled;if(!enabled)this.cometStrength=0;}
+  setCometEnabled(enabled:boolean){this.cometEnabled=enabled;if(!enabled){this.cometStrength=0;this.cometEngaged=false;}}
   /** 系統休眠／重新取得輸入時，清除短期刺激而不重播舊事件。 */
-  clearTransient(){this.stamps=[];this.typing=0;this.dragging=false;this.dragWeight=0;this.cometStrength=0;this.clearEmotion();}
+  clearTransient(){this.stamps=[];this.typing=0;this.dragging=false;this.dragWeight=0;this.cometStrength=0;this.cometEngaged=false;this.clearEmotion();}
   private blinkWait=2.8;
   private blinkElapsed=-1;
   private wakeElapsed=-1;
@@ -57,10 +57,11 @@ export class LifeMotionController {
     this.nextDream=9;this.dreamElapsed=-1;this.dreamTwitch=0;
     this.stamps=[];this.angry=false;this.lastPoke=this.angrySince=this.grumpUntil=-100;
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
-    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;this.dragging=false;this.dragWeight=0;this.cometPhase=this.cometStrength=0;
+    this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;this.dragging=false;this.dragWeight=0;this.cometPhase=this.cometStrength=0;this.cometEngaged=false;
   }
   clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
   activity(kind:LifeActivity):void{
+    if(this.cometEnabled)this.cometEngaged=true;
     // 只有明確敲鍵或點擊吵醒熟睡，微小移動及撫摸不是起床氣。
     if((kind==='key'||kind==='click')&&this.phase==='deep-sleep'){
       this.annoyance=Math.max(this.annoyance,.78);this.lastPoke=this.time;this.grumpUntil=this.time+3.2;
@@ -79,7 +80,7 @@ export class LifeMotionController {
     if(gate.privacy){const phase=this.breathPhase;this.reset();this.breathPhase=(phase+2.1*d)%(Math.PI*2);return this.sample();}
     if(gate.held||gate.petting||gate.keepAwake||this.dragging)this.idle=0;else this.idle+=d;
     this.dragWeight=approach(this.dragWeight,Number(this.dragging),this.dragging?10:8,d);
-    const cometTarget=this.cometEnabled&&this.idle<1.8?clamp((1-this.idle/1.8)*(.35+this.typing*.65)):0;
+    const cometTarget=this.cometEnabled&&this.cometEngaged&&this.idle<1.8?clamp((1-this.idle/1.8)*(.35+this.typing*.65)):0;
     this.cometStrength=approach(this.cometStrength,cometTarget,7,d);
     if(this.cometStrength>.001)this.cometPhase=(this.cometPhase+d*(.42+.85*this.typing))%1;
     const into=this.idle-this.delay;
