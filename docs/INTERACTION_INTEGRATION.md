@@ -66,3 +66,7 @@ GitHub Actions：[Verify TapPet Interaction Integration](../.github/workflows/in
 ## 道具與餵食群組
 
 新增 10 項雙模式預覽，沿用共用動作時間軸；同步補桌面／網站手動入口、OBS 音樂設定及動作事件。完整視覺與原生驗收待執行，未手動重跑 Actions。
+
+## 按壓延續及捕獵／親密行為增量
+
+新增目前按壓快照、雙模式不重播按鍵的復原、頭部雙短按慢眨眼、三種共用捕獵目標。單元回歸及瀏覽器雙模式切換驗收腳本已擴充；本輪未執行完整建置、WebGL、原生實機或重新產出 JPG／ZIP。詳見 BEHAVIOR_CATALOG 第 14–15 節。

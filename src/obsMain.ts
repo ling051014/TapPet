@@ -38,7 +38,7 @@ else{
   es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});
   es.addEventListener('game',e=>{gameActive=JSON.parse((e as MessageEvent).data);host.setGameActive(gameActive);host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));});
-  es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(id==='feed-eat'||id==='object-push'||id==='groom-face'||id==='firefly-chase')host.playIdleAction(id);});
+  es.addEventListener('pet-action',e=>{const id=JSON.parse((e as MessageEvent).data);if(id==='feed-eat'||id==='object-push'||id==='groom-face'||id==='firefly-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider')host.playIdleAction(id);});
   es.addEventListener('cursor',e=>{const p=JSON.parse((e as MessageEvent).data);host.onWindowCursor(p.relX,p.relY,p.overCat);});
   es.addEventListener('input',e=>{
     const p=JSON.parse((e as MessageEvent).data);

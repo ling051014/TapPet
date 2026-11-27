@@ -298,7 +298,7 @@ function initPlayground(): void {
     stopAutoDemo();engine.clearHeldInputs();
     const mode=musicSelect.value;engine.setMusicMode(mode==='nod'||mode==='sway'||mode==='dance'?mode:'off');
   });
-  for(const [button,id] of [['btn-firefly-demo','firefly-chase'],['btn-feed-demo','feed-eat'],['btn-cup-demo','object-push'],['btn-groom-demo','groom-face']] as const){
+  for(const [button,id] of [['btn-firefly-demo','firefly-chase'],['btn-fish-demo','prey-play'],['btn-mouse-demo','prey-mouse'],['btn-spider-demo','prey-spider'],['btn-feed-demo','feed-eat'],['btn-cup-demo','object-push'],['btn-groom-demo','groom-face']] as const){
     document.getElementById(button)?.addEventListener('click',()=>{
       stopAutoDemo();engine.clearHeldInputs();engine.setMusicMode('off');if(musicSelect)musicSelect.value='off';engine.playIdleAction(id);
     });
