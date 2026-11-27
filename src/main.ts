@@ -1,7 +1,7 @@
 import brandLogo from '../website/public/assets/tappet-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {mountKeyboardColorControls} from './keyboardColorControls';
-import {catAvatar} from './catAvatar';
+import {catAvatar,updateCatAvatar} from './catAvatar';
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen,emit } from '@tauri-apps/api/event';
@@ -168,17 +168,23 @@ function selectSettingsTab(tab:string):void{
   for(const p of document.querySelectorAll<HTMLElement>('.settings-pane'))p.hidden=p.id!=='settings-'+tab;
 }
 
+let breedCatalogKey='';
 function renderBreedPills(): void {
   if (!isSettingsWindow || !breedPillsEl) return;
-  breedPillsEl.innerHTML = '';
-  for (const cat of catList) {
-    const btn = document.createElement('button');
-    btn.className = 'breed-pill';
-    btn.dataset.breed = cat.id;
-    btn.type='button';const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(cat),name);btn.setAttribute('aria-pressed',String(cat.id===settings.catBreed));
-    btn.title=cat.name;
-    btn.classList.toggle('active', cat.id === settings.catBreed);
-    breedPillsEl.appendChild(btn);
+  const mode=settings.renderMode==='3d'?'3d':'2d',catalogKey=JSON.stringify(catList);
+  // 只有清冊改變才重建卡片；模式與選取改變只更新原本的縮圖及狀態。
+  if(breedCatalogKey!==catalogKey){
+    breedCatalogKey=catalogKey;breedPillsEl.replaceChildren();
+    for(const cat of catList){
+      const btn=document.createElement('button');btn.className='breed-pill';btn.dataset.breed=cat.id;btn.type='button';
+      const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(cat,mode),name);
+      btn.title=cat.name;breedPillsEl.appendChild(btn);
+    }
+  }
+  for(const btn of breedPillsEl.querySelectorAll<HTMLButtonElement>('.breed-pill')){
+    const cat=catList.find(item=>item.id===btn.dataset.breed);if(!cat)continue;
+    const img=btn.querySelector<HTMLImageElement>('.cat-choice-avatar');if(img)updateCatAvatar(img,cat,mode);
+    btn.classList.toggle('active',cat.id===settings.catBreed);btn.setAttribute('aria-pressed',String(cat.id===settings.catBreed));
   }
 }
 

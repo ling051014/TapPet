@@ -1,4 +1,4 @@
-import {catAvatar} from '../../src/catAvatar';
+import {catAvatar,updateCatAvatar} from '../../src/catAvatar';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import type { KeyboardOrientation } from '../../src/catEngine';
 import { RendererHost } from '../../src/rendererHost';
@@ -46,13 +46,25 @@ function initPlayground(): void {
   const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors));
   updateStatusPill();
 
+  let renderRequest=0;
+  const syncRenderMode=()=>{
+    const actual=engine.renderMode;
+    document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
+    for(const btn of document.querySelectorAll<HTMLButtonElement>('#skin-pills .skin-btn')){
+      const skin=BUILTIN_WEB_CATS.find(item=>item.id===btn.dataset.skinId);
+      const img=btn.querySelector<HTMLImageElement>('.cat-choice-avatar');if(skin&&img)updateCatAvatar(img,skin,actual);
+    }
+  };
+  // 依實際模式同步，包含 WebGL context lost 自動回退。
+  new MutationObserver(syncRenderMode).observe(canvas,{attributes:true,attributeFilter:['data-render-mode']});
   document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(btn=>{
     btn.addEventListener('click',async()=>{
-      const mode=btn.dataset.webRenderMode==='3d'?'3d':'2d';
-      const actual=await engine.setRenderMode(mode);
-      document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.webRenderMode===actual);b.setAttribute('aria-pressed',String(b.dataset.webRenderMode===actual));});
+      const mode=btn.dataset.webRenderMode==='3d'?'3d':'2d',request=++renderRequest;
+      await engine.setRenderMode(mode);
+      if(request!==renderRequest)return;
+      syncRenderMode();
       const status=document.getElementById('web-render-status');
-      if(status)status.textContent=actual!==mode?'此瀏覽器無法啟用 3D，已回到 2.5D。':'';
+      if(status)status.textContent=engine.renderMode!==mode?'此瀏覽器無法啟用 3D，已回到 2.5D。':'';
     });
   });
   const ro = new ResizeObserver(() => engine.resize());
@@ -67,7 +79,7 @@ function initPlayground(): void {
       btn.className = `skin-btn${skin.id === currentSkinId ? ' active' : ''}`;
       btn.dataset.skinId = skin.id;
       btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
-      const name=document.createElement('span');name.textContent=skin.name;btn.append(catAvatar(skin),name);
+      const name=document.createElement('span');name.textContent=skin.name;btn.append(catAvatar(skin,engine.renderMode),name);
       btn.addEventListener('click', () => {
         currentSkinId = skin.id;
         engine.setCatAppearance(skin.id, skin);

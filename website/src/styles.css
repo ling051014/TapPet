@@ -463,3 +463,6 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .skin-pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .skin-pills .skin-btn{flex-direction:column;justify-content:center;gap:3px;border-radius:10px;min-width:0;white-space:normal;text-align:center;padding:5px;font-size:11px}
 .skin-pills .skin-btn .cat-choice-avatar{width:37px;height:37px;object-fit:contain;background:transparent}
+
+/* 模式切換期間保留卡片佈局，不把尚未更新的頭像當作新模式。 */
+.cat-choice-avatar[data-avatar-state="loading"]{visibility:hidden}

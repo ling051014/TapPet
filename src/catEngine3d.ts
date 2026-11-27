@@ -1487,6 +1487,46 @@ export class TapPetEngine3D {
     return this.captureStatePreview(skin,'idle','image/png');
   }
 
+  /** 真實 3D 頭像：沿用待機姿態與材質，依頭／耳的投影重新構圖成 192×192。 */
+  public captureHeadAvatar(skin:CatSkinConfig):string{
+    // 先建立確定的中性姿態及正常相機，避免前一款貓的動作或配件殘留。
+    this.captureStatePreview(skin,'idle','image/png');
+    this.scene.updateMatrixWorld(true);
+    const bounds=new THREE.Box3().setFromObject(this.headMesh);
+    for(const ear of this.ears)bounds.expandByObject(ear.group);
+    const lo=new THREE.Vector2(Infinity,Infinity),hi=new THREE.Vector2(-Infinity,-Infinity);
+    for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
+      const p=new THREE.Vector3(x,y,z).project(this.camera);
+      lo.min(new THREE.Vector2(p.x,p.y));hi.max(new THREE.Vector2(p.x,p.y));
+    }
+    const w=this.viewW,h=this.viewH;
+    const side=Math.max((hi.x-lo.x)*w/2,(hi.y-lo.y)*h/2)*1.14;
+    if(!Number.isFinite(side)||side<=0)throw new Error('3D 頭像投影範圍無效');
+    const sx=w/side,sy=h/side,cx=(lo.x+hi.x)/2,cy=(lo.y+hi.y)/2-.035*side/h*2;
+    const portraitCamera=this.camera.clone();
+    // 只調整離屏相機的裁切區；不改正式桌寵的相機、視角或尺寸。
+    const crop=new THREE.Matrix4().set(sx,0,0,-cx*sx,0,sy,0,-cy*sy,0,0,1,0,0,0,0,1);
+    portraitCamera.projectionMatrix.premultiply(crop);
+    portraitCamera.projectionMatrixInverse.copy(portraitCamera.projectionMatrix).invert();
+    portraitCamera.updateMatrixWorld(true);
+    const ratio=this.renderer.getPixelRatio();
+    const portrait=document.createElement('canvas');portrait.width=portrait.height=192;
+    const ctx=portrait.getContext('2d')!;
+    try{
+      this.renderer.setPixelRatio(1);this.renderer.setSize(192,192,false);
+      this.renderer.render(this.scene,portraitCamera);
+      ctx.drawImage(this.canvas,0,0,192,192);
+      // 與 2.5D 一致的底部柔化；不把鍵鼠或整個桌寵縮入頭像。
+      ctx.globalCompositeOperation='destination-in';
+      const mask=ctx.createLinearGradient(0,0,0,192);mask.addColorStop(0,'#fff');mask.addColorStop(.72,'#fff');mask.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=mask;ctx.fillRect(0,0,192,192);
+      const pixels=ctx.getImageData(0,0,192,192).data;
+      let visible=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>20)visible++;
+      if(visible<500)throw new Error('3D 頭像渲染空白');
+      return portrait.toDataURL('image/png');
+    }finally{this.renderer.setPixelRatio(ratio);this.renderer.setSize(w,h,false);}
+  }
+
   public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
     this.snapshotCapturing=true;
