@@ -61,7 +61,9 @@ try {
     assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').first().getAttribute('data-keyboard-preset'),'lavender');
     assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').nth(6).getAttribute('data-keyboard-preset'),'breathe');
     assert.equal(await page.locator('#web-keyboard-colors .keyboard-choice').last().getAttribute('data-keyboard-preset'),'custom');
+    await page.locator('#web-keyboard-colors').scrollIntoViewIfNeeded();
     await page.waitForFunction(()=>[...document.querySelectorAll('#web-keyboard-colors .keyboard-choice-preview')].every(i=>i.complete&&i.naturalWidth===320));
+    assert.equal(await page.locator('#web-keyboard-colors').getAttribute('data-rgb-preview'),'paused','未選取的 RGB 不應背景產生動畫');
     await page.locator('#web-keyboard-colors [data-keyboard-preset="mint"]').click();
     await page.locator('#web-keyboard-colors [data-keyboard-preset="custom"]').click();
     assert.equal(await page.locator('#web-keyboard-colors [data-keyboard-color="shell"]').inputValue(),'#293934');
@@ -95,8 +97,11 @@ try {
     });
     const viewport=page.locator('#canvas-viewport');
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
+    assert(Number(await viewport.getAttribute('data-pixel-ratio-limit'))<=2);
+    assert(await page.locator('#tappet-canvas').evaluate(c=>c.width<=Math.ceil(c.clientWidth*2)),'官網不得使用無上限的 DPR');
     await page.locator('#faq').scrollIntoViewIfNeeded();
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='paused');
+    assert.equal(await page.locator('#web-keyboard-colors').getAttribute('data-rgb-preview'),'paused');
     const still=await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL());
     await page.waitForTimeout(350);assert.equal(await page.locator('#tappet-canvas').evaluate(c=>c.toDataURL()),still,'離屏畫布不得持續重繪');
     await viewport.scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');

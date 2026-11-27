@@ -15,7 +15,7 @@ function initPlayground(): void {
   const viewport = document.getElementById('canvas-viewport') as HTMLDivElement | null;
   if (!canvas || !viewport) return;
 
-  const engine = new RendererHost(canvas, { embedded: true });
+  const engine = new RendererHost(canvas, { embedded: true,pixelRatioLimit:window.innerWidth<=768?1.5:2 });
   let currentLayout: KeyboardLayoutId = 'laptop';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
@@ -24,18 +24,18 @@ function initPlayground(): void {
   let autoDemoRunning = true;
   let autoDemoTimer: number | null = null;
   let demoReleaseTimer:number|null=null,demoRelease:(()=>void)|null=null;
-  let stageRunning=false;
+  let stageRunning=false,scrolling=false,scrollEndTimer:number|null=null;
   let pendingManual:(()=>void)|null=null;
   const manualTimers=new Set<number>();
   const isStageVisible=()=>{
-    if(document.hidden)return false;
+    if(document.hidden||scrolling)return false;
     const rect=viewport.getBoundingClientRect();
     return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
   };
   const coarsePointer=window.matchMedia('(pointer: coarse)');
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const lowPower=()=>coarsePointer.matches||window.innerWidth<=768||(navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4);
-  const syncFrameLimit=()=>{const cap=autoDemoRunning||lowPower()||reducedMotion.matches?30:60;engine.setFrameRateLimit(cap);viewport.dataset.frameRateLimit=String(cap);};
+  const syncFrameLimit=()=>{const cap=autoDemoRunning||lowPower()||reducedMotion.matches?30:60;const ratio=lowPower()?1.5:2;engine.setFrameRateLimit(cap);engine.setPixelRatioLimit(ratio);viewport.dataset.frameRateLimit=String(cap);viewport.dataset.pixelRatioLimit=String(ratio);};
 
   const statusPill = document.getElementById('stage-status-pill');
   const updateStatusPill = () => {
@@ -56,7 +56,7 @@ function initPlayground(): void {
     engine.setCollar(normalizeCollarColor(collarSelect.value==='custom'?collarPicker.value:collarSelect.value));
   };
   collarSelect?.addEventListener('change',applyCollar);collarPicker?.addEventListener('input',applyCollar);applyCollar();
-  const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors));
+  const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors),{website:true});
   updateStatusPill();
 
   const avatars=createWebAvatarGrid();
@@ -378,9 +378,11 @@ function initPlayground(): void {
   // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
   let orbitPointer:number|null=null,orbitX=0,orbitY=0,orbitTravel=0,orbitStarted=0;
   document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
-  viewport.addEventListener('pointermove', (e) => {
-    if(!stageRunning)return;
-    if(orbitPointer===e.pointerId){orbitTravel+=Math.hypot(e.clientX-orbitX,e.clientY-orbitY);engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
+  let pendingPointer:{clientX:number;clientY:number}|null=null,pointerFrame=0;
+  const cancelPointer=()=>{if(pointerFrame)cancelAnimationFrame(pointerFrame);pointerFrame=0;pendingPointer=null;};
+  const flushPointer=()=>{
+    if(pointerFrame)cancelAnimationFrame(pointerFrame);pointerFrame=0;
+    const e=pendingPointer;pendingPointer=null;if(!stageRunning||!e)return;
     const rect = viewport.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
@@ -402,15 +404,22 @@ function initPlayground(): void {
     const overCat = overHead || overBody;
     viewport.classList.toggle('petting', overCat);
     engine.onWindowCursor(relX, relY, overCat);
+  };
+  viewport.addEventListener('pointermove',e=>{
+    if(!stageRunning)return;
+    if(orbitPointer===e.pointerId){orbitTravel+=Math.hypot(e.clientX-orbitX,e.clientY-orbitY);engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
+    pendingPointer={clientX:e.clientX,clientY:e.clientY};if(!pointerFrame)pointerFrame=requestAnimationFrame(flushPointer);
   });
 
   viewport.addEventListener('pointerleave', () => {
+    cancelPointer();
     viewport.classList.remove('petting');
     engine.onWindowCursor(0.5, 0.5, false,false);
   });
 
   viewport.addEventListener('pointerdown', (e) => {
     if(!stageRunning)return;
+    flushPointer();
     if (autoDemoRunning) stopAutoDemo();
     if(manualTimers.size){clearManualTimers();engine.clearHeldInputs();}pendingManual=null;
     if(e.button===0&&engine.renderMode==='3d'){orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;orbitTravel=0;orbitStarted=performance.now();viewport.setPointerCapture(e.pointerId);return;}
@@ -422,6 +431,7 @@ function initPlayground(): void {
   viewport.addEventListener('lostpointercapture',()=>{orbitPointer=null;});
   window.addEventListener('pointerup', (e) => {
     if(!stageRunning)return;
+    flushPointer();
     if(orbitPointer===e.pointerId){orbitPointer=null;if(orbitTravel<5&&performance.now()-orbitStarted<350)engine.onLocalPetTap();return;}
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseUp(btnName);
@@ -445,7 +455,7 @@ function initPlayground(): void {
       if(action)action();else scheduleDemo();
     }else{
       if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
-      orbitPointer=null;viewport.classList.remove('petting');
+      orbitPointer=null;cancelPointer();viewport.classList.remove('petting');
       clearDemoTimers();clearManualTimers();engine.clearHeldInputs();engine.stop();
     }
     syncDemoButton();
@@ -453,9 +463,15 @@ function initPlayground(): void {
   viewport.dataset.playback='paused';
   const visibility=new IntersectionObserver(syncStage,{threshold:0});visibility.observe(viewport);
   document.addEventListener('visibilitychange',syncStage);
-  window.addEventListener('pagehide',()=>{clearDemoTimers();clearManualTimers();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
+  window.addEventListener('pagehide',()=>{cancelPointer();clearDemoTimers();clearManualTimers();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
+  // 捲動期間先讓瀏覽器完成版面及合成；停止捲動才恢復試玩動畫。
+  window.addEventListener('scroll',()=>{
+    if(!scrolling){scrolling=true;syncStage();}
+    if(scrollEndTimer!==null)window.clearTimeout(scrollEndTimer);
+    scrollEndTimer=window.setTimeout(()=>{scrollEndTimer=null;scrolling=false;syncStage();},140);
+  },{passive:true});
   coarsePointer.addEventListener('change',syncFrameLimit);
   reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopAutoDemo();else syncFrameLimit();});
   if(reducedMotion.matches)stopAutoDemo();else startAutoDemo();

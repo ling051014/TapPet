@@ -39,6 +39,7 @@ export class RendererHost {
   private scale = 1;
   private performance: RenderPerformance = 'auto';
   private frameRateLimit=60;
+  private pixelRatioLimit:number|undefined;
   private gameActive=false;
   private sleepDelay = 28;
   private collar: CollarColorId = 'none';
@@ -49,7 +50,8 @@ export class RendererHost {
   private _bubble: BubbleInputMode = 'auto';
   private _privacy = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean }) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
+    this.pixelRatioLimit=options?.pixelRatioLimit;
     this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
     canvas.dataset.renderMode = '2d';
     window.addEventListener('resize', () => this.resize());
@@ -145,6 +147,7 @@ export class RendererHost {
         engine.setRenderScale(this.scale);
         engine.setPerformanceMode(this.performance);
         engine.setFrameRateLimit(this.frameRateLimit);
+        if(this.pixelRatioLimit!==undefined)engine.setPixelRatioLimit(this.pixelRatioLimit);
         engine.setGameActive(this.gameActive);
         engine.setSleepDelay(this.sleepDelay);
         engine.setCollar(this.collar);
@@ -201,7 +204,8 @@ export class RendererHost {
     this.three?.setKeyboardConfig(this.layout,orientation);
   }
   setRenderScale(scale:number):void {this.scale=clampRenderScale(scale);this.original.setRenderScale(this.scale);this.three?.setRenderScale(this.scale);}
-  setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.original.setFrameRateLimit(fps);this.three?.setFrameRateLimit(fps);}
+  setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.original.setFrameRateLimit(fps);this.three?.setFrameRateLimit(fps);}
+  setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.original.setPixelRatioLimit(limit);this.three?.setPixelRatioLimit(limit);}
   setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }

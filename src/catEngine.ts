@@ -134,6 +134,7 @@ export class TapPetEngine {
     this.collarColor=next;this.wakeRender();
   }
   private embedded = false;
+  private pixelRatioLimit=Infinity;
   private readonly interaction = new InteractionBehavior();
   private readonly idleMotion:IdleMotionController;
   private idlePose:Readonly<IdleMotionPose>=IDLE_REST;
@@ -415,7 +416,7 @@ export class TapPetEngine {
   private bubbles: KeyBubble[] = [];
   private nextBubbleId = 1;
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; snapshot?: boolean; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; snapshot?: boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
     this.canvas = canvas;
     this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
@@ -423,6 +424,7 @@ export class TapPetEngine {
     this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();
     this.socialMotion=options?.socialMotion??new SocialMotionController();
     this.embedded = Boolean(options?.embedded);
+    this.pixelRatioLimit=options?.pixelRatioLimit??Infinity;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
@@ -477,14 +479,15 @@ export class TapPetEngine {
   }
 
   public resize(): void {
-    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    const dpr = Math.min(this.pixelRatioLimit,Math.max(window.devicePixelRatio || 1,1));
     const {w:cssW,h:cssH}=renderViewport(this.canvas,this.embedded);
     const w=Math.round(cssW*dpr),h=Math.round(cssH*dpr);
     if(this.canvas.width!==w)this.canvas.width=w;
     if(this.canvas.height!==h)this.canvas.height=h;
   }
 
-  public setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.wakeRender();}
+  public setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.wakeRender();}
+  public setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.resize();this.wakeRender();}
   public setPerformanceMode(mode: RenderPerformance): void {
     this.performanceMode=mode==='smooth'?'smooth':'auto';
     this.wakeRender();

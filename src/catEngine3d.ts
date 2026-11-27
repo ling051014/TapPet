@@ -685,6 +685,7 @@ export class TapPetEngine3D {
   private renderStyle: RenderStyle3D = '3d';
   private collarId: CollarColorId = 'none';
   private embedded = false;
+  private pixelRatioLimit=2;
   private renderScale = 1.0;
   private tailKeyMode: TailKeyMode = 'off';
   public bubbleInputMode: BubbleInputMode = 'auto';
@@ -815,13 +816,14 @@ export class TapPetEngine3D {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpRotV = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
     this.canvas = canvas;
     this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
     this.keyReaction=options?.keyReaction??new KeyReactionController();this.musicMotion=options?.musicMotion??new MusicMotionController();this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();
     this.socialMotion=options?.socialMotion??new SocialMotionController();
     this.embedded = Boolean(options?.embedded);
+    this.pixelRatioLimit=options?.pixelRatioLimit??2;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -829,7 +831,7 @@ export class TapPetEngine3D {
       premultipliedAlpha: true,
       powerPreference: 'low-power',
     });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(2,this.pixelRatioLimit,window.devicePixelRatio||1));
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -1355,7 +1357,7 @@ export class TapPetEngine3D {
 
   public resize(): void {
     const {w,h}=renderViewport(this.canvas,this.embedded);
-    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const dpr=Math.min(2,this.pixelRatioLimit,window.devicePixelRatio||1);
     const ratioChanged=this.renderer.getPixelRatio()!==dpr;
     if(ratioChanged)this.renderer.setPixelRatio(dpr);
     if(ratioChanged||this.viewW!==w||this.viewH!==h)this.renderer.setSize(w,h,false);
@@ -1491,7 +1493,7 @@ export class TapPetEngine3D {
   /** 真實 3D 頭像：沿用待機姿態與材質，依頭／耳的投影重新構圖成 192×192。 */
   public captureHeadAvatar(skin:CatSkinConfig):string{
     // 先建立確定的中性姿態及正常相機，避免前一款貓的動作或配件殘留。
-    this.captureStatePreview(skin,'idle','image/png');
+    return this.withPreparedPreview(skin,'idle',()=>{
     this.scene.updateMatrixWorld(true);
     const bounds=new THREE.Box3().setFromObject(this.headMesh);
     for(const ear of this.ears)bounds.expandByObject(ear.group);
@@ -1526,9 +1528,14 @@ export class TapPetEngine3D {
       if(visible<500)throw new Error('3D 頭像渲染空白');
       return portrait.toDataURL('image/png');
     }finally{this.renderer.setPixelRatio(ratio);this.renderer.setSize(w,h,false);}
+    });
   }
 
   public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
+    return this.withPreparedPreview(skin,state,()=>{this.renderer.render(this.scene,this.camera);return this.canvas.toDataURL(mime,.86);});
+  }
+
+  private withPreparedPreview<T>(skin:CatSkinConfig,state:PreviewState3DId,capture:()=>T):T{
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
     this.snapshotCapturing=true;
     try{
@@ -1612,8 +1619,7 @@ export class TapPetEngine3D {
         case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
-      advance(frames);this.renderer.render(this.scene,this.camera);
-      return this.canvas.toDataURL(mime,.86);
+      advance(frames);return capture();
     }finally{this.snapshotCapturing=false;}
   }
 
@@ -1687,7 +1693,8 @@ export class TapPetEngine3D {
     };
   }
 
-  public setFrameRateLimit(fps:number):void{this.frameRateLimit=fps;this.refreshRenderPacing();}
+  public setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.refreshRenderPacing();}
+  public setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.resize();this.refreshRenderPacing();}
   public setPerformanceMode(mode:RenderPerformance):void{
     this.performanceMode=mode;this.refreshRenderPacing();
   }

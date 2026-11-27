@@ -60,7 +60,9 @@ export function savePreview(key:string,source:string):void{
     }catch{/* 快取是選配，不影響試玩 */}
   }).catch(()=>{});
 }
-/** 每一張即時圖片獨立讓出主執行緒，不連續塞滿一整批 WebGL 工作。 */
+let lastScroll=-Infinity;
+window.addEventListener('scroll',()=>{lastScroll=performance.now();},{passive:true});
+/** 每一張即時圖片獨立讓出主執行緒；捲動期間不開啟新的渲染工作。 */
 export function previewTurn():Promise<void>{
   // rAF 在背景分頁可能無限停住；隱藏時只結束本次排程，不執行渲染。
   return new Promise(resolve=>{
@@ -69,6 +71,12 @@ export function previewTurn():Promise<void>{
     const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timer);document.removeEventListener('visibilitychange',onVisibility);resolve();};
     const onVisibility=()=>{if(document.hidden)finish();};
     document.addEventListener('visibilitychange',onVisibility);
-    frame=requestAnimationFrame(()=>{timer=window.setTimeout(finish,0);});
+    const waitForQuiet=()=>{
+      if(document.hidden){finish();return;}
+      const remaining=160-(performance.now()-lastScroll);
+      if(remaining>0){timer=window.setTimeout(waitForQuiet,Math.ceil(remaining));return;}
+      frame=requestAnimationFrame(()=>{timer=window.setTimeout(()=>{if(performance.now()-lastScroll<160)waitForQuiet();else finish();},0);});
+    };
+    waitForQuiet();
   });
 }
