@@ -52,7 +52,7 @@ export function appearanceFoot(p,index){
  * On a planted foot, d(relativeX)/d(rootX) = -1. The swing is a separate lifted arc.
  * Four staggered phases with a 72% stance duty cycle maintain at least two planted feet.
  */
-export function appearanceGroundFoot(p,index,position,stride=.205){
+export function appearanceGroundFoot(p,index,position,stride=.148){
  const phase=((position/stride+[0,.5,.75,.25][index])%1+1)%1,duty=.72,w=clamp(p.walk);
  let x,lift=0,planted=phase<duty;
  if(planted)x=stride*(duty*.5-phase);
@@ -74,9 +74,9 @@ export function sampleHandover(variant,elapsed){
  const oldSeat=.36,nextSeat=-.43,waitSeat=-.61;
  let phase='approach';
  if(time<t.approach){
-  const u=clamp(time/t.approach),arrival=clamp(u/.62),rise=smooth((u-.48)/.35),step=clamp((u-.48)/.52),closeIn=clamp((u-.76)/.24);
-  old.phase='reaction';old.stand=rise;old.facing=-rise;old.shift=oldSeat*smooth(step);old.look=-.72*smooth(u/.45);old.ears=.18*rise;old.lean=-.10*rise;
-  old.turnStep=Math.sin(Math.PI*rise)*.6;walk(old,step);
+  const u=clamp(time/t.approach),arrival=clamp(u/.62),rise=smooth((u-.43)/.30),step=clamp((u-.59)/.41),closeIn=clamp((u-.76)/.24);
+  old.phase='reaction';old.stand=rise;old.facing=-smooth((u-.53)/.29);old.shift=oldSeat*smooth(step);old.look=-.72*smooth(u/.45);old.ears=.18*rise;old.lean=-.10*rise;
+  old.turnStep=Math.sin(Math.PI*Math.abs(old.facing))*.6;walk(old,step);
   next.phase='entry';next.stand=1;next.facing=1;next.travel=-(1-smooth(arrival));next.shift=waitSeat*smooth(arrival)+(nextSeat-waitSeat)*smooth(closeIn);next.look=.48;next.lean=.10;next.hidden=u===0;
   walk(next,u<.62?arrival:closeIn);
  }else if(time<t.approach+t.contact){
@@ -98,9 +98,9 @@ export function sampleHandover(variant,elapsed){
   walk(next,followU);
  }else{
   phase=time>=total?'idle':'settle';
-  const u=clamp((time-t.approach-t.contact-t.depart)/t.settle),w=1-smooth(u);
+  const u=clamp((time-t.approach-t.contact-t.depart)/t.settle),w=1-smooth((u-.42)/.58);
   old.phase='exit';old.travel=1;old.look=.50;old.stand=1;old.facing=1;old.hidden=true;
-  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=1-smooth(u/.55);next.turnStep=Math.sin(Math.PI*smooth(u/.55))*.65;
+  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=1-smooth(u/.42);next.turnStep=Math.sin(Math.PI*smooth(u/.42))*.65;
   next.headDip=.16*Math.sin(u*Math.PI);next.blink=.45*Math.sin(u*Math.PI);next.active=time<total;
  }
  return {phase,outgoing:old,incoming:next,bothVisible:!old.hidden&&!next.hidden,duration:total};

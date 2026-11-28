@@ -1,51 +1,79 @@
-/** TapPet original pose artwork. Coordinates are authored for its existing 226px
- * seated silhouette, not extracted from another app. Each row is a homologous
- * contour station: t, center-x, center-y, left-x/y, right-x/y. Side and front
- * standing targets are independent shapes, not rotated seated cross sections. */
+// Shared 2.5D profile landmarks, expressed from the original seat floor.
 const SIDE=[
- [.11,62,-157,-39,0,41,0],[.12,62,-154,-43,-2,43,-2],
- [.21,64,-135,-48,-2,48,-3],[.24,64,-128,-48,0,48,0],
- [.30,60,-113,-47,0,47,0],[.38,44,-94,-36,-17,30,15],
- [.47,22,-80,-4,-32,8,26],[.53,7,-76,-1,-33,1,32],
- [.57,-5,-75,0,-33,0,33],[.68,-31,-74,-1,-35,0,33],
- [.79,-56,-70,-4,-31,-2,29],[.83,-63,-67,-5,-29,-4,26],
- [.90,-76,-63,-7,-23,-8,23],[.97,-84,-61,-4,-11,-5,13],
- [1,-87,-60,0,-3,0,3]
+// t, dorsal x/y, ventral x/y (right-facing, viewed three quarters from front)
+[.11,25,-176,75,-176],[.12,15,-171,83,-170],
+[.21,5,-151,102,-151],[.24,5,-137,103,-135],
+[.30,7,-116,95,-113],[.38,-5,-122,76,-92],
+[.47,-24,-133,52,-72],[.53,-43,-135,34,-62],
+[.57,-51,-134,19,-53],[.68,-73,-128,-15,-50],
+[.79,-87,-112,-47,-55],[.83,-93,-103,-61,-53],
+[.90,-97,-88,-81,-55],[.97,-97,-73,-92,-64],[1,-96,-69,-96,-69]
 ];
 const FRONT=[
- [.11,0,-180,-40,0,40,0],[.12,0,-177,-49,0,49,0],
- [.21,0,-157,-56,0,56,0],[.24,0,-150,-57,0,57,0],
- [.30,0,-136,-59,0,59,0],[.38,0,-120,-48,0,48,0],
- [.47,0,-106,-43,0,43,0],[.53,0,-97,-49,0,49,0],
- [.57,0,-89,-55,0,55,0],[.68,0,-72,-62,0,62,0],
- [.79,0,-60,-64,0,64,0],[.83,0,-54,-61,0,61,0],
- [.90,0,-46,-55,0,55,0],[.97,0,-39,-39,0,39,0],
- [1,0,-36,-24,0,24,0]
+[.11,-36,-190,36,-190],[.12,-49,-183,49,-183],
+[.21,-56,-163,56,-163],[.24,-58,-156,58,-156],
+[.30,-59,-143,59,-143],[.38,-49,-126,49,-126],
+[.47,-44,-108,44,-108],[.53,-49,-96,49,-96],
+[.57,-54,-89,54,-89],[.68,-61,-73,61,-73],
+[.79,-64,-57,64,-57],[.83,-62,-52,62,-52],
+[.90,-53,-43,53,-43],[.97,-37,-36,37,-36],[1,-23,-35,23,-35]
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+(b-a)*t;
-function row(table,t){
- let i=1;while(i<table.length-1&&table[i][0]<t)i++;
- const a=table[i-1],b=table[i],u=clamp((t-a[0])/(b[0]-a[0]));
- return a.slice(1).map((v,k)=>mix(v,b[k+1],u));
-}
+function row(table,t){let i=1;while(i<table.length-1&&table[i][0]<t)i++;const a=table[i-1],b=table[i],u=clamp((t-a[0])/(b[0]-a[0]));return a.slice(1).map((v,k)=>mix(v,b[k+1],u));}
 export function handoverContour(p,t){
- const s=row(SIDE,t),f=row(FRONT,t),d=p.facing<0?-1:1,a=Math.abs(p.facing);
- const rear=Math.sin(Math.PI*clamp((t-.38)/.66)),head=1-clamp((t-.30)/.30);
- const cx=mix(f[0],s[0]*d,a)+d*head*p.headReach*12;
- const cy=mix(f[1],s[1],a)-rear*p.arch*25+head*p.headDip*22-p.bob*3;
- const lx=d>0?s[2]:-s[4],ly=d>0?s[3]:s[5],rx=d>0?s[4]:-s[2],ry=d>0?s[5]:s[3];
- const swell=1+.15*p.puff*rear;
- return {x:cx,y:cy,left:{x:mix(f[2],lx,a)*swell,y:mix(f[3],ly,a)*swell},right:{x:mix(f[4],rx,a)*swell,y:mix(f[5],ry,a)*swell}};
+ const s=row(SIDE,t),f=row(FRONT,t),a=Math.abs(p.facing),d=p.facing<0?-1:1;
+ const head=1-clamp((t-.30)/.22),back=Math.sin(Math.PI*clamp((t-.39)/.61));
+ const lift=p.arch*back*23,drop=p.headDip*head*27,bob=p.bob*3;
+ const reach=d*p.headReach*head*11;
+ const l=d>0?[s[0],s[1]]:[-s[2],s[3]],r=d>0?[s[2],s[3]]:[-s[0],s[1]];
+ let lx=mix(f[0],l[0],a)+reach,rx=mix(f[2],r[0],a)+reach;
+ const ly=mix(f[1],l[1],a)-lift+drop-bob,ry=mix(f[3],r[1],a)-lift+drop-bob;
+ const cx=(lx+rx)/2,cy=(ly+ry)/2,swell=1+.09*p.puff*back;
+ lx=cx+(lx-cx)*swell;rx=cx+(rx-cx)*swell;
+ return {x:cx,y:cy,left:{x:lx-cx,y:(ly-cy)*swell},right:{x:rx-cx,y:(ry-cy)*swell}};
+}
+// Anatomically distinct fore/hind and near/far legs; joint targets are in the
+// same body space as the outline. At the front-facing midpoint feet never coincide.
+export function handoverLeg2D(p,index,step,seatDrop=19){
+ const w=p.stand,d=p.facing,a=Math.abs(d),side=index%2===0?-1:1,front=index<2;
+ const root=handoverContour(p,front?.47:.79);
+ const near=side*d>0,depth=front?seatDrop:1;
+ const sx=side*(front?24:50),sy=depth;
+ const tx=d*(front?49:-65)+side*(front?24:43)*(1-a)+side*12*a;
+ const ty=mix(depth,near?12:-2,a);
+ const turnLift=Math.max(0,Math.sin(p.turnStep*Math.PI*2+index*Math.PI*.5))*p.turnStep*6;
+ const foot={x:mix(sx,tx,w)+step.x*306*w,y:mix(sy,ty,w)-step.lift*16*w-turnLift};
+ const rx=mix(side*(front?24:50),root.x+d*(front?13:0)+side*mix(front?23:40,9,a),w);
+ const ry=mix(front?-27:-18,root.y+16,w);
+ const knee={x:mix(rx,foot.x,.46)+(front?-d*4:d*8)*w,y:mix(ry,foot.y,front?.53:.47)};
+ const ankle={x:foot.x-(front?0:d*4)*w,y:foot.y-11*w};
+ return {root:{x:rx,y:ry},knee,ankle,foot,upper:mix(front?12:15,front?17:24,w),lower:mix(10,front?11:13,w),toe:mix(front?13:14,12,w)};
+}
+/** At the frontal midpoint both forelegs are in front and both hind legs
+ * are behind. The visible side switches smoothly through the front view. */
+export function handoverLegForeground(p,index){
+ const a=Math.abs(p.facing),side=index%2===0?-1:1,front=index<2;
+ return mix(front?1:0,side*p.facing>0?1:0,a);
+}
+export function traceHandoverLeg(ctx,g){
+ const {root:r,knee:k,ankle:a,foot:f,upper:u,lower:l,toe:t}=g;
+ ctx.moveTo(r.x-u,r.y-5);
+ ctx.bezierCurveTo(r.x-u,k.y-12,k.x-l,k.y-8,k.x-l,k.y);
+ ctx.quadraticCurveTo(a.x-t,a.y,f.x-t,f.y-3);
+ ctx.bezierCurveTo(f.x-t-2,f.y+6,f.x+t+1,f.y+8,f.x+t,f.y-2);
+ ctx.quadraticCurveTo(a.x+t,a.y,k.x+l,k.y);
+ ctx.bezierCurveTo(k.x+l,k.y-8,r.x+u,k.y-12,r.x+u,r.y-5);
+ ctx.closePath();
 }
 /** Independently designed standing cross-sections of the Catta-shaped torso.
  * Ring order follows the existing seated torso topology (rump to neck).
  * Local Z points to the nose; Y remains upright in every pose. */
 const RINGS=[
  [0,-.83,.70,0,0],[.07,-.76,.70,.20,.21],
- [.20,-.55,.73,.34,.33],[.36,-.29,.76,.37,.32],
- [.52,-.02,.76,.35,.29],[.68,.26,.79,.32,.30],
- [.83,.49,.84,.26,.28],[.95,.65,.91,.20,.21],[1,.73,.94,.13,.15]
+ [.20,-.55,.75,.37,.34],[.36,-.29,.79,.40,.34],
+ [.52,-.02,.79,.38,.32],[.68,.26,.83,.35,.32],
+ [.83,.49,.88,.29,.29],[.95,.65,.94,.24,.24],[1,.73,.97,.17,.18]
 ];
 export function handoverTorso3D(p,t,angle){
  const [z,y,rx,ry]=row(RINGS,clamp(t));
@@ -55,13 +83,13 @@ export function handoverTorso3D(p,t,angle){
  // (width, longitudinal, height) form a proper cross-section normal to the spine.
  return [Math.cos(angle)*rx*swell,y+arch-drop+p.bob*.026-Math.sin(angle)*ry*swell,z+reach];
 }
-export function handoverHead3D(p){return [0,1.02-p.headDip*.23+p.bob*.026,.82+p.headReach*.13];}
+export function handoverHead3D(p){return [0,1.06-p.headDip*.23+p.bob*.026,.82+p.headReach*.13];}
 export function handoverJoint3D(p,index){
  const front=index<2,side=index%2===0?-1:1;
- return [side*(front?.21:.24),(front?.73:.69)+p.arch*(front?.09:.13)+p.bob*.026,front?.40:-.51];
+ return [side*(front?.24:.26),(front?.76:.72)+p.arch*(front?.09:.13)+p.bob*.026,front?.40:-.51];
 }
 export function handoverFoot3D(index){
- return [index%2===0?-.22:.22,.084,index<2?.48:-.55];
+ return [index%2===0?-.25:.25,.084,index<2?.48:-.55];
 }
 export function handoverTail3D(p,t){
  const u=clamp(t),sway=p.tail*.17+Math.sin(p.cycle*Math.PI*2)*.035*p.walk;

@@ -1481,7 +1481,7 @@ export class TapPetEngine3D {
       for(let i=0;i<pos.count;i++){
         const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;
         const target=handoverTorso3D(p,t,a);
-        if(i>=grid){target[0]=0;target[1]=.94-p.headDip*.22+p.bob*.026;}
+        if(i>=grid){const a=handoverTorso3D(p,1,0),b=handoverTorso3D(p,1,Math.PI);target[0]=0;target[1]=(a[1]+b[1])*.5;target[2]=(a[2]+b[2])*.5;}
         const j=i*3;arr[j]=mix(seated[j],target[0],w);arr[j+1]=mix(seated[j+1],target[1],w);arr[j+2]=mix(seated[j+2],target[2],w);
       }
       pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();
@@ -2621,7 +2621,7 @@ export class TapPetEngine3D {
         this.tmpV3,
       );
 
-      if(this.appearancePose.stand>.001){const rest=this.tmpV2.set(paw.side*.24,.16,.54).multiplyScalar(.90).add(this.homePos);this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
+      if(this.appearancePose.stand>.001){const rest=this.tmpV2.set(paw.side*.24,.16,.54).applyMatrix4(this.catRoot.matrixWorld);this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
       if(drag>.015&&!activeForKey&&!activeForMouse){const goal=this.tmpV1.copy(tuckHome);goal.x+=paw.side*.10*drag;goal.y-=.23*drag;goal.z+=.08*drag;paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;}
       if (activeForMouse) {
         const mt = this.desk.mouseTopWorld(this.tmpV1);
@@ -2671,7 +2671,7 @@ export class TapPetEngine3D {
     updatePaw(this.paws.L, true);
     updatePaw(this.paws.R, false);
 
-    for(let i=0;i<this.appearanceHind.length;i++){const hp=this.appearanceHind[i];hp.position.copy(this.appearanceHindHome[i]);hp.visible=this.appearancePose.stand<=.025;}
+    for(let i=0;i<this.appearanceHind.length;i++){const hp=this.appearanceHind[i];hp.position.copy(this.appearanceHindHome[i]);hp.visible=true;}
     this.hindRest.updateWorldMatrix(true, false);
     const rest = this.hindRest.getWorldPosition(new THREE.Vector3());
     const hindActive = !this.appearancePose.active&&!!this.hindKey && !this.privacyMode && !this.asleep;
@@ -2681,7 +2681,7 @@ export class TapPetEngine3D {
     const end = this.hindSpring.step(target, dt);
     if (!hindActive && end.distanceTo(rest) < 0.015) this.hindMoving = false;
     const visible = this.hindMoving;
-    this.hindRest.visible = !visible&&this.appearancePose.stand<=.025;
+    this.hindRest.visible = !visible;
     this.hindPaw.visible = this.hindLimb.fill.mesh.visible = visible;
     for (const cap of this.hindLimb.caps) cap.visible = visible;
     if (visible) {
@@ -2692,15 +2692,20 @@ export class TapPetEngine3D {
 
     // Hind legs are full continuous Catta limbs from the pelvis, not floating
     // circles; create only while a character needs to stand.
-    if(this.appearancePose.stand>.025){
+    if(this.appearancePose.stand>.0001){
       if(!this.walkingHind.length)for(const side of [-1,1])this.walkingHind.push(createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('ARM',side),17));
       for(let i=0;i<2;i++){
         const side=i===0?-1:1,limb=this.walkingHind[i];limb.fill.mesh.visible=true;
-        const rest=this.tmpV1.copy(this.appearanceHindHome[i]).multiplyScalar(.90).add(this.homePos);
+        const rest=this.tmpV1.copy(this.appearanceHindHome[i]).applyMatrix4(this.catRoot.matrixWorld);
         const toe=this.walkingFoot(i+2,rest,this.tmpV2);
+        const paw=this.appearanceHind[i];paw.visible=true;
+        const local=this.catRoot.worldToLocal(this.tmpV3.copy(toe));paw.position.copy(local);
+        // Connect the leg slightly above the plush paw, avoiding tube caps below the floor.
+        const end=toe.clone();end.y+=.075;
         const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3()));
-        const knee=new THREE.Vector3().lerpVectors(root,toe,.43).addScaledVector(this.appearanceForward,.12),ankle=new THREE.Vector3().lerpVectors(root,toe,.79).addScaledVector(this.appearanceForward,-.095);
-        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(toe,u*u*u);},u=>mix(.17,.075,smoothstep(0,1,u)));
+        const knee=new THREE.Vector3().lerpVectors(root,end,.43).addScaledVector(this.appearanceForward,.12),ankle=new THREE.Vector3().lerpVectors(root,end,.79).addScaledVector(this.appearanceForward,-.095);
+        const w=this.appearancePose.stand;
+        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>mix(.17,.075,smoothstep(0,1,u))*Math.min(1,w*5));
       }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
