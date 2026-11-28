@@ -298,6 +298,23 @@ try {
       }
     };
     verifyFourPaws(live);verifyFourPaws(partner);
+    // Actual geometry at the root, not an unrelated world-space target.
+    for(const actor of [live,partner]){
+      const p=actor.bodyGeo.attributes.position,center=[0,0,0],ring=7;
+      for(let i=0;i<56;i++){const v=ring*57+i;center[0]+=p.getX(v)/56;center[1]+=p.getY(v)/56;center[2]+=p.getZ(v)/56;}
+      const root=actor.catRoot.worldToLocal(actor.tailCurve.points[0].clone());
+      if(Math.hypot(root.x-center[0],root.y-center[1],root.z-center[2])>.025)throw Error('站姿尾根未接上實際軀幹');
+    }
+    // Capture five DISTINCT reactions with the real 3D renderer, including ear pose.
+    for(const variant of ['airplane','puff','glance','tail-flick','reluctant']){
+      const tm=handoverTiming(variant),at=tm.approach+tm.contact*(variant==='tail-flick'?.42:.5);
+      live.setAppearanceHandover(sampleHandover(variant,at));
+      for(let i=0;i<8;i++){live.update(1/60);partner.update(1/60);}
+      if(variant==='airplane'&&live.ears.some(e=>Math.abs(e.group.rotation.z)<1.30))throw Error('飛機耳沒有實際壓低耳朵');
+      live.renderAppearanceFrame();shots['3d-handover-'+variant]=live.renderer.domElement.toDataURL('image/png');
+    }
+    live.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
+    live.update(1/60);partner.update(1/60);
     live.renderAppearanceFrame();shots['3d-handover-contact']=live.renderer.domElement.toDataURL('image/png');
     if(live.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.parent!==partner.scene)throw Error('換班後暫時群組座標未復原');
     const take=sampleHandover('puff',timing.approach+timing.contact+timing.depart*.79);
@@ -323,6 +340,11 @@ try {
     original.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
     for(let i=0;i<20;i++){original.update(1/60,performance.now());other.update(1/60,performance.now());}
     original.render();shots['2d-handover-contact']=canvas.toDataURL('image/png');
+    for(const variant of ['airplane','puff','glance','tail-flick','reluctant']){
+      const tm=handoverTiming(variant);original.setAppearanceHandover(sampleHandover(variant,tm.approach+tm.contact*(variant==='tail-flick'?.42:.5)));
+      for(let i=0;i<8;i++){original.update(1/60,performance.now());other.update(1/60,performance.now());}
+      original.render();shots['2d-handover-'+variant]=canvas.toDataURL('image/png');
+    }
     original.promoteAppearanceIncoming(next,take.incoming);
  if(original.appearancePartner||original.spatialSkin.id!==next.id||original.appearancePose!==take.incoming)throw Error('2.5D 接班角色未成為 live renderer');
  original.setAppearancePose(rest);

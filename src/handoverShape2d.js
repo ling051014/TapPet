@@ -6,17 +6,44 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const SEAT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[52,-140],[54,-120],[62,-97],[70,-72],[73,-47],[69,-23],[58,-7],[46,0],[0,5],[-46,0],[-58,-7],[-69,-23],[-73,-47],[-70,-72],[-62,-97],[-54,-120],[-52,-140],[-60,-158],[-56,-179],[-49,-199]];
 const FRONT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[49,-138],[45,-117],[52,-101],[56,-83],[60,-65],[57,-48],[44,-37],[30,-32],[0,-30],[-30,-32],[-44,-37],[-57,-48],[-60,-65],[-56,-83],[-52,-101],[-45,-117],[-49,-138],[-60,-158],[-56,-179],[-49,-199]];
 const SIDE=[[20,-181],[65,-183],[82,-173],[95,-155],[100,-137],[92,-118],[71,-106],[53,-87],[43,-66],[23,-55],[-4,-52],[-30,-54],[-56,-59],[-77,-65],[-91,-75],[-99,-89],[-99,-110],[-91,-127],[-74,-138],[-53,-142],[-25,-141],[-7,-141],[9,-147],[11,-159],[15,-173]];
+// Canonical clockwise perimeter for both turn directions. Mirror the SIDE
+// correspondence, never the front or seated perimeter at facing=0.
+const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
+const LEFT=mirror(SIDE),sym=pts=>{const m=mirror(pts);return pts.map(([x,y],i)=>[(x+m[i][0])/2,(y+m[i][1])/2]);};
+const SEATED=sym(SEAT),FRONTAL=sym(FRONT);
+export function handoverHeadYaw2D(p){
+ const body=p.facing*Math.PI/2,relative=clamp((p.look-p.facing*.72)*1.12,-1.26,1.26);
+ return clamp(body+relative,-1.48,1.48);
+}
 export function handoverOutline2D(p,tilt=0){
- const w=clamp(p.stand),a=Math.abs(p.facing),d=p.facing<0?-1:1,headFront=clamp(1-Math.max(0,p.look*p.facing)*1.65)*a*.62;
- const head={x:d*53*a*w+d*p.headReach*10*a*w,y:mix(-171,mix(-171,-144,a),w)+p.headDip*24*w-p.bob*2*w};
- const points=SEAT.map((q,i)=>{
-  const s=SIDE[i],f=FRONT[i],hw=i<=5||i>=22?1:i===6||i===21?.5:0,back=i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0;
-  const sx=mix(s[0],53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
-  const x=d*(mix(q[0],mix(f[0],sx,a),w)+hw*p.headReach*10*a*w),y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*24*w-back*(p.arch*26+p.puff*7)*a*w-p.bob*2*w;
+ const w=clamp(p.stand),yaw=p.facing*Math.PI/2,a=Math.abs(Math.sin(yaw)),d=p.facing<0?-1:1;
+ const headYaw=handoverHeadYaw2D(p),headFront=clamp(1-Math.abs(Math.sin(headYaw)))*a;
+ const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*26+(p.crouch||0)*26-p.bob*2;
+ const head={x:hx*w,y:mix(-171,hy,w)};
+ const side=d<0?LEFT:SIDE;
+ const points=SEATED.map((q,i)=>{
+  const s=side[i],f=FRONTAL[i],hw=i<=5||i>=22?1:i===6||i===21?.5:0;
+  const back=d>0?(i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0):(i>=5&&i<=11?Math.sin((12-i)*Math.PI/8):0);
+  const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
+  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
+  const y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w;
   const angle=tilt*hw,dx=x-head.x,dy=y-head.y;
   return [head.x+dx*Math.cos(angle)-dy*Math.sin(angle),head.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
  });
- return {points,head,d,profile:a*w};
+ return {points,head,d:1,profile:a*w};
+}
+const STATIONS=[.11,.12,.21,.30,.38,.47,.53,.57,.68,.79,.90,.97,1];
+export function handoverBodyStation2D(p,t){
+ const points=handoverOutline2D({...p,stand:1}).points;
+ const k=Math.max(1,STATIONS.findIndex(v=>v>=t)),u=clamp((t-STATIONS[k-1])/(STATIONS[k]-STATIONS[k-1]));
+ const pair=i=>{const j=i+1;return [points[j===1?0:26-j],points[j]];};
+ const a=pair(k-1),b=pair(k),l=a[0].map((v,i)=>mix(v,b[0][i],u)),r=a[1].map((v,i)=>mix(v,b[1][i],u));
+ const x=(l[0]+r[0])/2,y=(l[1]+r[1])/2;
+ return {x,y,left:{x:l[0]-x,y:l[1]-y},right:{x:r[0]-x,y:r[1]-y}};
+}
+export function handoverEyeVisibility2D(p,side){
+ const yaw=handoverHeadYaw2D(p),normal=.86*Math.cos(yaw)-side*.51*Math.sin(yaw);
+ return mix(1,clamp((normal+.025)/.38),clamp(p.stand));
 }
 function outlineCubics(points){
  const n=points.length,segments=[];
@@ -47,7 +74,7 @@ export function seatedBodyCubics(left,right,crown,base,tilt){
 }
 export function blendHandoverOutline2D(seated,p,tilt=0){
  const w=clamp(p.stand),target=handoverOutline2D({...p,stand:1},tilt);
- const points=target.d<0?[target.points[1],target.points[0],...target.points.slice(2).reverse()]:target.points;
+ const points=target.points;
  const goal=outlineCubics(points);
  if(goal.length!==seated.segments.length)throw Error('坐站輪廓控制點數不一致');
  const start=seated.start.map((v,i)=>mix(v,points[0][i],w));
@@ -59,14 +86,16 @@ export function traceHandoverOutline2D(ctx,g){
  ctx.moveTo(...points[0]);for(const s of g.segments??outlineCubics(points))ctx.bezierCurveTo(...s);ctx.closePath();
 }
 export function handoverLegShape2D(p,i,step,drop,points){
- const w=clamp(p.stand),d=p.facing,a=Math.abs(d),s=i%2===0?-1:1,front=i<2,near=s*d>0;
- let rx=mix(s*(front?24:43),d*(front?31:-64)+s*mix(front?22:36,7,a),w),ry=mix(front?-70:-38,front?-104:-110,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12);
+ const w=clamp(p.stand),yaw=p.facing*Math.PI/2,d=Math.sin(yaw),a=Math.abs(d),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;
+ const width=(front?24:39)+stance*11,long=front?51:-69;
+ const groundDepth=long*c-s*width*d,depth=clamp(.5+groundDepth/70);
+ let rx=mix(s*(front?24:43),d*(front?31:-64)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-104:-110,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
  const hit=[];for(let j=0;j<points.length;j++){const A=points[j],B=points[(j+1)%points.length];if((A[1]<=ry&&B[1]>ry)||(B[1]<=ry&&A[1]>ry))hit.push(A[0]+(B[0]-A[0])*(ry-A[1])/(B[1]-A[1]));}hit.sort((a,b)=>a-b);
  let upper=mix(front?13:15,front?15:22,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
- const fx=mix(s*(front?24:50),d*(front?51:-69)+s*mix(front?24:46,13,a),w)+step.x*306*w,fy=mix(front?drop:1,mix(front?drop:1,near?12:-4,a),w)-step.lift*19*w;
+ const fx=mix(s*(front?24:50),d*(long+(front?1:-1)*stance*9)+s*width*c,w)+step.x*306*w,fy=mix(front?drop:1,5+groundDepth*.23,w)-step.lift*25*w;
  const turnLift=Math.max(0,Math.sin(p.turnStep*Math.PI*2+i*Math.PI*.5))*p.turnStep*6;
  const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*7:d*13)*w,ky=mix(ry,footY,front?.59:.44),ax=fx-d*(front?1:8)*w,ay=footY-15*w;
- return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?10.5:12.5,w),t:mix(front?13.5:14,11.5,w),depth:mix(front?1:0,near?1:0,a),index:i};
+ return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?10.5:12.5,w),t:mix(front?13.5:14,11.5,w),depth:mix(front?1:0,depth,w),index:i};
 }
 export function traceHandoverLegShape2D(ctx,g){
  const {rx,ry,fx,fy,kx,ky,ax,ay,u,l,t}=g;

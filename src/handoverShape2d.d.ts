@@ -2,6 +2,9 @@ import type {AppearancePose} from './appearanceMotion.js';
 export interface HandoverOutline2D{points:[number,number][];head:{x:number;y:number};d:number;profile:number;segments?:number[][];}
 export interface HandoverLegShape2D{rx:number;ry:number;fx:number;fy:number;kx:number;ky:number;ax:number;ay:number;u:number;l:number;t:number;depth:number;index:number;}
 export function handoverOutline2D(p:Readonly<AppearancePose>,tilt?:number):HandoverOutline2D;
+export function handoverHeadYaw2D(p:Readonly<AppearancePose>):number;
+export function handoverEyeVisibility2D(p:Readonly<AppearancePose>,side:number):number;
+export function handoverBodyStation2D(p:Readonly<AppearancePose>,t:number):{x:number;y:number;left:{x:number;y:number};right:{x:number;y:number}};
 export interface SeatedBodyCubics{start:number[];segments:number[][];}
 export function seatedBodyCubics(left:{x:number;y:number}[],right:{x:number;y:number}[],crown:{x:number;y:number},base:{x:number;y:number},tilt:number):SeatedBodyCubics;
 export function blendHandoverOutline2D(seated:SeatedBodyCubics,p:Readonly<AppearancePose>,tilt?:number):HandoverOutline2D;

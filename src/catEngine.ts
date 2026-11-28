@@ -1,5 +1,4 @@
-import {handoverContour} from './handoverForm.js';
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D} from './handoverShape2d.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -779,7 +778,7 @@ export class TapPetEngine {
     if(w<=0)return {x:seatedX,y:seatedY};
     // Keep the legacy face, markings and ears anchored to the new actual perimeter.
     if(t<=.38){const head=handoverOutline2D({...p,stand:1}).head;const x=this.catCenterX+head.x,y=this.catBaseY+head.y+(t-.24)*this.catHeight*(1-.14*Math.abs(p.facing));return {x:seatedX+(x-seatedX)*w,y:seatedY+(y-seatedY)*w};}
-    const shape=handoverContour(p,t);
+    const shape=handoverBodyStation2D(p,t);
     const standingX=this.catCenterX+shape.x,standingY=this.catBaseY+shape.y;
     return {x:seatedX+(standingX-seatedX)*w,y:seatedY+(standingY-seatedY)*w};
 
@@ -859,7 +858,7 @@ export class TapPetEngine {
       const tuft=(slice.t>.4&&slice.t<.97)?(Math.round(slice.t*20)%2?1:.55):0;
       const hw = slice.hw * (slice.t > 0.45 ? bellySwell : 1) + this.socialPose.puff*furWeight*(9+tuft*8);
       for (const side of [-1, 1] as const) {
-        const shape=stand>0?handoverContour(this.appearancePose,slice.t):null;
+        const shape=stand>0?handoverBodyStation2D(this.appearancePose,slice.t):null;
         const edge=shape?(side<0?shape.left:shape.right):{x:side*hw,y:0};
         let pt: Vec2 = {x:sp.x+purrShift+side*hw*(1-stand)+edge.x*stand,y:sp.y+edge.y*stand};
         if (slice.t <= 0.38) {
@@ -879,12 +878,15 @@ export class TapPetEngine {
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
   private appearanceHeadAngle():number{
     const p=this.appearancePose;
-    const angle=Math.max(-.98,Math.min(.98,p.facing*.34+p.look*.94));
+    const angle=handoverHeadYaw2D(p);
     return this.headYaw*.50*(1-p.stand)+angle*p.stand;
   }
   private projectHeadSurface(x: number, y: number, z: number): Vec2 {
     const yaw = this.appearanceHeadAngle();
-    z*=1+.65*this.appearancePose.stand*Math.abs(Math.sin(yaw));
+    const stand=this.appearancePose.stand;
+    // Orthographic projection of a curved face rather than sliding two flat eyes.
+    const surface=47*Math.sqrt(Math.max(.035,1-(x/57)**2-(y/54)**2));
+    z=z+(surface-z)*stand;
     // 睡眠時增加獨立的低頭俯仰，讓眼鼻口與鬍鬚一起朝前爪轉下去。
     // 清醒時投影完全不變；睡姿進度同時控制骨架及俯仰，不做突兀切換。
     const pitch = this.headPitch * 0.36 + this.sleepPose * 0.56+this.appearancePose.headDip*.22*this.appearancePose.stand;
@@ -906,8 +908,8 @@ export class TapPetEngine {
     const p=this.appearancePose,angle=this.appearanceHeadAngle();
     const headScale = 1 - Math.abs(this.headYaw) * 0.11;
     return {
-      x: sideSign * 31.5 * headScale*(1-.24*p.stand*Math.abs(Math.sin(angle)))+this.headYaw*4*(1-p.stand)-7*Math.sin(angle)*p.stand,
-      y: -26 + this.sleepPose*2+Math.max(0,sideSign*Math.sin(angle))*6*p.stand,
+      x: sideSign*31.5*headScale*(1-p.stand)+this.headYaw*4*(1-p.stand)+(sideSign*31.5*Math.cos(angle)-12*Math.sin(angle))*p.stand+sideSign*9*p.ears,
+      y: -26+this.sleepPose*2+Math.max(0,sideSign*Math.sin(angle))*5*p.stand+11*p.ears,
     };
   }
 
@@ -2212,9 +2214,10 @@ export class TapPetEngine {
       endX:mix(x+70+drift*.35+lash*12*thump-34*retract-12*puff-63*near+this.appearancePose.tail*14,this.catCenterX+37),endY:mix((y-35+drift-24*puff+15*retract-20*near)*(1-thump)+(this.catBaseY-4-lift*54)*thump,this.catBaseY+10),
     };
     if(p.stand<=0)return seated;
-    const back=handoverOutline2D({...p,stand:1}).points[15],d=p.facing,dir=d||1;
-    const bx=this.catCenterX+back[0]+d*10,by=this.catBaseY+back[1]+5;
-    const walking={startX:bx-d*7,startY:by-19,cp1X:bx-d*42,cp1Y:by-40,cp2X:bx-d*52,cp2Y:by-109-drift,endX:bx-d*25+p.tail*18+dir*6,endY:by-116+p.tail*14};
+    const rump=handoverBodyStation2D(p,.90),d=Math.sin(p.facing*Math.PI/2),lift=p.tailLift||0;
+    // Same rump contour as the body, with the root inside the silhouette.
+    const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
+    const walking={startX:bx,startY:by,cp1X:bx-d*34,cp1Y:by-18,cp2X:bx-d*57+p.tail*36,cp2Y:by-72-lift*37-drift,endX:bx-d*43+p.tail*69,endY:by-85-lift*46+p.tail*14};
     return {startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
       cp1X:seated.cp1X+(walking.cp1X-seated.cp1X)*p.stand,cp1Y:seated.cp1Y+(walking.cp1Y-seated.cp1Y)*p.stand,
       cp2X:seated.cp2X+(walking.cp2X-seated.cp2X)*p.stand,cp2Y:seated.cp2Y+(walking.cp2Y-seated.cp2Y)*p.stand,
@@ -2534,7 +2537,7 @@ export class TapPetEngine {
       ctx.rotate(this.headTilt);
       this.clipSleepHeadMarkings(ctx);
 
-      const maskShift = this.faceTurnX * 0.72;
+      const maskShift = this.faceTurnX*.72+Math.sin(this.appearanceHeadAngle())*25*this.appearancePose.stand;
       // 暖拿鐵灰褐色頭部色塊，涵蓋頭頂、耳根、太陽穴及臉頰外緣
       const capGrad = ctx.createLinearGradient(0, -40, 0, 22);
       capGrad.addColorStop(0.0, '#8d7d6e');
@@ -2608,9 +2611,9 @@ export class TapPetEngine {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
-      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*.65));
+      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*1.40));
       // 只在入睡時稍微放低耳尖；原本耳形、內耳、耳根筆觸保持不變。
-      ctx.scale(1, 1 - this.sleepPose * 0.10);
+      ctx.scale(1-.12*this.appearancePose.ears, 1 - this.sleepPose * 0.10-.20*this.appearancePose.ears);
 
       const earPath = () => {
         ctx.beginPath();
@@ -2969,12 +2972,12 @@ export class TapPetEngine {
       ctx.save();
       // 遠側眼睛隨頭部轉向略為壓縮，保留原本的虹膜顏色。
       const side = idx === 0 ? -1 : 1;
-      const angle=this.appearanceHeadAngle(),far=Math.max(0,side*Math.sin(angle))*this.appearancePose.stand;
-      // Three-quarter side view: the far eye remains visible, smaller, and on the face.
-      ctx.globalAlpha*=1-.12*far;
+      const visibility=handoverEyeVisibility2D(this.appearancePose,side);
+      if(visibility<.015){ctx.restore();continue;}
+      ctx.globalAlpha*=visibility;
       const eyePoint = this.projectHeadSurface(ex - cx, eyeY, 13);
       ctx.translate(cx + eyePoint.x, eyePoint.y);
-      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*(1-.69*far), 1 - Math.abs(this.headPitch) * 0.07);
+      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*Math.max(.16,visibility), 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
@@ -4035,7 +4038,7 @@ export class TapPetEngine {
             const oldEdge = this.blendSleepContour(stripe.t, sign as -1 | 1,
               { x: awake.x + purrShift + sign * halfWidth, y: awake.y }, breath);
             const p=this.appearancePose,profile=Math.abs(p.facing)*p.stand;
-            const shape=handoverContour(p,stripe.t),surface=sign<0?shape.left:shape.right;
+            const shape=handoverBodyStation2D(p,stripe.t),surface=sign<0?shape.left:shape.right;
             const edge={x:oldEdge.x+(awake.x+purrShift+surface.x-oldEdge.x)*profile,y:oldEdge.y+surface.y*profile};
             const from = { x: edge.x - sign * 4*(1-profile), y: edge.y+Math.sign(-surface.y)*4*profile };
             const to = { x: from.x - sign * stripe.reach*(1-profile)+p.facing*stripe.drop*profile, y: from.y + stripe.drop*(1-profile)-Math.sign(surface.y)*stripe.reach*profile };
@@ -4108,7 +4111,7 @@ export class TapPetEngine {
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
     this.clipSleepHeadMarkings(ctx);
-    const maskShift = this.faceTurnX * 0.72;
+    const maskShift = this.faceTurnX*.72+Math.sin(this.appearanceHeadAngle())*25*this.appearancePose.stand;
 
     if (s.pattern === 'bicolor' && s.maskColor) {
       ctx.save();
@@ -4257,9 +4260,9 @@ export class TapPetEngine {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
-      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*.65));
+      ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*1.40));
       // 只在入睡時稍微放低耳尖；原本耳形、內耳、耳根筆觸保持不變。
-      ctx.scale(1, 1 - this.sleepPose * 0.10);
+      ctx.scale(1-.12*this.appearancePose.ears, 1 - this.sleepPose * 0.10-.20*this.appearancePose.ears);
 
       const earPath = () => {
         ctx.beginPath();
@@ -4408,12 +4411,12 @@ export class TapPetEngine {
     for (let idx = 0; idx < 2; idx++) {
       ctx.save();
       const side = idx === 0 ? -1 : 1;
-      const angle=this.appearanceHeadAngle(),far=Math.max(0,side*Math.sin(angle))*this.appearancePose.stand;
-      // Three-quarter side view: the far eye remains visible, smaller, and on the face.
-      ctx.globalAlpha*=1-.12*far;
+      const visibility=handoverEyeVisibility2D(this.appearancePose,side);
+      if(visibility<.015){ctx.restore();continue;}
+      ctx.globalAlpha*=visibility;
       const eyePoint = this.projectHeadSurface(eyeXs[idx] - cx, eyeY, 13);
       ctx.translate(cx + eyePoint.x, eyePoint.y);
-      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*(1-.69*far), 1 - Math.abs(this.headPitch) * 0.07);
+      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*Math.max(.16,visibility), 1 - Math.abs(this.headPitch) * 0.07);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');

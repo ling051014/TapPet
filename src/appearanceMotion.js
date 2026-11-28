@@ -1,6 +1,6 @@
 /** Shared appearance-only timeline. No spatial prototype, no OS input. Two actors only during handover. */
 export const APPEARANCE_VARIANTS=Object.freeze(["airplane","puff","glance","tail-flick","reluctant"]);
-export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"stand":0,"facing":0,"arch":0,"headDip":0,"headReach":0,"turnStep":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"hidden":false});
+export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"stand":0,"facing":0,"arch":0,"headDip":0,"headReach":0,"turnStep":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"crouch":0,"stance":0,"pawLift":0,"tailLift":0,"hidden":false});
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 export class AppearanceShuffleBag{
@@ -57,7 +57,8 @@ export function appearanceGroundFoot(p,index,position,stride=.148){
  let x,lift=0,planted=phase<duty;
  if(planted)x=stride*(duty*.5-phase);
  else{const u=(phase-duty)/(1-duty);x=stride*(-duty*.5+duty*smooth(u));lift=Math.sin(Math.PI*u);}
- return {x:x*w,lift:lift*w,planted:planted||w===0};
+ const nearFront=p.facing<0?0:1,gesture=index===nearFront?Math.max(0,p.pawLift||0):0;
+ return {x:x*w,lift:Math.max(lift*w,gesture),planted:(planted||w===0)&&gesture<.001};
 }
 export function appearanceGroundPosition(p,left,right){
  return p.shift+p.travel*(p.travel<0?left:right);
@@ -94,14 +95,38 @@ export function sampleHandover(variant,elapsed){
   const u=clamp((time-t.approach)/t.contact),env=smooth(u/.20)*(1-smooth((u-.80)/.20));
   old.phase=next.phase='reaction';old.stand=next.stand=1;old.facing=-1;next.facing=1;
   old.shift=oldSeat;next.shift=nextSeat;old.look=-.72;next.look=.48;old.lean=-.10;next.lean=.10;old.ears=.18;
-  if(variant==='airplane'){old.ears+=.82*env;old.blink=.66*env;old.headDip=.22*env;old.headReach=-.72*env;old.arch=.06*env;next.headReach=.74*env;next.blink=.18*env;next.headDip=.20*env;}
-  if(variant==='puff'){old.ears+=.82*env;old.puff=env;old.arch=env;old.headDip=.94*env;old.headReach=.80*env;old.tail=.7*env;next.ears=.62*env;next.arch=.68*env;next.headDip=.68*env;next.headReach=.68*env;}
-  if(variant==='glance'){old.look=-.72+1.68*Math.sin(Math.PI*u)*env;old.ears+=.12*env;old.headDip=.04*env;old.headReach=-.35*env;old.lean=.20*env-.10;next.blink=.95*env;next.headReach=.33*env;}
-  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*6)*env;old.ears+=.22*env;old.arch=.10*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.headReach=.40*env;}
-  if(variant==='reluctant'){old.headDip=1.12*env;old.arch=-.24*env;old.ears+=.30*env;old.blink=.94*env;old.headReach=-.62*env;next.headReach=.50*env;next.blink=.55*env;}
+  // Five whole-body reactions; envelope returns every joint to the same
+  // departure pose. Offsets are physical, not just facial preset names.
+  if(variant==='airplane'){
+   // Defensive retreat: pin both ears, lower shoulders and brace wide.
+   old.ears+=.82*env;old.crouch=.78*env;old.stance=.52*env;old.shift+=.12*env;old.headDip=.50*env;old.headReach=-.90*env;old.tailLift=-.72*env;old.blink=.42*env;
+   next.crouch=.18*env;next.headReach=.62*env;next.headDip=.22*env;next.shift-=.035*env;
+  }
+  if(variant==='puff'){
+   // High arched back, broad stance, bottle-brush tail and startled newcomer.
+   old.ears+=.62*env;old.puff=env;old.arch=1.35*env;old.stance=.86*env;old.headDip=.82*env;old.headReach=.40*env;old.tailLift=env;old.tail=.32*env;
+   next.ears=.48*env;next.arch=.65*env;next.stance=.54*env;next.crouch=.28*env;next.shift-=.10*env;next.tailLift=.70*env;next.headDip=.46*env;
+  }
+  if(variant==='glance'){
+   // Turn shoulders toward viewer and look over the shoulder, then turn back.
+   const turn=Math.sin(Math.PI*u)**2*env;
+   old.facing=-1+.80*turn;old.look=-.72+1.68*turn;old.turnStep=.75*turn;old.pawLift=.65*turn;old.shift+=.06*turn;old.headReach=-.30*turn;
+   next.headReach=.44*env;next.headDip=.18*env;next.blink=.36*env;next.tailLift=.28*env;
+  }
+  if(variant==='tail-flick'){
+   // Three broad tail lashes, torso counterweight and one cautious raised paw.
+   const lash=Math.sin(u*Math.PI*6)*env,weight=Math.abs(lash);
+   old.tail=lash*1.25;old.tailLift=.55*env;old.arch=.18*weight;old.lean=-.10+.38*lash;old.stance=.24*env;old.shift+=.035*lash;old.headDip=.12*weight;
+   next.pawLift=.88*env;next.crouch=.37*env;next.shift-=.055*env;next.tail=-.45*lash;next.headReach=.25*env;
+  }
+  if(variant==='reluctant'){
+   // Refusal: sink back toward the haunches, lift one forepaw, then stand.
+   old.stand=1-.62*env;old.crouch=.62*env;old.arch=-.26*env;old.ears+=.22*env;old.headDip=.95*env;old.headReach=-.58*env;old.shift+=.14*env;old.pawLift=.85*env;old.tailLift=-.60*env;old.blink=.68*env;
+   next.headReach=.45*env;next.crouch=.20*env;next.pawLift=.22*env;next.blink=.30*env;
+  }
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
-  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.20),step=clamp((u-.20)/.55),a=smooth(step),followU=clamp((u-.60)/.32),follow=smooth(followU);
+  const u=clamp((time-t.approach-t.contact)/t.depart),turnEnd=variant==='reluctant'?.27:variant==='puff'?.16:variant==='glance'?.23:.20,turn=smooth(u/turnEnd),step=clamp((u-turnEnd)/(.75-turnEnd)),a=smooth(step),followU=clamp((u-.60)/.32),follow=smooth(followU);
   old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=oldSeat*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=step>=1;
   old.turnStep=Math.sin(Math.PI*turn);walk(old,step);
   next.phase='entry';next.stand=1;next.facing=1;next.shift=nextSeat*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);

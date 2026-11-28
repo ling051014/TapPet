@@ -78,20 +78,32 @@ const RINGS=[
 export function handoverTorso3D(p,t,angle){
  const [z,y,rx,ry]=row(RINGS,clamp(t));
  const back=Math.sin(Math.PI*clamp(t/.94)),neck=clamp((t-.65)/.35);
- const arch=back*p.arch*.27,drop=neck*p.headDip*.22,reach=neck*p.headReach*.12;
- const swell=1+.13*p.puff*back;
+ const arch=back*p.arch*.30,drop=neck*p.headDip*.22,reach=neck*p.headReach*.12;
+ const swell=1+.19*p.puff*back, crouch=(p.crouch||0)*(.17+.07*neck);
  // (width, longitudinal, height) form a proper cross-section normal to the spine.
- return [Math.cos(angle)*rx*swell,y+arch-drop+p.bob*.026-Math.sin(angle)*ry*swell,z+reach];
+ return [Math.cos(angle)*rx*swell,y+arch-drop-crouch+p.bob*.026-Math.sin(angle)*ry*swell,z+reach];
 }
-export function handoverHead3D(p){return [0,1.06-p.headDip*.23+p.bob*.026,.82+p.headReach*.13];}
+export function handoverHead3D(p){return [0,1.06-p.headDip*.23-(p.crouch||0)*.24+p.bob*.026,.82+p.headReach*.13];}
 export function handoverJoint3D(p,index){
  const front=index<2,side=index%2===0?-1:1;
- return [side*(front?.24:.26),(front?.76:.72)+p.arch*(front?.09:.13)+p.bob*.026,front?.40:-.51];
+ return [side*(front?.24:.26),(front?.76:.72)+p.arch*(front?.09:.13)-(p.crouch||0)*.17+p.bob*.026,front?.40:-.51];
 }
-export function handoverFoot3D(index){
- return [index%2===0?-.25:.25,.084,index<2?.48:-.55];
+export function handoverFoot3D(index,p){
+ const side=index%2===0?-1:1,stance=p?.stance||0;
+ return [side*(.25+.115*stance),.084,index<2?.48+.10*stance:-.55-.09*stance];
+}
+/** Root is embedded inside the very same rump cross-section as the torso.
+ * The first portion exits along the rearward tangent, then bends. Never
+ * rotate or lift a detached world-space tail root. */
+export function handoverTailRoot3D(p){
+ const a=handoverTorso3D(p,.16,0),b=handoverTorso3D(p,.16,Math.PI);
+ return a.map((v,i)=>(v+b[i])*.5);
 }
 export function handoverTail3D(p,t){
- const u=clamp(t),sway=p.tail*.17+Math.sin(p.cycle*Math.PI*2)*.035*p.walk;
- return [sway*u*u,.78+.60*Math.sin(u*Math.PI*.67)+p.arch*.13*(1-u)+p.bob*.026,-.76-.47*Math.sin(u*Math.PI*.62)+.15*u*u];
+ const u=clamp(t),root=handoverTailRoot3D(p),lift=p.tailLift||0;
+ const sway=p.tail*.66+Math.sin(p.cycle*Math.PI*2)*.045*p.walk;
+ const curl=Math.sin(u*Math.PI*.64),rise=Math.sin(u*Math.PI*.62);
+ return [root[0]+sway*u*u,root[1]+(.56+.38*lift)*rise*smoothTail(u),root[2]-.78*u+.11*u*u*curl];
 }
+function smoothTail(u){return Math.min(1,u*4);}
+

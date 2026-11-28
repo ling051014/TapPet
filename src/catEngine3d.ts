@@ -1478,7 +1478,7 @@ export class TapPetEngine3D {
   }
   private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
     const p=this.appearancePose,w=p.stand,step=appearanceGroundFoot(p,index,this.appearanceGroundX);
-    const [x,y,z]=handoverFoot3D(index);
+    const [x,y,z]=handoverFoot3D(index,p);
     out.set(x,y,z).applyMatrix4(this.catRoot.matrixWorld);
     out.addScaledVector(this.appearanceRight,step.x*this.appearanceGroundUnit);
     out.y+=step.lift*.19+Math.max(0,Math.sin(p.turnStep*Math.PI*2+index*Math.PI*.5))*p.turnStep*.07;
@@ -2498,7 +2498,7 @@ export class TapPetEngine3D {
 
     targetRoll+=pose.headRoll+this.musicPose.roll;
     targetYaw+=pose.headYaw+this.appearancePose.look*.62*(1-this.appearancePose.stand);
-    if(this.appearancePose.stand>0){const p=this.appearancePose;targetYaw+=Math.max(-1.05,Math.min(1.05,(p.look-p.facing*.55)*.85))*p.stand;}
+    if(this.appearancePose.stand>0){const p=this.appearancePose;targetYaw+=Math.max(-1.05,Math.min(1.05,(p.look-p.facing*.72)*1.12))*p.stand;}
     targetGazeX=mix(targetGazeX,pose.gazeX,pose.gazeWeight);targetGazeY=mix(targetGazeY,-pose.gazeY,pose.gazeWeight);
     if (cross > 0.05) {
       targetYaw = mix(targetYaw, this.crossHuffDir * 0.20, cross * 0.65);
@@ -2559,10 +2559,13 @@ export class TapPetEngine3D {
     const earState = this.sEars.step(earTarget, dt);
     for (const e of this.ears) {
       const flick=e.s<0?pose.earLeft:pose.earRight;
-      const airplaneFold = cross * 0.56+this.socialPose.alert*.47+this.appearancePose.ears*.64;
-      e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
-      e.group.rotation.x = -0.06 - cross * 0.14 + curious * 0.10 - this.socialPose.alert*.15;
-      e.group.position.set(e.s*.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x+e.s*cross*.035,.3*CATTA_HEAD_SCALE.y-cross*.035,-.04*CATTA_HEAD_SCALE.z);
+      const fold=clamp(this.appearancePose.ears,0,1);
+      const airplaneFold = cross*.56+this.socialPose.alert*.47+fold*1.22;
+      // True lateral/backward pinned ear, with the pivot embedded in the head.
+      e.group.rotation.z=-e.s*(e.tilt+airplaneFold-earState*.28+flick);
+      e.group.rotation.x=-.06-cross*.14+curious*.10-this.socialPose.alert*.15-fold*.46;
+      e.group.rotation.y=e.s*fold*.32;
+      e.group.position.set(e.s*(.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x+cross*.035+fold*.045),.3*CATTA_HEAD_SCALE.y-cross*.035-fold*.085,-.04*CATTA_HEAD_SCALE.z-fold*.035);
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs

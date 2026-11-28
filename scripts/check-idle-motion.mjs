@@ -26,7 +26,11 @@ for(const v of APPEARANCE_VARIANTS){
  for(const [field,value] of Object.entries(end.incoming))if(typeof value==='number')assert.equal(value,0,'接班後不能殘留 '+field);
  const turning=sampleHandover(v,timing.approach+timing.contact+timing.depart*.93).incoming;
  assert(turning.facing<1&&turning.stand<1,'轉身與坐下在離場末段開始');
- assert(contact.outgoing.stand===1&&contact.incoming.stand===1&&contact.outgoing.facing===-1&&contact.incoming.facing===1);
+ assert(contact.incoming.stand===1&&contact.incoming.facing===1);
+ if(v==='reluctant')assert(contact.outgoing.stand<.5&&contact.outgoing.pawLift>.7);
+ else assert(contact.outgoing.stand===1);
+ if(v==='glance')assert(contact.outgoing.facing>-.3&&contact.outgoing.turnStep>.6);
+ else assert(contact.outgoing.facing===-1);
  for(let ms=0;ms<=total;ms+=5){
    const frame=sampleHandover(v,ms);
    if(frame.bothVisible)assert(frame.outgoing.travel+frame.outgoing.shift>frame.incoming.travel+frame.incoming.shift);
@@ -34,7 +38,7 @@ for(const v of APPEARANCE_VARIANTS){
  }
  for(const boundary of [timing.approach,timing.approach+timing.contact,timing.approach+timing.contact+timing.depart]){
    const a=sampleHandover(v,boundary-.001),b=sampleHandover(v,boundary);
-   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing','arch','headDip','headReach','turnStep','blink'])assert(Math.abs(a[role][field]-b[role][field])<.005);
+   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing','arch','headDip','headReach','turnStep','blink','crouch','stance','pawLift','tailLift'])assert(Math.abs(a[role][field]-b[role][field])<.005);
  }
 }
 assert.equal(signatures.size,5,'五種交接反應需有不同姿態');
@@ -50,9 +54,10 @@ for(const v of APPEARANCE_VARIANTS){
  const head=handoverContour(p,.24),rear=handoverContour(p,.9);
  assert(head.x-rear.x>110,'側身需有明確頭臀間距');
  const a=handoverTorso3D(p,.25,0),b=handoverTorso3D(p,.75,0),h=handoverHead3D(p);
- assert(b[2]-a[2]>.7&&Math.abs(b[1]-a[1])<.4&&h[2]>b[2],'3D 軀幹應沿獨立水平脊椎延伸');
+ assert(b[2]-a[2]>.7&&Math.abs(b[1]-a[1])<.55&&h[2]>b[2],'3D 軀幹應沿獨立水平脊椎延伸');
  for(let i=0;i<4;i++){const j=handoverJoint3D(p,i),foot=handoverFoot3D(i);assert(j[1]>foot[1]+.4);}
- assert(handoverTail3D(p,0)[2]<-.7);
+ const root=handoverTail3D(p,0),ra=handoverTorso3D(p,.16,0),rb=handoverTorso3D(p,.16,Math.PI);
+ assert(root.every((x,i)=>Math.abs(x-(ra[i]+rb[i])*.5)<1e-10),'尾根必須位於實際臀部截面內');
  for(let u=0;u<=1;u+=.02)for(let angle=0;angle<Math.PI*2;angle+=.4)assert(handoverTorso3D(p,u,angle).every(Number.isFinite));
 }
 // Use the actual 2.5D painter's closed silhouette and limb roots, not only the
