@@ -1,3 +1,4 @@
+import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
@@ -577,6 +578,10 @@ export class TapPetEngine3D {
   private readonly appearanceHindHome:THREE.Vector3[]=[];
   private readonly walkingHind:SimpleLimb3D[]=[];
   private appearanceGroundX=0;
+  private appearanceGroundLeft=1.6;
+  private appearanceGroundRight=1.6;
+  private appearanceGaitPlan:FelineGaitPlan|null=null;
+  private readonly appearanceFootLift=[0,0,0,0];
   private appearanceGroundUnit=1;
   private appearanceWasStanding=false;
   private handoverCpuTorso=false;
@@ -1456,6 +1461,7 @@ export class TapPetEngine3D {
     actor.appearanceGroundUnit=3.18;
     const baseWidth=Math.max(1,pxPerWorld*actor.appearanceGroundUnit);
     const left=(q.x+1)*this.viewW*.5/baseWidth+.85,rightSpan=(1-q.x)*this.viewW*.5/baseWidth+.85;
+    actor.appearanceGroundLeft=left;actor.appearanceGroundRight=rightSpan;
     actor.appearanceGroundX=appearanceGroundPosition(p,left,rightSpan);
   }
   private placeAppearanceActor(actor:TapPetEngine3D):void{
@@ -1486,11 +1492,26 @@ export class TapPetEngine3D {
     return out;
   }
   private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
-    const p=this.appearancePose,w=p.stand,step=appearanceGroundFoot(p,index,this.appearanceGroundX);
+    const p=this.appearancePose,w=p.stand,right=this.appearanceRight,unit=this.appearanceGroundUnit,scale=this.catRoot.scale.x;
+    const home=(pose:Readonly<AppearancePose>,i:number):[number,number]=>{
+      const [x,,z]=handoverFoot3D(i,pose),sign=pose.facing<0?-1:1;
+      const yaw=Math.atan2(right.x*sign,right.z*sign)*Math.abs(pose.facing);
+      const wx=scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),wz=scale*(-x*Math.sin(yaw)+z*Math.cos(yaw));
+      return [(wx*right.x+wz*right.z)/unit,(-wx*right.z+wz*right.x)/unit];
+    };
+    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,home,[right.x,right.z,scale,unit].join(','));
+    const planned=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX)[index];
     const [x,y,z]=handoverFoot3D(index,p);
-    out.set(x,y,z).applyMatrix4(this.catRoot.matrixWorld);
-    out.addScaledVector(this.appearanceRight,step.x*this.appearanceGroundUnit);
-    out.y+=step.lift*.19+Math.max(0,Math.sin(p.turnStep*Math.PI*2+index*Math.PI*.5))*p.turnStep*.07;
+    if(planned){
+      const a=planned.targetX*unit,b=planned.targetZ*unit;
+      out.set(this.homePos.x+right.x*a-right.z*b,this.homePos.y+y*scale+planned.lift*.19,this.homePos.z+right.z*a+right.x*b);
+      this.appearanceFootLift[index]=planned.lift;
+    }else{
+      const step=appearanceGroundFoot(p,index,this.appearanceGroundX);
+      out.set(x,y,z).applyMatrix4(this.catRoot.matrixWorld);
+      out.addScaledVector(right,step.x*unit);
+      out.y+=step.lift*.19;this.appearanceFootLift[index]=step.lift;
+    }
     return out.lerp(rest,1-w);
   }
   /** Same Catta vertex topology, independent standing cross-sections. Keep rest
@@ -2761,8 +2782,9 @@ export class TapPetEngine3D {
         }
         const end=this.pawCapCenter(toe,new THREE.Vector3()).lerp(toe,1-growth);
         const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3())).lerp(toe,1-growth);
-        const knee=new THREE.Vector3().lerpVectors(root,end,.43).addScaledVector(this.appearanceForward,.12*growth);
-        const ankle=new THREE.Vector3().lerpVectors(root,end,.74).addScaledVector(this.appearanceForward,-.075*growth);
+        const bend=felineLegBend(false,this.appearanceFootLift[i+2]),span=.62*growth;
+        const knee=new THREE.Vector3().lerpVectors(root,end,bend.joint).addScaledVector(this.appearanceForward,bend.jointOffset*span);
+        const ankle=new THREE.Vector3().lerpVectors(root,end,bend.distal).addScaledVector(this.appearanceForward,bend.distalOffset*span);
         if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>cattaWalkingPawRadius(u)*growth);
       }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
@@ -2786,9 +2808,16 @@ export class TapPetEngine3D {
         arm.shoulder.z+dz*.5+(.08+.45*slack+.1*far)*CATTA_UNIT);
       const out=smoothstep(.6,1,far),lifted=smoothstep(.25*CATTA_UNIT,.7*CATTA_UNIT,arm.hand.y);
       arm.c1.z=mix(Math.max(arm.c1.z,tip.z+.32*CATTA_UNIT),arm.c1.z,Math.max(out,lifted));
-      if(this.appearancePose.stand>0){const elbow=new THREE.Vector3().lerpVectors(arm.shoulder,tip,.48).addScaledVector(this.appearanceForward,-.07);arm.c1.lerp(elbow,this.appearancePose.stand);}
       arm.c2.copy(arm.c1).lerp(tip,.75);
-      if(updateGeometry)arm.limb.update((u,out)=>{
+      if(this.appearancePose.stand>0){
+        const w=this.appearancePose.stand,bend=felineLegBend(true,this.appearanceFootLift[arm.s<0?0:1]),span=.62;
+        const c1=new THREE.Vector3().lerpVectors(arm.shoulder,arm.c1,2/3);
+        const c2=new THREE.Vector3().lerpVectors(tip,arm.c1,2/3);
+        const elbow=new THREE.Vector3().lerpVectors(arm.shoulder,tip,bend.joint).addScaledVector(this.appearanceForward,bend.jointOffset*span);
+        const wrist=new THREE.Vector3().lerpVectors(arm.shoulder,tip,bend.distal).addScaledVector(this.appearanceForward,bend.distalOffset*span);
+        arm.c1.copy(c1.lerp(elbow,w));arm.c2.copy(c2.lerp(wrist,w));
+        if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius);
+      }else if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
       },cattaWalkingPawRadius);

@@ -1,5 +1,6 @@
+import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D} from './handoverShape2d.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -247,6 +248,9 @@ export class TapPetEngine {
 
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private appearanceGroundX=0;
+  private appearanceGroundLeft=1.6;
+  private appearanceGroundRight=1.6;
+  private appearanceGaitPlan:FelineGaitPlan|null=null;
   private appearancePartner:TapPetEngine|null=null;
   private appearanceBlendLayers:[HTMLCanvasElement,HTMLCanvasElement]|null=null;
   public renderAppearanceTerminal():void{this.render();}
@@ -2048,7 +2052,9 @@ export class TapPetEngine {
     const seated=seatedBodyCubics(leftPts.map(local),rightPts.map(local),crown,local({x:base.x+purrShift,y:base.y}),this.headTilt);
     const face=this.spinePoint(.24,breath);
     const outline=blendHandoverOutline2D(seated,p,this.headTilt,local({x:face.x+purrShift,y:face.y}));
-    const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
+    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,handoverFootHome2D);
+    const feet=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX);
+    const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,feet[i]??appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
     return {outline,legs};
   }
   /** Torso and face paint share exactly one closed contour. Legs are painted
@@ -2153,6 +2159,7 @@ export class TapPetEngine {
     try{
       if(p.active||p.shift!==0||p.travel!==0){
         const left=(this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48)/306,right=((cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48)/306;
+        this.appearanceGroundLeft=left;this.appearanceGroundRight=right;
         this.appearanceGroundX=appearanceGroundPosition(p,left,right);
         ctx.translate(this.appearanceGroundX*306,0);
       }

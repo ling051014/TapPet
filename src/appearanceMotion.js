@@ -53,7 +53,7 @@ export function appearanceFoot(p,index){
  * Four staggered phases with a 72% stance duty cycle maintain at least two planted feet.
  */
 export function appearanceGroundFoot(p,index,position,stride=.148){
- const phase=((position/stride+[0,.5,.75,.25][index])%1+1)%1,duty=.72,w=clamp(p.walk);
+ const phase=((position/stride+[.25,.75,.5,0][index])%1+1)%1,duty=.72,w=clamp(p.walk);
  let x,lift=0,planted=phase<duty;
  if(planted)x=stride*(duty*.5-phase);
  else{const u=(phase-duty)/(1-duty);x=stride*(-duty*.5+duty*smooth(u));lift=Math.sin(Math.PI*u);}
@@ -137,6 +137,8 @@ export function sampleHandover(variant,elapsed){
   old.phase='exit';old.travel=1;old.look=.50;old.stand=1;old.facing=1;old.hidden=true;
   next.phase='settle';seatIncoming(next);
  }
+ // Both painters can reproduce the same deterministic footfall events.
+ old.gaitRole='outgoing';next.gaitRole='incoming';old.gaitTime=next.gaitTime=Math.min(time,total);
  // The terminal frame is the exact ordinary idle pose, never a second clip.
  return {phase,outgoing:old,incoming:time>=total?APPEARANCE_REST:next,bothVisible:!old.hidden&&!next.hidden,duration:total};
 }
