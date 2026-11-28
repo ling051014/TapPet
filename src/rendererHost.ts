@@ -44,6 +44,8 @@ export class RendererHost {
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private readonly appearanceBag=new AppearanceShuffleBag();
   private appearancePlayed=0;
+  private appearancePreviewVariant:AppearanceVariant|null=null;
+  private readonly completedAppearanceVariants=new Set<AppearanceVariant>();
   private reservedAppearanceVariant:AppearanceVariant|null=null;
   private appearanceEpoch=0;
   private appearanceTask:Promise<void>|null=null;
@@ -284,24 +286,29 @@ export class RendererHost {
     d.appearanceActors=String(Number(!frame.outgoing.hidden)+Number(!frame.incoming.hidden));
     d.appearanceIncomingTravel=String(frame.incoming.travel);d.appearanceIncomingShift=String(frame.incoming.shift);d.appearanceOutgoingStand=String(frame.outgoing.stand);d.appearanceIncomingStand=String(frame.incoming.stand);
   }
-  private playHandover(epoch:number,variant:AppearanceVariant,incoming:CatSkinConfig):Promise<void>{
+  private playHandover(epoch:number,variant:AppearanceVariant,incoming:CatSkinConfig,random:boolean):Promise<void>{
     // One incoming actor, one desk, one timeline. Neither skin is swapped while both are visible.
     this.current.beginAppearanceHandover(incoming);
     this.canvas.dataset.appearanceIncomingSkin=incoming.id;
     const initial=sampleHandover(variant,0),duration=initial.duration;
-    return new Promise(resolve=>{
+    return new Promise((resolve,reject)=>{
       let elapsed=0,last=performance.now();
       const end=()=>{if(this.appearanceWake===end)this.appearanceWake=null;this.appearanceFrame=0;resolve();};
       this.appearanceWake=end;this.publishHandover(initial);
       const tick=(now:number)=>{
         if(epoch!==this.appearanceEpoch){end();return;}
-        elapsed=Math.min(duration,elapsed+Math.min(80,Math.max(0,now-last)));last=now;
-        const frame=sampleHandover(variant,elapsed);
-        this.publishHandover(frame);
-        // A scroll/visibility cancellation before contact must not consume an unseen reaction.
-        if(frame.phase==='contact')this.reservedAppearanceVariant=null;
-        if(elapsed>=duration){this.reservedAppearanceVariant=null;this.appearancePlayed++;this.canvas.dataset.appearancePlayed=String(this.appearancePlayed);end();return;}
-        this.appearanceFrame=requestAnimationFrame(tick);
+        try{
+          elapsed=Math.min(duration,elapsed+Math.min(80,Math.max(0,now-last)));last=now;
+          this.publishHandover(sampleHandover(variant,elapsed));
+          if(elapsed>=duration){
+            if(random)this.reservedAppearanceVariant=null;
+            this.completedAppearanceVariants.add(variant);this.appearancePlayed++;
+            const d=this.canvas.dataset;d.appearancePlayed=String(this.appearancePlayed);
+            d.appearanceLastCompleted=variant;d.appearanceCompletedVariants=[...this.completedAppearanceVariants].join(',');
+            end();return;
+          }
+          this.appearanceFrame=requestAnimationFrame(tick);
+        }catch(error){this.appearanceWake=null;this.appearanceFrame=0;reject(error);}
       };
       this.appearanceFrame=requestAnimationFrame(tick);
     });
@@ -321,9 +328,11 @@ export class RendererHost {
           }
           const incoming=this.appearanceTarget;
           if(this.canAnimateAppearance()){
-            const variant=this.reservedAppearanceVariant??this.appearanceBag.next();this.reservedAppearanceVariant=variant;
+            const forced=this.appearancePreviewVariant;this.appearancePreviewVariant=null;
+            const variant=forced??this.reservedAppearanceVariant??this.appearanceBag.next();
+            if(forced===null)this.reservedAppearanceVariant=variant;
             this.prepareAppearance();
-            await this.playHandover(epoch,variant,incoming);
+            await this.playHandover(epoch,variant,incoming,forced===null);
             if(epoch!==this.appearanceEpoch)return;
           }
           // Incoming is at the seat. Promote it atomically, then remove temporary geometry.
@@ -337,7 +346,7 @@ export class RendererHost {
           }
         }
       }catch(error){
-        console.warn('外觀交接無法完成，回復正常姿態',error);
+        console.warn('外觀交接無法完成，回復正常姿態',error);this.canvas.dataset.appearanceError='true';
         if(epoch===this.appearanceEpoch){this.applyAppearanceSkin(this.appearanceTarget);this.appearanceMode=this.active;}
       }finally{
         if(epoch===this.appearanceEpoch){
@@ -350,7 +359,7 @@ export class RendererHost {
   }
   /** Hidden, privacy, reduced motion, or WebGL loss: settle immediately, never leave a pet offscreen. */
   private finishAppearanceNow():void{
-    ++this.appearanceEpoch;
+    ++this.appearanceEpoch;this.appearancePreviewVariant=null;
     if(this.appearanceFrame)cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame=0;const wake=this.appearanceWake;this.appearanceWake=null;wake?.();
     this.clearAppearancePair();this.appearanceTask=null;this.publishAppearance(APPEARANCE_REST);
@@ -358,6 +367,17 @@ export class RendererHost {
     const requested=this.appearanceMode;
     if(requested!==this.active||this.desired!==requested)void this.switchRenderModeNow(requested).then(actual=>{if(!this.appearanceChanging&&this.appearanceMode===requested&&actual!==requested)this.appearanceMode=actual;});
     else this.restoreAppearanceInputs();
+  }
+  /** Explicit website preview is independent of the normal shuffle bag. A
+   * completed result means the entire real handover ran, not just a click. */
+  async previewAppearance(skin:CatSkinConfig,variant:AppearanceVariant):Promise<boolean>{
+    if(this.appearanceChanging||!this.canAnimateAppearance()||skin.id===this.skin.id)return false;
+    const before=this.appearancePlayed;
+    delete this.canvas.dataset.appearanceError;
+    this.appearanceTarget=skin;this.appearancePreviewVariant=variant;
+    await this.queueAppearance();
+    this.appearancePreviewVariant=null;
+    return this.appearancePlayed===before+1&&this.canvas.dataset.appearanceLastCompleted===variant;
   }
   setCatAppearance(id:string,skin?:CatSkinConfig|null):void{
     const next=skin??DEFAULT_BUILTIN_CATS.find(s=>s.id===id)??DEFAULT_BUILTIN_CATS[0];

@@ -17,7 +17,7 @@ import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
 import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
-import {APPEARANCE_NAMES,type AppearanceVariant} from '../../src/appearanceMotion.js';
+import {APPEARANCE_NAMES,APPEARANCE_VARIANTS,type AppearanceVariant} from '../../src/appearanceMotion.js';
  
 /** Hero 是獨立的實際引擎靜態畫面，不啟動第二套即時動畫。 */
 function initHeroPreview():void{
@@ -41,6 +41,7 @@ function initPlayground(): void {
   let currentLayout: KeyboardLayoutId = 'laptop';
   let currentOrient: KeyboardOrientation = 'cat';
   let currentSkinId = 'black';
+  let handoverPreviewActive=false;
   let webScale=1;
   // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英／注音。
   engine.bubbleInputMode = 'english';
@@ -123,6 +124,7 @@ function initPlayground(): void {
   new MutationObserver(syncRenderMode).observe(canvas,{attributes:true,attributeFilter:['data-render-mode']});
   document.querySelectorAll<HTMLButtonElement>('[data-web-render-mode]').forEach(btn=>{
     btn.addEventListener('click',async()=>{
+      if(handoverPreviewActive)return;
       const mode=btn.dataset.webRenderMode==='3d'?'3d':'2d',request=++renderRequest;
       await engine.setRenderMode(mode);
       if(request!==renderRequest)return;
@@ -145,7 +147,7 @@ function initPlayground(): void {
       btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
       const name=document.createElement('span');name.textContent=skin.name;btn.append(avatars.create(skin,engine.renderMode),name);
       btn.addEventListener('click', () => {
-        if(currentSkinId===skin.id)return;
+        if(handoverPreviewActive||currentSkinId===skin.id)return;
         currentSkinId = skin.id;
         requestAppearance(()=>engine.setCatAppearance(skin.id,skin));
         skinHost.querySelectorAll('.skin-btn').forEach((el) => {
@@ -351,6 +353,43 @@ function initPlayground(): void {
     syncStage();
     if(stageRunning&&isStageVisible()&&pendingAppearance){const next=pendingAppearance;pendingAppearance=null;next();}
   }
+  const handoverPlay=document.getElementById('web-handover-play') as HTMLButtonElement|null;
+  const handoverChoice=document.getElementById('web-handover-preview') as HTMLSelectElement|null;
+  const handoverStatus=document.getElementById('web-handover-status');
+  const syncHandoverSkinSelection=()=>{
+    currentSkinId=canvas.dataset.appearanceSkin??currentSkinId;
+    skinHost?.querySelectorAll<HTMLButtonElement>('.skin-btn').forEach(b=>{const active=b.dataset.skinId===currentSkinId;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+  };
+  async function runHandoverPreview(){
+    if(handoverPreviewActive||!handoverChoice||!handoverPlay||!handoverStatus)return;
+    if(engine.appearanceChanging){handoverStatus.textContent='目前仍在換班，請等這次坐定後再試播。';return;}
+    if(manualPrivacyPinned||pwdInputFocused||reducedMotion.matches){handoverStatus.textContent='防窺或減少動態期間不播放換班。';return;}
+    const value=handoverChoice.value;
+    const sequence:readonly AppearanceVariant[]=value==='all'?APPEARANCE_VARIANTS:APPEARANCE_VARIANTS.filter(v=>v===value);
+    if(!sequence.length)return;
+    handoverPreviewActive=true;handoverPlay.disabled=true;
+    const controls=Array.from(document.querySelectorAll<HTMLButtonElement>('#skin-pills .skin-btn,[data-web-render-mode]'));
+    for(const control of controls)control.disabled=true;
+    const finished:AppearanceVariant[]=[];
+    try{
+      for(const variant of sequence){
+        if(!isStageVisible()||!stageRunning)break;
+        const active=canvas.dataset.appearanceSkin??currentSkinId;
+        const i=BUILTIN_WEB_CATS.findIndex(s=>s.id===active),target=BUILTIN_WEB_CATS[(i+1)%BUILTIN_WEB_CATS.length];
+        handoverStatus.textContent='試播 '+(finished.length+1)+' / '+sequence.length+' · '+APPEARANCE_NAMES[variant];
+        const ok=await engine.previewAppearance(target,variant);
+        syncHandoverSkinSelection();
+        if(!ok)break;
+        finished.push(variant);
+      }
+    }finally{
+      handoverPreviewActive=false;handoverPlay.disabled=false;
+      for(const control of controls)control.disabled=false;
+      handoverStatus.textContent=(finished.length===sequence.length?'試播完成 ':'試播中止 ')+finished.length+' / '+sequence.length+' · '+(finished.map(v=>APPEARANCE_NAMES[v]).join('、')||'尚無完整交接');
+      handoverStatus.dataset.completed=finished.join(',');
+    }
+  }
+  handoverPlay?.addEventListener('click',()=>requestAppearance(()=>{void runHandoverPreview();}));
   const clockLabel=(ms:number)=>{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const renderProgress=(time:number)=>{
     const t=Math.max(0,Math.min(timeline.total,time));demoProgress.max=String(timeline.total);demoProgress.value=String(t);

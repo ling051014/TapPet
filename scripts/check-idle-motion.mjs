@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';export * from './src/contextMotion.ts';export * from './website/src/demoSequence.ts';export * from './src/eyeClosure.ts';export * from './src/tailKeys.ts';export * from './src/keyboardLayout.ts';export * from './src/appearanceMotion.js';export * from './src/handoverForm.js';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,handoverTiming,sampleHandover,handoverContour,handoverLeg2D,handoverLegForeground,handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';export * from './src/contextMotion.ts';export * from './website/src/demoSequence.ts';export * from './src/eyeClosure.ts';export * from './src/tailKeys.ts';export * from './src/keyboardLayout.ts';export * from './src/appearanceMotion.js';export * from './src/handoverForm.js';export * from './src/handoverShape2d.js';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,handoverTiming,sampleHandover,handoverContour,handoverLeg2D,handoverLegForeground,handoverOutline2D,handoverLegShape2D,handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 for(const random of [()=>0,()=>.999999,()=>.37,Math.random]){
  const bag=new AppearanceShuffleBag(random);let last=null;
  for(let j=0;j<80;j++){const batch=Array.from({length:APPEARANCE_VARIANTS.length},()=>bag.next());assert.equal(new Set(batch).size,APPEARANCE_VARIANTS.length);assert.notEqual(batch[0],last);last=batch.at(-1);}
@@ -50,6 +50,21 @@ for(const v of APPEARANCE_VARIANTS){
  for(let i=0;i<4;i++){const j=handoverJoint3D(p,i),foot=handoverFoot3D(i);assert(j[1]>foot[1]+.4);}
  assert(handoverTail3D(p,0)[2]<-.7);
  for(let u=0;u<=1;u+=.02)for(let angle=0;angle<Math.PI*2;angle+=.4)assert(handoverTorso3D(p,u,angle).every(Number.isFinite));
+}
+// Use the actual 2.5D painter's closed silhouette and limb roots, not only the
+// older abstract torso stations. Looking back must not cross the neck/back.
+const handoverCross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+function handoverCrosses(pts){for(let i=0;i<pts.length;i++)for(let j=i+2;j<pts.length;j++){if((j+1)%pts.length===i)continue;const a=pts[i],b=pts[(i+1)%pts.length],c=pts[j],d=pts[(j+1)%pts.length];if(handoverCross(a,b,c)*handoverCross(a,b,d)<-1e-7&&handoverCross(c,d,a)*handoverCross(c,d,b)<-1e-7)return true;}return false;}
+function handoverInside(pts,x,y){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;}
+for(const variant of APPEARANCE_VARIANTS){
+ const total=Object.values(handoverTiming(variant)).reduce((a,b)=>a+b,0);
+ for(let ms=0;ms<=total;ms+=20){const frame=sampleHandover(variant,ms);for(const p of [frame.outgoing,frame.incoming]){
+  if(p.hidden||p.stand<=.0001)continue;
+  const g=handoverOutline2D(p);
+  assert(!handoverCrosses(g.points),'2.5D 輪廓自交 '+variant+' '+ms);
+  for(let i=0;i<4;i++){const leg=handoverLegShape2D(p,i,appearanceGroundFoot(p,i,p.shift+p.travel*1.8),19,g.points);
+   assert(handoverInside(g.points,leg.rx-leg.u,leg.ry)&&handoverInside(g.points,leg.rx+leg.u,leg.ry),'腿根必須在身體內');}
+ }}
 }
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);

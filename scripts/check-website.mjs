@@ -68,6 +68,11 @@ try {
     assert(trace.some(x=>x.phase==='depart'&&x.both&&x.travel>.1&&x.incomingShift>-.43),'舊貓仍在離場時新貓必須開始入座');
     assert(trace.some(x=>x.phase==='settle'&&x.actors===1),'舊貓完全退場後僅留新貓');
     assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換貓不得關閉自動展示');
+    const previewStatus=page.locator('#web-handover-status');
+    await page.locator('#web-handover-play').click();
+    await page.waitForFunction(()=>document.getElementById('web-handover-status').dataset.completed?.split(',').length===5,null,{timeout:100000});
+    assert.equal(await previewStatus.getAttribute('data-completed'),'airplane,puff,glance,tail-flick,reluctant','指定試播必須完成五種真實交接');
+    assert.equal(await page.locator('#web-handover-play').isEnabled(),true);
     await page.locator('#skin-pills .skin-btn').last().click();
     await page.locator('[data-web-render-mode="3d"]').click();await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('3d');
     const portraits3d=await avatarSources();assert(portraits3d.every((src,i)=>src!==portraits2d[i]),'3D 頭像不得重用 2.5D 圖片');

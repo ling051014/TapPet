@@ -84,11 +84,11 @@ export function sampleHandover(variant,elapsed){
   const u=clamp((time-t.approach)/t.contact),env=smooth(u/.20)*(1-smooth((u-.80)/.20));
   old.phase=next.phase='reaction';old.stand=next.stand=1;old.facing=-1;next.facing=1;
   old.shift=oldSeat;next.shift=nextSeat;old.look=-.72;next.look=.48;old.lean=-.10;next.lean=.10;old.ears=.18;
-  if(variant==='airplane'){old.ears+=.82*env;old.blink=.85*env;old.headDip=.55*env;old.headReach=.75*env;old.arch=.23*env;next.headReach=.67*env;next.blink=.42*env;next.headDip=.42*env;}
+  if(variant==='airplane'){old.ears+=.82*env;old.blink=.66*env;old.headDip=.22*env;old.headReach=-.72*env;old.arch=.06*env;next.headReach=.74*env;next.blink=.18*env;next.headDip=.20*env;}
   if(variant==='puff'){old.ears+=.82*env;old.puff=env;old.arch=env;old.headDip=.94*env;old.headReach=.80*env;old.tail=.7*env;next.ears=.62*env;next.arch=.68*env;next.headDip=.68*env;next.headReach=.68*env;}
-  if(variant==='glance'){old.look=-.72+1.48*Math.sin(Math.PI*u)*env;old.ears+=.32*env;old.headDip=.12*env;old.lean=.20*env-.10;next.blink=.95*env;next.headReach=.33*env;}
-  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*5)*env;old.ears+=.48*env;old.arch=.42*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.headReach=.40*env;}
-  if(variant==='reluctant'){old.headDip=.92*env;old.arch=.14*env;old.ears+=.57*env;old.blink=.90*env;old.headReach=-.32*env;next.headReach=.50*env;next.blink=.55*env;}
+  if(variant==='glance'){old.look=-.72+1.68*Math.sin(Math.PI*u)*env;old.ears+=.12*env;old.headDip=.04*env;old.headReach=-.35*env;old.lean=.20*env-.10;next.blink=.95*env;next.headReach=.33*env;}
+  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*6)*env;old.ears+=.22*env;old.arch=.10*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.headReach=.40*env;}
+  if(variant==='reluctant'){old.headDip=1.12*env;old.arch=-.24*env;old.ears+=.30*env;old.blink=.94*env;old.headReach=-.62*env;next.headReach=.50*env;next.blink=.55*env;}
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
   const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.20),step=clamp((u-.20)/.55),a=smooth(step),followU=clamp((u-.60)/.40),follow=smooth(followU);

@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/appearanceMotion.*'
       - 'src/handoverForm.*'
+      - 'src/handoverShape2d.*'
       - 'src/furShader3d.ts'
       - 'src/rendererHost.ts'
       - 'src/catEngine.ts'
