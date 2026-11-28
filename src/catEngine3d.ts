@@ -49,6 +49,10 @@ const EYE_MAX_RY = 0.160;
 const Z_SCALE = 0.82;
 const BODY_H = CAT_HEAD_CENTER_Y+CAT_HEAD_RADII.y;
 const HEAD_CY = CAT_HEAD_CENTER_Y;
+// The original front paw is a rounded cap of the SAME limb mesh. All four
+// walking paws share this profile, including the narrow wrist and plush toe.
+const cattaWalkingPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u));
+const CATTA_SEATED_PAW_SCALE=[.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT] as const;
 
 interface PawTrack3D {
   side: -1 | 1;
@@ -935,7 +939,7 @@ export class TapPetEngine3D {
     const pawGeo = this.makePlushPawGeo();
     for (const s of [-1, 1] as const) {
       const hp = new THREE.Mesh(pawGeo, this.pawMat);
-      hp.scale.set(.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT);
+      hp.scale.set(...CATTA_SEATED_PAW_SCALE);
       hp.position.set(s*.6*CATTA_SHAPE.bodyW*CATTA_UNIT,.1*CATTA_UNIT,.25*CATTA_UNIT);
       hp.rotation.y = s * 0.24;
       this.catRoot.add(hp);this.appearanceHind.push(hp);this.appearanceHindHome.push(hp.position.clone());
@@ -1463,6 +1467,14 @@ export class TapPetEngine3D {
     this.catRoot.rotation.set(0,yaw,0,'YXZ');
     this.catRoot.position.copy(this.homePos);
     this.catRoot.updateMatrixWorld(true);
+  }
+  /** Shared cap center for all walking paws; follow the cat's heading, not
+   * camera/world Z. The front paw's ordinary seated offset stays unchanged. */
+  private pawCapCenter(foot:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
+    const w=this.appearancePose.stand,back=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
+    out.copy(foot);out.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;
+    out.z-=back*(1-w);out.addScaledVector(this.appearanceForward,-back*w);
+    return out;
   }
   private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
     const p=this.appearancePose,w=p.stand,step=appearanceGroundFoot(p,index,this.appearanceGroundX);
@@ -2685,7 +2697,9 @@ export class TapPetEngine3D {
     updatePaw(this.paws.L, true);
     updatePaw(this.paws.R, false);
 
-    for(let i=0;i<this.appearanceHind.length;i++){const hp=this.appearanceHind[i];hp.position.copy(this.appearanceHindHome[i]);hp.visible=true;}
+    for(let i=0;i<this.appearanceHind.length;i++){
+      const hp=this.appearanceHind[i];hp.position.copy(this.appearanceHindHome[i]);hp.scale.set(...CATTA_SEATED_PAW_SCALE);hp.visible=true;
+    }
     this.hindRest.updateWorldMatrix(true, false);
     const rest = this.hindRest.getWorldPosition(new THREE.Vector3());
     const hindActive = !this.appearancePose.active&&!!this.hindKey && !this.privacyMode && !this.asleep;
@@ -2694,7 +2708,7 @@ export class TapPetEngine3D {
     const target = hindActive ? this.desk.keyTopWorld(this.hindKey!, new THREE.Vector3()) : rest;
     const end = this.hindSpring.step(target, dt);
     if (!hindActive && end.distanceTo(rest) < 0.015) this.hindMoving = false;
-    const visible = this.hindMoving;
+    const visible = this.hindMoving&&this.appearancePose.stand<.08;
     this.hindRest.visible = !visible;
     this.hindPaw.visible = this.hindLimb.fill.mesh.visible = visible;
     for (const cap of this.hindLimb.caps) cap.visible = visible;
@@ -2704,22 +2718,29 @@ export class TapPetEngine3D {
       this.hindPaw.position.copy(end);
     }
 
-    // Hind legs are full continuous Catta limbs from the pelvis, not floating
-    // circles; create only while a character needs to stand.
+    // Same one-piece rounded Catta paw as the forelegs. The hind knee/hock
+    // still use their own cubic curve; no separate ellipsoid at walking poses.
     if(this.appearancePose.stand>.0001){
-      if(!this.walkingHind.length)for(const side of [-1,1])this.walkingHind.push(createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('ARM',side),17));
+      if(!this.walkingHind.length)for(const side of [-1,1])this.walkingHind.push(createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('ARM',side),18));
+      const w=this.appearancePose.stand,growth=smoothstep(0,.30,w),seatWeight=1-smoothstep(.08,.30,w);
       for(let i=0;i<2;i++){
         const side=i===0?-1:1,limb=this.walkingHind[i];limb.fill.mesh.visible=true;
         const rest=this.tmpV1.copy(this.appearanceHindHome[i]).applyMatrix4(this.catRoot.matrixWorld);
-        const toe=this.walkingFoot(i+2,rest,this.tmpV2);
-        const paw=this.appearanceHind[i];paw.visible=true;
-        const local=this.catRoot.worldToLocal(this.tmpV3.copy(toe));paw.position.copy(local);
-        // Connect the leg slightly above the plush paw, avoiding tube caps below the floor.
-        const end=toe.clone();end.y+=.075;
-        const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3()));
-        const knee=new THREE.Vector3().lerpVectors(root,end,.43).addScaledVector(this.appearanceForward,.12),ankle=new THREE.Vector3().lerpVectors(root,end,.79).addScaledVector(this.appearanceForward,-.095);
-        const w=this.appearancePose.stand;
-        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>mix(.17,.075,smoothstep(0,1,u))*Math.min(1,w*5));
+        const toe=this.walkingFoot(i+2,rest,this.tmpV2).clone();
+        const paw=this.appearanceHind[i];
+        // The original idle hind paw remains exactly as before at stand=0.
+        // During rise/sit it retracts into the continuous cap, never remains
+        // as a second bulb attached to a fully extended walking leg.
+        paw.visible=seatWeight>0;
+        if(paw.visible){
+          paw.position.copy(this.catRoot.worldToLocal(toe.clone()));
+          paw.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);
+        }
+        const end=this.pawCapCenter(toe,new THREE.Vector3()).lerp(toe,1-growth);
+        const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3())).lerp(toe,1-growth);
+        const knee=new THREE.Vector3().lerpVectors(root,end,.43).addScaledVector(this.appearanceForward,.12*growth);
+        const ankle=new THREE.Vector3().lerpVectors(root,end,.74).addScaledVector(this.appearanceForward,-.075*growth);
+        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>cattaWalkingPawRadius(u)*growth);
       }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
@@ -2734,7 +2755,7 @@ export class TapPetEngine3D {
       const tuck = pawTrack.tuckWeight;
       const onMouse = arm.s < 0 && mousing;
       // Catta drawLimb 原始二次曲線：伸手距離及垂直落差共同決定手肘彎曲。
-      const tip=this.armTipScratch.copy(arm.hand);tip.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;tip.z-=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
+      const tip=this.pawCapCenter(arm.hand,this.armTipScratch);
       const dx=tip.x-arm.shoulder.x,dz=tip.z-arm.shoulder.z,drop=arm.shoulder.y-tip.y;
       const slack=clamp(1-drop/(1.25*CATTA_UNIT),0,1),far=Math.hypot(dx,dz)/CATTA_UNIT;
       arm.c1.set(arm.shoulder.x+dx*.5+arm.s*(.1*slack+.04*far)*CATTA_UNIT,
@@ -2747,7 +2768,7 @@ export class TapPetEngine3D {
       if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
-      },u=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u)));
+      },cattaWalkingPawRadius);
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm
       const pawScale = mix(1.0, 0.94, tuck);

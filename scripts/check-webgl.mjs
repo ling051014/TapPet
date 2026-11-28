@@ -281,6 +281,23 @@ try {
     if(Math.abs(live.catRoot.rotation.x)>1e-7||Math.abs(partner.catRoot.rotation.x)>1e-7)throw Error('站姿不得傾倒坐姿軀幹');
     if(!live.handoverCpuTorso||!partner.handoverCpuTorso||live.walkingHind.length!==2||partner.walkingHind.length!==2)throw Error('缺少獨立站姿網格或完整後肢');
     if(!live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>.25))throw Error('站姿網格沒有形態變化');
+    // All four visible walking paws must be the continuous Catta limb cap,
+    // not rear spheres. Compare actual mesh cross-section radii independent
+    // of leg direction/length, at the wrist, toe and rounded cap.
+    const verifyFourPaws=actor=>{
+      if(actor.appearanceHind.some(p=>p.visible)||actor.arms.some(a=>a.paw.visible)||actor.hindPaw.visible)throw Error('行走時仍疊有獨立腳掌球體');
+      const front=actor.arms.map(a=>a.limb.fill.mesh),rear=actor.walkingHind.map(l=>l.fill.mesh);
+      const radius=(mesh,ring)=>{
+        const p=mesh.geometry.attributes.position,center=[0,0,0];
+        for(let j=0;j<14;j++){const i=ring*14+j;center[0]+=p.getX(i)/14;center[1]+=p.getY(i)/14;center[2]+=p.getZ(i)/14;}
+        let r=0;for(let j=0;j<14;j++){const i=ring*14+j;r+=Math.hypot(p.getX(i)-center[0],p.getY(i)-center[1],p.getZ(i)-center[2])/14;}return r;
+      };
+      for(const mesh of [...front,...rear]){
+        if(!mesh.visible||mesh.geometry.attributes.position.count!==front[0].geometry.attributes.position.count)throw Error('四肢未使用同一連續圓頭網格');
+        for(const ring of [0,24,36,42,48,49,51,53])if(Math.abs(radius(mesh,ring)-radius(front[0],ring))>1e-5)throw Error('前後腳掌粗細或圓頭半徑不一致');
+      }
+    };
+    verifyFourPaws(live);verifyFourPaws(partner);
     live.renderAppearanceFrame();shots['3d-handover-contact']=live.renderer.domElement.toDataURL('image/png');
     if(live.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.parent!==partner.scene)throw Error('換班後暫時群組座標未復原');
     const take=sampleHandover('puff',timing.approach+timing.contact+timing.depart*.79);
@@ -291,6 +308,14 @@ try {
  live.setAppearancePose(rest);live.update(1/60);
     if(live.handoverCpuTorso||live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>1e-6))throw Error('坐定後必須復原一般 Catta 軀幹');
     if(live.appearancePartner)throw Error('換班暫存角色未清理');
+    if(live.walkingHind.some(l=>l.fill.mesh.visible)||live.appearanceHind.some(p=>!p.visible))throw Error('正常待機後腳未復原');
+    // Capture the actual newcomer walking, not only the stationary contact.
+    live.beginAppearanceHandover(next);
+    live.setAppearanceHandover(sampleHandover('puff',timing.approach*.36));
+    for(let i=0;i<8;i++){live.update(1/60);live.appearancePartner.update(1/60);}
+    verifyFourPaws(live.appearancePartner);
+    live.renderAppearanceFrame();shots['3d-handover-unified-walking-paws']=live.renderer.domElement.toDataURL('image/png');
+    live.endAppearanceHandover();live.setAppearancePose(rest);live.update(1/60);
     // Test real Canvas characters as well, not just their state markers.
     original.setCatAppearance(old.id,old);original.beginAppearanceHandover(next);
     const other=original.appearancePartner;
