@@ -21,6 +21,14 @@ assert.deepEqual(tailModule.tailPoint2D(normalTail,1),tailModule.tailPoint2D(kin
 for(let i=0;i<=80;i++){const a=tailModule.tailPoint2D(normalTail,i/100),b=tailModule.tailPoint2D(kinkTail,i/100);assert(Math.hypot(a.x-b.x,a.y-b.y)<1e-7,'麒麟尾不可改變近端');}
 assert.equal(tailModule.tailLightningOffset(.865),1);assert(Math.abs(tailModule.tailLightningOffset(.93)+.72)<1e-10);
 const raisedTail=tailModule.emotionalTailControls(0),raisedTip=raisedTail[3];assert(raisedTip[1]>1.20&&Math.abs(raisedTip[2])<.30,'一般行走尾巴必須朝上');
+const headGeometry=await import('../src/handoverShape2d.js');
+for(const facing of [-1,-.65,0,.65,1]){
+ const p={...sampleHandover('puff',3000).incoming,stand:1,facing,look:facing*.72,headDip:0,headReach:0,crouch:0,arch:0,bob:0};
+ const h=headGeometry.handoverOutline2D(p);
+ assert(Math.abs(headGeometry.handoverHeadYaw2D(p))<=1.02,'頭部保留三分之四視角');
+ const cheek=[h.points[4],h.points[22]];
+ assert(Math.abs(cheek[0][0]-cheek[1][0])>90,'側臉必須保留原始圓臉寬度');
+}
 // Handover is not serial skin swapping: both distinct actors remain present at contact
 // and the newcomer begins settling while the old pet still departs.
 const signatures=new Set();

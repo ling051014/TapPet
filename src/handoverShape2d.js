@@ -11,22 +11,27 @@ const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
 const LEFT=mirror(SIDE),sym=pts=>{const m=mirror(pts);return pts.map(([x,y],i)=>[(x+m[i][0])/2,(y+m[i][1])/2]);};
 const SEATED=sym(SEAT),FRONTAL=sym(FRONT);
+/** Clack-Clack reference: a rounded three-quarter face, not a stretched
+ * true side profile. Reuse TapPet's own frontal cheek/crown landmarks.
+ * The body can turn 90 degrees while the head still addresses the viewer. */
 export function handoverHeadYaw2D(p){
- const body=p.facing*Math.PI/2,relative=clamp((p.look-p.facing*.72)*1.12,-1.26,1.26);
- return clamp(body+relative,-1.48,1.48);
+ const body=p.facing*.92,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
+ return clamp(body+relative,-1.02,1.02);
 }
 export function handoverOutline2D(p,tilt=0){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,a=Math.abs(Math.sin(yaw)),d=p.facing<0?-1:1;
- const headYaw=handoverHeadYaw2D(p),headFront=clamp(1-Math.abs(Math.sin(headYaw)))*a;
- const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*26+(p.crouch||0)*26-p.bob*2;
+ const hYaw=handoverHeadYaw2D(p),hs=Math.sin(hYaw),hAbs=Math.abs(hs);
+ const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*23+(p.crouch||0)*24-p.bob*2-5*hAbs;
  const head={x:hx*w,y:mix(-171,hy,w)};
  const side=d<0?LEFT:SIDE;
  const points=SEATED.map((q,i)=>{
-  const s=side[i],f=FRONTAL[i],hw=i<=5||i>=22?1:i===6||i===21?.5:0;
+  // Symmetric head/neck weighting for both mirrored directions. The head
+  // never inherits the old pointed SIDE muzzle or the rump arch.
+  const s=side[i],f=FRONTAL[i],hw=i<=4||i>=22?1:i===5||i===21?.8:i===6||i===20?.35:0;
   const back=d>0?(i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0):(i>=5&&i<=11?Math.sin((12-i)*Math.PI/8):0);
-  const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
-  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
-  const y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w;
+  const bx=mix(f[0],s[0],a),by=mix(f[1],s[1],a)-back*(p.arch*32+p.puff*9)*a+(p.crouch||0)*18-p.bob*2;
+  const headX=hx+f[0]*(1-.20*hAbs)+hs*4,headY=hy+f[1]+171;
+  const x=mix(q[0],mix(bx,headX,hw),w),y=mix(q[1],mix(by,headY,hw),w);
   const angle=tilt*hw,dx=x-head.x,dy=y-head.y;
   return [head.x+dx*Math.cos(angle)-dy*Math.sin(angle),head.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
  });
@@ -84,6 +89,18 @@ export function blendHandoverOutline2D(seated,p,tilt=0){
 export function traceHandoverOutline2D(ctx,g){
  const points=g.d<0?[...g.points].reverse():g.points;
  ctx.moveTo(...points[0]);for(const s of g.segments??outlineCubics(points))ctx.bezierCurveTo(...s);ctx.closePath();
+}
+/** The visible head is the crown and cheeks of the actual cubic silhouette.
+ * Closing at the neck confines fur markings and features without clipping
+ * off the forehead, muzzle or back of the head. */
+export function traceHandoverHead2D(ctx,g){
+ const points=g.points,segments=g.segments??outlineCubics(points),n=points.length;
+ ctx.moveTo(...points[20]);
+ for(let i=20;i<n+6;i++)ctx.bezierCurveTo(...segments[i%n]);
+ // Gentle neck closure inside the painted torso, not a second head outline.
+ const right=points[6],left=points[20];
+ ctx.quadraticCurveTo((right[0]+left[0])*.5,(right[1]+left[1])*.5+6,...left);
+ ctx.closePath();
 }
 export function handoverLegShape2D(p,i,step,drop,points){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,d=Math.sin(yaw),a=Math.abs(d),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;

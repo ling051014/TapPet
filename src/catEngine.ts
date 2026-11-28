@@ -1,5 +1,5 @@
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D} from './handoverShape2d.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -2053,12 +2053,24 @@ export class TapPetEngine {
     const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
     return {outline,legs};
   }
-  /** One nonzero-winding fill for the body and near limbs. The original coat
-   * and face painters use this path; they never change to a second cat style. */
-  private traceHandoverComposite(ctx:CanvasRenderingContext2D,purrShift:number):void{
-    const g=this.handoverShape(this.lifePose.breath,purrShift);ctx.beginPath();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
-    traceHandoverOutline2D(ctx,g.outline);for(const leg of g.legs)if(leg.depth>=.5)traceHandoverLegShape2D(ctx,leg);
-    ctx.restore();
+  /** Torso and face paint share exactly one closed contour. Legs are painted
+   * separately by drawWalkingLegs, never unioned into a face clipping path. */
+  private traceHandoverTorso(ctx:CanvasRenderingContext2D,breath:number,purrShift:number):void{
+    const g=this.handoverShape(breath,purrShift);ctx.beginPath();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
+    traceHandoverOutline2D(ctx,g.outline);ctx.restore();
+  }
+  private traceHandoverHead(ctx:CanvasRenderingContext2D,breath:number,purrShift:number):void{
+    const g=this.handoverShape(breath,purrShift);ctx.beginPath();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
+    traceHandoverHead2D(ctx,g.outline);ctx.restore();
+  }
+  /** Base coat must be opaque even if the decorative radial gradient has an
+   * uncovered region when the head and rump move apart. Idle is unchanged. */
+  private fillBodyCoat(ctx:CanvasRenderingContext2D,color:string,gradient:CanvasGradient):void{
+    if(this.appearancePose.stand>0){
+      ctx.fillStyle=color;ctx.fill();
+      ctx.save();ctx.shadowBlur=0;ctx.shadowOffsetX=ctx.shadowOffsetY=0;
+      ctx.fillStyle=gradient;ctx.fill();ctx.restore();
+    }else{ctx.fillStyle=gradient;ctx.fill();}
   }
   private strokeHandoverBoundary(ctx:CanvasRenderingContext2D,purrShift:number,color:string|null):void{
     if(!color)return;const g=this.handoverShape(this.lifePose.breath,purrShift);ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
@@ -2431,7 +2443,7 @@ export class TapPetEngine {
 
     // 2）利用量測後的輪廓切片建立平滑曲線（左上→右上→右下→底部→左上）
     const traceBodyPath = (includeCrown = true) => {
-      if(this.appearancePose.stand>.0001){this.traceHandoverComposite(ctx,purrShift);return;}
+      if(this.appearancePose.stand>.0001){this.traceHandoverTorso(ctx,breath,purrShift);return;}
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
@@ -2499,8 +2511,7 @@ export class TapPetEngine {
       furGrad.addColorStop(0.0, '#fbf9f3');
       furGrad.addColorStop(0.68, '#f4f0e6');
       furGrad.addColorStop(1.0, '#e8e2d6');
-      ctx.fillStyle = furGrad;
-      ctx.fill();
+      this.fillBodyCoat(ctx,'#fbf9f3',furGrad);
 
       // 在身體輪廓內裁切並繪製自訂的暖奶茶灰褐色布偶貓斑紋
       ctx.save();
@@ -2544,9 +2555,9 @@ export class TapPetEngine {
       ctx.save();
       ctx.translate(hcx, hcy);
       ctx.rotate(this.headTilt);
-      this.clipSleepHeadMarkings(ctx);
+      this.clipSleepHeadMarkings(ctx,hcx,hcy,breath,purrShift);
 
-      const maskShift = this.faceTurnX*.72+Math.sin(this.appearanceHeadAngle())*25*this.appearancePose.stand;
+      const maskShift=this.headMarkingShift();
       // 暖拿鐵灰褐色頭部色塊，涵蓋頭頂、耳根、太陽穴及臉頰外緣
       const capGrad = ctx.createLinearGradient(0, -40, 0, 22);
       capGrad.addColorStop(0.0, '#8d7d6e');
@@ -2560,16 +2571,17 @@ export class TapPetEngine {
 
       // 完整奶茶色頭部斑紋，環繞眼睛外緣與臉頰，中央保留寬大的白色額紋
       ctx.beginPath();
-      ctx.moveTo(-74, -44);
-      ctx.lineTo(74, -44);
-      ctx.lineTo(70, 20);
+      const coatExtent=this.appearancePose.stand*24;
+      ctx.moveTo(-74-coatExtent,-44-coatExtent);
+      ctx.lineTo(74+coatExtent,-44-coatExtent);
+      ctx.lineTo(70+coatExtent,20);
       ctx.quadraticCurveTo(maskShift + 42, 18, maskShift + 26, 9);
       ctx.quadraticCurveTo(maskShift + 17, 0, maskShift + 13.5, -13);
       // 雙眉之間隆起的奶油白色柔軟額紋（暖拿鐵色鼻樑仍連接前額）
       ctx.quadraticCurveTo(maskShift + 7, -21.5, maskShift, -22.5);
       ctx.quadraticCurveTo(maskShift - 7, -21.5, maskShift - 13.5, -13);
       ctx.quadraticCurveTo(maskShift - 17, 0, maskShift - 26, 9);
-      ctx.quadraticCurveTo(maskShift - 42, 18, -70, 20);
+      ctx.quadraticCurveTo(maskShift - 42,18,-70-coatExtent,20);
       ctx.closePath();
       ctx.fill();
 
@@ -2712,7 +2724,7 @@ export class TapPetEngine {
     this.drawCheekWhiskers(ctx, whiskerColor, traceBodyPath, hcx, hcy);
 
     // 6）富有表情的眼睛（黑貓為檸檬黃綠色；布偶貓為明亮藍寶石色）
-    this.clipHandoverEyes(ctx,traceBodyPath,hcx,hcy,()=>this.drawEyes(ctx,wShift,-1));
+    this.clipHandoverEyes(ctx,hcx,hcy,breath,purrShift,()=>this.drawEyes(ctx,wShift,-1));
 
     ctx.restore(); // 結束頭部繪製
 
@@ -2897,8 +2909,18 @@ export class TapPetEngine {
    */
   // 頭部斑紋在伏睡時留在俯下的臉上，不跨到隆起的背部。
   // 從大範圍逐步收至頭部，保留清醒時原本的色塊與陰影。
-  private clipSleepHeadMarkings(ctx: CanvasRenderingContext2D): void {
-    const maskWeight=Math.max(this.sleepPose,this.appearancePose.stand);
+  private headMarkingShift():number{
+    const w=this.appearancePose.stand;
+    // Markings move with the facial surface, not an additional full faceTurnX.
+    return this.faceTurnX*.72*(1-w)+this.projectHeadSurface(0,0,13).x*w;
+  }
+  private clipSleepHeadMarkings(ctx: CanvasRenderingContext2D,hx:number,hy:number,breath:number,purrShift:number): void {
+    if(this.appearancePose.stand>0){
+      ctx.save();ctx.rotate(-this.headTilt);ctx.translate(-hx,-hy);
+      this.traceHandoverHead(ctx,breath,purrShift);ctx.restore();ctx.clip();
+      return;
+    }
+    const maskWeight=this.sleepPose;
     if (maskWeight === 0) return;
     const pad = 180 * (1 - maskWeight) ** 2;
     ctx.beginPath();
@@ -2913,7 +2935,7 @@ export class TapPetEngine {
     mouthColor?: string | null,
   ): void {
     const point = (x: number, y: number, depth = 12): Vec2 =>
-      this.projectHeadSurface(x + shift, y, depth);
+      this.projectHeadSurface(x+shift*(1-this.appearancePose.stand),y,depth);
 
     if (noseColor) {
       const left = point(-4.1, 9.6);
@@ -2961,12 +2983,12 @@ export class TapPetEngine {
     }
   }
 
-  private clipHandoverEyes(ctx:CanvasRenderingContext2D,trace:()=>void,headX:number,headY:number,draw:()=>void):void{
+  private clipHandoverEyes(ctx:CanvasRenderingContext2D,headX:number,headY:number,breath:number,purrShift:number,draw:()=>void):void{
     if(this.appearancePose.stand<=0){draw();return;}
     ctx.save();
     try{
       ctx.rotate(-this.headTilt);ctx.translate(-headX,-headY);
-      trace();ctx.clip();
+      this.traceHandoverHead(ctx,breath,purrShift);ctx.clip();
       ctx.translate(headX,headY);ctx.rotate(this.headTilt);draw();
     }finally{ctx.restore();}
   }
@@ -3941,7 +3963,7 @@ export class TapPetEngine {
 
     // 2）整合後的柔性身體路徑
     const traceBodyPath = (includeCrown = true) => {
-      if(this.appearancePose.stand>.0001){this.traceHandoverComposite(ctx,purrShift);return;}
+      if(this.appearancePose.stand>.0001){this.traceHandoverTorso(ctx,breath,purrShift);return;}
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
       const crownSin = Math.sin(this.headTilt);
@@ -3997,8 +4019,7 @@ export class TapPetEngine {
     const furGrad = ctx.createRadialGradient(hcx, hcy + 65, 18, basePt.x, basePt.y - 60, 150);
     furGrad.addColorStop(0.0, s.furColor);
     furGrad.addColorStop(1.0, s.furSecondaryColor);
-    ctx.fillStyle = furGrad;
-    ctx.fill();
+    this.fillBodyCoat(ctx,s.furColor,furGrad);
 
     // 3）經裁切的毛色花紋與自訂斑點
     ctx.save();
@@ -4128,8 +4149,8 @@ export class TapPetEngine {
     ctx.save();
     ctx.translate(hcx, hcy);
     ctx.rotate(this.headTilt);
-    this.clipSleepHeadMarkings(ctx);
-    const maskShift = this.faceTurnX*.72+Math.sin(this.appearanceHeadAngle())*25*this.appearancePose.stand;
+    this.clipSleepHeadMarkings(ctx,hcx,hcy,breath,purrShift);
+    const maskShift=this.headMarkingShift();
 
     if (s.pattern === 'bicolor' && s.maskColor) {
       ctx.save();
@@ -4137,15 +4158,16 @@ export class TapPetEngine {
       ctx.shadowColor = s.maskColor;
       ctx.shadowBlur = 4.5;
       ctx.beginPath();
-      ctx.moveTo(-74, -44);
-      ctx.lineTo(74, -44);
-      ctx.lineTo(70, 20);
+      const coatExtent=this.appearancePose.stand*24;
+      ctx.moveTo(-74-coatExtent,-44-coatExtent);
+      ctx.lineTo(74+coatExtent,-44-coatExtent);
+      ctx.lineTo(70+coatExtent,20);
       ctx.quadraticCurveTo(maskShift + 42, 18, maskShift + 26, 9);
       ctx.quadraticCurveTo(maskShift + 17, 0, maskShift + 13.5, -13);
       ctx.quadraticCurveTo(maskShift + 7, -21.5, maskShift, -22.5);
       ctx.quadraticCurveTo(maskShift - 7, -21.5, maskShift - 13.5, -13);
       ctx.quadraticCurveTo(maskShift - 17, 0, maskShift - 26, 9);
-      ctx.quadraticCurveTo(maskShift - 42, 18, -70, 20);
+      ctx.quadraticCurveTo(maskShift - 42,18,-70-coatExtent,20);
       ctx.closePath();
       ctx.fill();
       if (s.foreheadBridgeColor) {
@@ -4167,7 +4189,7 @@ export class TapPetEngine {
       ctx.shadowColor = s.maskColor;
       ctx.shadowBlur = 9;
       ctx.beginPath();
-      ctx.ellipse(maskShift, 3, 42, 27, 0, 0, Math.PI * 2);
+      ctx.ellipse(maskShift,3,42+this.appearancePose.stand*4,27+this.appearancePose.stand*4,0,0,Math.PI*2);
       ctx.fill();
       ctx.restore();
     } else if (s.pattern === 'calico') {
@@ -4382,7 +4404,7 @@ export class TapPetEngine {
     ctx.lineWidth = 1.1;
     this.drawCheekWhiskers(ctx, s.whiskerColor, traceBodyPath, hcx, hcy);
 
-    this.clipHandoverEyes(ctx,traceBodyPath,hcx,hcy,()=>this.drawCustomEyes(ctx,s,wShift,-1));
+    this.clipHandoverEyes(ctx,hcx,hcy,breath,purrShift,()=>this.drawCustomEyes(ctx,s,wShift,-1));
 
     ctx.restore();
     ctx.restore();

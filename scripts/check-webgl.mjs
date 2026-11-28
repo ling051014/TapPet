@@ -345,6 +345,40 @@ try {
       for(let i=0;i<8;i++){original.update(1/60,performance.now());other.update(1/60,performance.now());}
       original.render();shots['2d-handover-'+variant]=canvas.toDataURL('image/png');
     }
+    // Check real body paint on all eight coats, in both directions, through
+    // the actual head's interior rather than a nominal ellipse or pose flag.
+    // The opaque base must remain beneath markings and eyes.
+    const {traceHandoverHead2D}=await import('/src/handoverShape2d.js');
+    const probe=document.createElement('canvas');probe.width=canvas.width;probe.height=canvas.height;
+    const pc=probe.getContext('2d',{willReadFrequently:true});
+    const mask=document.createElement('canvas');mask.width=probe.width;mask.height=probe.height;
+    const mc=mask.getContext('2d',{willReadFrequently:true});
+    for(const skin of BUILTIN_WEB_CATS){
+      original.setCatAppearance(skin.id,skin);
+      for(const facing of [-1,-.65,0,.65,1]){
+        const p={...sampleHandover('puff',timing.approach+timing.contact*.5).incoming,facing,look:facing*.72,stand:1,travel:0,shift:0};
+        original.setAppearancePose(p);original.update(1/60,performance.now());
+        const frame=original.getRenderFrame();
+        pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,probe.width,probe.height);
+        pc.translate(frame.offsetX,frame.offsetY);pc.scale(frame.scale,frame.scale);
+        original.drawCatBody(pc,original.lifePose.breath,0);
+        mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,mask.width,mask.height);
+        mc.translate(frame.offsetX,frame.offsetY);mc.scale(frame.scale,frame.scale);
+        const g=original.handoverShape(original.lifePose.breath,0);
+        mc.translate(original.catCenterX,original.catBaseY);mc.beginPath();traceHandoverHead2D(mc,g.outline);
+        mc.fillStyle='#fff';mc.fill();
+        const actual=pc.getImageData(0,0,probe.width,probe.height).data,expected=mc.getImageData(0,0,mask.width,mask.height).data;
+        let checked=0,holes=0;
+        for(let y=2;y<mask.height-2;y++)for(let x=2;x<mask.width-2;x++){
+          const i=(y*mask.width+x)*4+3;
+          if(expected[i]!==255||expected[i-8]!==255||expected[i+8]!==255||expected[i-8*mask.width]!==255||expected[i+8*mask.width]!==255)continue;
+          checked++;if(actual[i]<250)holes++;
+        }
+        if(checked<100||holes>0)throw Error('頭部底毛漏色 '+skin.id+' '+facing+' '+holes+'/'+checked);
+        if(facing===1||facing===-1)shots['2d-head-'+skin.id+'-'+facing]=probe.toDataURL('image/png');
+      }
+    }
+    original.setCatAppearance(old.id,old);
     original.promoteAppearanceIncoming(next,take.incoming);
  if(original.appearancePartner||original.spatialSkin.id!==next.id||original.appearancePose!==take.incoming)throw Error('2.5D 接班角色未成為 live renderer');
  original.setAppearancePose(rest);

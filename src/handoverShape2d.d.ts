@@ -16,3 +16,5 @@ export function fitHandoverEye2D(p:Readonly<AppearancePose>,x:number,y:number,rx
 
 export function handoverRump2D(p:Readonly<AppearancePose>):{x:number;y:number};
 export function handoverEyeWidth2D(p:Readonly<AppearancePose>,side:number):number;
+
+export function traceHandoverHead2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverOutline2D):void;
