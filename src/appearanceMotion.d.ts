@@ -1,0 +1,12 @@
+export type AppearanceVariant='airplane'|'puff'|'glance'|'tail-flick'|'reluctant';
+export type AppearancePhase='idle'|'reaction'|'exit'|'entry'|'settle';
+export interface AppearancePose{
+ active:boolean;phase:AppearancePhase;variant:AppearanceVariant;travel:number;walk:number;cycle:number;bob:number;
+ ears:number;puff:number;look:number;blink:number;tail:number;hunch:number;hidden:boolean;
+}
+export const APPEARANCE_VARIANTS:readonly AppearanceVariant[];
+export const APPEARANCE_REST:Readonly<AppearancePose>;
+export class AppearanceShuffleBag{constructor(random?:()=>number);next():AppearanceVariant;}
+export function appearanceTiming(variant:AppearanceVariant):{reaction:number;exit:number;entry:number;settle:number};
+export function sampleAppearance(variant:AppearanceVariant,direction:'out'|'in',elapsed:number):AppearancePose;
+export function appearanceFoot(p:Readonly<AppearancePose>,index:number):{x:number;lift:number};

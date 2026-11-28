@@ -261,6 +261,15 @@ try {
     host.setCollar('pink');host.setHeadphones(true);
     shots['accessories']=render();
     if(await host.setRenderMode('2d')!=='2d'||canvas.style.opacity==='0')throw Error('無法回復 2D');
+    // Real 3D renderer: character group moves independently; desk and camera stay unchanged.
+    const {sampleAppearance}=await import('/src/previewExport.ts');
+    await host.setRenderMode('3d');const live=host.three;
+    live.setAppearancePose(sampleAppearance('airplane','out',480));live.update(1/60);
+    const before=live.desk.boardGroup.position.clone(),cameraBefore=live.camera.position.clone();
+    live.renderAppearanceFrame();
+    if(!live.desk.boardGroup.position.equals(before)||!live.camera.position.equals(cameraBefore)||live.appearanceGroup.position.length()>1e-6)throw Error('轉場不得移動鍵盤或相機，渲染後必須還原座標');
+    live.setAppearancePose(sampleAppearance('puff','in',220));live.update(1/60);live.renderAppearanceFrame();
+    live.setAppearancePose(sampleAppearance('puff','in',1000));live.update(1/60);
     host.stop();
     return {shots,count:BUILTIN_WEB_CATS.length};
   });

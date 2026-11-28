@@ -95,7 +95,7 @@ function initPlayground(): void {
     statusPill.textContent = `${layoutText} · ${orientText}`;
   };
 
-  engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);
+  engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);void engine.setRenderMode('2d');
   engine.setKeyboardConfig(currentLayout, currentOrient);
   // 可視生命週期統一在下方初始化；下載頁深層連結不啟動動畫迴圈。
   const collarSelect=document.getElementById('web-collar-color') as HTMLSelectElement|null;
@@ -316,7 +316,7 @@ function initPlayground(): void {
   let demoScenes=demoScenesFor('all'),timeline=buildDemoTimeline(demoScenes),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
   let pendingSeek:number|null=null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
   let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
-  let demoPrivacy=false;
+  let demoPrivacy=false,demoInterruptedByAppearance=false;
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
   const demoButtons=new Set<string>();
   const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');};
@@ -370,7 +370,7 @@ function initPlayground(): void {
     if(!autoDemoRunning){demoStatus.textContent='手動互動 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;}
   };
   const stopAutoDemo = () => {
-    autoDemoRunning=false;scrubbing=false;scrubChanged=false;pendingSeek=null;clearDemoTimers();engine.setDemoControlled(false);
+    autoDemoRunning=false;demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;pendingSeek=null;clearDemoTimers();engine.setDemoControlled(false);
     delete viewport.dataset.demoState;delete viewport.dataset.demoStateId;delete viewport.dataset.demoProgress;
     if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();
   };
@@ -439,6 +439,8 @@ function initPlayground(): void {
   const runDemoTick = () => {
     autoDemoTimer=null;
     if(!autoDemoRunning||scrubbing||!stageRunning||!isStageVisible())return;
+    if(engine.appearanceChanging){demoInterruptedByAppearance=true;lastTick=performance.now();hideDemoCursor();scheduleDemo();return;}
+    if(demoInterruptedByAppearance){demoInterruptedByAppearance=false;if(activeScene){pendingSeek=elapsed;finishDemoScene();}}
     if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
     if(!activeScene&&!enterDemoScene(performance.now())){stopAutoDemo();return;}
     if(!activeScene)return;
@@ -458,7 +460,7 @@ function initPlayground(): void {
       engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
       const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
     }
-    scrubbing=false;scrubChanged=false;clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
+    demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();scheduleDemo();
   };

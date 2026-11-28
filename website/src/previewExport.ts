@@ -129,3 +129,5 @@ export {LIFE_PREVIEWS} from '../../src/lifeMotion';
 export {INPUT_PREVIEWS} from '../../src/inputScenarios';
 
 export {SOCIAL_PREVIEWS} from '../../src/socialMotion';
+
+export {sampleAppearance} from '../../src/appearanceMotion.js';

@@ -48,6 +48,22 @@ try {
     const avatarSources=()=>page.locator('#skin-pills .cat-choice-avatar').evaluateAll(images=>images.map(img=>img.src));
     const waitAvatarMode=mode=>page.waitForFunction(mode=>[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].length===8&&[...document.querySelectorAll('#skin-pills .cat-choice-avatar')].every(img=>img.dataset.avatarMode===mode&&img.dataset.avatarState==='ready'&&img.complete&&img.naturalWidth===192&&img.naturalHeight===192),mode,{timeout:60000});
     await waitAvatarMode('2d');const portraits2d=await avatarSources();
+    const pet=page.locator('#tappet-canvas');
+    await page.locator('#trial-controls').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
+    await page.evaluate(()=>{const c=document.getElementById('tappet-canvas');window.__appearanceTrace=[];window.__appearanceObserver=new MutationObserver(()=>{const d=c.dataset;window.__appearanceTrace.push({phase:d.appearancePhase,skin:d.appearanceSkin,travel:Number(d.appearanceTravel),variant:d.appearanceVariant});});window.__appearanceObserver.observe(c,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-skin','data-appearance-travel']});});
+    const variants=[];
+    for(let i=0;i<6;i++){
+      const chosen=page.locator('#skin-pills .skin-btn').nth(i%2?0:1),target=await chosen.getAttribute('data-skin-id');
+      await chosen.click();
+      await page.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.appearanceChanging==='true');
+      await page.waitForFunction(id=>{const d=document.getElementById('tappet-canvas').dataset;return d.appearanceChanging==='false'&&d.appearanceSkin===id&&d.appearancePhase==='idle';},target,{timeout:20000});
+      variants.push(await pet.getAttribute('data-appearance-variant'));
+    }
+    assert.equal(new Set(variants.slice(0,5)).size,5,'洗牌池不可在完整一輪前重複');assert.notEqual(variants[4],variants[5]);
+    const trace=await page.evaluate(()=>{window.__appearanceObserver.disconnect();return window.__appearanceTrace;});
+    assert(trace.some(x=>x.phase==='exit'&&x.travel>.1));assert(trace.some(x=>x.phase==='entry'&&x.travel<-.1));
+    assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換貓不得關閉自動展示');
     await page.locator('#skin-pills .skin-btn').last().click();
     await page.locator('[data-web-render-mode="3d"]').click();await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('3d');
     const portraits3d=await avatarSources();assert(portraits3d.every((src,i)=>src!==portraits2d[i]),'3D 頭像不得重用 2.5D 圖片');
