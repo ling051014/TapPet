@@ -17,6 +17,7 @@ import { initSelectionMotion } from './selectionMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
 import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
+import {APPEARANCE_NAMES,type AppearanceVariant} from '../../src/appearanceMotion.js';
  
 /** Hero 是獨立的實際引擎靜態畫面，不啟動第二套即時動畫。 */
 function initHeroPreview():void{
@@ -45,7 +46,8 @@ function initPlayground(): void {
   engine.bubbleInputMode = 'english';
   let autoDemoRunning = true;
   let autoDemoTimer: number | null = null;
-  let stageRunning=false,scrolling=false,scrollEndTimer:number|null=null;
+  let stageRunning=false;
+  let pendingAppearance:(()=>void)|null=null;
   let pendingManual:(()=>void)|null=null;
   const manualTimers=new Set<number>();
   const workspace=document.getElementById('trial-controls')!;
@@ -57,7 +59,7 @@ function initPlayground(): void {
     const rect=viewport.getBoundingClientRect(),top=Math.max(0,nav?.getBoundingClientRect().bottom??0);
     return rect.width>0&&rect.height>0&&rect.bottom>top&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
   };
-  const isStageVisible=()=>!scrolling&&isStageInViewport();
+  const isStageVisible=()=>isStageInViewport();
   // 右欄捲動不影響舞台；只有真正離屏才導回整個工作區。
   const ensurePreviewVisible=()=>{if(!isStageInViewport())workspace.scrollIntoView({block:'start',behavior:'instant'});};
   const settingsBody=document.getElementById('trial-settings-body')!;
@@ -143,8 +145,9 @@ function initPlayground(): void {
       btn.setAttribute('aria-pressed', String(skin.id === currentSkinId));
       const name=document.createElement('span');name.textContent=skin.name;btn.append(avatars.create(skin,engine.renderMode),name);
       btn.addEventListener('click', () => {
+        if(currentSkinId===skin.id)return;
         currentSkinId = skin.id;
-        engine.setCatAppearance(skin.id, skin);
+        requestAppearance(()=>engine.setCatAppearance(skin.id,skin));
         skinHost.querySelectorAll('.skin-btn').forEach((el) => {
           const selected = (el as HTMLElement).dataset.skinId === skin.id;
           el.classList.toggle('active', selected);
@@ -320,6 +323,34 @@ function initPlayground(): void {
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
   const demoButtons=new Set<string>();
   const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');};
+  const phaseNames:Record<string,string>={approach:'入場',contact:'交接',depart:'離場',settle:'坐定'};
+  let observedHandover=false;
+  const syncHandoverCaption=()=>{
+    if(engine.appearanceChanging){
+      const d=canvas.dataset,name=APPEARANCE_NAMES[d.appearanceVariant as AppearanceVariant];
+      if(!name)return;
+      observedHandover=true;hideDemoCursor();
+      const phase=phaseNames[d.appearancePhase??''];
+      if(phase){const label='換班 · '+name+' · '+phase;demoCaption.textContent=label;demoCaption.hidden=!captionToggle.checked;demoStatus.textContent=label;}
+    }else if(observedHandover){
+      observedHandover=false;
+      if(autoDemoRunning&&activeScene&&markIndex>=0)showDemoCaption(markIndex);
+      else if(!autoDemoRunning){demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='換班完成 · '+(BUILTIN_WEB_CATS.find(s=>s.id===canvas.dataset.appearanceSkin)?.name??'');}
+    }
+  };
+  new MutationObserver(syncHandoverCaption).observe(canvas,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-changing','data-appearance-variant']});
+  function requestAppearance(action:()=>void){
+    // A simulated privacy scene must not silently bypass a requested handover.
+    // Actual privacy still wins; do not expose keys or force motion.
+    if(demoPrivacy&&!manualPrivacyPinned&&!pwdInputFocused){
+      pendingSeek=elapsed;finishDemoScene();
+    }
+    if(manualPrivacyPinned||pwdInputFocused){action();return;}
+    pendingAppearance=action;
+    if(!isStageVisible())ensurePreviewVisible();
+    syncStage();
+    if(stageRunning&&isStageVisible()&&pendingAppearance){const next=pendingAppearance;pendingAppearance=null;next();}
+  }
   const clockLabel=(ms:number)=>{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const renderProgress=(time:number)=>{
     const t=Math.max(0,Math.min(timeline.total,time));demoProgress.max=String(timeline.total);demoProgress.value=String(t);
@@ -367,7 +398,7 @@ function initPlayground(): void {
     btnAutoDemo.classList.toggle('active',autoDemoRunning);
     btnAutoDemo.setAttribute('aria-pressed',String(autoDemoRunning));
     btnAutoDemo.textContent=autoDemoRunning?(stageRunning?'⏸ 停止展示':'⏸ 展示暫停'):'▶ 自動展示';
-    if(!autoDemoRunning){demoStatus.textContent='手動互動 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;}
+    if(!autoDemoRunning&&!engine.appearanceChanging){demoStatus.textContent='手動互動 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;}
   };
   const stopAutoDemo = () => {
     autoDemoRunning=false;demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;pendingSeek=null;clearDemoTimers();engine.setDemoControlled(false);
@@ -677,8 +708,8 @@ function initPlayground(): void {
     if(next===stageRunning)return;
     stageRunning=next;viewport.dataset.playback=next?'running':'paused';
     if(next){
-      engine.start();const action=pendingManual;pendingManual=null;
-      if(action)action();else scheduleDemo();
+      engine.start();const appearance=pendingAppearance;pendingAppearance=null;const action=pendingManual;pendingManual=null;
+      if(appearance)appearance();if(action)action();else scheduleDemo();
     }else{
       if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
       scrubbing=false;scrubChanged=false;orbitPointer=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
@@ -692,12 +723,8 @@ function initPlayground(): void {
   window.addEventListener('pagehide',()=>{scrubbing=false;scrubChanged=false;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
-  // 捲動期間先讓瀏覽器完成版面及合成；停止捲動才恢復試玩動畫。
-  window.addEventListener('scroll',()=>{
-    if(!scrolling){scrolling=true;syncStage();}
-    if(scrollEndTimer!==null)window.clearTimeout(scrollEndTimer);
-    scrollEndTimer=window.setTimeout(()=>{scrollEndTimer=null;scrolling=false;syncStage();},140);
-  },{passive:true});
+  // 仍在可視範圍內的捲動不取消換班或消耗洗牌；真正離屏才停。
+  window.addEventListener('scroll',syncStage,{passive:true});
   coarsePointer.addEventListener('change',syncFrameLimit);
   reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopAutoDemo();else syncFrameLimit();});
   if(reducedMotion.matches)stopAutoDemo();else startAutoDemo();

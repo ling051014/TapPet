@@ -1,6 +1,6 @@
 /** Shared appearance-only timeline. No spatial prototype, no OS input. Two actors only during handover. */
 export const APPEARANCE_VARIANTS=Object.freeze(["airplane","puff","glance","tail-flick","reluctant"]);
-export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"hidden":false});
+export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"stand":0,"facing":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"hidden":false});
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 export class AppearanceShuffleBag{
@@ -48,44 +48,56 @@ export function appearanceFoot(p,index){
  return {x:Math.cos(phase)*p.walk,lift:Math.max(0,Math.sin(phase))*p.walk};
 }
 
-/** Two-character handover: arrival -> contact -> overlapping departure -> sit. */
+/** Grounded gait. Distance is measured in keyboard widths, not elapsed seconds.
+ * On a planted foot, d(relativeX)/d(rootX) = -1. The swing is a separate lifted arc.
+ * Four staggered phases with a 72% stance duty cycle maintain at least two planted feet.
+ */
+export function appearanceGroundFoot(p,index,position,stride=.205){
+ const phase=((position/stride+[0,.5,.75,.25][index])%1+1)%1,duty=.72,w=clamp(p.walk);
+ let x,lift=0,planted=phase<duty;
+ if(planted)x=stride*(duty*.5-phase);
+ else{const u=(phase-duty)/(1-duty);x=stride*(-duty*.5+duty*smooth(u));lift=Math.sin(Math.PI*u);}
+ return {x:x*w,lift:lift*w,planted:planted||w===0};
+}
+export function appearanceGroundPosition(p,left,right){
+ return p.shift+p.travel*(p.travel<0?left:right);
+}
+export const APPEARANCE_NAMES=Object.freeze({airplane:'飛機耳',puff:'炸毛',glance:'回頭', 'tail-flick':'甩尾',reluctant:'不情願'});
 export function handoverTiming(variant){
- return {approach:680,contact:variant==='puff'?950:variant==='reluctant'?850:740,depart:variant==='reluctant'?820:680,settle:260};
+ return {approach:1550,contact:variant==='puff'?1450:variant==='reluctant'?1350:1100,depart:variant==='reluctant'?1700:1400,settle:440};
 }
 export function sampleHandover(variant,elapsed){
  const t=handoverTiming(variant),time=Math.max(0,elapsed),old={...APPEARANCE_REST,active:true,variant},next={...APPEARANCE_REST,active:true,variant};
  const total=t.approach+t.contact+t.depart+t.settle;
- const stride=(p,u,cycles,weight=1)=>{p.walk=weight;p.cycle=u*cycles;p.bob=Math.abs(Math.sin(p.cycle*Math.PI*2))*weight;};
+ const walk=(p,u)=>{p.walk=smooth(u/.10)*(1-smooth((u-.90)/.10));p.cycle=u*4;p.bob=Math.abs(Math.sin(u*Math.PI*8))*p.walk;};
  let phase='approach';
  if(time<t.approach){
-  const u=clamp(time/t.approach),a=smooth(u);
-  old.phase='reaction';old.shift=.14*a;old.look=-.84*a;old.ears=.18*a;old.lean=-.10*a;
-  stride(old,u,1.6,.35*Math.sin(Math.PI*u));
-  next.phase='entry';next.travel=-(1-a);next.shift=-.37*a;next.look=.78*a;next.lean=.10*a;next.hidden=u===0;
-  stride(next,u,3,1-smooth((u-.75)/.25));
+  const u=clamp(time/t.approach),a=smooth(u),step=clamp((u-.25)/.75),s=smooth(step);
+  old.phase='reaction';old.stand=smooth(u/.30);old.facing=-old.stand;old.shift=.18*s;old.look=-.72*old.stand;old.ears=.18*old.stand;old.lean=-.10*old.stand;
+  walk(old,step);
+  next.phase='entry';next.stand=1;next.facing=1;next.travel=-(1-a);next.shift=-.43*a;next.look=.48;next.lean=.10;next.hidden=u===0;walk(next,u);
  }else if(time<t.approach+t.contact){
   phase='contact';
-  const u=clamp((time-t.approach)/t.contact),env=smooth(u/.22)*(1-smooth((u-.76)/.24));
-  const nudge=.035*env;
-  old.phase=next.phase='reaction';old.shift=.14-nudge;next.shift=-.37+nudge;
-  old.look=-.84;next.look=.78;old.lean=-.10-.42*env;next.lean=.10+.36*env;old.ears=.18;
-  if(variant==='airplane'){old.ears+=.78*env;old.blink=.63*env;next.blink=.48*env;}
-  if(variant==='puff'){old.ears+=.72*env;old.puff=env;old.hunch=-.40*env;next.ears=.43*env;next.hunch=.21*env;}
-  if(variant==='glance'){old.look=-.84+.35*Math.sin(u*Math.PI*2)*env;old.ears+=.25*env;next.blink=.9*env;}
-  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*4)*env;old.ears+=.44*env;next.tail=.4*Math.sin(u*Math.PI*4+Math.PI)*env;}
-  if(variant==='reluctant'){old.hunch=.72*env;old.ears+=.5*env;old.blink=.78*env;next.hunch=-.18*env;}
+  const u=clamp((time-t.approach)/t.contact),env=smooth(u/.20)*(1-smooth((u-.77)/.23));
+  old.phase=next.phase='reaction';old.stand=next.stand=1;old.facing=-1;next.facing=1;
+  old.shift=.18;next.shift=-.43;old.look=-.72;next.look=.48;old.lean=-.10;next.lean=.10;old.ears=.18;
+  if(variant==='airplane'){old.ears+=.82*env;old.blink=.82*env;old.hunch=.32*env;old.lean-=.45*env;next.blink=.42*env;next.lean+=.38*env;}
+  if(variant==='puff'){old.ears+=.78*env;old.puff=env;old.hunch=-.85*env;old.tail=.85*env;old.lean+=.38*env;next.ears=.65*env;next.hunch=.35*env;next.lean-=.22*env;}
+  if(variant==='glance'){old.look=-.72+1.45*Math.sin(Math.PI*u)*env;old.ears+=.32*env;old.hunch=.18*env;next.blink=.95*env;next.lean+=.18*env;}
+  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*5)*env;old.ears+=.48*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.lean+=.24*env;}
+  if(variant==='reluctant'){old.hunch=.95*env;old.ears+=.58*env;old.blink=.88*env;old.lean+=.20*env;next.hunch=-.35*env;next.blink=.55*env;}
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
-  const u=clamp((time-t.approach-t.contact)/t.depart),a=smooth(u),follow=smooth((u-.18)/.82);
-  old.phase='exit';old.travel=a;old.shift=.14*(1-a);old.look=-.84+1.48*smooth(u/.35);old.lean=-.10*(1-a);old.ears=.18*(1-a);old.hidden=u>=1;
-  stride(old,u,3.2,smooth(u/.15));
-  next.phase='entry';next.shift=-.37*(1-follow);next.look=.78*(1-follow);next.lean=.10*(1-follow);
-  stride(next,clamp((u-.18)/.82),2.2,Math.sin(Math.PI*clamp((u-.18)/.82)));
+  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.24),step=clamp((u-.24)/.76),a=smooth(step),followU=clamp((u-.38)/.62),follow=smooth(followU);
+  old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=.18*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=u>=1;
+  walk(old,step);
+  next.phase='entry';next.stand=1;next.facing=1;next.shift=-.43*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);
+  walk(next,followU);
  }else{
   phase=time>=total?'idle':'settle';
-  const u=clamp((time-t.approach-t.contact-t.depart)/t.settle);
-  old.phase='exit';old.travel=1;old.look=.64;old.hidden=true;
-  next.phase=phase==='idle'?'idle':'settle';next.hunch=.18*Math.sin(u*Math.PI);next.blink=.48*Math.sin(u*Math.PI);next.active=time<total;
+  const u=clamp((time-t.approach-t.contact-t.depart)/t.settle),w=1-smooth(u);
+  old.phase='exit';old.travel=1;old.look=.50;old.stand=1;old.facing=1;old.hidden=true;
+  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=w;next.hunch=.22*Math.sin(u*Math.PI);next.blink=.50*Math.sin(u*Math.PI);next.active=time<total;
  }
  return {phase,outgoing:old,incoming:next,bothVisible:!old.hidden&&!next.hidden,duration:total};
 }

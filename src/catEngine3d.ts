@@ -1,4 +1,4 @@
-import {APPEARANCE_REST,appearanceFoot,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
+import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
 import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
 import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
@@ -556,6 +556,13 @@ export class TapPetEngine3D {
   private readonly appearanceWorld=new THREE.Vector3();
   private readonly appearanceHind:THREE.Mesh[]=[];
   private readonly appearanceHindHome:THREE.Vector3[]=[];
+  private readonly walkingHind:SimpleLimb3D[]=[];
+  private appearanceGroundX=0;
+  private appearanceGroundUnit=1;
+  private appearanceWasStanding=false;
+  private readonly appearanceRight=new THREE.Vector3(1,0,0);
+  private readonly appearanceForward=new THREE.Vector3(0,0,1);
+  private readonly appearanceGroundProbe=new THREE.Vector3();
   public setAppearancePose(p:Readonly<AppearancePose>):void{this.appearancePose=p;this.refreshRenderPacing();}
   public resetAppearanceInput():void{
     this.behavior.resetTimeline(this.elapsed*1000);this.lastInput=this.elapsed;this.lastKey=this.lastMouse=this.cursorActiveAt=this.curiousUntil=this.petUntil=this.elapsed-100;
@@ -895,7 +902,7 @@ export class TapPetEngine3D {
     );
     catShadow.rotation.x = -Math.PI / 2;
     catShadow.position.set(0, 0.003, 0.02);
-    this.catRoot.add(catShadow);
+    catShadow.scale.setScalar(.90);catShadow.position.multiplyScalar(.90).add(this.homePos);this.appearanceGroup.add(catShadow);
 
     // 參數化非旋轉對稱軀幹：胸、背、頸部可獨立調整，頭部不再被軀幹網格拉扯。
     this.bodyGeo=makeCatTorso();
@@ -1406,15 +1413,49 @@ export class TapPetEngine3D {
     this.updateCameraFrame(this.sOrbitAz.x*Math.PI/180,this.sOrbitEl.x*Math.PI/180);
   }
 
-  private placeAppearanceActor(actor:TapPetEngine3D):void{
-    const p=actor.appearancePose,g=actor.appearanceGroup;
-    g.visible=!p.hidden;
-    if(!p.active&&p.shift===0){g.position.set(0,0,0);return;}
-    const anchor=this.appearanceWorld.copy(actor.homePos);anchor.y+=.70;
+  /** Convert the shared path to a ground-plane distance; do not unproject a
+   * floating screen-space translation, which makes the paws hover under orbit. */
+  private syncAppearanceGround(actor:TapPetEngine3D):void{
+    const p=actor.appearancePose;
+    const right=actor.appearanceRight.setFromMatrixColumn(this.camera.matrixWorld,0);right.y=0;right.normalize();
+    const anchor=this.appearanceWorld.copy(actor.homePos);anchor.y=0;
     const q=this.appearanceProjection.copy(anchor).project(this.camera);
+    const probe=this.appearanceGroundProbe.copy(anchor).add(right).project(this.camera);
     const frame=sharedRenderFrame(this.desk.getLayoutId(),this.viewW,this.viewH,this.embedded,this.renderScale);
-    q.x+=p.travel*(2.5+Math.abs(q.x))+p.shift*2*frame.keyboardWidth/Math.max(1,this.viewW);
-    q.unproject(this.camera);g.position.copy(q.sub(anchor));g.position.y+=p.bob*.045;
+    const pxPerWorld=Math.max(1,Math.abs(probe.x-q.x)*this.viewW*.5);
+    actor.appearanceGroundUnit=frame.keyboardWidth/pxPerWorld;
+    const left=(q.x+1)*this.viewW*.5/Math.max(1,frame.keyboardWidth)+.65,rightSpan=(1-q.x)*this.viewW*.5/Math.max(1,frame.keyboardWidth)+.65;
+    actor.appearanceGroundX=appearanceGroundPosition(p,left,rightSpan);
+  }
+  private placeAppearanceActor(actor:TapPetEngine3D):void{
+    const p=actor.appearancePose,g=actor.appearanceGroup;g.visible=!p.hidden;
+    this.syncAppearanceGround(actor);
+    g.position.copy(actor.appearanceRight).multiplyScalar(actor.appearanceGroundX*actor.appearanceGroundUnit);
+  }
+  /** Articulate the actual torso from sit to stand. The head remains upright,
+   * and both front/hind feet use ground targets independent of the torso lift. */
+  private applyWalkingTorso():void{
+    const p=this.appearancePose,w=p.stand;
+    if(w<=0&&!this.appearanceWasStanding)return;
+    this.appearanceWasStanding=w>0;
+    const direction=p.facing<0?-1:1;
+    const yaw=Math.atan2(this.appearanceRight.x*direction,this.appearanceRight.z*direction)*Math.abs(p.facing);
+    const pitch=w*1.08;
+    this.appearanceForward.set(Math.sin(yaw),0,Math.cos(yaw));
+    this.catRoot.rotation.set(pitch,yaw,0,'YXZ');
+    this.catRoot.position.copy(this.homePos).addScaledVector(this.appearanceForward,-.57*w);
+    this.catRoot.position.y+=(.62+.035*p.bob)*w;
+    this.catRoot.updateMatrixWorld(true);
+  }
+  private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
+    const p=this.appearancePose,w=p.stand,step=appearanceGroundFoot(p,index,this.appearanceGroundX);
+    const side=index%2===0?-1:1,fore=index<2?.45:-.43;
+    const f=this.appearanceForward;
+    out.copy(this.homePos).addScaledVector(f,fore);
+    out.x+=f.z*side*.18;out.z-=f.x*side*.18;
+    out.addScaledVector(this.appearanceRight,step.x*this.appearanceGroundUnit);
+    out.y=.085+step.lift*.19;
+    return out.lerp(rest,1-w);
   }
   private renderAppearanceFrame():void{
     const partner=this.appearancePartner,actors=partner?[this,partner]:[this];
@@ -2260,13 +2301,14 @@ export class TapPetEngine3D {
     // 1) 共享尺寸與定位，維持原有 360° 環視彈簧。
     const az=this.sOrbitAz.step(this.orbitAzimuthTarget,dt)*Math.PI/180;
     const el=this.sOrbitEl.step(this.orbitElevTarget,dt)*Math.PI/180;
-    if(!this.appearanceActor)this.updateCameraFrame(az,el);
+    if(!this.appearanceActor){this.updateCameraFrame(az,el);if(this.appearancePose.active||this.appearancePartner)this.syncAppearanceGround(this);if(this.appearancePartner)this.syncAppearanceGround(this.appearancePartner);}
+    this.applyWalkingTorso();
 
     // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
     const wasAsleep=this.asleep,wasCross=this.isCross;
     this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.elapsed<this.curiousUntil});
-    this.sleepAmt=this.lifePose.sleep;this.excite=this.lifePose.typing;
+    this.sleepAmt=this.lifePose.sleep*(1-this.appearancePose.stand);this.excite=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     if(this.appearancePose.active)this.socialPose={...this.socialPose,puff:Math.max(this.socialPose.puff,this.appearancePose.puff)};
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
@@ -2412,6 +2454,7 @@ export class TapPetEngine3D {
     // 先變形軀幹，再獨立轉動頭部及更新配件。
     this.deformCatBody();
     this.placeHeadAndCollar();
+    if(this.appearancePose.stand>0){const tilt=this.appearancePose.stand*1.08;this.headMount.quaternion.premultiply(this.tmpQuat.setFromAxisAngle(this.tmpRotV.set(1,0,0),-tilt));}
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
     const hsVal=this.musicPose.headphones;
@@ -2535,7 +2578,7 @@ export class TapPetEngine3D {
         this.tmpV3,
       );
 
-      if(this.appearancePose.walk>.001){const step=appearanceFoot(this.appearancePose,isLeft?0:1);tuckHome.x+=step.x*.085;tuckHome.y+=step.lift*.13;paw.pos.copy(paw.spring.step(tuckHome,dt));paw.last.copy(paw.pos);return;}
+      if(this.appearancePose.stand>.001){const rest=this.tmpV2.set(paw.side*.24,.16,.54).multiplyScalar(.90).add(this.homePos);this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
       if(drag>.015&&!activeForKey&&!activeForMouse){const goal=this.tmpV1.copy(tuckHome);goal.x+=paw.side*.10*drag;goal.y-=.23*drag;goal.z+=.08*drag;paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;}
       if (activeForMouse) {
         const mt = this.desk.mouseTopWorld(this.tmpV1);
@@ -2585,7 +2628,7 @@ export class TapPetEngine3D {
     updatePaw(this.paws.L, true);
     updatePaw(this.paws.R, false);
 
-    for(let i=0;i<this.appearanceHind.length;i++){const hp=this.appearanceHind[i],step=appearanceFoot(this.appearancePose,i+2);hp.position.copy(this.appearanceHindHome[i]);hp.position.x+=step.x*.075;hp.position.y+=step.lift*.11;}
+    for(let i=0;i<this.appearanceHind.length;i++){const hp=this.appearanceHind[i];hp.position.copy(this.appearanceHindHome[i]);hp.visible=this.appearancePose.stand<=.025;}
     this.hindRest.updateWorldMatrix(true, false);
     const rest = this.hindRest.getWorldPosition(new THREE.Vector3());
     const hindActive = !this.appearancePose.active&&!!this.hindKey && !this.privacyMode && !this.asleep;
@@ -2595,7 +2638,7 @@ export class TapPetEngine3D {
     const end = this.hindSpring.step(target, dt);
     if (!hindActive && end.distanceTo(rest) < 0.015) this.hindMoving = false;
     const visible = this.hindMoving;
-    this.hindRest.visible = !visible;
+    this.hindRest.visible = !visible&&this.appearancePose.stand<=.025;
     this.hindPaw.visible = this.hindLimb.fill.mesh.visible = visible;
     for (const cap of this.hindLimb.caps) cap.visible = visible;
     if (visible) {
@@ -2604,6 +2647,19 @@ export class TapPetEngine3D {
       this.hindPaw.position.copy(end);
     }
 
+    // Hind legs are full continuous Catta limbs from the pelvis, not floating
+    // circles; create only while a character needs to stand.
+    if(this.appearancePose.stand>.025){
+      if(!this.walkingHind.length)for(const side of [-1,1])this.walkingHind.push(createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('ARM',side),17));
+      for(let i=0;i<2;i++){
+        const side=i===0?-1:1,limb=this.walkingHind[i];limb.fill.mesh.visible=true;
+        const rest=this.tmpV1.copy(this.appearanceHindHome[i]).multiplyScalar(.90).add(this.homePos);
+        const toe=this.walkingFoot(i+2,rest,this.tmpV2);
+        const root=this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3());
+        const knee=new THREE.Vector3().lerpVectors(root,toe,.50).addScaledVector(this.appearanceForward,-.095);
+        if(updateGeometry)limb.update((u,out)=>out.copy(root).multiplyScalar((1-u)**2).addScaledVector(knee,2*u*(1-u)).addScaledVector(toe,u*u),u=>.105*(1-.30*u));
+      }
+    }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
       const section=torsoSection(arm.shoulderLocal.y);

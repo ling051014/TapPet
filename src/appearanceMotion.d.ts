@@ -1,7 +1,7 @@
 export type AppearanceVariant='airplane'|'puff'|'glance'|'tail-flick'|'reluctant';
 export type AppearancePhase='idle'|'reaction'|'exit'|'entry'|'settle';
 export interface AppearancePose{
- active:boolean;phase:AppearancePhase;variant:AppearanceVariant;travel:number;shift:number;lean:number;walk:number;cycle:number;bob:number;
+ active:boolean;phase:AppearancePhase;variant:AppearanceVariant;travel:number;shift:number;lean:number;stand:number;facing:number;walk:number;cycle:number;bob:number;
  ears:number;puff:number;look:number;blink:number;tail:number;hunch:number;hidden:boolean;
 }
 export const APPEARANCE_VARIANTS:readonly AppearanceVariant[];
@@ -15,3 +15,7 @@ export type HandoverPhase='approach'|'contact'|'depart'|'settle'|'idle';
 export interface HandoverFrame{phase:HandoverPhase;outgoing:AppearancePose;incoming:AppearancePose;bothVisible:boolean;duration:number;}
 export function handoverTiming(variant:AppearanceVariant):{approach:number;contact:number;depart:number;settle:number};
 export function sampleHandover(variant:AppearanceVariant,elapsed:number):HandoverFrame;
+
+export const APPEARANCE_NAMES:Readonly<Record<AppearanceVariant,string>>;
+export function appearanceGroundFoot(p:Readonly<AppearancePose>,index:number,position:number,stride?:number):{x:number;lift:number;planted:boolean};
+export function appearanceGroundPosition(p:Readonly<AppearancePose>,left:number,right:number):number;

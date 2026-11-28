@@ -43,6 +43,8 @@ export class RendererHost {
   private appearanceModeReady=false;
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private readonly appearanceBag=new AppearanceShuffleBag();
+  private appearancePlayed=0;
+  private reservedAppearanceVariant:AppearanceVariant|null=null;
   private appearanceEpoch=0;
   private appearanceTask:Promise<void>|null=null;
   private appearanceFrame=0;
@@ -280,7 +282,7 @@ export class RendererHost {
     this.current.setAppearanceHandover(frame);
     const d=this.canvas.dataset;d.appearancePhase=frame.phase;d.appearanceBoth=String(frame.bothVisible);
     d.appearanceActors=String(Number(!frame.outgoing.hidden)+Number(!frame.incoming.hidden));
-    d.appearanceIncomingTravel=String(frame.incoming.travel);d.appearanceIncomingShift=String(frame.incoming.shift);
+    d.appearanceIncomingTravel=String(frame.incoming.travel);d.appearanceIncomingShift=String(frame.incoming.shift);d.appearanceOutgoingStand=String(frame.outgoing.stand);d.appearanceIncomingStand=String(frame.incoming.stand);
   }
   private playHandover(epoch:number,variant:AppearanceVariant,incoming:CatSkinConfig):Promise<void>{
     // One incoming actor, one desk, one timeline. Neither skin is swapped while both are visible.
@@ -294,8 +296,11 @@ export class RendererHost {
       const tick=(now:number)=>{
         if(epoch!==this.appearanceEpoch){end();return;}
         elapsed=Math.min(duration,elapsed+Math.min(80,Math.max(0,now-last)));last=now;
-        this.publishHandover(sampleHandover(variant,elapsed));
-        if(elapsed>=duration){end();return;}
+        const frame=sampleHandover(variant,elapsed);
+        this.publishHandover(frame);
+        // A scroll/visibility cancellation before contact must not consume an unseen reaction.
+        if(frame.phase==='contact')this.reservedAppearanceVariant=null;
+        if(elapsed>=duration){this.reservedAppearanceVariant=null;this.appearancePlayed++;this.canvas.dataset.appearancePlayed=String(this.appearancePlayed);end();return;}
         this.appearanceFrame=requestAnimationFrame(tick);
       };
       this.appearanceFrame=requestAnimationFrame(tick);
@@ -316,7 +321,7 @@ export class RendererHost {
           }
           const incoming=this.appearanceTarget;
           if(this.canAnimateAppearance()){
-            const variant=this.appearanceBag.next();
+            const variant=this.reservedAppearanceVariant??this.appearanceBag.next();this.reservedAppearanceVariant=variant;
             this.prepareAppearance();
             await this.playHandover(epoch,variant,incoming);
             if(epoch!==this.appearanceEpoch)return;

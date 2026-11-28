@@ -1,4 +1,4 @@
-import {APPEARANCE_REST,appearanceFoot,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
+import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
 import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf,PAW_COAT_BLEND} from './catCoatPatterns';
@@ -243,6 +243,7 @@ export class TapPetEngine {
   }
 
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
+  private appearanceGroundX=0;
   private appearancePartner:TapPetEngine|null=null;
   private appearanceActor=false;
   public beginAppearanceHandover(skin:CatSkinConfig):void{
@@ -760,10 +761,18 @@ export class TapPetEngine {
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
-    return {
-      x: this.catCenterX + leanX,
-      y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
-    };
+    const p=this.appearancePose,w=p.stand;
+    const seatedX=this.catCenterX+leanX,seatedY=this.catTopY+t*this.catHeight+hunchY+leanDropY;
+    if(w<=0)return {x:seatedX,y:seatedY};
+    // Same contour slices, now distributed along a quadruped spine. Preserve the
+    // head's vertical local spacing so ears/eyes do not rotate with the torso.
+    const u=Math.max(0,Math.min(1,(t-.38)/.62));
+    const headX=this.catCenterX+p.facing*53;
+    const standingX=headX-112*p.facing*u;
+    const standingY=t<=.38?this.catBaseY-108+(t-.24)*this.catHeight*.94:
+      this.catBaseY-78+13*u-7*Math.sin(Math.PI*u);
+    return {x:seatedX+(standingX+leanX*.60-seatedX)*w,y:seatedY+(standingY+hunchY*.52-p.bob*4-seatedY)*w};
+
   }
 
   // 伏睡的整體輪廓包含頭頰與軀幹，不把已降低的頭再與另一個頸部輪廓混合。
@@ -840,7 +849,9 @@ export class TapPetEngine {
       const tuft=(slice.t>.4&&slice.t<.97)?(Math.round(slice.t*20)%2?1:.55):0;
       const hw = slice.hw * (slice.t > 0.45 ? bellySwell : 1) + this.socialPose.puff*furWeight*(9+tuft*8);
       for (const side of [-1, 1] as const) {
-        let pt: Vec2 = { x: sp.x + purrShift + side * hw, y: sp.y };
+        const turn=this.appearancePose.stand*this.appearancePose.facing*Math.PI*.48*Math.max(0,Math.min(1,(slice.t-.38)/.22));
+        const width=hw*(1-.39*this.appearancePose.stand*Math.max(0,Math.min(1,(slice.t-.38)/.22)));
+        let pt: Vec2 = { x: sp.x + purrShift + side * width*Math.cos(turn), y: sp.y+side*width*Math.sin(turn) };
         if (slice.t <= 0.38) {
           const tiltW = slice.t <= 0.30 ? 1 : (0.42 - slice.t) / 0.12;
           const ang = this.headTilt * tiltW;
@@ -1435,7 +1446,7 @@ export class TapPetEngine {
       Math.max(this.lifePose.sleep,this.lifePose.drowsy*.2),
     );
     this.huntIntensity = behavior.hunting;
-    this.sleepiness=behavior.sleepiness;this.sleepPose=this.lifePose.sleep;
+    this.sleepiness=behavior.sleepiness;this.sleepPose=this.lifePose.sleep*(1-this.appearancePose.stand);
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.cursorRelX<.5?-1:1);
     const idleBlocked=this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1;
@@ -1986,6 +1997,37 @@ export class TapPetEngine {
 
   /** Draw an actual character layer to the shared canvas. The second actor has its own
    * skin, limbs, controllers and pose; neither actor renders a second desk. */
+  /** Walking limb roots follow the deformed torso. Paw targets stay on the floor
+   * during stance and use the shared distance-based swing trajectory. */
+  private drawWalkingLegs(ctx:CanvasRenderingContext2D,breath:number,far:boolean):void{
+    const p=this.appearancePose,w=p.stand,d=p.facing,skin=this.customSkin,rag=this.catBreed==='ragdoll';
+    const arm=skin?.armColor??(rag?'#f9f6ef':'#141314'),paw=skin?.pawColor??(rag?'#fcfaf4':'#141314');
+    const edge=skin?.pawOutlineColor??skin?.outlineColor??(rag?'#5d5148':null);
+    for(const index of (far?[0,2]:[1,3])){
+      const front=index<2,side=index%2===0?-1:1;
+      const root=this.spinePoint(front?.53:.83,breath);
+      const step=appearanceGroundFoot(p,index,this.appearanceGroundX);
+      const sitX=this.catCenterX+side*(front?24:50),walkX=this.catCenterX+d*(front?45:-52)+side*9;
+      const footX=sitX+(walkX-sitX)*w+step.x*this.kbWidth*w;
+      const seatedFloor=this.catBaseY+(front?19:1),walkFloor=this.catBaseY+4+(far?-5:3);
+      const floor=seatedFloor+(walkFloor-seatedFloor)*w;
+      const footY=floor-step.lift*19*w;
+      const rx=root.x+side*8*(1-w),ry=root.y+(front?11:9);
+      const elbowX=rx+(footX-rx)*.52+(front?-d:d)*9*w;
+      const elbowY=ry+(footY-ry)*.55;
+      const width=front?12.5:15.5,tip=front?10:11;
+      ctx.save();
+      const grad=ctx.createLinearGradient(rx,ry,footX,footY+7);
+      grad.addColorStop(0,arm);grad.addColorStop(.52,arm);grad.addColorStop(.90,paw);grad.addColorStop(1,paw);
+      ctx.beginPath();ctx.moveTo(rx-width,ry);
+      ctx.quadraticCurveTo(elbowX-width,elbowY,footX-tip,footY-5);
+      ctx.bezierCurveTo(footX-tip-2,footY+8,footX+tip+1,footY+10,footX+tip,footY-3);
+      ctx.quadraticCurveTo(elbowX+width*.75,elbowY,rx+width,ry);
+      ctx.closePath();ctx.fillStyle=grad;ctx.fill();
+      if(edge){ctx.strokeStyle=edge;ctx.lineWidth=1.6;ctx.lineJoin='round';ctx.stroke();}
+      ctx.restore();
+    }
+  }
   private paintAppearanceLayer(ctx:CanvasRenderingContext2D,frame:ReturnType<typeof sharedRenderFrame>,cw:number,layer:'tail'|'body'|'front'):void{
     const p=this.appearancePose;
     if(p.hidden)return;
@@ -1994,19 +2036,22 @@ export class TapPetEngine {
     ctx.save();
     try{
       if(p.active||p.shift!==0){
-        const distance=p.travel>=0?(cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48:this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48;
-        ctx.translate(p.travel*distance+p.shift*this.kbWidth,-p.bob*4);
+        const left=(this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48)/this.kbWidth,right=((cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48)/this.kbWidth;
+        this.appearanceGroundX=appearanceGroundPosition(p,left,right);
+        ctx.translate(this.appearanceGroundX*this.kbWidth,0);
       }
       if(layer==='tail'){this.drawTail(ctx);return;}
       if(layer==='body'){
-        this.drawRestingHindPaws(ctx,breath);this.drawCatBody(ctx,breath,purrShift);this.drawHeadphones(ctx,breath,purrShift);
-        this.drawPaw(ctx,this.leftPaw,breath,'resting');this.drawPaw(ctx,this.rightPaw,breath,'resting');return;
+        const standing=p.stand>.025;
+        if(standing){this.drawWalkingLegs(ctx,breath,true);this.drawWalkingLegs(ctx,breath,false);}else this.drawRestingHindPaws(ctx,breath);
+        this.drawCatBody(ctx,breath,purrShift);this.drawHeadphones(ctx,breath,purrShift);
+        if(!standing){this.drawPaw(ctx,this.leftPaw,breath,'resting');this.drawPaw(ctx,this.rightPaw,breath,'resting');}return;
       }
       if(this.tailPressWeight>0.001&&!this.privacyMode&&!p.active){
         ctx.save();this.clipHindOutsideBody(ctx,breath);this.drawTail(ctx,true);ctx.restore();
       }
       if(!p.active)this.drawHindFoot(ctx,breath);
-      this.drawPaw(ctx,this.leftPaw,breath,'active');this.drawPaw(ctx,this.rightPaw,breath,'active');
+      if(p.stand<=.025){this.drawPaw(ctx,this.leftPaw,breath,'active');this.drawPaw(ctx,this.rightPaw,breath,'active');}
       if(!p.active&&!this.appearanceActor){this.drawSleepMarks(ctx);this.drawLifeFx(ctx);this.drawMotionExtras(ctx);this.drawPetSparkles(ctx);}
     }finally{ctx.restore();}
   }
@@ -2083,12 +2128,19 @@ export class TapPetEngine {
     const mix=(a:number,b:number)=>a+(b-a)*w;
     // 保留原根部與單一尾巴，只有睡眠曲線外擴：中段實際繞過臀部，
     // 尾尖沿身體下緣收回，不再整條藏在身體後方或疊加第二條尾巴。
-    return {
+    const seated={
       startX:mix(x-13,this.catCenterX+48),startY:mix(y,this.catBaseY-38),
       cp1X:mix(x+34,this.catCenterX+134),cp1Y:mix(y+4+drift*.25-lift*12*thump,this.catBaseY-44),
       cp2X:mix(x+38+lash*9*thump,this.catCenterX+122),cp2Y:mix(y-34+drift*.45+(32-lift*46)*thump,this.catBaseY+7),
       endX:mix(x+70+drift*.35+lash*12*thump-34*retract-12*puff-63*near+this.appearancePose.tail*14,this.catCenterX+37),endY:mix((y-35+drift-24*puff+15*retract-20*near)*(1-thump)+(this.catBaseY-4-lift*54)*thump,this.catBaseY+10),
     };
+    const p=this.appearancePose;if(p.stand<=0)return seated;
+    const back=this.awakeSpinePoint(.89,0),d=p.facing;
+    const walking={startX:back.x-d*23,startY:back.y-7,cp1X:back.x-d*61,cp1Y:back.y-10,cp2X:back.x-d*82,cp2Y:back.y-57-drift,endX:back.x-d*107+p.tail*18,endY:back.y-65+p.tail*12};
+    return {startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
+      cp1X:seated.cp1X+(walking.cp1X-seated.cp1X)*p.stand,cp1Y:seated.cp1Y+(walking.cp1Y-seated.cp1Y)*p.stand,
+      cp2X:seated.cp2X+(walking.cp2X-seated.cp2X)*p.stand,cp2Y:seated.cp2Y+(walking.cp2Y-seated.cp2Y)*p.stand,
+      endX:seated.endX+(walking.endX-seated.endX)*p.stand,endY:seated.endY+(walking.endY-seated.endY)*p.stand};
   }
 
   private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
