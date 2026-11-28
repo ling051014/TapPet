@@ -766,11 +766,11 @@ export class TapPetEngine {
     if(w<=0)return {x:seatedX,y:seatedY};
     // Same contour slices, now distributed along a quadruped spine. Preserve the
     // head's vertical local spacing so ears/eyes do not rotate with the torso.
-    const u=Math.max(0,Math.min(1,(t-.38)/.62));
+    const standingSpineT=Math.max(0,Math.min(1,(t-.38)/.62));
     const headX=this.catCenterX+p.facing*53;
-    const standingX=headX-112*p.facing*u;
+    const standingX=headX-112*p.facing*standingSpineT;
     const standingY=t<=.38?this.catBaseY-108+(t-.24)*this.catHeight*.94:
-      this.catBaseY-78+13*u-7*Math.sin(Math.PI*u);
+      this.catBaseY-78+13*standingSpineT-7*Math.sin(Math.PI*standingSpineT);
     return {x:seatedX+(standingX+leanX*.60-seatedX)*w,y:seatedY+(standingY+hunchY*.52-p.bob*4-seatedY)*w};
 
   }
