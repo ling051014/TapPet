@@ -109,6 +109,10 @@ function initPlayground(): void {
     engine.setCollar(normalizeCollarColor(collarSelect.value==='custom'?collarPicker.value:collarSelect.value));
   };
   collarSelect?.addEventListener('change',applyCollar);collarPicker?.addEventListener('input',applyCollar);applyCollar();
+  const kinkTailButton=document.getElementById('web-kink-tail');
+  let kinkTail=false;try{kinkTail=localStorage.getItem('tappet-kink-tail')==='true';}catch{}
+  const applyKinkTail=()=>{engine.setKinkTail(kinkTail);kinkTailButton?.classList.toggle('active',kinkTail);kinkTailButton?.setAttribute('aria-pressed',String(kinkTail));};
+  kinkTailButton?.addEventListener('click',()=>{kinkTail=!kinkTail;try{localStorage.setItem('tappet-kink-tail',String(kinkTail));}catch{}applyKinkTail();});applyKinkTail();
   const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors),{website:true});
   updateStatusPill();
 

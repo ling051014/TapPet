@@ -11,3 +11,5 @@ export function blendHandoverOutline2D(seated:SeatedBodyCubics,p:Readonly<Appear
 export function traceHandoverOutline2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverOutline2D):void;
 export function handoverLegShape2D(p:Readonly<AppearancePose>,i:number,step:{x:number;lift:number},drop:number,points:[number,number][]):HandoverLegShape2D;
 export function traceHandoverLegShape2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverLegShape2D):void;
+
+export function fitHandoverEye2D(p:Readonly<AppearancePose>,x:number,y:number,rx:number,ry:number,visibility:number):{x:number;y:number;scale:number};

@@ -1,4 +1,5 @@
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D} from './handoverShape2d.js';
+import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -140,6 +141,8 @@ export class TapPetEngine {
   public keyboardOrientation: KeyboardOrientation = 'cat';
   private renderScale = 1.0;
   private collarColor:CollarColorId='none';
+  private kinkTail=false;
+  public setKinkTail(active:boolean):void{const next=Boolean(active);if(next===this.kinkTail)return;this.kinkTail=next;this.appearancePartner?.setKinkTail(next);this.wakeRender();}
   public setCollar(color:CollarColorId):void{
     const next=normalizeCollarColor(color);if(next===this.collarColor)return;
     this.collarColor=next;this.wakeRender();
@@ -171,9 +174,8 @@ export class TapPetEngine {
     if(Math.hypot(x-nose.x,y-nose.y)<10)return 'nose';
     if(Math.hypot(x-chin.x,y-chin.y)<16)return 'chin';
     if(overCat&&Math.hypot((x-h.x)/65,(y-h.y)/57)<1)return 'head';
-    if(!this.tailHeld.size){const q=this.getTailPose();for(let i=6;i<=12;i++){const t=i/12,v=1-t;
-      const px=v**3*q.startX+3*v*v*t*q.cp1X+3*v*t*t*q.cp2X+t**3*q.endX,py=v**3*q.startY+3*v*v*t*q.cp1Y+3*v*t*t*q.cp2Y+t**3*q.endY;
-      if(Math.hypot(x-px,y-py)<12&&Math.abs(x-this.catCenterX)>60)return 'tail';}}
+    if(!this.tailHeld.size){const segments=tailSegments2D(this.getTailPose(),this.kinkTail?1:0);for(let i=6;i<=16;i++){
+      const q=tailPoint2D(segments,i/16);if(Math.hypot(x-q.x,y-q.y)<12&&Math.abs(x-this.catCenterX)>60)return 'tail';}}
     return overCat?'body':null;
   }
   private lifePose:LifePose;
@@ -255,7 +257,7 @@ export class TapPetEngine {
     partner.appearanceActor=true;
     partner.idleMotion.reset(false);
     partner.setKeyboardConfig(this.keyboardLayout,this.keyboardOrientation);
-    partner.setCatAppearance(skin.id,skin);partner.setCollar(this.collarColor);
+    partner.setCatAppearance(skin.id,skin);partner.setCollar(this.collarColor);partner.setKinkTail(this.kinkTail);
     partner.setHeadphones(this.musicPose.headphones>.5);
     partner.appearancePose={...APPEARANCE_REST,active:true,hidden:true};
     partner.resetAppearanceInput();partner.syncLifePose();
@@ -885,7 +887,7 @@ export class TapPetEngine {
     const yaw = this.appearanceHeadAngle();
     const stand=this.appearancePose.stand;
     // Orthographic projection of a curved face rather than sliding two flat eyes.
-    const surface=47*Math.sqrt(Math.max(.035,1-(x/57)**2-(y/54)**2));
+    const surface=35*Math.sqrt(Math.max(.035,1-(x/57)**2-(y/54)**2));
     z=z+(surface-z)*stand;
     // 睡眠時增加獨立的低頭俯仰，讓眼鼻口與鬍鬚一起朝前爪轉下去。
     // 清醒時投影完全不變；睡姿進度同時控制骨架及俯仰，不做突兀切換。
@@ -2055,17 +2057,16 @@ export class TapPetEngine {
     const skin=this.customSkin,rag=this.catBreed==='ragdoll',g=this.handoverShape();
     const body=skin?.furColor??(rag?'#fbf9f3':'#141314'),arm=skin?.armColor??(rag?'#f9f6ef':'#141314'),paw=skin?.pawColor??(rag?'#fcfaf4':'#141314');
     const edge=skin?.pawOutlineColor??skin?.outlineColor??(rag?'#5d5148':null);
-    const transparent=(color:string)=>{const m=color.match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i);if(!m)return 'rgba(0,0,0,0)';const h=m[1].length===3?m[1].split('').map(x=>x+x).join(''):m[1];return 'rgba('+parseInt(h.slice(0,2),16)+','+parseInt(h.slice(2,4),16)+','+parseInt(h.slice(4,6),16)+',0)';};
     ctx.save();ctx.translate(this.catCenterX,this.catBaseY);ctx.shadowBlur=0;
     for(const leg of g.legs){
       const near=leg.depth>=.5;if(frontLayer!==near)continue;
       const {rx,ry,fx,fy}=leg;
       ctx.save();ctx.beginPath();traceHandoverLegShape2D(ctx,leg);
-      const grad=ctx.createLinearGradient(0,ry,0,fy+10);
+      const grad=ctx.createLinearGradient(rx,ry,fx,fy+10);
       if(near){
-        // The near-leg base already belongs to the torso. Only tint toward its paw,
-        // with a transparent upper edge so coat patches and chest remain continuous.
-        grad.addColorStop(0,transparent(arm));grad.addColorStop(.45,transparent(arm));grad.addColorStop(.94,paw);grad.addColorStop(1,paw);
+        // Complete opaque foreleg/near hindleg, with coat carried from the
+        // root to the wrist and toe. Never leave an unpainted upper half.
+        grad.addColorStop(0,body);grad.addColorStop(.22,arm);grad.addColorStop(.58,arm);grad.addColorStop(.88,paw);grad.addColorStop(1,paw);
         ctx.fillStyle=grad;ctx.fill();
         if(!edge){ctx.strokeStyle='rgba(205,208,214,.30)';ctx.lineWidth=1.05;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(rx+(fx-rx)*.48-6,ry+(fy-ry)*.48);ctx.quadraticCurveTo(fx-8,fy-20,fx-8,fy-3);ctx.stroke();}
       }else{
@@ -2209,15 +2210,23 @@ export class TapPetEngine {
     // 尾尖沿身體下緣收回，不再整條藏在身體後方或疊加第二條尾巴。
     const seated={
       startX:mix(x-13,this.catCenterX+48),startY:mix(y,this.catBaseY-38),
-      cp1X:mix(x+34,this.catCenterX+134),cp1Y:mix(y+4+drift*.25-lift*12*thump,this.catBaseY-44),
-      cp2X:mix(x+38+lash*9*thump,this.catCenterX+122),cp2Y:mix(y-34+drift*.45+(32-lift*46)*thump,this.catBaseY+7),
-      endX:mix(x+70+drift*.35+lash*12*thump-34*retract-12*puff-63*near+this.appearancePose.tail*14,this.catCenterX+37),endY:mix((y-35+drift-24*puff+15*retract-20*near)*(1-thump)+(this.catBaseY-4-lift*54)*thump,this.catBaseY+10),
+      cp1X:mix(x+40,this.catCenterX+134),cp1Y:mix(y+4+drift*.25-lift*12*thump,this.catBaseY-44),
+      cp2X:mix(x+57+lash*17*thump,this.catCenterX+122),cp2Y:mix(y-34+drift*.45+(32-lift*46)*thump,this.catBaseY+7),
+      endX:mix(x+88+drift*.35+lash*23*thump-30*retract-12*puff-63*near+this.appearancePose.tail*14,this.catCenterX+37),endY:mix((y-35+drift-29*puff+15*retract-20*near)*(1-thump)+(this.catBaseY-4-lift*54)*thump,this.catBaseY+10),
     };
+    // A relaxed seated tail is curved outward; joy raises it, alarm lowers it,
+    // sleep retains the original wrap, and angry desk thumps keep priority.
+    const joy=Math.max(this.socialPose.joy,this.squintAmount*.65)*(1-w)*(1-thump)*(1-retract);
+    const alarm=Math.max(this.huntIntensity*.70,retract*.80)*(1-w)*(1-thump);
+    seated.cp2X-=joy*20;seated.cp2Y-=joy*43;seated.endX-=joy*35;seated.endY-=joy*75;
+    seated.cp2Y+=alarm*25;seated.endY+=alarm*30;
     if(p.stand<=0)return seated;
-    const rump=handoverBodyStation2D(p,.90),d=Math.sin(p.facing*Math.PI/2),handoverTailLift=p.tailLift||0;
-    // Same rump contour as the body, with the root inside the silhouette.
+    const rump=handoverBodyStation2D(p,.90),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
-    const walking={startX:bx,startY:by,cp1X:bx-d*34,cp1Y:by-18,cp2X:bx-d*57+p.tail*36,cp2Y:by-72-handoverTailLift*37-drift,endX:bx-d*43+p.tail*69,endY:by-85-handoverTailLift*46+p.tail*14};
+    const controls=emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle);
+    const project=(v:[number,number,number])=>({x:bx+110*(v[0]*co+v[2]*si),y:by+110*(-v[1]+.20*(v[2]*co-v[0]*si))});
+    const q=controls.map(project);
+    const walking={startX:q[0].x,startY:q[0].y,cp1X:q[1].x,cp1Y:q[1].y,cp2X:q[2].x,cp2Y:q[2].y,endX:q[3].x,endY:q[3].y};
     return {startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
       cp1X:seated.cp1X+(walking.cp1X-seated.cp1X)*p.stand,cp1Y:seated.cp1Y+(walking.cp1Y-seated.cp1Y)*p.stand,
       cp2X:seated.cp2X+(walking.cp2X-seated.cp2X)*p.stand,cp2Y:seated.cp2Y+(walking.cp2Y-seated.cp2Y)*p.stand,
@@ -2226,8 +2235,8 @@ export class TapPetEngine {
 
   private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
     if(!activeLayer&&this.tailPressWeight>0.001&&!this.privacyMode)return;
-    const {startX,startY}=this.getTailPose();
-    let {cp1X,cp1Y,cp2X,cp2Y,endX,endY}=this.getTailPose();
+    const {startX,startY,cp1X:initialCP1X,cp1Y:initialCP1Y,cp2X:initialCP2X,cp2Y:initialCP2Y,endX:initialEndX,endY:initialEndY}=this.getTailPose();
+    let cp1X=initialCP1X,cp1Y=initialCP1Y,cp2X=initialCP2X,cp2Y=initialCP2Y,endX=initialEndX,endY=initialEndY;
     if(activeLayer){
       const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
       const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
@@ -2237,6 +2246,8 @@ export class TapPetEngine {
       endX=lerp(endX,tx);endY=lerp(endY,ty);
     }
 
+    const segments=tailSegments2D({startX,startY,cp1X,cp1Y,cp2X,cp2Y,endX,endY},this.kinkTail?1-this.tailPressWeight:0);
+    const tip=tailPoint2D(segments,1);endX=tip.x;endY=tip.y;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -2250,9 +2261,7 @@ export class TapPetEngine {
         ctx.shadowOffsetY = 1.5;
         ctx.strokeStyle = s.outlineColor;
         ctx.lineWidth = tailW + 3.4;
-        ctx.beginPath();
-        ctx.moveTo(startX, startY);
-        ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+        traceTail2D(ctx,segments);
         ctx.stroke();
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
@@ -2266,9 +2275,7 @@ export class TapPetEngine {
       tailGrad.addColorStop(1.0, s.tailTipColor);
       ctx.strokeStyle = tailGrad;
       ctx.lineWidth = tailW;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+      traceTail2D(ctx,segments);
       ctx.stroke();
 
       if (s.tailFluffy) {
@@ -2285,25 +2292,8 @@ export class TapPetEngine {
         ctx.lineWidth = 3.2;
         ctx.shadowBlur = 0;
         for (const t of [0.24, 0.44, 0.64, 0.82]) {
-          const mt = 1 - t;
-          const bx =
-            mt * mt * mt * startX +
-            3 * mt * mt * t * cp1X +
-            3 * mt * t * t * cp2X +
-            t * t * t * endX;
-          const by =
-            mt * mt * mt * startY +
-            3 * mt * mt * t * cp1Y +
-            3 * mt * t * t * cp2Y +
-            t * t * t * endY;
-          const tx =
-            3 * mt * mt * (cp1X - startX) +
-            6 * mt * t * (cp2X - cp1X) +
-            3 * t * t * (endX - cp2X);
-          const ty =
-            3 * mt * mt * (cp1Y - startY) +
-            6 * mt * t * (cp2Y - cp1Y) +
-            3 * t * t * (endY - cp2Y);
+          const point=tailPoint2D(segments,t),before=tailPoint2D(segments,t-.006),after=tailPoint2D(segments,t+.006);
+          const bx=point.x,by=point.y,tx=after.x-before.x,ty=after.y-before.y;
           const tLen = Math.max(1, Math.hypot(tx, ty));
           const nx = (-ty / tLen) * (tailW * 0.42);
           const ny = (tx / tLen) * (tailW * 0.42);
@@ -2325,9 +2315,7 @@ export class TapPetEngine {
       ctx.shadowOffsetY = 1.5;
       ctx.strokeStyle = '#4e4239';
       ctx.lineWidth = 23.5*(1+.75*this.socialPose.puff*(1-this.tailPressWeight));
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+      traceTail2D(ctx,segments);
       ctx.stroke();
 
       ctx.shadowBlur = 0;
@@ -2338,9 +2326,7 @@ export class TapPetEngine {
       tailGrad.addColorStop(1.0, '#584b40');
       ctx.strokeStyle = tailGrad;
       ctx.lineWidth = 20.2*(1+.75*this.socialPose.puff*(1-this.tailPressWeight));
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+      traceTail2D(ctx,segments);
       ctx.stroke();
 
       // 同一條圓端漸層尾巴自然收尾，不再疊加硬質高光線或獨立尾尖色塊。
@@ -2349,9 +2335,7 @@ export class TapPetEngine {
       ctx.shadowBlur = 1.6;
       ctx.strokeStyle = '#141314';
       ctx.lineWidth = 16.0*(1+.75*this.socialPose.puff*(1-this.tailPressWeight));
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+      traceTail2D(ctx,segments);
       ctx.stroke();
     }
 
@@ -2704,7 +2688,7 @@ export class TapPetEngine {
     this.drawCheekWhiskers(ctx, whiskerColor, traceBodyPath, hcx, hcy);
 
     // 6）富有表情的眼睛（黑貓為檸檬黃綠色；布偶貓為明亮藍寶石色）
-    this.drawEyes(ctx, wShift, -1);
+    this.clipHandoverEyes(ctx,traceBodyPath,hcx,hcy,()=>this.drawEyes(ctx,wShift,-1));
 
     ctx.restore(); // 結束頭部繪製
 
@@ -2953,6 +2937,15 @@ export class TapPetEngine {
     }
   }
 
+  private clipHandoverEyes(ctx:CanvasRenderingContext2D,trace:()=>void,headX:number,headY:number,draw:()=>void):void{
+    if(this.appearancePose.stand<=0){draw();return;}
+    ctx.save();
+    try{
+      ctx.rotate(-this.headTilt);ctx.translate(-headX,-headY);
+      trace();ctx.clip();
+      ctx.translate(headX,headY);ctx.rotate(this.headTilt);draw();
+    }finally{ctx.restore();}
+  }
   private drawEyes(ctx: CanvasRenderingContext2D, cx: number, eyeY: number): void {
     const isRagdoll = this.catBreed === 'ragdoll';
     const closedEyeColor = this.getClosedEyeColor();
@@ -2976,8 +2969,9 @@ export class TapPetEngine {
       if(visibility<.015){ctx.restore();continue;}
       ctx.globalAlpha*=visibility;
       const eyePoint = this.projectHeadSurface(ex - cx, eyeY, 13);
-      ctx.translate(cx + eyePoint.x, eyePoint.y);
-      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*Math.max(.16,visibility), 1 - Math.abs(this.headPitch) * 0.07);
+      const fit=fitHandoverEye2D(this.appearancePose,cx*(1-this.appearancePose.stand)+eyePoint.x,eyePoint.y,rx,ry,visibility);
+      ctx.translate(fit.x,fit.y);
+      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
@@ -4365,7 +4359,7 @@ export class TapPetEngine {
     ctx.lineWidth = 1.1;
     this.drawCheekWhiskers(ctx, s.whiskerColor, traceBodyPath, hcx, hcy);
 
-    this.drawCustomEyes(ctx, s, wShift, -1);
+    this.clipHandoverEyes(ctx,traceBodyPath,hcx,hcy,()=>this.drawCustomEyes(ctx,s,wShift,-1));
 
     ctx.restore();
     ctx.restore();
@@ -4415,8 +4409,9 @@ export class TapPetEngine {
       if(visibility<.015){ctx.restore();continue;}
       ctx.globalAlpha*=visibility;
       const eyePoint = this.projectHeadSurface(eyeXs[idx] - cx, eyeY, 13);
-      ctx.translate(cx + eyePoint.x, eyePoint.y);
-      ctx.scale((1 - Math.max(0, side * this.headYaw) * 0.18)*Math.max(.16,visibility), 1 - Math.abs(this.headPitch) * 0.07);
+      const fit=fitHandoverEye2D(this.appearancePose,cx*(1-this.appearancePose.stand)+eyePoint.x,eyePoint.y,rx,ry,visibility);
+      ctx.translate(fit.x,fit.y);
+      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');

@@ -1,3 +1,4 @@
+import {emotionalTailControls,tailCubicPoint} from './tailMotion.js';
 // Shared 2.5D profile landmarks, expressed from the original seat floor.
 const SIDE=[
 // t, dorsal x/y, ventral x/y (right-facing, viewed three quarters from front)
@@ -100,10 +101,7 @@ export function handoverTailRoot3D(p){
  return a.map((v,i)=>(v+b[i])*.5);
 }
 export function handoverTail3D(p,t){
- const u=clamp(t),root=handoverTailRoot3D(p),lift=p.tailLift||0;
- const sway=p.tail*.66+Math.sin(p.cycle*Math.PI*2)*.045*p.walk;
- const curl=Math.sin(u*Math.PI*.64),rise=Math.sin(u*Math.PI*.62);
- return [root[0]+sway*u*u,root[1]+(.56+.38*lift)*rise*smoothTail(u),root[2]-.78*u+.11*u*u*curl];
+ const u=clamp(t),root=handoverTailRoot3D(p),q=tailCubicPoint(emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle),u);
+ return [root[0]+q[0],root[1]+q[1],root[2]+q[2]];
 }
-function smoothTail(u){return Math.min(1,u*4);}
 

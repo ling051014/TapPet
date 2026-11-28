@@ -43,6 +43,7 @@ interface AppSettings {
   performanceMode: RenderPerformance;
   sleepDelaySeconds: number;
   collarColor: CollarColorId;
+  kinkTail:boolean;
   headphones: boolean;
   musicMode: 'off'|'nod'|'sway'|'dance';
   tailKeyMode: TailKeyMode;
@@ -128,7 +129,7 @@ let settings: AppSettings = {
   keyboardColors: normalizeKeyboardColors(),
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
-  collarColor: 'none', headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: [...DEFAULT_TAIL_KEY_IDS], obsEnabled:false, headphoneAuto:false, displayPin:null,
+  collarColor: 'none', kinkTail:false, headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: [...DEFAULT_TAIL_KEY_IDS], obsEnabled:false, headphoneAuto:false, displayPin:null,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -300,7 +301,8 @@ function syncMenuUI(): void {
   const cometToggle=document.getElementById('keyboard-comet') as HTMLInputElement|null;if(cometToggle)cometToggle.checked=Boolean(settings.keyboardComet);
   syncCalendar();syncPowerPolling();
   engine?.setSleepDelay(settings.sleepDelaySeconds ?? 28);
-  engine?.setCollar(settings.collarColor || 'none');
+  engine?.setCollar(settings.collarColor || 'none');engine?.setKinkTail(Boolean(settings.kinkTail));
+  const kinkToggle=document.getElementById('kink-tail') as HTMLInputElement|null;if(kinkToggle)kinkToggle.checked=Boolean(settings.kinkTail);
   engine?.setHeadphones(settings.headphoneAuto ? gameActive : Boolean(settings.headphones));
   engine?.setMusicMode(settings.musicMode??'off');
   engine?.setTailKeyConfig(settings.tailKeyMode || 'off',settings.tailKeyIds || [...DEFAULT_TAIL_KEY_IDS]);
@@ -861,6 +863,7 @@ async function bootstrap(): Promise<void> {
       case 'power-reactions':void applySettingsPatch({powerReactions:(el as HTMLInputElement).checked});break;
       case 'performance-mode': void applySettingsPatch({performanceMode:el.value==='smooth'?'smooth':'auto'});break;
       case 'sleep-delay': void applySettingsPatch({sleepDelaySeconds:Number(el.value)});break;
+      case 'kink-tail':void applySettingsPatch({kinkTail:(el as HTMLInputElement).checked});break;
       case 'collar-color': {
         const picker=document.getElementById('collar-custom-color') as HTMLInputElement|null;
         const value=el.value==='custom'?(picker?.value??'#d9483b'):el.value;

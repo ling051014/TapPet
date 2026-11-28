@@ -158,6 +158,8 @@ pub struct AppSettings {
     #[serde(default = "default_collar_color")]
     pub collar_color: String,
     #[serde(default)]
+    pub kink_tail: bool,
+    #[serde(default)]
     pub headphones: bool,
     #[serde(default = "default_music_mode")]
     pub music_mode: String,
@@ -223,7 +225,7 @@ impl Default for AppSettings {
             keyboard_colors: KeyboardColors::default(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
-            collar_color: default_collar_color(), headphones: false, music_mode: default_music_mode(), tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
+            collar_color: default_collar_color(), kink_tail:false, headphones: false, music_mode: default_music_mode(), tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
         }
     }
 }

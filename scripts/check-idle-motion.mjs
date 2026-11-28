@@ -9,6 +9,14 @@ for(const random of [()=>0,()=>.999999,()=>.37,Math.random]){
  for(let j=0;j<80;j++){const batch=Array.from({length:APPEARANCE_VARIANTS.length},()=>bag.next());assert.equal(new Set(batch).size,APPEARANCE_VARIANTS.length);assert.notEqual(batch[0],last);last=batch.at(-1);}
 }
 for(const v of APPEARANCE_VARIANTS){const t=appearanceTiming(v);assert.equal(sampleAppearance(v,'out',0).travel,0);assert(sampleAppearance(v,'out',t.reaction+t.exit).hidden);assert(sampleAppearance(v,'in',0).hidden);assert.equal(sampleAppearance(v,'in',t.entry+t.settle).active,false);const p=sampleAppearance(v,'in',200);assert(p.travel<0&&p.walk>0);assert(Math.abs(appearanceFoot(p,0).x+appearanceFoot(p,1).x)<1e-10);}
+const tailModule=await import('../src/tailMotion.js');
+for(const lift of [-1,-.5,0,.5,1])for(const lash of [-1,0,1]){
+ const c=tailModule.emotionalTailControls(lift,lash),root=c[0];assert.deepEqual(root,[0,0,0]);
+ let len=0,last=root;for(let i=1;i<=48;i++){const p=tailModule.tailCubicPoint(c,i/48);len+=Math.hypot(...p.map((x,j)=>x-last[j]));last=p;}
+ assert(Math.abs(len-1.43)<.01,'情緒改變不得縮短尾巴');
+}
+const tk={startX:0,startY:0,cp1X:15,cp1Y:0,cp2X:40,cp2Y:-35,endX:50,endY:-60},normalTail=tailModule.tailSegments2D(tk),kinkTail=tailModule.tailSegments2D(tk,1);
+assert.deepEqual(tailModule.tailPoint2D(normalTail,0),tailModule.tailPoint2D(kinkTail,0));assert.notDeepEqual(tailModule.tailPoint2D(normalTail,1),tailModule.tailPoint2D(kinkTail,1));
 // Handover is not serial skin swapping: both distinct actors remain present at contact
 // and the newcomer begins settling while the old pet still departs.
 const signatures=new Set();

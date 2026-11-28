@@ -103,3 +103,19 @@ export function traceHandoverLegShape2D(ctx,g){
  ctx.bezierCurveTo(fx+t+2,fy+6,fx+7,fy+9,fx,fy+9);ctx.bezierCurveTo(fx-8,fy+9,fx-t-2,fy+6,fx-t,fy-3);
  ctx.quadraticCurveTo(ax-t,ay,kx-l,ky);ctx.bezierCurveTo(kx-l,ky-8,rx-u,mix(ry,ky,.28),rx-u,ry);ctx.closePath();
 }
+
+/** Fit a projected eye to the visible head, leaving room for the eyelid
+ * outline and pupil. The painter additionally clips to its actual Bezier path. */
+export function fitHandoverEye2D(p,x,y,rx,ry,visibility){
+ const w=clamp(p.stand);if(w===0)return {x,y,scale:1};
+ const g=handoverOutline2D({...p,stand:1}),pts=g.points;
+ let lo=-47,hi=47;
+ for(const yy of [y-ry*.70,y,y+ry*.70]){
+  const h=yy+g.head.y,hits=[];
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if((a[1]<=h&&b[1]>h)||(b[1]<=h&&a[1]>h))hits.push(a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1])-g.head.x);}
+  hits.sort((a,b)=>a-b);if(hits.length>=2){lo=Math.max(lo,hits[0]+2.5);hi=Math.min(hi,hits.at(-1)-2.5);}
+ }
+ const span=Math.max(1,hi-lo),scale=Math.min(1,span/(2*(rx+2)),.80+.20*(1-Math.abs(Math.sin(handoverHeadYaw2D(p)))));
+ const half=Math.min(span*.49,(rx+2)*scale*Math.max(.16,visibility)),cx=lo<=hi?clamp(x,lo+half,hi-half):(lo+hi)*.5;
+ return {x:mix(x,cx,w),y,scale:mix(1,scale,w)};
+}

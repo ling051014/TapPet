@@ -12,7 +12,7 @@ import type { TailKeyMode } from './tailKeys';
 import type { RenderPerformance } from './motion';
 import type {MusicMode} from './signalMotion';
 
-type Settings={environmentSignals?:boolean;calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+type Settings={environmentSignals?:boolean;calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;kinkTail?:boolean;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
@@ -29,7 +29,7 @@ function apply(){
   host.setPerformanceMode(settings.performanceMode||'auto');
   host.setGameActive(gameActive);host.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));host.setPowerEnabled(Boolean(settings.powerReactions));host.setEnvironmentEnabled(Boolean(settings.environmentSignals&&settings.mcpEnabled));
   host.setSleepDelay(settings.sleepDelaySeconds??28);
-  host.setCollar(settings.collarColor||'none');host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
+  host.setCollar(settings.collarColor||'none');host.setKinkTail(Boolean(settings.kinkTail));host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
   host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
   void host.setRenderMode(settings.renderMode==='3d'?'3d':'2d');
 }

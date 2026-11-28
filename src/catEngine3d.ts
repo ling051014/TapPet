@@ -542,7 +542,7 @@ export class TapPetEngine3D {
     // own meshes, materials, coat uniforms and motion controllers.
     const partner=new TapPetEngine3D(this.canvas,{embedded:this.embedded,pixelRatioLimit:this.pixelRatioLimit,appearanceRenderer:this.renderer,appearanceDesk:this.desk});
     partner.idleMotion.reset(false);
-    partner.setCatSkin(skin);partner.setCollar(this.collarId);partner.setHeadphones(this.headsetOn);
+    partner.setCatSkin(skin);partner.setCollar(this.collarId);partner.setKinkTail(this.kinkTail);partner.setHeadphones(this.headsetOn);
     partner.appearancePose={...APPEARANCE_REST,active:true,hidden:true};
     partner.resetAppearanceInput();partner.syncLifePose();
     this.appearancePartner=partner;
@@ -699,7 +699,7 @@ export class TapPetEngine3D {
   // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
   // Catta 原始尾巴曲線；仍使用真正 3D 尾巴，保留 TW 的尾巴按鍵能力。
   private readonly tailRestPts=[
-    [.3,.36,-.75],[.82,.2,-.64],[1.16,.3,-.5],[1.3,.58,-.42],[1.46,.8,-.37],[1.66,.87,-.35]
+    [.3,.36,-.75],[.84,.2,-.64],[1.25,.3,-.5],[1.48,.58,-.42],[1.72,.8,-.37],[1.94,.92,-.35]
   ].map(([x,y,z])=>new THREE.Vector3(x,y,z).multiplyScalar(CATTA_UNIT));
   private readonly tailSleepPts = [
     new THREE.Vector3(.3,.36,-.75).multiplyScalar(CATTA_UNIT),
@@ -752,6 +752,8 @@ export class TapPetEngine3D {
   private currentPalette: FurPalette3D | null = null;
   private renderStyle: RenderStyle3D = '3d';
   private collarId: CollarColorId = 'none';
+  private kinkTail=false;
+  public setKinkTail(active:boolean):void{const next=Boolean(active);if(next===this.kinkTail)return;this.kinkTail=next;this.appearancePartner?.setKinkTail(next);this.refreshRenderPacing();}
   private embedded = false;
   private pixelRatioLimit=2;
   private renderScale = 1.0;
@@ -2597,6 +2599,9 @@ export class TapPetEngine3D {
         tmpTail.z += this.thumpLash * 0.34 * w ** 1.5;
         pt.lerp(tmpTail, cross);
       }
+      const joy=Math.max(this.socialPose.joy,this.squintAmt*.65)*(1-this.sleepAmt)*(1-cross)*(1-this.socialPose.tailRetract);
+      const guard=Math.max(curious*.70,this.socialPose.tailRetract*.80)*(1-this.sleepAmt)*(1-cross);
+      pt.x-=joy*.28*w*w;pt.y+=joy*.62*w*w-guard*.27*w*w;
       pt.x += this.appearancePose.tail*w*.19;
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
@@ -2606,6 +2611,15 @@ export class TapPetEngine3D {
       pt.copy(attached);
     }
 
+    if(this.kinkTail){
+      const points=this.tailCurve.points,pivot=points[3],dir=points[5].clone().sub(pivot).normalize();
+      // A distal lateral hook (not a second tail or a detached segment).
+      const lateral=new THREE.Vector3(1,0,0).applyQuaternion(this.catRoot.quaternion);
+      lateral.addScaledVector(dir,-lateral.dot(dir));
+      if(lateral.lengthSq()<1e-5)lateral.set(0,0,1).addScaledVector(dir,-dir.z);
+      const axis=dir.clone().cross(lateral.normalize()).normalize(),weight=1-this.tailTap.reach;
+      if(axis.lengthSq()>.01)for(let i=4;i<6;i++)points[i].sub(pivot).applyAxisAngle(axis,(i===4?.40:1.18)*weight).add(pivot);
+    }
     if (this.tailTap.reach > 0.01 && this.tailTap.keyId) {
       const tipWorld = this.desk
         .keyTopWorld(this.tailTap.keyId, this.tailTap.tip)
