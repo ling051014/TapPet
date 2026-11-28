@@ -11,6 +11,13 @@ const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
 const LEFT=mirror(SIDE),sym=pts=>{const m=mirror(pts);return pts.map(([x,y],i)=>[(x+m[i][0])/2,(y+m[i][1])/2]);};
 const SEATED=sym(SEAT),FRONTAL=sym(FRONT);
+// Lengthen the trunk along its longitudinal axis, not the head or legs.
+// Shoulder stays at the original position; the ribcage, waist and rump
+// progressively extend rearward. Front view and the exact seated pose
+// retain the original proportions.
+const TORSO_EXTENSION=38;
+const LENGTH_WEIGHT=[0,0,0,0,0,0,0,.08,.18,.34,.52,.70,.85,.95,1,1,.95,.82,.63,.40,0,0,0,0,0];
+const HIND_OFFSET=TORSO_EXTENSION*.88;
 /** One three-quarter yaw for the existing silhouette and facial features. */
 export function handoverHeadYaw2D(p){
  const body=p.facing*.92,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
@@ -31,7 +38,8 @@ export function handoverOutline2D(p,tilt=0){
   // Extra chest/belly/thigh depth vanishes at the exact seated endpoint.
   const belly=Math.sin(Math.PI*clamp((i-6)/14))**1.25;
   const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
-  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
+  const longitudinal=LENGTH_WEIGHT[d>0?i:i<2?1-i:26-i]??0;
+  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w-d*TORSO_EXTENSION*longitudinal*a*w;
   let y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w+26*belly*w*(.65+.35*a);
   // The lowered head keeps a full jaw and does not get cut by the neck
   // when the back rises. Apply to the muzzle-facing attachment only.
@@ -112,10 +120,10 @@ export function handoverLegShape2D(p,i,step,drop,points){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,d=Math.sin(yaw),a=Math.abs(d),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;
  const width=(front?24:39)+stance*11,long=front?51:-69;
  const groundDepth=long*c-s*width*d,depth=clamp(.5+groundDepth/70);
- let rx=mix(s*(front?24:43),d*(front?31:-64)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-90:-94,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
+ let rx=mix(s*(front?24:43),d*(front?31:-64-HIND_OFFSET)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-90:-94,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
  const hit=[];for(let j=0;j<points.length;j++){const A=points[j],B=points[(j+1)%points.length];if((A[1]<=ry&&B[1]>ry)||(B[1]<=ry&&A[1]>ry))hit.push(A[0]+(B[0]-A[0])*(ry-A[1])/(B[1]-A[1]));}hit.sort((a,b)=>a-b);
  let upper=mix(front?13:15,front?17:24,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
- const fx=mix(s*(front?24:50),d*(long+(front?1:-1)*stance*9)+s*width*c,w)+step.x*306*w,fy=mix(front?drop:1,5+groundDepth*.23,w)-step.lift*25*w;
+ const fx=mix(s*(front?24:50),d*(long+(front?1:-1)*stance*9-(front?0:HIND_OFFSET))+s*width*c,w)+step.x*306*w,fy=mix(front?drop:1,5+groundDepth*.23,w)-step.lift*25*w;
  const turnLift=Math.max(0,Math.sin(p.turnStep*Math.PI*2+i*Math.PI*.5))*p.turnStep*6;
  const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*9:d*20)*w,ky=mix(ry,footY,front?.56:.42),ax=fx-d*(front?1:15)*w,ay=footY-(front?13:19)*w;
  return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?12:14,w),t:mix(front?13.5:14,13,w),depth:mix(front?1:0,depth,w),index:i};

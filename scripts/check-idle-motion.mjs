@@ -120,6 +120,17 @@ for(const facing of [-1,1]){
  const leg=handoverLegShape2D(p,0,{x:0,lift:0},19,outline.points);
  assert(leg.ry>=-95&&leg.t>=13,'短而圓潤的腳掌與腿根');
 }
+// Check actual shoulder/hip distance, not overall bounding-box width
+// (which can increase simply because of the head or tail).
+for(const facing of [-1,1]){
+ const p={...sampleHandover('puff',3000).incoming,facing,look:facing*.72,stand:1,arch:0,puff:0,crouch:0,headDip:0,headReach:0,bob:0,stance:0};
+ const body=handoverOutline2D(p),legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,{x:0,lift:0},19,body.points));
+ const shoulder=(legs[0].rx+legs[1].rx)/2,hip=(legs[2].rx+legs[3].rx)/2;
+ assert(Math.abs(shoulder-hip)>115,'側身肩臀距離不足');
+ const frontFoot=(legs[0].fx+legs[1].fx)/2,hindFoot=(legs[2].fx+legs[3].fx)/2;
+ assert(Math.abs(frontFoot-hindFoot)>150,'後腳須隨延長的臀部移動');
+ assert(body.points[13][1]>=-45,'不可藉由縮薄腹部增加身體長度');
+}
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
