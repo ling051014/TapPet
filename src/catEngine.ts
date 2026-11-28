@@ -2046,7 +2046,8 @@ export class TapPetEngine {
     const crown=local({x:h.x+purrShift-hy*Math.sin(this.headTilt),y:h.y+hy*Math.cos(this.headTilt)});
     const base=this.spinePoint(1,breath,0);
     const seated=seatedBodyCubics(leftPts.map(local),rightPts.map(local),crown,local({x:base.x+purrShift,y:base.y}),this.headTilt);
-    const outline=blendHandoverOutline2D(seated,p,this.headTilt);
+    const face=this.spinePoint(.24,breath);
+    const outline=blendHandoverOutline2D(seated,p,this.headTilt,local({x:face.x+purrShift,y:face.y}));
     const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
     return {outline,legs};
   }
@@ -2105,7 +2106,11 @@ export class TapPetEngine {
       // INSIDE the already painted torso. No straight white cut at the root.
       ctx.save();torso();ctx.rect(-1000,-1000,2000,2000);ctx.clip('evenodd');
       legPath();ctx.fillStyle=coat(false);ctx.fill();ctx.restore();
-      ctx.save();torso();ctx.clip();legPath();ctx.fillStyle=coat(true);ctx.fill();
+      ctx.save();torso();ctx.clip();
+      // Near shoulders/thighs may overlap the lowered head in projection.
+      // Paint the exposed leg normally, but never overpaint facial fur.
+      ctx.beginPath();traceHandoverHead2D(ctx,g.outline);ctx.rect(-1000,-1000,2000,2000);ctx.clip('evenodd');
+      legPath();ctx.fillStyle=coat(true);ctx.fill();
       const line=ctx.createLinearGradient(rx,ry,fx,fy+10);
       line.addColorStop(0,'transparent');line.addColorStop(.23,'transparent');line.addColorStop(.48,legLine);line.addColorStop(1,legLine);
       ctx.strokeStyle=line;ctx.lineWidth=rag?1.55:skin?1.5:1.4;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
@@ -2395,6 +2400,10 @@ export class TapPetEngine {
     const bell={x:(left.x+2*bend.x+right.x)*.25,y:(left.y+2*bend.y+right.y)*.25};
     ctx.save();ctx.shadowBlur=0;ctx.shadowOffsetX=ctx.shadowOffsetY=0;
     traceBodyPath();ctx.clip();
+    if(this.appearancePose.stand>0){
+      // The collar belongs to the neck, never the face in a low head pose.
+      this.traceHandoverHead(ctx,breath,purrShift);ctx.rect(-1000,-1000,2000,2000);ctx.clip('evenodd');
+    }
     ctx.strokeStyle=color;ctx.lineWidth=6.2;ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.quadraticCurveTo(bend.x,bend.y,right.x,right.y);ctx.stroke();
     // 既有 3D 金色鈴鐺的 2.5D 對應；貼在項圈前緣，隨呼吸、低頭及睡姿移動。
@@ -2984,6 +2993,8 @@ export class TapPetEngine {
   /** All features are clipped by the same head path used by the coat. */
   private clipStandingFace(ctx:CanvasRenderingContext2D,headX:number,headY:number,breath:number,purrShift:number):void{
     if(this.appearancePose.stand<=0)return;
+    ctx.save();ctx.rotate(-this.headTilt);ctx.translate(-headX,-headY);
+    this.traceHandoverTorso(ctx,breath,purrShift);ctx.restore();ctx.clip();
     ctx.save();ctx.rotate(-this.headTilt);ctx.translate(-headX,-headY);
     this.traceHandoverHead(ctx,breath,purrShift);ctx.restore();ctx.clip();
   }

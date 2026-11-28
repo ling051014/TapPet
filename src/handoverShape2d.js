@@ -24,10 +24,18 @@ export function handoverOutline2D(p,tilt=0){
  const side=d<0?LEFT:SIDE;
  const points=SEATED.map((q,i)=>{
   const s=side[i],f=FRONTAL[i],hw=i<=5||i>=21?1:i===6||i===20?.5:0;
-  const back=d>0?(i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0):(i>=5&&i<=11?Math.sin((12-i)*Math.PI/8):0);
+  // Only the dorsal torso arches. In particular neither cheek nor
+  // neck attachment may acquire the puff/back displacement.
+  const back=(d>0?(i>=15&&i<=19?Math.sin((i-14)*Math.PI/6):0):(i>=7&&i<=11?Math.sin((12-i)*Math.PI/6):0))*(1-hw);
+  // Restore a plush, compact cat torso rather than a skinny high belly.
+  // Extra chest/belly/thigh depth vanishes at the exact seated endpoint.
+  const belly=Math.sin(Math.PI*clamp((i-6)/14))**1.25;
   const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
   const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
-  const y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w;
+  let y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w+26*belly*w*(.65+.35*a);
+  // The lowered head keeps a full jaw and does not get cut by the neck
+  // when the back rises. Apply to the muzzle-facing attachment only.
+  if(i===(d>0?6:20))y+=Math.max(0,head.y+28*w-y)*a*w;
   const angle=tilt*hw,dx=x-head.x,dy=y-head.y;
   return [head.x+dx*Math.cos(angle)-dy*Math.sin(angle),head.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
  });
@@ -73,14 +81,14 @@ export function seatedBodyCubics(left,right,crown,base,tilt){
  cubic(pair(left[0]),[start[0]-(crown.x-start[0])*.25,start[1]-(cy-start[1])*.25],start);
  return {start,segments};
 }
-export function blendHandoverOutline2D(seated,p,tilt=0){
+export function blendHandoverOutline2D(seated,p,tilt=0,liveHead){
  const w=clamp(p.stand),target=handoverOutline2D({...p,stand:1},tilt);
  const points=target.points;
  const goal=outlineCubics(points);
  if(goal.length!==seated.segments.length)throw Error('坐站輪廓控制點數不一致');
  const start=seated.start.map((v,i)=>mix(v,points[0][i],w));
  const segments=seated.segments.map((a,i)=>a.map((v,k)=>mix(v,goal[i][k],w)));
- return {...target,d:1,profile:Math.abs(p.facing)*w,points:[start,...segments.slice(0,-1).map(s=>s.slice(4))],segments};
+ return {...target,head:liveHead??target.head,d:1,profile:Math.abs(p.facing)*w,points:[start,...segments.slice(0,-1).map(s=>s.slice(4))],segments};
 }
 export function traceHandoverOutline2D(ctx,g){
  const points=g.d<0?[...g.points].reverse():g.points;
@@ -93,22 +101,24 @@ export function traceHandoverHead2D(ctx,g){
  const points=g.points,segments=g.segments??outlineCubics(points),n=points.length;
  ctx.moveTo(...points[20]);
  for(let i=20;i<n+6;i++)ctx.bezierCurveTo(...segments[i%n]);
- // Gentle neck closure inside the painted torso, not a second head outline.
+ // A straight neck shortcut cut off the lower face when crouching.
+ // Follow the live head anchor below the mouth. The painter intersects
+ // this mask with the actual torso, so it cannot paint outside the cat.
  const right=points[6],left=points[20];
- ctx.quadraticCurveTo((right[0]+left[0])*.5,(right[1]+left[1])*.5+6,...left);
+ ctx.quadraticCurveTo(g.head.x,Math.max(right[1],left[1],g.head.y+53),...left);
  ctx.closePath();
 }
 export function handoverLegShape2D(p,i,step,drop,points){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,d=Math.sin(yaw),a=Math.abs(d),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;
  const width=(front?24:39)+stance*11,long=front?51:-69;
  const groundDepth=long*c-s*width*d,depth=clamp(.5+groundDepth/70);
- let rx=mix(s*(front?24:43),d*(front?31:-64)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-104:-110,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
+ let rx=mix(s*(front?24:43),d*(front?31:-64)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-90:-94,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
  const hit=[];for(let j=0;j<points.length;j++){const A=points[j],B=points[(j+1)%points.length];if((A[1]<=ry&&B[1]>ry)||(B[1]<=ry&&A[1]>ry))hit.push(A[0]+(B[0]-A[0])*(ry-A[1])/(B[1]-A[1]));}hit.sort((a,b)=>a-b);
- let upper=mix(front?13:15,front?15:22,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
+ let upper=mix(front?13:15,front?17:24,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
  const fx=mix(s*(front?24:50),d*(long+(front?1:-1)*stance*9)+s*width*c,w)+step.x*306*w,fy=mix(front?drop:1,5+groundDepth*.23,w)-step.lift*25*w;
  const turnLift=Math.max(0,Math.sin(p.turnStep*Math.PI*2+i*Math.PI*.5))*p.turnStep*6;
- const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*9:d*20)*w,ky=mix(ry,footY,front?.56:.42),ax=fx-d*(front?1:15)*w,ay=footY-(front?15:24)*w;
- return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?10.5:12.5,w),t:mix(front?13.5:14,11.5,w),depth:mix(front?1:0,depth,w),index:i};
+ const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*9:d*20)*w,ky=mix(ry,footY,front?.56:.42),ax=fx-d*(front?1:15)*w,ay=footY-(front?13:19)*w;
+ return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?12:14,w),t:mix(front?13.5:14,13,w),depth:mix(front?1:0,depth,w),index:i};
 }
 export function traceHandoverLegShape2D(ctx,g){
  const {rx,ry,fx,fy,kx,ky,ax,ay,u,l,t}=g;

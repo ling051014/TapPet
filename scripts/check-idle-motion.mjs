@@ -101,6 +101,25 @@ for(const variant of APPEARANCE_VARIANTS){
    assert(handoverInside(g.points,leg.rx-leg.u,leg.ry)&&handoverInside(g.points,leg.rx+leg.u,leg.ry),'腿根必須在身體內');}
  }}
 }
+// The dorsal arch is not a facial deformation. Sample the entire real
+// puff envelope and assert the same crown/cheeks/jaw for identical head pose.
+const puffTiming=handoverTiming('puff');
+for(let ms=0;ms<=puffTiming.contact;ms+=10){
+ const frame=sampleHandover('puff',puffTiming.approach+ms);
+ for(const p of [frame.outgoing,frame.incoming]){
+  const actual=handoverOutline2D(p),flat=handoverOutline2D({...p,arch:0,puff:0});
+  for(const i of [0,1,2,3,4,5,6,20,21,22,23,24]){
+   assert.deepEqual(actual.points[i],flat.points[i],'拱背不得擠壓臉頰或下顎');
+  }
+ }
+}
+for(const facing of [-1,1]){
+ const p={...sampleHandover('puff',3000).incoming,facing,look:facing*.72,stand:1,arch:0,puff:0,crouch:0,headDip:0,headReach:0,bob:0};
+ const outline=handoverOutline2D(p);
+ assert(outline.points[13][1]>=-45,'站姿必須保留飽滿腹部');
+ const leg=handoverLegShape2D(p,0,{x:0,lift:0},19,outline.points);
+ assert(leg.ry>=-95&&leg.t>=13,'短而圓潤的腳掌與腿根');
+}
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
