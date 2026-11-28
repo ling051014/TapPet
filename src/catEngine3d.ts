@@ -1486,20 +1486,19 @@ export class TapPetEngine3D {
       return;
     }
     if(updateGeometry){
-      // Use the seated deformed geometry for the first endpoint, not an unrelated mesh.
-      this.refreshBodyHitMesh();
-      const seated=this.bodyHitMesh.geometry.attributes.position.array as Float32Array;
+      // Upload standing target; GPU blends with the exact normal idle geometry.
       const pos=this.bodyGeo.attributes.position,arr=pos.array as Float32Array;
       const grid=(44+1)*(56+1);
       for(let i=0;i<pos.count;i++){
         const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;
         const target=handoverTorso3D(p,t,a);
         if(i>=grid){const a=handoverTorso3D(p,1,0),b=handoverTorso3D(p,1,Math.PI);target[0]=0;target[1]=(a[1]+b[1])*.5;target[2]=(a[2]+b[2])*.5;}
-        const j=i*3;arr[j]=mix(seated[j],target[0],w);arr[j+1]=mix(seated[j+1],target[1],w);arr[j+2]=mix(seated[j+2],target[2],w);
+        const j=i*3;arr[j]=target[0];arr[j+1]=target[1];arr[j+2]=target[2];
       }
       pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();
-      this.furSystem.uniforms.uHandoverCpu.value=1;this.handoverCpuTorso=true;
+      this.handoverCpuTorso=true;
     }
+    this.furSystem.uniforms.uHandoverCpu.value=w;
     const head=handoverHead3D(p);
     this.headMount.position.lerp(this.tmpV3.set(...head),w);
     if(this.collarGroup.visible){
@@ -1511,6 +1510,7 @@ export class TapPetEngine3D {
     const target=new THREE.Vector3(...handoverJoint3D(this.appearancePose,index)).applyMatrix4(this.catRoot.matrixWorld);
     return rest.lerp(target,this.appearancePose.stand);
   }
+  public renderAppearanceTerminal():void{this.update(0,true);this.renderAppearanceFrame();}
   private renderAppearanceFrame():void{
     const partner=this.appearancePartner,actors=partner?[this,partner]:[this];
     if(!partner&&!this.appearancePose.active){this.renderer.render(this.scene,this.camera);return;}
@@ -2533,7 +2533,8 @@ export class TapPetEngine3D {
       this.headsetGroup.visible = false;
     }
 
-    const gazeX = this.sGazeX.step(this.appearancePose.active?this.appearancePose.look:targetGazeX, dt);
+    const ap=this.appearancePose,aw=Math.min(1,Math.max(ap.stand,Math.abs(ap.look),ap.walk)*4),gazeMix=aw*aw*(3-2*aw);
+    const gazeX = this.sGazeX.step(mix(targetGazeX,ap.look,gazeMix), dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
 
     // 6) Compact ears: perk when curious, fold flat sideways into airplane ears when cross

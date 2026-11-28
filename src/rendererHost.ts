@@ -277,7 +277,7 @@ export class RendererHost {
   private restoreAppearanceInputs():void{
     if(this._privacy||!this.running)return;
     const held=this.heldInputs.snapshot();
-    this.current.restoreHeldInputs(held.keys,held.buttons);
+    if(held.keys.length||held.buttons.length)this.current.restoreHeldInputs(held.keys,held.buttons);
   }
   private clearAppearancePair():void{
     this.original.endAppearanceHandover();this.three?.endAppearanceHandover();
@@ -294,7 +294,7 @@ export class RendererHost {
   private playHandover(epoch:number,variant:AppearanceVariant,incoming:CatSkinConfig,random:boolean):Promise<void>{
     // One incoming actor, one desk, one timeline. Neither skin is swapped while both are visible.
     this.current.beginAppearanceHandover(incoming);
-    this.canvas.dataset.appearanceIncomingSkin=incoming.id;this.canvas.dataset.appearancePromoted='false';
+    this.canvas.dataset.appearanceIncomingSkin=incoming.id;this.canvas.dataset.appearancePromoted='false';this.canvas.dataset.appearanceTerminalRendered='false';
     const initial=sampleHandover(variant,0),duration=initial.duration;
     return new Promise((resolve,reject)=>{
       let elapsed=0,last=performance.now(),promoted=false;
@@ -320,6 +320,8 @@ export class RendererHost {
             d.appearanceIncomingTravel=String(frame.incoming.travel);d.appearanceIncomingShift=String(frame.incoming.shift);
           }else this.publishHandover(frame);
           if(elapsed>=duration){
+            this.current.renderAppearanceTerminal();
+            this.canvas.dataset.appearanceTerminalRendered='true';
             if(random)this.reservedAppearanceVariant=null;
             this.completedAppearanceVariants.add(variant);this.appearancePlayed++;
             const d=this.canvas.dataset;d.appearancePlayed=String(this.appearancePlayed);

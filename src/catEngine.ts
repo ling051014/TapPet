@@ -247,6 +247,8 @@ export class TapPetEngine {
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private appearanceGroundX=0;
   private appearancePartner:TapPetEngine|null=null;
+  private appearanceBlendLayers:[HTMLCanvasElement,HTMLCanvasElement]|null=null;
+  public renderAppearanceTerminal():void{this.render();}
   private appearanceActor=false;
   public beginAppearanceHandover(skin:CatSkinConfig):void{
     this.endAppearanceHandover();
@@ -1514,11 +1516,14 @@ export class TapPetEngine {
       pureTypingGlance * (this.typingSway * 3.8 + this.lastKeyBias * 2.2);
     const targetEyeY = dy * 5.2 * (1 - pureTypingGlance * 0.45) + pureTypingGlance * 5.8;
     const eyeLerp = 1 - Math.exp(-20 * dt);
-    const gestureGaze=this.appearancePose.active?this.appearancePose.look*7:targetEyeX+(this.idlePose.gazeX*7-targetEyeX)*this.idlePose.gazeWeight;
+    const ap=this.appearancePose,aw=Math.min(1,Math.max(ap.stand,Math.abs(ap.look),ap.walk)*4),gazeMix=aw*aw*(3-2*aw);
+    const normalGaze=targetEyeX+(this.idlePose.gazeX*7-targetEyeX)*this.idlePose.gazeWeight;
+    const gestureGaze=normalGaze+(ap.look*7-normalGaze)*gazeMix;
     this.eyeLookX += (gestureGaze - this.eyeLookX) * eyeLerp;
     this.eyeLookY += (targetEyeY+(this.idlePose.gazeY*5-targetEyeY)*this.idlePose.gazeWeight - this.eyeLookY) * eyeLerp;
 
-    const targetFaceTurn = this.appearancePose.active?this.appearancePose.look*12:dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5 + this.headYaw * 5.5;
+    const normalFaceTurn=dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5 + this.headYaw * 5.5;
+    const targetFaceTurn=normalFaceTurn+(ap.look*12-normalFaceTurn)*gazeMix;
     this.faceTurnX += (targetFaceTurn*(1-.72*this.appearancePose.stand) - this.faceTurnX) * (1 - Math.exp(-11 * dt));
 
     for (const anim of this.keyAnims.values()) {
@@ -2070,14 +2075,41 @@ export class TapPetEngine {
     }
     ctx.restore();
   }
+  /** Exact normal seated painter is the endpoint of the geometric morph.
+   * Blend aligned actor layers only, never the desk or the animation clock. */
   private paintAppearanceLayer(ctx:CanvasRenderingContext2D,frame:ReturnType<typeof sharedRenderFrame>,cw:number,layer:'tail'|'body'|'front'):void{
+    const p=this.appearancePose,w=Math.max(0,Math.min(1,p.stand/.24));
+    if(p.hidden||layer==='tail'||w<=0||w>=1){this.paintAppearanceLayerRaw(ctx,frame,cw,layer);return;}
+    const amount=w*w*(3-2*w);
+    const pair=this.appearanceBlendLayers??(this.appearanceBlendLayers=[document.createElement('canvas'),document.createElement('canvas')]);
+    const matrix=ctx.getTransform(),width=ctx.canvas.width,height=ctx.canvas.height;
+    const prepare=(c:HTMLCanvasElement)=>{
+      if(c.width!==width||c.height!==height){c.width=width;c.height=height;}
+      const target=c.getContext('2d')!;
+      target.setTransform(1,0,0,1,0,0);target.globalAlpha=1;target.globalCompositeOperation='source-over';target.clearRect(0,0,width,height);
+      target.setTransform(matrix);return target;
+    };
+    const standing=prepare(pair[0]),seated=prepare(pair[1]);
+    this.paintAppearanceLayerRaw(standing,frame,cw,layer);
+    try{
+      this.appearancePose={...p,stand:0,facing:0,walk:0,turnStep:0,headDip:0,headReach:0,arch:0};
+      this.paintAppearanceLayerRaw(seated,frame,cw,layer);
+    }finally{this.appearancePose=p;}
+    // Premultiplied RGBA weighted sum avoids a transparent overlapping torso.
+    seated.setTransform(1,0,0,1,0,0);
+    seated.globalCompositeOperation='destination-in';seated.globalAlpha=1-amount;seated.fillStyle='#fff';seated.fillRect(0,0,width,height);
+    seated.globalCompositeOperation='lighter';seated.globalAlpha=amount;seated.drawImage(pair[0],0,0);
+    seated.globalCompositeOperation='source-over';seated.globalAlpha=1;
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(pair[1],0,0);ctx.restore();
+  }
+  private paintAppearanceLayerRaw(ctx:CanvasRenderingContext2D,frame:ReturnType<typeof sharedRenderFrame>,cw:number,layer:'tail'|'body'|'front'):void{
     const p=this.appearancePose;
     if(p.hidden)return;
     const breath=this.lifePose.breath;
     const purrShift=this.squintAmount>.4?Math.sin(this.elapsed*22)*.45*this.squintAmount:0;
     ctx.save();
     try{
-      if(p.active||p.shift!==0){
+      if(p.active||p.shift!==0||p.travel!==0){
         const left=(this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48)/306,right=((cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48)/306;
         this.appearanceGroundX=appearanceGroundPosition(p,left,right);
         ctx.translate(this.appearanceGroundX*306,0);

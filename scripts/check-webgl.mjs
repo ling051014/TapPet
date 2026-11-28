@@ -301,6 +301,29 @@ try {
     original.promoteAppearanceIncoming(next,take.incoming);
  if(original.appearancePartner||original.spatialSkin.id!==next.id||original.appearancePose!==take.incoming)throw Error('2.5D 接班角色未成為 live renderer');
  original.setAppearancePose(rest);
+     // Freeze the live actor: actual image must equal ordinary idle rendering.
+     const terminal2D=()=>{original.renderAppearanceTerminal();return canvas.toDataURL('image/png');};
+     const terminal3D=()=>{live.renderAppearanceTerminal();return live.renderer.domElement.toDataURL('image/png');};
+     const {APPEARANCE_REST}=await import('/src/appearanceMotion.js');
+     const pixelDiff=(a,b)=>{let sum=0;for(let i=0;i<a.length;i++)sum+=Math.abs(a[i]-b[i]);return sum/(a.length*255);};
+     for(const skin of BUILTIN_WEB_CATS){
+       original.setCatAppearance(skin.id,skin);live.setCatSkin(skin);
+       for(const variant of ['airplane','puff','glance','tail-flick','reluctant']){
+         const tm=handoverTiming(variant),total=tm.approach+tm.contact+tm.depart+tm.settle;
+         const end=sampleHandover(variant,total).incoming,near=sampleHandover(variant,total-.01).incoming;
+         original.setAppearancePose(end);const last2=terminal2D();
+         original.setAppearancePose(APPEARANCE_REST);if(terminal2D()!==last2)throw Error('2.5D 交接末幀與普通待機像素不同 '+skin.id+' '+variant);
+         const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+         original.setAppearancePose(near);terminal2D();
+         if(pixelDiff(pixels,ctx.getImageData(0,0,canvas.width,canvas.height).data)>.002)throw Error('2.5D 末端突變 '+skin.id+' '+variant);
+         live.setAppearancePose(end);const last3=terminal3D();
+         live.setAppearancePose(APPEARANCE_REST);live.renderAppearanceFrame();
+         if(live.renderer.domElement.toDataURL('image/png')!==last3)throw Error('3D 交接末幀與普通待機像素不同 '+skin.id+' '+variant);
+         if(live.furSystem.uniforms.uHandoverCpu.value!==0)throw Error('3D 末幀未使用普通待機著色');
+         live.setAppearancePose(near);terminal3D();
+         if(!(live.furSystem.uniforms.uHandoverCpu.value>=0&&live.furSystem.uniforms.uHandoverCpu.value<.00001))throw Error('3D 著色權重未連續歸零');
+       }
+     }
     host.stop();
     return {shots,count:BUILTIN_WEB_CATS.length};
   });

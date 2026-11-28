@@ -78,7 +78,7 @@ export function sampleHandover(variant,elapsed){
   const turn=smooth(u/.76),lower=smooth((u-.12)/.88);
   p.facing=1-turn;p.stand=1-lower;
   p.turnStep=Math.sin(Math.PI*turn)*.65;
-  p.headDip=.11*Math.sin(Math.PI*u);p.blink=.34*Math.sin(Math.PI*u);
+  p.headDip=.11*Math.sin(Math.PI*u)**2; // Natural blink clock only; no terminal gesture.
  };
  const walk=(p,u)=>{p.walk=smooth(u/.11)*(1-smooth((u-.89)/.11));p.cycle=u*4;p.bob=Math.abs(Math.sin(u*Math.PI*8))*p.walk;};
  const oldSeat=.36,nextSeat=-.43,waitSeat=-.61;

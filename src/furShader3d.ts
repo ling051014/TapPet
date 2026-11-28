@@ -434,6 +434,7 @@ export class FurShaderSystem {
       varying float vAlong;
       varying vec2 vCoatUV;
       #ifdef CAT_TORSO
+      attribute vec3 restNormal;
       float twSmooth(float a,float b,float x){
         float t=clamp((x-a)/(b-a),0.0,1.0);return t*t*(3.0-2.0*t);
       }
@@ -473,16 +474,16 @@ export class FurShaderSystem {
         vAlong = along;
         vec3 drawPos=position,drawNormal=normal;
         #ifdef CAT_TORSO
-          if(uHandoverCpu<.5){
-          drawPos=twDeformTorso(position);
-          // 用變形後兩個切向量求法線；不需要 CPU 每幀重新上傳法線。
-          vec3 n=length(normal)>.001?normalize(normal):vec3(0.0,1.0,0.0);
+          float handoverWeight=clamp(uHandoverCpu,0.0,1.0);
+          vec3 seatedPos=twDeformTorso(rest);
+          vec3 n=length(restNormal)>.001?normalize(restNormal):vec3(0.0,1.0,0.0);
           vec3 ref=abs(n.y)<.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0);
           vec3 tangent=normalize(cross(ref,n)),bitangent=cross(n,tangent);
-          vec3 a=twDeformTorso(position+tangent*.001)-drawPos;
-          vec3 b=twDeformTorso(position+bitangent*.001)-drawPos;
-          drawNormal=normalize(cross(a,b));
-          }
+          vec3 a=twDeformTorso(rest+tangent*.001)-seatedPos;
+          vec3 b=twDeformTorso(rest+bitangent*.001)-seatedPos;
+          vec3 seatedNormal=normalize(cross(a,b));
+          drawPos=mix(seatedPos,position,handoverWeight);
+          drawNormal=normalize(mix(seatedNormal,normal,handoverWeight));
         #endif
         vNormal=normalize(normalMatrix*drawNormal);
         vec4 mv = modelViewMatrix * vec4(drawPos, 1.0);

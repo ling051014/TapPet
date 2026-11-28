@@ -336,7 +336,7 @@ function initPlayground(): void {
       if(phase){const label='換班 · '+name+' · '+phase;demoCaption.textContent=label;demoCaption.hidden=!captionToggle.checked;demoStatus.textContent=label;}
     }else if(observedHandover){
       observedHandover=false;
-      if(autoDemoRunning&&activeScene&&markIndex>=0)showDemoCaption(markIndex);
+      if(autoDemoRunning){demoCaption.textContent='待機';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='待機';viewport.dataset.demoState='待機';viewport.dataset.demoStateId='idle';}
       else if(!autoDemoRunning){demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='換班完成 · '+(BUILTIN_WEB_CATS.find(s=>s.id===canvas.dataset.appearanceSkin)?.name??'');}
     }
   };
@@ -344,10 +344,12 @@ function initPlayground(): void {
   function requestAppearance(action:()=>void){
     // A simulated privacy scene must not silently bypass a requested handover.
     // Actual privacy still wins; do not expose keys or force motion.
-    if(demoPrivacy&&!manualPrivacyPinned&&!pwdInputFocused){
-      pendingSeek=elapsed;finishDemoScene();
-    }
     if(manualPrivacyPinned||pwdInputFocused){action();return;}
+    // The previous scene belongs to the outgoing cat. Release it BEFORE entry.
+    if(autoDemoRunning&&activeScene&&!engine.appearanceChanging){
+      pendingSeek=null;finishDemoScene(demoPrivacy);demoIndex=(demoIndex+1)%demoScenes.length;
+      demoInterruptedByAppearance=true;
+    }
     pendingAppearance=action;
     if(!isStageVisible())ensurePreviewVisible();
     syncStage();
@@ -513,7 +515,7 @@ function initPlayground(): void {
     if(engine.appearanceChanging){demoInterruptedByAppearance=true;lastTick=performance.now();hideDemoCursor();scheduleDemo();return;}
     if(demoInterruptedByAppearance){
       demoInterruptedByAppearance=false;
-      if(activeScene){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;}
+      if(activeScene){activeScene=null;movement=null;demoButtons.clear();demoTailVk=null;demoIndex=(demoIndex+1)%demoScenes.length;}
       // Keep the newly seated live cat; do not rewind/replay the interrupted scene.
       scheduleDemo(700);return;
     }

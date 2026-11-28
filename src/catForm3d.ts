@@ -63,6 +63,7 @@ export function makeCatTorso():THREE.BufferGeometry{
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);geo.computeVertexNormals();
   geo.setAttribute('rest',geo.attributes.position.clone());
+  geo.setAttribute('restNormal',geo.attributes.normal.clone());
   geo.computeBoundingSphere();return geo;
 }
 export function makeCatHead():THREE.SphereGeometry{
