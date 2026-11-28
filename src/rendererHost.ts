@@ -1,4 +1,4 @@
-import {APPEARANCE_REST,AppearanceShuffleBag,appearanceTiming,sampleAppearance,type AppearancePose,type AppearanceVariant} from './appearanceMotion.js';
+import {APPEARANCE_REST,AppearanceShuffleBag,sampleHandover,type HandoverFrame,type AppearancePose,type AppearanceVariant} from './appearanceMotion.js';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {clampRenderScale} from './renderFrame';
 import { TapPetEngine, type KeyboardOrientation } from './catEngine';
@@ -72,7 +72,7 @@ export class RendererHost {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
     this.pixelRatioLimit=options?.pixelRatioLimit;
     this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
-    canvas.dataset.renderMode = '2d';canvas.dataset.appearancePhase='idle';canvas.dataset.appearanceSkin=this.skin.id;canvas.dataset.appearanceChanging='false';
+    canvas.dataset.renderMode = '2d';canvas.dataset.appearancePhase='idle';canvas.dataset.appearanceSkin=this.skin.id;canvas.dataset.appearanceChanging='false';canvas.dataset.appearanceBoth='false';canvas.dataset.appearanceActors='1';
     this.reducedAppearance.addEventListener('change',()=>{if(this.reducedAppearance.matches&&this.appearanceChanging)this.finishAppearanceNow();});
     window.addEventListener('resize', () => this.resize());
   }
@@ -270,24 +270,39 @@ export class RendererHost {
     const held=this.heldInputs.snapshot();
     this.current.restoreHeldInputs(held.keys,held.buttons);
   }
-  private playAppearance(epoch:number,variant:AppearanceVariant,direction:'out'|'in'):Promise<void>{
-    const timing=appearanceTiming(variant),duration=direction==='out'?timing.reaction+timing.exit:timing.entry+timing.settle;
+  private clearAppearancePair():void{
+    this.original.endAppearanceHandover();this.three?.endAppearanceHandover();
+    this.canvas.dataset.appearanceBoth='false';this.canvas.dataset.appearanceActors='1';
+    delete this.canvas.dataset.appearanceIncomingSkin;delete this.canvas.dataset.appearanceIncomingTravel;delete this.canvas.dataset.appearanceIncomingShift;
+  }
+  private publishHandover(frame:HandoverFrame):void{
+    this.publishAppearance(frame.outgoing);
+    this.current.setAppearanceHandover(frame);
+    const d=this.canvas.dataset;d.appearancePhase=frame.phase;d.appearanceBoth=String(frame.bothVisible);
+    d.appearanceActors=String(Number(!frame.outgoing.hidden)+Number(!frame.incoming.hidden));
+    d.appearanceIncomingTravel=String(frame.incoming.travel);d.appearanceIncomingShift=String(frame.incoming.shift);
+  }
+  private playHandover(epoch:number,variant:AppearanceVariant,incoming:CatSkinConfig):Promise<void>{
+    // One incoming actor, one desk, one timeline. Neither skin is swapped while both are visible.
+    this.current.beginAppearanceHandover(incoming);
+    this.canvas.dataset.appearanceIncomingSkin=incoming.id;
+    const initial=sampleHandover(variant,0),duration=initial.duration;
     return new Promise(resolve=>{
       let elapsed=0,last=performance.now();
       const end=()=>{if(this.appearanceWake===end)this.appearanceWake=null;this.appearanceFrame=0;resolve();};
-      this.appearanceWake=end;
-      this.publishAppearance(sampleAppearance(variant,direction,0));
+      this.appearanceWake=end;this.publishHandover(initial);
       const tick=(now:number)=>{
         if(epoch!==this.appearanceEpoch){end();return;}
         elapsed=Math.min(duration,elapsed+Math.min(80,Math.max(0,now-last)));last=now;
-        this.publishAppearance(sampleAppearance(variant,direction,elapsed));
+        this.publishHandover(sampleHandover(variant,elapsed));
         if(elapsed>=duration){end();return;}
         this.appearanceFrame=requestAnimationFrame(tick);
       };
       this.appearanceFrame=requestAnimationFrame(tick);
     });
   }
-  /** A single latest-target queue; rapid clicks coalesce before the offscreen swap. */
+  /** Coalesce rapid requests. Once a newcomer is visible, its appearance remains fixed
+   * until seated; any later choice becomes the next handover rather than recolouring it. */
   private queueAppearance():Promise<void>{
     if(this.appearanceTask)return this.appearanceTask;
     const epoch=++this.appearanceEpoch;
@@ -299,36 +314,29 @@ export class RendererHost {
             if(JSON.stringify(this.skin)!==JSON.stringify(this.appearanceTarget))this.applyAppearanceSkin(this.appearanceTarget);
             break;
           }
-          const animate=this.canAnimateAppearance(),variant=animate?this.appearanceBag.next():null;
-          if(variant){
+          const incoming=this.appearanceTarget;
+          if(this.canAnimateAppearance()){
+            const variant=this.appearanceBag.next();
             this.prepareAppearance();
-            await this.playAppearance(epoch,variant,'out');
+            await this.playHandover(epoch,variant,incoming);
             if(epoch!==this.appearanceEpoch)return;
-            // Both renderers are hidden at the precise appearance/model swap boundary.
-            this.publishAppearance(sampleAppearance(variant,'in',0));
           }
-          do{
-            this.applyAppearanceSkin(this.appearanceTarget);
-            const requested=this.appearanceMode;
-            if(requested!==this.active||this.desired!==requested){
-              const actual=await this.switchRenderModeNow(requested);
-              if(epoch!==this.appearanceEpoch)return;
-              if(this.appearanceMode===requested&&actual!==requested)this.appearanceMode=actual;
-            }
-          }while(epoch===this.appearanceEpoch&&(this.skin.id!==this.appearanceTarget.id||this.active!==this.appearanceMode));
-          if(epoch!==this.appearanceEpoch)return;
-          if(JSON.stringify(this.skin)!==JSON.stringify(this.appearanceTarget))this.applyAppearanceSkin(this.appearanceTarget);
-          if(variant){
-            await this.playAppearance(epoch,variant,'in');
+          // Incoming is at the seat. Promote it atomically, then remove temporary geometry.
+          this.applyAppearanceSkin(incoming);this.clearAppearancePair();this.publishAppearance(APPEARANCE_REST);
+          this.lifeMotion.activity('move');this.current.resetAppearanceInput();
+          const requested=this.appearanceMode;
+          if(requested!==this.active||this.desired!==requested){
+            const actual=await this.switchRenderModeNow(requested);
             if(epoch!==this.appearanceEpoch)return;
+            if(this.appearanceMode===requested&&actual!==requested)this.appearanceMode=actual;
           }
         }
       }catch(error){
-        console.warn('外觀轉場無法完成，回復正常姿態',error);
+        console.warn('外觀交接無法完成，回復正常姿態',error);
         if(epoch===this.appearanceEpoch){this.applyAppearanceSkin(this.appearanceTarget);this.appearanceMode=this.active;}
       }finally{
         if(epoch===this.appearanceEpoch){
-          this.appearanceTask=null;this.publishAppearance(APPEARANCE_REST);
+          this.clearAppearancePair();this.appearanceTask=null;this.publishAppearance(APPEARANCE_REST);
           this.canvas.dataset.appearanceChanging='false';this.restoreAppearanceInputs();
         }
       }
@@ -340,7 +348,7 @@ export class RendererHost {
     ++this.appearanceEpoch;
     if(this.appearanceFrame)cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame=0;const wake=this.appearanceWake;this.appearanceWake=null;wake?.();
-    this.appearanceTask=null;this.publishAppearance(APPEARANCE_REST);
+    this.clearAppearancePair();this.appearanceTask=null;this.publishAppearance(APPEARANCE_REST);
     this.canvas.dataset.appearanceChanging='false';this.applyAppearanceSkin(this.appearanceTarget);
     const requested=this.appearanceMode;
     if(requested!==this.active||this.desired!==requested)void this.switchRenderModeNow(requested).then(actual=>{if(!this.appearanceChanging&&this.appearanceMode===requested&&actual!==requested)this.appearanceMode=actual;});

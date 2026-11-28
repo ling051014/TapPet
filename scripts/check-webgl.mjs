@@ -270,6 +270,26 @@ try {
     if(!live.desk.boardGroup.position.equals(before)||!live.camera.position.equals(cameraBefore)||live.appearanceGroup.position.length()>1e-6)throw Error('轉場不得移動鍵盤或相機，渲染後必須還原座標');
     live.setAppearancePose(sampleAppearance('puff','in',220));live.update(1/60);live.renderAppearanceFrame();
     live.setAppearancePose(sampleAppearance('puff','in',1000));live.update(1/60);
+    // Same actual Catta models, separate materials/pose controllers, one WebGL renderer.
+    const {sampleHandover,handoverTiming}=await import('/src/previewExport.ts');
+    const old=BUILTIN_WEB_CATS[0],next=BUILTIN_WEB_CATS[1];
+    live.setCatSkin(old);live.beginAppearanceHandover(next);
+    const partner=live.appearancePartner,timing=handoverTiming('puff');
+    if(!partner||partner===live||partner.currentSkin.id===live.currentSkin.id||partner.furSystem===live.furSystem||partner.renderer!==live.renderer||partner.desk!==live.desk)throw Error('雙角色必須獨立毛色及姿態、共用單一 WebGL/鍵盤');
+    live.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
+    for(let i=0;i<20;i++){live.update(1/60);partner.update(1/60);}
+    live.renderAppearanceFrame();shots['3d-handover-contact']=live.renderer.domElement.toDataURL('image/png');
+    if(live.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.parent!==partner.scene)throw Error('換班後暫時群組座標未復原');
+    live.endAppearanceHandover();live.setAppearancePose(sampleAppearance('puff','in',1000));
+    if(live.appearancePartner)throw Error('換班暫存角色未清理');
+    // Test real Canvas characters as well, not just their state markers.
+    original.setCatAppearance(old.id,old);original.beginAppearanceHandover(next);
+    const other=original.appearancePartner;
+    if(!other||other.spatialSkin.id===original.spatialSkin.id)throw Error('2.5D 第二角色外觀錯誤');
+    original.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
+    for(let i=0;i<20;i++){original.update(1/60,performance.now());other.update(1/60,performance.now());}
+    original.render();shots['2d-handover-contact']=canvas.toDataURL('image/png');
+    original.endAppearanceHandover();original.setAppearancePose(sampleAppearance('puff','in',1000));
     host.stop();
     return {shots,count:BUILTIN_WEB_CATS.length};
   });

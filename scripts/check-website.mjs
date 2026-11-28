@@ -51,7 +51,7 @@ try {
     const pet=page.locator('#tappet-canvas');
     await page.locator('#trial-controls').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
-    await page.evaluate(()=>{const c=document.getElementById('tappet-canvas');window.__appearanceTrace=[];window.__appearanceObserver=new MutationObserver(()=>{const d=c.dataset;window.__appearanceTrace.push({phase:d.appearancePhase,skin:d.appearanceSkin,travel:Number(d.appearanceTravel),variant:d.appearanceVariant});});window.__appearanceObserver.observe(c,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-skin','data-appearance-travel']});});
+    await page.evaluate(()=>{const c=document.getElementById('tappet-canvas');window.__appearanceTrace=[];window.__appearanceObserver=new MutationObserver(()=>{const d=c.dataset;window.__appearanceTrace.push({phase:d.appearancePhase,skin:d.appearanceSkin,incomingSkin:d.appearanceIncomingSkin,both:d.appearanceBoth==='true',actors:Number(d.appearanceActors),travel:Number(d.appearanceTravel),incomingTravel:Number(d.appearanceIncomingTravel),incomingShift:Number(d.appearanceIncomingShift),variant:d.appearanceVariant});});window.__appearanceObserver.observe(c,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-skin','data-appearance-travel','data-appearance-both','data-appearance-incoming-shift']});});
     const variants=[];
     for(let i=0;i<6;i++){
       const chosen=page.locator('#skin-pills .skin-btn').nth(i%2?0:1),target=await chosen.getAttribute('data-skin-id');
@@ -62,7 +62,10 @@ try {
     }
     assert.equal(new Set(variants.slice(0,5)).size,5,'洗牌池不可在完整一輪前重複');assert.notEqual(variants[4],variants[5]);
     const trace=await page.evaluate(()=>{window.__appearanceObserver.disconnect();return window.__appearanceTrace;});
-    assert(trace.some(x=>x.phase==='exit'&&x.travel>.1));assert(trace.some(x=>x.phase==='entry'&&x.travel<-.1));
+    assert(trace.some(x=>x.phase==='approach'&&x.incomingTravel<-.1&&x.travel===0));
+    assert(trace.some(x=>x.phase==='contact'&&x.both&&x.actors===2&&x.skin!==x.incomingSkin),'兩個不同品種必須同框交接');
+    assert(trace.some(x=>x.phase==='depart'&&x.both&&x.travel>.1&&x.incomingShift>-.37),'舊貓仍在離場時新貓必須開始入座');
+    assert(trace.some(x=>x.phase==='settle'&&x.actors===1),'舊貓完全退場後僅留新貓');
     assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換貓不得關閉自動展示');
     await page.locator('#skin-pills .skin-btn').last().click();
     await page.locator('[data-web-render-mode="3d"]').click();await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('3d');

@@ -1,4 +1,4 @@
-import {APPEARANCE_REST,appearanceFoot,type AppearancePose} from './appearanceMotion.js';
+import {APPEARANCE_REST,appearanceFoot,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
 import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
 import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
@@ -529,6 +529,28 @@ export class TapPetEngine3D {
   private readonly furSystem = new FurShaderSystem();
 
   private readonly appearanceGroup=new THREE.Group();
+  private readonly appearanceActor:boolean;
+  private appearancePartner:TapPetEngine3D|null=null;
+  public beginAppearanceHandover(skin:CatSkinConfig):void{
+    this.endAppearanceHandover();
+    // Reuse the active WebGL renderer AND desk. The temporary actor owns only its
+    // own meshes, materials, coat uniforms and motion controllers.
+    const partner=new TapPetEngine3D(this.canvas,{embedded:this.embedded,pixelRatioLimit:this.pixelRatioLimit,appearanceRenderer:this.renderer,appearanceDesk:this.desk});
+    partner.idleMotion.reset(false);
+    partner.setCatSkin(skin);partner.setCollar(this.collarId);partner.setHeadphones(this.headsetOn);
+    partner.appearancePose={...APPEARANCE_REST,active:true,hidden:true};
+    partner.resetAppearanceInput();partner.syncLifePose();
+    this.appearancePartner=partner;
+  }
+  public setAppearanceHandover(frame:HandoverFrame):void{
+    if(!this.appearancePartner)throw Error('換場尚未建立第二角色');
+    this.appearancePartner.appearancePose=frame.incoming;
+    this.setAppearancePose(frame.outgoing);
+  }
+  public endAppearanceHandover():void{
+    const partner=this.appearancePartner;this.appearancePartner=null;partner?.dispose();
+  }
+
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private readonly appearanceProjection=new THREE.Vector3();
   private readonly appearanceWorld=new THREE.Vector3();
@@ -834,27 +856,26 @@ export class TapPetEngine3D {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpRotV = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController;appearanceRenderer?:THREE.WebGLRenderer;appearanceDesk?:KeyboardAndMouse3D }) {
     this.canvas = canvas;
+    this.appearanceActor=Boolean(options?.appearanceRenderer&&options?.appearanceDesk);
     this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
     this.keyReaction=options?.keyReaction??new KeyReactionController();this.musicMotion=options?.musicMotion??new MusicMotionController();this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();
     this.socialMotion=options?.socialMotion??new SocialMotionController();
     this.embedded = Boolean(options?.embedded);
     this.pixelRatioLimit=options?.pixelRatioLimit??2;
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = options?.appearanceRenderer??new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: true,
       premultipliedAlpha: true,
       powerPreference: 'low-power',
     });
-    this.renderer.setPixelRatio(Math.min(2,this.pixelRatioLimit,window.devicePixelRatio||1));
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    if(!this.appearanceActor){this.renderer.setPixelRatio(Math.min(2,this.pixelRatioLimit,window.devicePixelRatio||1));this.renderer.setClearColor(0x000000,0);this.renderer.outputColorSpace=THREE.SRGBColorSpace;}
 
     this.camera = new THREE.PerspectiveCamera(22, 1.35, 0.1, 100);
-    this.desk = new KeyboardAndMouse3D(this.scene);
+    this.desk = options?.appearanceDesk??new KeyboardAndMouse3D(this.scene);
     this.pawMat = this.furSystem.createMaterial('PAW');
 
     // 1) Original KuroCat Continuous One-Piece Mochi-Pear Silhouette (exact BODY_SLICES proportions!)
@@ -1374,6 +1395,7 @@ export class TapPetEngine3D {
   // ---- Public API ----
 
   public resize(): void {
+    if(this.appearanceActor)return;
     const {w,h}=renderViewport(this.canvas,this.embedded);
     const dpr=Math.min(2,this.pixelRatioLimit,window.devicePixelRatio||1);
     const ratioChanged=this.renderer.getPixelRatio()!==dpr;
@@ -1384,15 +1406,28 @@ export class TapPetEngine3D {
     this.updateCameraFrame(this.sOrbitAz.x*Math.PI/180,this.sOrbitEl.x*Math.PI/180);
   }
 
-  private renderAppearanceFrame():void{
-    const p=this.appearancePose,g=this.appearanceGroup;
-    if(!p.active){this.renderer.render(this.scene,this.camera);return;}
-    // Screen-space travel is independent of keyboard projection, zoom, or orbit.
-    const anchor=this.appearanceWorld.copy(this.homePos);anchor.y+=.70;
+  private placeAppearanceActor(actor:TapPetEngine3D):void{
+    const p=actor.appearancePose,g=actor.appearanceGroup;
+    g.visible=!p.hidden;
+    if(!p.active&&p.shift===0){g.position.set(0,0,0);return;}
+    const anchor=this.appearanceWorld.copy(actor.homePos);anchor.y+=.70;
     const q=this.appearanceProjection.copy(anchor).project(this.camera);
-    q.x+=p.travel*(2.5+Math.abs(q.x));q.unproject(this.camera);
-    g.position.copy(q.sub(anchor));g.position.y+=p.bob*.045;g.visible=!p.hidden;
-    try{this.renderer.render(this.scene,this.camera);}finally{g.position.set(0,0,0);g.visible=true;g.updateMatrixWorld(true);}
+    const frame=sharedRenderFrame(this.desk.getLayoutId(),this.viewW,this.viewH,this.embedded,this.renderScale);
+    q.x+=p.travel*(2.5+Math.abs(q.x))+p.shift*2*frame.keyboardWidth/Math.max(1,this.viewW);
+    q.unproject(this.camera);g.position.copy(q.sub(anchor));g.position.y+=p.bob*.045;
+  }
+  private renderAppearanceFrame():void{
+    const partner=this.appearancePartner,actors=partner?[this,partner]:[this];
+    if(!partner&&!this.appearancePose.active){this.renderer.render(this.scene,this.camera);return;}
+    try{
+      if(partner)this.scene.add(partner.appearanceGroup);
+      for(const actor of actors)this.placeAppearanceActor(actor);
+      // One depth buffer and one desk: the two actors occlude each other naturally.
+      this.renderer.render(this.scene,this.camera);
+    }finally{
+      for(const actor of actors){const g=actor.appearanceGroup;g.position.set(0,0,0);g.visible=true;g.updateMatrixWorld(true);}
+      if(partner)partner.scene.add(partner.appearanceGroup);
+    }
   }
   /** 官網時間軸重播不建立第二個渲染迴圈；最後一步才更新幾何與畫布。 */
   setDemoReplayClock(_now:number|null):void{}
@@ -1417,7 +1452,7 @@ export class TapPetEngine3D {
       const dt = Math.min(0.15, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
       this.lastFrameMs = nowMs;
       const count = Math.max(1, Math.ceil(dt / 0.025));
-      for (let i = 0; i < count; i++) this.update(dt / count,i===count-1);
+      for (let i = 0; i < count; i++){this.update(dt/count,i===count-1);this.appearancePartner?.update(dt/count,i===count-1);}
       this.renderAppearanceFrame();
 
       // Smart 25fps idle throttle when calm > 3s so desktop 3D stays icy cool (~1-2% CPU/GPU)
@@ -1469,7 +1504,7 @@ export class TapPetEngine3D {
   private disposed=false;
   public dispose():void{
     if(this.disposed)return;this.disposed=true;
-    this.stop();
+    this.stop();this.endAppearanceHandover();
     const geometries=new Set<THREE.BufferGeometry>();
     const materials=new Set<THREE.Material>();
     this.scene.traverse(obj=>{
@@ -1477,14 +1512,13 @@ export class TapPetEngine3D {
       if(mesh.geometry)geometries.add(mesh.geometry);
       if(mesh.material){for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])materials.add(mat);}
     });
-    for(const geo of geometries)geo.dispose();
+    for(const geo of geometries)if(!this.appearanceActor||geo!==CAP_GEO)geo.dispose();
     for(const mat of materials)mat.dispose();
     // Shared texture caches may still be used by another preview renderer. Losing only
     // this context releases its GPU allocations without invalidating those other renderers.
     this.spatialView?.dispose();this.spatialView=null;
-    this.desk.dispose();this.furSystem.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    this.furSystem.dispose();
+    if(!this.appearanceActor){this.desk.dispose();this.renderer.dispose();this.renderer.forceContextLoss();}
     this.scene.clear();
   }
 
@@ -1495,7 +1529,7 @@ export class TapPetEngine3D {
     if (this.renderStyle === '3d') p.shade *= 0.18;
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
-    this.desk.setStyle(this.renderStyle);
+    if(!this.appearanceActor)this.desk.setStyle(this.renderStyle);
 
     this.toeMat.color.set(p.toe);
     this.whiskerMat.color.set(p.whisker);
@@ -2226,7 +2260,7 @@ export class TapPetEngine3D {
     // 1) 共享尺寸與定位，維持原有 360° 環視彈簧。
     const az=this.sOrbitAz.step(this.orbitAzimuthTarget,dt)*Math.PI/180;
     const el=this.sOrbitEl.step(this.orbitElevTarget,dt)*Math.PI/180;
-    this.updateCameraFrame(az,el);
+    if(!this.appearanceActor)this.updateCameraFrame(az,el);
 
     // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
@@ -2283,7 +2317,7 @@ export class TapPetEngine3D {
     // 3) Keyboard & cordless mouse update
     const deskHopY = this.sDeskHop.step(0, dt);
     const tap=pose.virtualTap,virtualId=tap?((tap==='left')===(this.desk.getOrientation()==='cat')?'l':'a'):null;
-    this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyMode?1:this.privacyClose,updateGeometry,this.privacyMode?null:virtualId,this.lifePose.cometPhase,this.lifePose.cometStrength);
+    if(!this.appearanceActor)this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyMode?1:this.privacyClose,updateGeometry,this.privacyMode?null:virtualId,this.lifePose.cometPhase,this.lifePose.cometStrength);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
     const mousing = this.isMousing()&&((this.socialPose.knead<.015&&pose.pawReach<.015&&Math.abs(this.musicPose.paw)<.015)||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);
@@ -2304,7 +2338,7 @@ export class TapPetEngine3D {
       targetShift = 0.08 * this.tailTap.reach;
     }
 
-    targetShift = mix(targetShift+.36*(pose.lean+this.musicPose.lean),-0.10,this.sleepAmt);
+    targetShift = mix(targetShift+.28*this.appearancePose.lean+.36*(pose.lean+this.musicPose.lean),-0.10,this.sleepAmt);
     const awakeHunch = typingActive ? 0.09 + 0.08*this.excite : curious*0.07+(petActive?-0.05:0);
     const targetHunch = mix(awakeHunch + stretch * 0.11+.10*this.socialPose.puff-.09*this.socialPose.nose,0.10,this.sleepAmt);
     const targetSquash =
@@ -2401,7 +2435,7 @@ export class TapPetEngine3D {
       this.headsetGroup.visible = false;
     }
 
-    const gazeX = this.sGazeX.step(targetGazeX, dt);
+    const gazeX = this.sGazeX.step(this.appearancePose.active?this.appearancePose.look:targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
 
     // 6) Compact ears: perk when curious, fold flat sideways into airplane ears when cross
@@ -2426,7 +2460,7 @@ export class TapPetEngine3D {
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
     const close=Math.max(this.appearancePose.blink,sleepClose,this.privacyClose,blinkClose,this.socialPose.blink,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.94,this.socialPose.chin*.96,this.socialPose.nose*.85);
     this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking||pose.groomTongue>.02,yawn,t,this.privacyMode,updateGeometry,Math.max(lickReach,pose.groomTongue),pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush);
-    if(!this.snapshotCapturing)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85,pose.purr)*(1-this.socialPose.alert));
+    if(!this.snapshotCapturing&&!this.appearanceActor)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85,pose.purr)*(1-this.socialPose.alert));
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
     this.thumpLift=this.lifePose.thumpLift;this.thumpLash=this.lifePose.thumpLash;

@@ -1,4 +1,4 @@
-import {APPEARANCE_REST,appearanceFoot,type AppearancePose} from './appearanceMotion.js';
+import {APPEARANCE_REST,appearanceFoot,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
 import {TABBY_FLANKS,TABBY_FOREHEAD,traceCoatPatch,traceCattaLeaf,PAW_COAT_BLEND} from './catCoatPatterns';
@@ -243,6 +243,27 @@ export class TapPetEngine {
   }
 
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
+  private appearancePartner:TapPetEngine|null=null;
+  private appearanceActor=false;
+  public beginAppearanceHandover(skin:CatSkinConfig):void{
+    this.endAppearanceHandover();
+    const partner=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true,pixelRatioLimit:1});
+    partner.appearanceActor=true;
+    partner.idleMotion.reset(false);
+    partner.setKeyboardConfig(this.keyboardLayout,this.keyboardOrientation);
+    partner.setCatAppearance(skin.id,skin);partner.setCollar(this.collarColor);
+    partner.setHeadphones(this.musicPose.headphones>.5);
+    partner.appearancePose={...APPEARANCE_REST,active:true,hidden:true};
+    partner.resetAppearanceInput();partner.syncLifePose();
+    this.appearancePartner=partner;
+  }
+  public setAppearanceHandover(frame:HandoverFrame):void{
+    if(!this.appearancePartner)throw Error('換場尚未建立第二角色');
+    this.appearancePartner.appearancePose=frame.incoming;
+    this.setAppearancePose(frame.outgoing);
+  }
+  public endAppearanceHandover():void{this.appearancePartner?.stop();this.appearancePartner=null;}
+
   public setAppearancePose(p:Readonly<AppearancePose>):void{this.appearancePose=p;this.wakeRender();}
   public resetAppearanceInput():void{
     const now=this.inputNow();this.interaction.resetTimeline(now);this.petStroke.reset();this.cursorOverCat=false;
@@ -544,6 +565,7 @@ export class TapPetEngine {
     // 閒置降頻也要保持物理穩定，且不能讓睡眠時間變慢。
     const count = Math.max(1, Math.ceil(dt / 0.05));
     for (let i = 0; i < count; i++) this.update(dt / count, now - dt * 1000 * (count - i - 1) / count);
+    if(this.appearancePartner){const partner=this.appearancePartner;if(partner.keyboardLayout!==this.keyboardLayout||partner.keyboardOrientation!==this.keyboardOrientation)partner.setKeyboardConfig(this.keyboardLayout,this.keyboardOrientation);for(let i=0;i<count;i++)partner.update(dt/count,now-dt*1000*(count-i-1)/count);}
     this.render();
     const busy = this.appearancePose.active || this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
       this.mouseMiddleDown || this.bubbles.length > 0 ||
@@ -733,7 +755,7 @@ export class TapPetEngine {
     const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
     // 量測所得伸向滑鼠的頭部偏移（-46px），加上打字時軀幹與頭部的左右搖擺（約 ±25px）
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
-    const leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
+    const leanX = (this.appearancePose.lean*30+this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
@@ -1440,7 +1462,7 @@ export class TapPetEngine {
     this.squintAmount += (wantSquint - this.squintAmount) * (1 - Math.exp(-12 * dt));
     const wantPrivacy = this.privacyMode ? 1 : 0;
     this.privacyClose += (wantPrivacy - this.privacyClose) * (1 - Math.exp(-14 * dt));
-    catAudio.setPurrIntensity(this.privacyMode?0:Math.max(this.squintAmount>.25?this.squintAmount:0,this.idlePose.purr));
+    if(!this.appearanceActor)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(this.squintAmount>.25?this.squintAmount:0,this.idlePose.purr));
 
     this.earTwitchLeft = Math.max(0, this.earTwitchLeft - dt * 8);
     this.earTwitchRight = Math.max(0, this.earTwitchRight - dt * 8);
@@ -1466,11 +1488,11 @@ export class TapPetEngine {
       pureTypingGlance * (this.typingSway * 3.8 + this.lastKeyBias * 2.2);
     const targetEyeY = dy * 5.2 * (1 - pureTypingGlance * 0.45) + pureTypingGlance * 5.8;
     const eyeLerp = 1 - Math.exp(-20 * dt);
-    const gestureGaze=targetEyeX+(this.idlePose.gazeX*7-targetEyeX)*this.idlePose.gazeWeight;
+    const gestureGaze=this.appearancePose.active?this.appearancePose.look*7:targetEyeX+(this.idlePose.gazeX*7-targetEyeX)*this.idlePose.gazeWeight;
     this.eyeLookX += (gestureGaze - this.eyeLookX) * eyeLerp;
     this.eyeLookY += (targetEyeY+(this.idlePose.gazeY*5-targetEyeY)*this.idlePose.gazeWeight - this.eyeLookY) * eyeLerp;
 
-    const targetFaceTurn = dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5 + this.headYaw * 5.5;
+    const targetFaceTurn = this.appearancePose.active?this.appearancePose.look*12:dx * 4.0 + this.spineLean * 8.0 + this.typingSway * 8.5 + pureTypingGlance * 1.5 + this.headYaw * 5.5;
     this.faceTurnX += (targetFaceTurn - this.faceTurnX) * (1 - Math.exp(-11 * dt));
 
     for (const anim of this.keyAnims.values()) {
@@ -1962,56 +1984,44 @@ export class TapPetEngine {
     return sharedRenderFrame(this.keyboardLayout,this.canvas.width,this.canvas.height,this.embedded,this.renderScale,this.canvas.width/w);
   }
 
-  private render(): void {
-    const ctx = this.ctx;
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    ctx.clearRect(0, 0, cw, ch);
-
-    ctx.save();
-    const frame=this.getRenderFrame();
-    ctx.translate(frame.offsetX,frame.offsetY);
-    ctx.scale(frame.scale,frame.scale);
-
-    const breath=this.lifePose.breath;
-    const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
-
-    // The pet moves as a single coordinated character; the desk remains in its original projection.
+  /** Draw an actual character layer to the shared canvas. The second actor has its own
+   * skin, limbs, controllers and pose; neither actor renders a second desk. */
+  private paintAppearanceLayer(ctx:CanvasRenderingContext2D,frame:ReturnType<typeof sharedRenderFrame>,cw:number,layer:'tail'|'body'|'front'):void{
     const p=this.appearancePose;
-    const catLayer=(draw:()=>void)=>{
-      if(p.hidden)return;
-      ctx.save();
-      if(p.active){
+    if(p.hidden)return;
+    const breath=this.lifePose.breath;
+    const purrShift=this.squintAmount>.4?Math.sin(this.elapsed*22)*.45*this.squintAmount:0;
+    ctx.save();
+    try{
+      if(p.active||p.shift!==0){
         const distance=p.travel>=0?(cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48:this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48;
-        ctx.translate(p.travel*distance,-p.bob*4);
+        ctx.translate(p.travel*distance+p.shift*this.kbWidth,-p.bob*4);
       }
-      draw();ctx.restore();
-    };
-    catLayer(()=>this.drawTail(ctx));
-    this.drawMiniMouse(ctx);
-    catLayer(()=>{
-      this.drawRestingHindPaws(ctx,breath);
-      this.drawCatBody(ctx,breath,purrShift);
-      this.drawHeadphones(ctx,breath,purrShift);
-      this.drawPaw(ctx,this.leftPaw,breath,'resting');
-      this.drawPaw(ctx,this.rightPaw,breath,'resting');
-    });
-    this.drawCachedKeyboard(ctx);
-    catLayer(()=>{
+      if(layer==='tail'){this.drawTail(ctx);return;}
+      if(layer==='body'){
+        this.drawRestingHindPaws(ctx,breath);this.drawCatBody(ctx,breath,purrShift);this.drawHeadphones(ctx,breath,purrShift);
+        this.drawPaw(ctx,this.leftPaw,breath,'resting');this.drawPaw(ctx,this.rightPaw,breath,'resting');return;
+      }
       if(this.tailPressWeight>0.001&&!this.privacyMode&&!p.active){
         ctx.save();this.clipHindOutsideBody(ctx,breath);this.drawTail(ctx,true);ctx.restore();
       }
       if(!p.active)this.drawHindFoot(ctx,breath);
-      this.drawPaw(ctx,this.leftPaw,breath,'active');
-      this.drawPaw(ctx,this.rightPaw,breath,'active');
-      if(!p.active){this.drawSleepMarks(ctx);this.drawLifeFx(ctx);this.drawMotionExtras(ctx);this.drawPetSparkles(ctx);}
-    });
+      this.drawPaw(ctx,this.leftPaw,breath,'active');this.drawPaw(ctx,this.rightPaw,breath,'active');
+      if(!p.active&&!this.appearanceActor){this.drawSleepMarks(ctx);this.drawLifeFx(ctx);this.drawMotionExtras(ctx);this.drawPetSparkles(ctx);}
+    }finally{ctx.restore();}
+  }
 
-    // 第 5 圖層：彈跳的鍵帽氣泡
-    if (this.showKeyBubbles && !this.privacyMode&&!p.active) {
-      this.drawKeyBubbles(ctx);
-    }
-
+  private render(): void {
+    const ctx=this.ctx,cw=this.canvas.width,ch=this.canvas.height;
+    ctx.clearRect(0,0,cw,ch);ctx.save();
+    const frame=this.getRenderFrame();ctx.translate(frame.offsetX,frame.offsetY);ctx.scale(frame.scale,frame.scale);
+    const actors=this.appearancePartner?[this,this.appearancePartner]:[this];
+    for(const actor of actors)actor.paintAppearanceLayer(ctx,frame,cw,'tail');
+    this.drawMiniMouse(ctx);
+    for(const actor of actors)actor.paintAppearanceLayer(ctx,frame,cw,'body');
+    this.drawCachedKeyboard(ctx);
+    for(const actor of actors)actor.paintAppearanceLayer(ctx,frame,cw,'front');
+    if(this.showKeyBubbles&&!this.privacyMode&&!this.appearancePose.active&&!this.appearancePartner)this.drawKeyBubbles(ctx);
     ctx.restore();
   }
 

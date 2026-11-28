@@ -130,4 +130,4 @@ export {INPUT_PREVIEWS} from '../../src/inputScenarios';
 
 export {SOCIAL_PREVIEWS} from '../../src/socialMotion';
 
-export {sampleAppearance} from '../../src/appearanceMotion.js';
+export {sampleAppearance,sampleHandover,handoverTiming} from '../../src/appearanceMotion.js';

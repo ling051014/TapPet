@@ -3,12 +3,30 @@ import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
 const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';export * from './src/contextMotion.ts';export * from './website/src/demoSequence.ts';export * from './src/eyeClosure.ts';export * from './src/tailKeys.ts';export * from './src/keyboardLayout.ts';export * from './src/appearanceMotion.js';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,handoverTiming,sampleHandover,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 for(const random of [()=>0,()=>.999999,()=>.37,Math.random]){
  const bag=new AppearanceShuffleBag(random);let last=null;
  for(let j=0;j<80;j++){const batch=Array.from({length:APPEARANCE_VARIANTS.length},()=>bag.next());assert.equal(new Set(batch).size,APPEARANCE_VARIANTS.length);assert.notEqual(batch[0],last);last=batch.at(-1);}
 }
 for(const v of APPEARANCE_VARIANTS){const t=appearanceTiming(v);assert.equal(sampleAppearance(v,'out',0).travel,0);assert(sampleAppearance(v,'out',t.reaction+t.exit).hidden);assert(sampleAppearance(v,'in',0).hidden);assert.equal(sampleAppearance(v,'in',t.entry+t.settle).active,false);const p=sampleAppearance(v,'in',200);assert(p.travel<0&&p.walk>0);assert(Math.abs(appearanceFoot(p,0).x+appearanceFoot(p,1).x)<1e-10);}
+// Handover is not serial skin swapping: both distinct actors remain present at contact
+// and the newcomer begins settling while the old pet still departs.
+for(const v of APPEARANCE_VARIANTS){
+ const timing=handoverTiming(v),total=timing.approach+timing.contact+timing.depart+timing.settle;
+ const start=sampleHandover(v,0),contact=sampleHandover(v,timing.approach+timing.contact*.5),depart=sampleHandover(v,timing.approach+timing.contact+timing.depart*.5),end=sampleHandover(v,total);
+ assert(!start.outgoing.hidden&&start.incoming.hidden);
+ assert(contact.bothVisible&&contact.phase==='contact'&&contact.outgoing.look<0&&contact.incoming.look>0);
+ assert(depart.bothVisible&&depart.outgoing.travel>0&&depart.incoming.shift>-.37);
+ assert(end.outgoing.hidden&&!end.incoming.hidden&&!end.incoming.active&&end.incoming.shift===0);
+ for(let ms=0;ms<=total;ms+=5){
+   const frame=sampleHandover(v,ms);
+   if(frame.bothVisible)assert(frame.outgoing.travel+frame.outgoing.shift>frame.incoming.travel+frame.incoming.shift);
+ }
+ for(const boundary of [timing.approach,timing.approach+timing.contact,timing.approach+timing.contact+timing.depart]){
+   const a=sampleHandover(v,boundary-.001),b=sampleHandover(v,boundary);
+   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean'])assert(Math.abs(a[role][field]-b[role][field])<.005);
+ }
+}
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
