@@ -18,14 +18,45 @@ export function handoverOutline2D(p,tilt=0){
  });
  return {points,head,d,profile:a*w};
 }
-export function traceHandoverOutline2D(ctx,g){
- const points=g.d<0?[...g.points].reverse():g.points,n=points.length;ctx.moveTo(...points[0]);
+function outlineCubics(points){
+ const n=points.length,segments=[];
  for(let i=0;i<n;i++){
   const a=points[(i+n-1)%n],b=points[i],c=points[(i+1)%n],d=points[(i+2)%n],len=Math.hypot(c[0]-b[0],c[1]-b[1]);
   const tan=(x,y)=>{const dx=(y[0]-x[0])*.16,dy=(y[1]-x[1])*.16,k=Math.min(1,len*.48/Math.max(.001,Math.hypot(dx,dy)));return [dx*k,dy*k];};
-  const u=tan(a,c),v=tan(b,d);ctx.bezierCurveTo(b[0]+u[0],b[1]+u[1],c[0]-v[0],c[1]-v[1],...c);
+  const u=tan(a,c),v=tan(b,d);segments.push([b[0]+u[0],b[1]+u[1],c[0]-v[0],c[1]-v[1],...c]);
  }
- ctx.closePath();
+ return segments;
+}
+/** Convert the actual ordinary seated path losslessly to cubic commands. */
+export function seatedBodyCubics(left,right,crown,base,tilt){
+ const co=Math.cos(tilt),si=Math.sin(tilt),cy=crown.y-2;
+ const start=[left[0].x+14*co+6*si,left[0].y+14*si-6*co];
+ const tr=[right[0].x-14*co+6*si,right[0].y-14*si-6*co];
+ let last=start;const segments=[];
+ const cubic=(a,b,c)=>{segments.push([...a,...b,...c]);last=c;};
+ const quad=(a,b)=>cubic([mix(last[0],a[0],2/3),mix(last[1],a[1],2/3)],[mix(b[0],a[0],2/3),mix(b[1],a[1],2/3)],b);
+ const pair=p=>[p.x,p.y],mid=(a,b)=>[(a.x+b.x)*.5,(a.y+b.y)*.5];
+ quad([crown.x,cy],tr);
+ cubic([tr[0]+(tr[0]-crown.x)*.25,tr[1]+(tr[1]-cy)*.25],[right[0].x-(right[1].x-right[0].x)*.28,right[0].y-(right[1].y-right[0].y)*.28],pair(right[0]));
+ for(let i=0;i<right.length-1;i++)quad(pair(right[i]),mid(right[i],right[i+1]));
+ const end=pair(right.at(-1));cubic([mix(last[0],end[0],1/3),mix(last[1],end[1],1/3)],[mix(last[0],end[0],2/3),mix(last[1],end[1],2/3)],end);
+ quad([base.x,base.y+6],pair(left.at(-1)));
+ for(let i=left.length-1;i>0;i--)quad(pair(left[i]),mid(left[i],left[i-1]));
+ cubic(pair(left[0]),[start[0]-(crown.x-start[0])*.25,start[1]-(cy-start[1])*.25],start);
+ return {start,segments};
+}
+export function blendHandoverOutline2D(seated,p,tilt=0){
+ const w=clamp(p.stand),target=handoverOutline2D({...p,stand:1},tilt);
+ const points=target.d<0?[target.points[1],target.points[0],...target.points.slice(2).reverse()]:target.points;
+ const goal=outlineCubics(points);
+ if(goal.length!==seated.segments.length)throw Error('坐站輪廓控制點數不一致');
+ const start=seated.start.map((v,i)=>mix(v,points[0][i],w));
+ const segments=seated.segments.map((a,i)=>a.map((v,k)=>mix(v,goal[i][k],w)));
+ return {...target,d:1,profile:Math.abs(p.facing)*w,points:[start,...segments.slice(0,-1).map(s=>s.slice(4))],segments};
+}
+export function traceHandoverOutline2D(ctx,g){
+ const points=g.d<0?[...g.points].reverse():g.points;
+ ctx.moveTo(...points[0]);for(const s of g.segments??outlineCubics(points))ctx.bezierCurveTo(...s);ctx.closePath();
 }
 export function handoverLegShape2D(p,i,step,drop,points){
  const w=clamp(p.stand),d=p.facing,a=Math.abs(d),s=i%2===0?-1:1,front=i<2,near=s*d>0;

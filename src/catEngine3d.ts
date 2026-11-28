@@ -548,6 +548,19 @@ export class TapPetEngine3D {
     this.appearancePartner.appearancePose=frame.incoming;
     this.setAppearancePose(frame.outgoing);
   }
+  public promoteAppearanceIncoming(skin:CatSkinConfig,p:Readonly<AppearancePose>):void{
+    const incoming=this.appearancePartner;if(!incoming)throw Error('缺少接班角色');
+    this.lifeMotion.adoptHandoverActor(incoming.lifeMotion);this.syncLifePose();
+    for(const key of ['sShift','sHunch','sSquash','sYaw','sPitch','sRoll','sGazeX','sGazeY','sEars','sCross','sCurious','sHeadset'] as const){this[key].x=incoming[key].x;this[key].v=incoming[key].v;}
+    this.bend={...incoming.bend};this.headRot={...incoming.headRot};
+    for(const key of ['squintAmt','sleepAmt','excite','tailPhase','thumpLift','thumpLash','stretchWeight','lastCursorRelX','lastCursorRelY'] as const)this[key]=incoming[key];
+    this.cursorNdc.copy(incoming.cursorNdc);
+    for(const key of ['L','R'] as const){const a=this.paws[key],b=incoming.paws[key];a.pos.copy(b.pos);a.last.copy(b.last);a.from.copy(b.from);a.spring.x.copy(b.spring.x);a.spring.v.copy(b.spring.v);a.tuckWeight=b.tuckWeight;}
+    this.appearanceGroundX=incoming.appearanceGroundX;this.appearanceGroundUnit=incoming.appearanceGroundUnit;
+    this.appearanceForward.copy(incoming.appearanceForward);this.appearanceRight.copy(incoming.appearanceRight);
+    this.catRoot.rotation.copy(incoming.catRoot.rotation);this.catRoot.position.copy(incoming.catRoot.position);
+    this.setCatSkin(skin);this.endAppearanceHandover();this.setAppearancePose(p);
+  }
   public endAppearanceHandover():void{
     const partner=this.appearancePartner;this.appearancePartner=null;partner?.dispose();
   }
@@ -2348,12 +2361,12 @@ export class TapPetEngine3D {
     // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
     const wasAsleep=this.asleep,wasCross=this.isCross;
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.elapsed<this.curiousUntil});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.appearancePose.active||this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.elapsed<this.curiousUntil});
     this.sleepAmt=this.lifePose.sleep*(1-this.appearancePose.stand);this.excite=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,sleeping:this.lifePose.phase!=='awake'});
     if(this.appearancePose.active)this.socialPose={...this.socialPose,puff:Math.max(this.socialPose.puff,this.appearancePose.puff)};
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
-    this.musicPose=this.musicMotion.step(dt,this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
+    this.musicPose=this.musicMotion.step(dt,this.appearancePose.active||this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
     this.asleep=this.lifePose.phase!=='awake'&&this.lifePose.phase!=='wake';this.isCross=this.lifePose.angry;
     if(this.asleep&&!wasAsleep){this.idleMotion.interrupt();this.nextZ=t+.9;}
     if(this.isCross&&!wasCross){this.curiousUntil=-100;this.idleMotion.interrupt();}
@@ -2621,7 +2634,7 @@ export class TapPetEngine3D {
         this.tmpV3,
       );
 
-      if(this.appearancePose.stand>.001){const rest=this.tmpV2.set(paw.side*.24,.16,.54).applyMatrix4(this.catRoot.matrixWorld);this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
+      if(this.appearancePose.stand>0){const rest=tuckHome.clone();this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
       if(drag>.015&&!activeForKey&&!activeForMouse){const goal=this.tmpV1.copy(tuckHome);goal.x+=paw.side*.10*drag;goal.y-=.23*drag;goal.z+=.08*drag;paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;}
       if (activeForMouse) {
         const mt = this.desk.mouseTopWorld(this.tmpV1);

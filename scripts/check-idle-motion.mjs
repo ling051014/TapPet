@@ -22,6 +22,10 @@ for(const v of APPEARANCE_VARIANTS){
  if(v!=='glance')assert(contact.outgoing.look<0);else assert(contact.outgoing.look>0,'回頭必須有獨立轉頭動作');
  assert(depart.bothVisible&&depart.outgoing.travel>0&&depart.incoming.shift>-.43);
  assert(end.outgoing.hidden&&!end.incoming.hidden&&!end.incoming.active&&end.incoming.shift===0&&end.incoming.stand===0);
+ assert.deepEqual(end.incoming,sampleHandover(v,total+200).incoming,'結束後維持相同待機姿勢');
+ for(const [field,value] of Object.entries(end.incoming))if(typeof value==='number')assert.equal(value,0,'接班後不能殘留 '+field);
+ const turning=sampleHandover(v,timing.approach+timing.contact+timing.depart*.93).incoming;
+ assert(turning.facing<1&&turning.stand<1,'轉身與坐下在離場末段開始');
  assert(contact.outgoing.stand===1&&contact.incoming.stand===1&&contact.outgoing.facing===-1&&contact.incoming.facing===1);
  for(let ms=0;ms<=total;ms+=5){
    const frame=sampleHandover(v,ms);
@@ -30,7 +34,7 @@ for(const v of APPEARANCE_VARIANTS){
  }
  for(const boundary of [timing.approach,timing.approach+timing.contact,timing.approach+timing.contact+timing.depart]){
    const a=sampleHandover(v,boundary-.001),b=sampleHandover(v,boundary);
-   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing','arch','headDip','headReach'])assert(Math.abs(a[role][field]-b[role][field])<.005);
+   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing','arch','headDip','headReach','turnStep','blink'])assert(Math.abs(a[role][field]-b[role][field])<.005);
  }
 }
 assert.equal(signatures.size,5,'五種交接反應需有不同姿態');

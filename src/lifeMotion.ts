@@ -60,6 +60,14 @@ export class LifeMotionController {
     this.phase='awake';this.thumpPhase=this.lift=this.lash=this.impact=0;
     this.blinkWait=2.8;this.blinkElapsed=this.wakeElapsed=-1;this.breathPhase=0;this.dragging=false;this.dragWeight=0;this.cometPhase=this.cometStrength=0;this.cometEngaged=false;
   }
+  /** Transfer the incoming actor's animation clock, preserving settings and event serial. */
+  adoptHandoverActor(other:LifeMotionController):void{
+    this.idle=other.idle;this.sleep=other.sleep;this.drowsy=other.drowsy;this.deepTime=other.deepTime;
+    this.phase=other.phase;this.breathPhase=other.breathPhase;this.blinkWait=other.blinkWait;this.blinkElapsed=other.blinkElapsed;
+    this.wakeElapsed=other.wakeElapsed;this.nextDream=other.nextDream;this.dreamElapsed=other.dreamElapsed;this.dreamTwitch=other.dreamTwitch;
+    this.stamps=[];this.typing=other.typing;this.clearEmotion();
+    this.dragging=false;this.dragWeight=other.dragWeight;this.cometEngaged=false;this.cometStrength=0;
+  }
   clearEmotion():void{this.annoyance=this.anger=0;this.angry=false;this.grumpUntil=-100;this.thumpPhase=this.lift=this.lash=this.impact=0;}
   activity(kind:LifeActivity):void{
     if(this.cometEnabled)this.cometEngaged=true;

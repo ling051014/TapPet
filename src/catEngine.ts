@@ -1,5 +1,5 @@
 import {handoverContour} from './handoverForm.js';
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D} from './handoverShape2d.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -264,6 +264,15 @@ export class TapPetEngine {
     if(!this.appearancePartner)throw Error('換場尚未建立第二角色');
     this.appearancePartner.appearancePose=frame.incoming;
     this.setAppearancePose(frame.outgoing);
+  }
+  public promoteAppearanceIncoming(skin:CatSkinConfig,p:Readonly<AppearancePose>):void{
+    const incoming=this.appearancePartner;if(!incoming)throw Error('缺少接班角色');
+    this.lifeMotion.adoptHandoverActor(incoming.lifeMotion);this.syncLifePose();
+    for(const key of ['eyeLookX','eyeLookY','faceTurnX','headTilt','headYaw','headPitch','spineLean','typingHunch','typingSway','typingSwayVel','strikeRock','strikeRockVel','bodyBob','huntIntensity','sleepiness','sleepPose','squintAmount','earTwitchLeft','earTwitchRight','petEnergy','petHeadEnergy','petBodyEnergy','typingEnergy','cursorRelX','cursorRelY'] as const)this[key]=incoming[key];
+    this.leftPaw={...incoming.leftPaw,pos:{...incoming.leftPaw.pos},vel:{...incoming.leftPaw.vel},target:{...incoming.leftPaw.target},smears:[]};
+    this.rightPaw={...incoming.rightPaw,pos:{...incoming.rightPaw.pos},vel:{...incoming.rightPaw.vel},target:{...incoming.rightPaw.target},smears:[]};
+    this.appearanceGroundX=incoming.appearanceGroundX;
+    this.setCatAppearance(skin.id,skin);this.endAppearanceHandover();this.setAppearancePose(p);
   }
   public endAppearanceHandover():void{this.appearancePartner?.stop();this.appearancePartner=null;}
 
@@ -752,7 +761,7 @@ export class TapPetEngine {
 
   // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----
 
-  private awakeSpinePoint(t: number, breath: number): Vec2 {
+  private awakeSpinePoint(t: number, breath: number, stand=this.appearancePose.stand): Vec2 {
     // t 範圍為 [0..1]：0 代表耳尖，1 代表桌面上的坐姿底部
     const u = Math.max(0, Math.min(1, 1 - t)); // 臀部為 0，頭部為 1
     const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
@@ -763,11 +772,11 @@ export class TapPetEngine {
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
-    const p=this.appearancePose,w=p.stand;
+    const p=this.appearancePose,w=stand;
     const seatedX=this.catCenterX+leanX,seatedY=this.catTopY+t*this.catHeight+hunchY+leanDropY;
     if(w<=0)return {x:seatedX,y:seatedY};
     // Keep the legacy face, markings and ears anchored to the new actual perimeter.
-    if(t<=.38){const head=handoverOutline2D(p).head;return {x:this.catCenterX+head.x,y:this.catBaseY+head.y+(t-.24)*this.catHeight*(1-.14*Math.abs(p.facing)*w)};}
+    if(t<=.38){const head=handoverOutline2D({...p,stand:1}).head;const x=this.catCenterX+head.x,y=this.catBaseY+head.y+(t-.24)*this.catHeight*(1-.14*Math.abs(p.facing));return {x:seatedX+(x-seatedX)*w,y:seatedY+(y-seatedY)*w};}
     const shape=handoverContour(p,t);
     const standingX=this.catCenterX+shape.x,standingY=this.catBaseY+shape.y;
     return {x:seatedX+(standingX-seatedX)*w,y:seatedY+(standingY-seatedY)*w};
@@ -803,8 +812,8 @@ export class TapPetEngine {
     };
   }
 
-  private spinePoint(t: number, breath: number): Vec2 {
-    const awake = this.awakeSpinePoint(t, breath);
+  private spinePoint(t: number, breath: number, stand=this.appearancePose.stand): Vec2 {
+    const awake = this.awakeSpinePoint(t, breath,stand);
     if (this.sleepPose === 0 || t === 1) return awake;
     // 保留原本左側伏頭、右側蜷背的睡姿。頭頸與軀幹不再於 t=.38
     // 突然跳接（舊版在該處有約 50px 落差）；用平滑權重接至同一身體輪廓。
@@ -835,20 +844,19 @@ export class TapPetEngine {
    * 全部品種共用同一條輪廓。先完成清醒姿態的頭部投影，再一次性混合至
    * 完整伏睡輪廓；避免頭頰與頸部各自變形，在入睡時產生凹陷或折角。
    */
-  private getBodyContour(breath: number, purrShift: number): { leftPts: Vec2[]; rightPts: Vec2[] } {
+  private getBodyContour(breath: number, purrShift: number, stand=this.appearancePose.stand): { leftPts: Vec2[]; rightPts: Vec2[] } {
     const leftPts: Vec2[] = [];
     const rightPts: Vec2[] = [];
     const bellySwell = 1 + this.typingHunch * 0.04;
-    const awakeHead = this.awakeSpinePoint(0.24, breath);
+    const awakeHead = this.awakeSpinePoint(0.24, breath,stand);
     const hcx = awakeHead.x + purrShift;
     const hcy = awakeHead.y;
     for (const slice of BODY_SLICES) {
-      const sp = this.awakeSpinePoint(slice.t, breath);
+      const sp = this.awakeSpinePoint(slice.t, breath,stand);
       const furWeight=Math.sin(Math.PI*Math.max(0,Math.min(1,(slice.t-.32)/.68)));
       const tuft=(slice.t>.4&&slice.t<.97)?(Math.round(slice.t*20)%2?1:.55):0;
       const hw = slice.hw * (slice.t > 0.45 ? bellySwell : 1) + this.socialPose.puff*furWeight*(9+tuft*8);
       for (const side of [-1, 1] as const) {
-        const stand=this.appearancePose.stand;
         const shape=stand>0?handoverContour(this.appearancePose,slice.t):null;
         const edge=shape?(side<0?shape.left:shape.right):{x:side*hw,y:0};
         let pt: Vec2 = {x:sp.x+purrShift+side*hw*(1-stand)+edge.x*stand,y:sp.y+edge.y*stand};
@@ -1392,12 +1400,12 @@ export class TapPetEngine {
     }
     this.petSparkles = this.petSparkles.filter(light => light.age < light.life);
 
-    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.huntIntensity>.35});
+    this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,petting:this.petEnergy>.25,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.appearancePose.active||this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.huntIntensity>.35});
     this.typingEnergy=this.lifePose.typing;
     this.socialPose=this.socialMotion.step(dt,{privacy:this.privacyMode,held:this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown,sleeping:this.lifePose.phase!=='awake'});
     if(this.appearancePose.active)this.socialPose={...this.socialPose,puff:Math.max(this.socialPose.puff,this.appearancePose.puff)};
     this.keyReactionPose=this.keyReaction.step(dt,this.privacyMode);
-    this.musicPose=this.musicMotion.step(dt,this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
+    this.musicPose=this.musicMotion.step(dt,this.appearancePose.active||this.interaction.snapshot().pressedKeys>0||this.mouseLeftDown||this.mouseRightDown||this.mouseMiddleDown||this.socialMotion.active,this.lifePose.sleep,this.privacyMode,this.lifePose.cps);
     if(this.lifePose.slamSerial!==this.lastLifeSlam){this.lastLifeSlam=this.lifePose.slamSerial;this.kbBounce=Math.max(this.kbBounce,.75);this.bodyBob=Math.max(this.bodyBob,.32);}
 
     const isTypingRecently = now - this.lastAnyKeyAt < 650 || this.interaction.snapshot().pressedKeys > 0;
@@ -2009,20 +2017,27 @@ export class TapPetEngine {
   /** All four limbs use one continuous shape, including the seated endpoint.
    * The back pass preserves the external silhouette; the front pass covers the
    * torso edge where the chest/thigh and near leg are actually connected. */
-  private handoverShape(){
-    const p=this.appearancePose,outline=handoverOutline2D(p,this.headTilt);
+  private handoverShape(breath=this.lifePose.breath,purrShift=0){
+    const p=this.appearancePose;
+    const {leftPts,rightPts}=this.getBodyContour(breath,purrShift,0);
+    const h=this.spinePoint(.24,breath,0),hy=this.spinePoint(.11,breath,0).y-h.y;
+    const local=(v:Vec2)=>({x:v.x-this.catCenterX-purrShift,y:v.y-this.catBaseY});
+    const crown=local({x:h.x+purrShift-hy*Math.sin(this.headTilt),y:h.y+hy*Math.cos(this.headTilt)});
+    const base=this.spinePoint(1,breath,0);
+    const seated=seatedBodyCubics(leftPts.map(local),rightPts.map(local),crown,local({x:base.x+purrShift,y:base.y}),this.headTilt);
+    const outline=blendHandoverOutline2D(seated,p,this.headTilt);
     const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
     return {outline,legs};
   }
   /** One nonzero-winding fill for the body and near limbs. The original coat
    * and face painters use this path; they never change to a second cat style. */
   private traceHandoverComposite(ctx:CanvasRenderingContext2D,purrShift:number):void{
-    const g=this.handoverShape();ctx.beginPath();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
+    const g=this.handoverShape(this.lifePose.breath,purrShift);ctx.beginPath();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
     traceHandoverOutline2D(ctx,g.outline);for(const leg of g.legs)if(leg.depth>=.5)traceHandoverLegShape2D(ctx,leg);
     ctx.restore();
   }
   private strokeHandoverBoundary(ctx:CanvasRenderingContext2D,purrShift:number,color:string|null):void{
-    if(!color)return;const g=this.handoverShape();ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
+    if(!color)return;const g=this.handoverShape(this.lifePose.breath,purrShift);ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);
     ctx.shadowBlur=0;ctx.shadowOffsetX=ctx.shadowOffsetY=0;ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.lineCap='round';
     // Draw all outlines below the united fill so internal root edges disappear.
     ctx.beginPath();traceHandoverOutline2D(ctx,g.outline);ctx.stroke();

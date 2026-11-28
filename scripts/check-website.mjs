@@ -51,7 +51,7 @@ try {
     const pet=page.locator('#tappet-canvas');
     await page.locator('#trial-controls').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
-    await page.evaluate(()=>{const c=document.getElementById('tappet-canvas');window.__appearanceTrace=[];window.__appearanceObserver=new MutationObserver(()=>{const d=c.dataset;window.__appearanceTrace.push({phase:d.appearancePhase,skin:d.appearanceSkin,incomingSkin:d.appearanceIncomingSkin,both:d.appearanceBoth==='true',actors:Number(d.appearanceActors),travel:Number(d.appearanceTravel),incomingTravel:Number(d.appearanceIncomingTravel),incomingShift:Number(d.appearanceIncomingShift),outgoingStand:Number(d.appearanceOutgoingStand),incomingStand:Number(d.appearanceIncomingStand),variant:d.appearanceVariant});});window.__appearanceObserver.observe(c,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-skin','data-appearance-travel','data-appearance-both','data-appearance-incoming-shift']});});
+    await page.evaluate(()=>{const c=document.getElementById('tappet-canvas');window.__appearanceTrace=[];window.__appearanceObserver=new MutationObserver(()=>{const d=c.dataset;window.__appearanceTrace.push({phase:d.appearancePhase,skin:d.appearanceSkin,incomingSkin:d.appearanceIncomingSkin,promoted:d.appearancePromoted==='true',both:d.appearanceBoth==='true',actors:Number(d.appearanceActors),travel:Number(d.appearanceTravel),incomingTravel:Number(d.appearanceIncomingTravel),incomingShift:Number(d.appearanceIncomingShift),outgoingStand:Number(d.appearanceOutgoingStand),incomingStand:Number(d.appearanceIncomingStand),variant:d.appearanceVariant});});window.__appearanceObserver.observe(c,{attributes:true,attributeFilter:['data-appearance-phase','data-appearance-skin','data-appearance-travel','data-appearance-both','data-appearance-incoming-shift']});});
     const variants=[];
     for(let i=0;i<6;i++){
       const chosen=page.locator('#skin-pills .skin-btn').nth(i%2?0:1),target=await chosen.getAttribute('data-skin-id');
@@ -66,7 +66,9 @@ try {
     assert(trace.some(x=>x.phase==='contact'&&x.both&&x.actors===2&&x.skin!==x.incomingSkin&&x.outgoingStand===1&&x.incomingStand===1),'雙貓必須站立同框交接');
     assert.equal(new Set(trace.filter(x=>x.phase==='contact').map(x=>x.variant)).size,5,'五種交接必須真正進入互動階段');
     assert(trace.some(x=>x.phase==='depart'&&x.both&&x.travel>.1&&x.incomingShift>-.43),'舊貓仍在離場時新貓必須開始入座');
-    assert(trace.some(x=>x.phase==='settle'&&x.actors===1),'舊貓完全退場後僅留新貓');
+    assert(trace.some(x=>x.phase==='depart'&&x.promoted&&x.actors===1&&x.incomingStand>0),'站姿時接管 live renderer');
+     assert(trace.some(x=>x.phase==='settle'&&x.actors===1&&x.promoted),'入座時已是正常引擎的接班角色');
+     assert(trace.filter(x=>x.phase==='idle'&&x.promoted).every(x=>x.actors===1&&x.incomingStand===0),'接班完不可再有第二角色或站姿');
     assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換貓不得關閉自動展示');
     const previewStatus=page.locator('#web-handover-status');
     await page.locator('#web-handover-play').click();

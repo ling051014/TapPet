@@ -70,6 +70,16 @@ export function handoverTiming(variant){
 export function sampleHandover(variant,elapsed){
  const t=handoverTiming(variant),time=Math.max(0,elapsed),old={...APPEARANCE_REST,active:true,variant},next={...APPEARANCE_REST,active:true,variant};
  const total=t.approach+t.contact+t.depart+t.settle;
+ const departureStart=t.approach+t.contact;
+ // The last step, turn and lowering share one clock, not separate clips.
+ const seatStart=departureStart+t.depart*.84,seatDuration=total-seatStart;
+ const seatIncoming=p=>{
+  const u=clamp((time-seatStart)/seatDuration);
+  const turn=smooth(u/.76),lower=smooth((u-.12)/.88);
+  p.facing=1-turn;p.stand=1-lower;
+  p.turnStep=Math.sin(Math.PI*turn)*.65;
+  p.headDip=.11*Math.sin(Math.PI*u);p.blink=.34*Math.sin(Math.PI*u);
+ };
  const walk=(p,u)=>{p.walk=smooth(u/.11)*(1-smooth((u-.89)/.11));p.cycle=u*4;p.bob=Math.abs(Math.sin(u*Math.PI*8))*p.walk;};
  const oldSeat=.36,nextSeat=-.43,waitSeat=-.61;
  let phase='approach';
@@ -91,17 +101,17 @@ export function sampleHandover(variant,elapsed){
   if(variant==='reluctant'){old.headDip=1.12*env;old.arch=-.24*env;old.ears+=.30*env;old.blink=.94*env;old.headReach=-.62*env;next.headReach=.50*env;next.blink=.55*env;}
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
-  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.20),step=clamp((u-.20)/.55),a=smooth(step),followU=clamp((u-.60)/.40),follow=smooth(followU);
+  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.20),step=clamp((u-.20)/.55),a=smooth(step),followU=clamp((u-.60)/.32),follow=smooth(followU);
   old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=oldSeat*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=step>=1;
   old.turnStep=Math.sin(Math.PI*turn);walk(old,step);
   next.phase='entry';next.stand=1;next.facing=1;next.shift=nextSeat*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);
   walk(next,followU);
+  if(time>=seatStart)seatIncoming(next);
  }else{
   phase=time>=total?'idle':'settle';
-  const u=clamp((time-t.approach-t.contact-t.depart)/t.settle),w=1-smooth((u-.42)/.58);
   old.phase='exit';old.travel=1;old.look=.50;old.stand=1;old.facing=1;old.hidden=true;
-  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=1-smooth(u/.42);next.turnStep=Math.sin(Math.PI*smooth(u/.42))*.65;
-  next.headDip=.16*Math.sin(u*Math.PI);next.blink=.45*Math.sin(u*Math.PI);next.active=time<total;
+  next.phase='settle';seatIncoming(next);
  }
- return {phase,outgoing:old,incoming:next,bothVisible:!old.hidden&&!next.hidden,duration:total};
+ // The terminal frame is the exact ordinary idle pose, never a second clip.
+ return {phase,outgoing:old,incoming:time>=total?APPEARANCE_REST:next,bothVisible:!old.hidden&&!next.hidden,duration:total};
 }

@@ -283,7 +283,12 @@ try {
     if(!live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>.25))throw Error('站姿網格沒有形態變化');
     live.renderAppearanceFrame();shots['3d-handover-contact']=live.renderer.domElement.toDataURL('image/png');
     if(live.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.parent!==partner.scene)throw Error('換班後暫時群組座標未復原');
-    live.endAppearanceHandover();live.setAppearancePose(sampleAppearance('puff','in',1000));live.update(1/60);
+    const take=sampleHandover('puff',timing.approach+timing.contact+timing.depart*.79);
+ if(!take.outgoing.hidden||take.incoming.stand!==1)throw Error('必須在坐定前接管');
+ live.promoteAppearanceIncoming(next,take.incoming);live.update(1/60);
+ if(live.appearancePartner||live.currentSkin.id!==next.id||live.appearancePose!==take.incoming)throw Error('3D 接班角色未成為 live renderer');
+ const rest=sampleHandover('puff',timing.approach+timing.contact+timing.depart+timing.settle).incoming;
+ live.setAppearancePose(rest);live.update(1/60);
     if(live.handoverCpuTorso||live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>1e-6))throw Error('坐定後必須復原一般 Catta 軀幹');
     if(live.appearancePartner)throw Error('換班暫存角色未清理');
     // Test real Canvas characters as well, not just their state markers.
@@ -293,7 +298,9 @@ try {
     original.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
     for(let i=0;i<20;i++){original.update(1/60,performance.now());other.update(1/60,performance.now());}
     original.render();shots['2d-handover-contact']=canvas.toDataURL('image/png');
-    original.endAppearanceHandover();original.setAppearancePose(sampleAppearance('puff','in',1000));
+    original.promoteAppearanceIncoming(next,take.incoming);
+ if(original.appearancePartner||original.spatialSkin.id!==next.id||original.appearancePose!==take.incoming)throw Error('2.5D 接班角色未成為 live renderer');
+ original.setAppearancePose(rest);
     host.stop();
     return {shots,count:BUILTIN_WEB_CATS.length};
   });

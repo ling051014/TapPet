@@ -416,9 +416,9 @@ function initPlayground(): void {
       engine.onWindowCursor(point.x,point.y,pet,pet);
     }
   };
-  const finishDemoScene=()=>{
+  const finishDemoScene=(reset=true)=>{
     if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
-    if(activeScene)engine.resetDemoScene();
+    if(activeScene){if(reset)engine.resetDemoScene();else engine.releaseDemoScene();}
     activeScene=null;movement=null;demoButtons.clear();lastTick=0;demoTailVk=null;
     // 標籤與游標生命週期分離：情境接續、暫停、離屏不清除最後名稱。
     hideDemoCursor();
@@ -489,7 +489,8 @@ function initPlayground(): void {
     const replayStart=now-requested;
     if(requested>0){engine.stop();engine.setDemoReplayClock(replayStart);}
     try{
-      engine.resetDemoScene();elapsed=0;eventIndex=0;markIndex=-1;sceneDuration=timeline.entries[demoIndex].duration;demoPoint={...DEMO_START};
+      if(requested>0)engine.resetDemoScene();elapsed=0;eventIndex=0;markIndex=-1;sceneDuration=timeline.entries[demoIndex].duration;
+      if(requested>0)demoPoint={...DEMO_START};
       if(requested>0){
         // 只重播目標情境，最多十多秒的狀態時計；不從整段開頭重播、不跳靜態縮圖。
         processEventsTo(0);
@@ -510,7 +511,12 @@ function initPlayground(): void {
     autoDemoTimer=null;
     if(!autoDemoRunning||scrubbing||!stageRunning||!isStageVisible())return;
     if(engine.appearanceChanging){demoInterruptedByAppearance=true;lastTick=performance.now();hideDemoCursor();scheduleDemo();return;}
-    if(demoInterruptedByAppearance){demoInterruptedByAppearance=false;if(activeScene){pendingSeek=elapsed;finishDemoScene();}}
+    if(demoInterruptedByAppearance){
+      demoInterruptedByAppearance=false;
+      if(activeScene){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;}
+      // Keep the newly seated live cat; do not rewind/replay the interrupted scene.
+      scheduleDemo(700);return;
+    }
     if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
     if(!activeScene&&!enterDemoScene(performance.now())){stopAutoDemo();return;}
     if(!activeScene)return;
@@ -518,7 +524,7 @@ function initPlayground(): void {
     processEventsTo(elapsed);
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
     renderProgress(timeline.entries[demoIndex].start+elapsed);
-    if(elapsed>=sceneDuration){finishDemoScene();demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(33);return;}
+    if(elapsed>=sceneDuration){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(33);return;}
     scheduleDemo();
   };
   let stopEnvironment=()=>{};
