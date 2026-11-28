@@ -62,7 +62,7 @@ try {
     }
     assert.equal(new Set(variants.slice(0,5)).size,5,'洗牌池不可在完整一輪前重複');assert.notEqual(variants[4],variants[5]);
     const trace=await page.evaluate(()=>{window.__appearanceObserver.disconnect();return window.__appearanceTrace;});
-    assert(trace.some(x=>x.phase==='approach'&&x.incomingTravel<-.1&&x.travel===0));
+    assert(trace.some(x=>x.phase==='approach'&&x.incomingTravel<-.1&&x.travel===0&&x.outgoingStand===0));
     assert(trace.some(x=>x.phase==='contact'&&x.both&&x.actors===2&&x.skin!==x.incomingSkin&&x.outgoingStand===1&&x.incomingStand===1),'雙貓必須站立同框交接');
     assert.equal(new Set(trace.filter(x=>x.phase==='contact').map(x=>x.variant)).size,5,'五種交接必須真正進入互動階段');
     assert(trace.some(x=>x.phase==='depart'&&x.both&&x.travel>.1&&x.incomingShift>-.43),'舊貓仍在離場時新貓必須開始入座');

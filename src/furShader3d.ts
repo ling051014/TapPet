@@ -387,7 +387,7 @@ export class FurShaderSystem {
   constructor() {
     this.uniforms = {
       uFur: { value: new THREE.Color('#141315') },
-      uTorsoBend:{value:new THREE.Vector4()},uTorsoRotation:{value:new THREE.Vector3()},
+      uTorsoBend:{value:new THREE.Vector4()},uTorsoRotation:{value:new THREE.Vector3()},uHandoverCpu:{value:0},
       uCattaBody:{value:this.cattaCoat.body.t},uCattaHead:{value:this.cattaCoat.head.t},uCattaCoat:{value:0},
       uLight: { value: new THREE.Color('#f7f5ee') },
       uDark: { value: new THREE.Color('#141315') },
@@ -427,6 +427,7 @@ export class FurShaderSystem {
       attribute float along;
       uniform vec4 uTorsoBend;
       uniform vec3 uTorsoRotation;
+      uniform float uHandoverCpu;
       varying vec3 vRest;
       varying vec3 vNormal;
       varying vec3 vViewDir;
@@ -472,6 +473,7 @@ export class FurShaderSystem {
         vAlong = along;
         vec3 drawPos=position,drawNormal=normal;
         #ifdef CAT_TORSO
+          if(uHandoverCpu<.5){
           drawPos=twDeformTorso(position);
           // 用變形後兩個切向量求法線；不需要 CPU 每幀重新上傳法線。
           vec3 n=length(normal)>.001?normalize(normal):vec3(0.0,1.0,0.0);
@@ -480,6 +482,7 @@ export class FurShaderSystem {
           vec3 a=twDeformTorso(position+tangent*.001)-drawPos;
           vec3 b=twDeformTorso(position+bitangent*.001)-drawPos;
           drawNormal=normalize(cross(a,b));
+          }
         #endif
         vNormal=normalize(normalMatrix*drawNormal);
         vec4 mv = modelViewMatrix * vec4(drawPos, 1.0);

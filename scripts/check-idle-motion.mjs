@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。
-const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';export * from './src/contextMotion.ts';export * from './website/src/demoSequence.ts';export * from './src/eyeClosure.ts';export * from './src/tailKeys.ts';export * from './src/keyboardLayout.ts';export * from './src/appearanceMotion.js';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,handoverTiming,sampleHandover,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=await build({stdin:{contents:"export * from './src/idleMotion.ts';export * from './src/lifeMotion.ts';export * from './src/socialMotion.ts';export * from './src/signalMotion.ts';export * from './src/previewStates.ts';export * from './src/heldInputTracker.ts';export * from './src/manualPetActions.ts';export * from './src/inputScenarios.ts';export * from './src/companionSession.ts';export * from './src/aiActivity.ts';export * from './src/contextMotion.ts';export * from './website/src/demoSequence.ts';export * from './src/eyeClosure.ts';export * from './src/tailKeys.ts';export * from './src/keyboardLayout.ts';export * from './src/appearanceMotion.js';export * from './src/handoverForm.js';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {APPEARANCE_VARIANTS,AppearanceShuffleBag,appearanceTiming,sampleAppearance,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,handoverTiming,sampleHandover,handoverContour,handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,buildDemoTimeline,locateDemoTime,blinkEnvelope,stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor,isTailEdgeKey,isTailKey,tailDemoKey,getKeyboardLayout,validateDemoCoverage,DEMO_SCENES,DEMO_CHAPTERS,demoScenesFor,ContextMotion,normalizeMonthDay,isLunarNewYear,normalizePower,snowParticle,AiActivity,normalizeAiEvent,CompanionSession,normalizeCompanionCommand,INPUT_PREVIEWS,prepareInputPreview,MANUAL_PET_ACTIONS,isManualPetAction,HeldInputTracker,IDLE_MOTIONS,IdleMotionController,LifeMotionController,LIFE_PREVIEWS,prepareLifePreview,SocialMotionController,SOCIAL_PREVIEWS,prepareSocialPreview,PLAY_PREVIEWS,preparePlayPreview,PROP_PREVIEWS,preparePropPreview,KEY_REACTION_PREVIEWS,KeyReactionController,prepareKeyReactionPreview,MUSIC_PREVIEWS,MusicMotionController,prepareMusicPreview,PREVIEW_STATES,PREVIEW_STATES_3D}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 for(const random of [()=>0,()=>.999999,()=>.37,Math.random]){
  const bag=new AppearanceShuffleBag(random);let last=null;
  for(let j=0;j<80;j++){const batch=Array.from({length:APPEARANCE_VARIANTS.length},()=>bag.next());assert.equal(new Set(batch).size,APPEARANCE_VARIANTS.length);assert.notEqual(batch[0],last);last=batch.at(-1);}
@@ -15,8 +15,9 @@ const signatures=new Set();
 for(const v of APPEARANCE_VARIANTS){
  const timing=handoverTiming(v),total=timing.approach+timing.contact+timing.depart+timing.settle;
  const start=sampleHandover(v,0),contact=sampleHandover(v,timing.approach+timing.contact*.5),depart=sampleHandover(v,timing.approach+timing.contact+timing.depart*.72),end=sampleHandover(v,total);
- signatures.add(JSON.stringify([contact.outgoing.ears,contact.outgoing.puff,contact.outgoing.look,contact.outgoing.tail,contact.outgoing.hunch]));
+ signatures.add(JSON.stringify([contact.outgoing.ears,contact.outgoing.puff,contact.outgoing.look,contact.outgoing.tail,contact.outgoing.arch,contact.outgoing.headDip,contact.outgoing.headReach]));
  assert(!start.outgoing.hidden&&start.incoming.hidden);
+ assert.equal(sampleHandover(v,timing.approach*.25).outgoing.stand,0,'新貓入場時舊貓必須仍坐著');
  assert(contact.bothVisible&&contact.phase==='contact'&&contact.incoming.look>0);
  if(v!=='glance')assert(contact.outgoing.look<0);else assert(contact.outgoing.look>0,'回頭必須有獨立轉頭動作');
  assert(depart.bothVisible&&depart.outgoing.travel>0&&depart.incoming.shift>-.43);
@@ -29,10 +30,20 @@ for(const v of APPEARANCE_VARIANTS){
  }
  for(const boundary of [timing.approach,timing.approach+timing.contact,timing.approach+timing.contact+timing.depart]){
    const a=sampleHandover(v,boundary-.001),b=sampleHandover(v,boundary);
-   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing'])assert(Math.abs(a[role][field]-b[role][field])<.005);
+   for(const role of ['outgoing','incoming'])for(const field of ['travel','shift','look','lean','stand','facing','arch','headDip','headReach'])assert(Math.abs(a[role][field]-b[role][field])<.005);
  }
 }
 assert.equal(signatures.size,5,'五種交接反應需有不同姿態');
+for(const v of APPEARANCE_VARIANTS){
+ const tm=handoverTiming(v),p=sampleHandover(v,tm.approach+tm.contact*.5).incoming;
+ const head=handoverContour(p,.24),rear=handoverContour(p,.9);
+ assert(head.x-rear.x>110,'側身需有明確頭臀間距');
+ const a=handoverTorso3D(p,.25,0),b=handoverTorso3D(p,.75,0),h=handoverHead3D(p);
+ assert(b[2]-a[2]>.7&&Math.abs(b[1]-a[1])<.4&&h[2]>b[2],'3D 軀幹應沿獨立水平脊椎延伸');
+ for(let i=0;i<4;i++){const j=handoverJoint3D(p,i),foot=handoverFoot3D(i);assert(j[1]>foot[1]+.4);}
+ assert(handoverTail3D(p,0)[2]<-.7);
+ for(let u=0;u<=1;u+=.02)for(let angle=0;angle<Math.PI*2;angle+=.4)assert(handoverTorso3D(p,u,angle).every(Number.isFinite));
+}
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);

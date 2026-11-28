@@ -1,6 +1,6 @@
 /** Shared appearance-only timeline. No spatial prototype, no OS input. Two actors only during handover. */
 export const APPEARANCE_VARIANTS=Object.freeze(["airplane","puff","glance","tail-flick","reluctant"]);
-export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"stand":0,"facing":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"hidden":false});
+export const APPEARANCE_REST=Object.freeze({"active":false,"phase":"idle","variant":"airplane","travel":0,"shift":0,"lean":0,"stand":0,"facing":0,"arch":0,"headDip":0,"headReach":0,"turnStep":0,"walk":0,"cycle":0,"bob":0,"ears":0,"puff":0,"look":0,"blink":0,"tail":0,"hunch":0,"hidden":false});
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 export class AppearanceShuffleBag{
@@ -63,41 +63,45 @@ export function appearanceGroundPosition(p,left,right){
  return p.shift+p.travel*(p.travel<0?left:right);
 }
 export const APPEARANCE_NAMES=Object.freeze({airplane:'飛機耳',puff:'炸毛',glance:'回頭', 'tail-flick':'甩尾',reluctant:'不情願'});
+// Each stage has a separate physical purpose. Arrival does not pull the seated cat sideways.
 export function handoverTiming(variant){
- return {approach:1550,contact:variant==='puff'?1450:variant==='reluctant'?1350:1100,depart:variant==='reluctant'?1700:1400,settle:440};
+ return {approach:2520,contact:variant==='puff'?2450:variant==='reluctant'?2200:1800,depart:variant==='reluctant'?3550:3250,settle:860};
 }
 export function sampleHandover(variant,elapsed){
  const t=handoverTiming(variant),time=Math.max(0,elapsed),old={...APPEARANCE_REST,active:true,variant},next={...APPEARANCE_REST,active:true,variant};
  const total=t.approach+t.contact+t.depart+t.settle;
- const walk=(p,u)=>{p.walk=smooth(u/.10)*(1-smooth((u-.90)/.10));p.cycle=u*4;p.bob=Math.abs(Math.sin(u*Math.PI*8))*p.walk;};
+ const walk=(p,u)=>{p.walk=smooth(u/.11)*(1-smooth((u-.89)/.11));p.cycle=u*4;p.bob=Math.abs(Math.sin(u*Math.PI*8))*p.walk;};
+ const oldSeat=.36,nextSeat=-.43,waitSeat=-.61;
  let phase='approach';
  if(time<t.approach){
-  const u=clamp(time/t.approach),a=smooth(u),step=clamp((u-.25)/.75),s=smooth(step);
-  old.phase='reaction';old.stand=smooth(u/.30);old.facing=-old.stand;old.shift=.18*s;old.look=-.72*old.stand;old.ears=.18*old.stand;old.lean=-.10*old.stand;
-  walk(old,step);
-  next.phase='entry';next.stand=1;next.facing=1;next.travel=-(1-a);next.shift=-.43*a;next.look=.48;next.lean=.10;next.hidden=u===0;walk(next,u);
+  const u=clamp(time/t.approach),arrival=clamp(u/.62),rise=smooth((u-.48)/.35),step=clamp((u-.48)/.52),closeIn=clamp((u-.76)/.24);
+  old.phase='reaction';old.stand=rise;old.facing=-rise;old.shift=oldSeat*smooth(step);old.look=-.72*smooth(u/.45);old.ears=.18*rise;old.lean=-.10*rise;
+  old.turnStep=Math.sin(Math.PI*rise)*.6;walk(old,step);
+  next.phase='entry';next.stand=1;next.facing=1;next.travel=-(1-smooth(arrival));next.shift=waitSeat*smooth(arrival)+(nextSeat-waitSeat)*smooth(closeIn);next.look=.48;next.lean=.10;next.hidden=u===0;
+  walk(next,u<.62?arrival:closeIn);
  }else if(time<t.approach+t.contact){
   phase='contact';
-  const u=clamp((time-t.approach)/t.contact),env=smooth(u/.20)*(1-smooth((u-.77)/.23));
+  const u=clamp((time-t.approach)/t.contact),env=smooth(u/.20)*(1-smooth((u-.80)/.20));
   old.phase=next.phase='reaction';old.stand=next.stand=1;old.facing=-1;next.facing=1;
-  old.shift=.18;next.shift=-.43;old.look=-.72;next.look=.48;old.lean=-.10;next.lean=.10;old.ears=.18;
-  if(variant==='airplane'){old.ears+=.82*env;old.blink=.82*env;old.hunch=.32*env;old.lean-=.45*env;next.blink=.42*env;next.lean+=.38*env;}
-  if(variant==='puff'){old.ears+=.78*env;old.puff=env;old.hunch=-.85*env;old.tail=.85*env;old.lean+=.38*env;next.ears=.65*env;next.hunch=.35*env;next.lean-=.22*env;}
-  if(variant==='glance'){old.look=-.72+1.45*Math.sin(Math.PI*u)*env;old.ears+=.32*env;old.hunch=.18*env;next.blink=.95*env;next.lean+=.18*env;}
-  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*5)*env;old.ears+=.48*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.lean+=.24*env;}
-  if(variant==='reluctant'){old.hunch=.95*env;old.ears+=.58*env;old.blink=.88*env;old.lean+=.20*env;next.hunch=-.35*env;next.blink=.55*env;}
+  old.shift=oldSeat;next.shift=nextSeat;old.look=-.72;next.look=.48;old.lean=-.10;next.lean=.10;old.ears=.18;
+  if(variant==='airplane'){old.ears+=.82*env;old.blink=.85*env;old.headDip=.55*env;old.headReach=.75*env;old.arch=.23*env;next.headReach=.67*env;next.blink=.42*env;next.headDip=.42*env;}
+  if(variant==='puff'){old.ears+=.82*env;old.puff=env;old.arch=env;old.headDip=.94*env;old.headReach=.80*env;old.tail=.7*env;next.ears=.62*env;next.arch=.68*env;next.headDip=.68*env;next.headReach=.68*env;}
+  if(variant==='glance'){old.look=-.72+1.48*Math.sin(Math.PI*u)*env;old.ears+=.32*env;old.headDip=.12*env;old.lean=.20*env-.10;next.blink=.95*env;next.headReach=.33*env;}
+  if(variant==='tail-flick'){old.tail=Math.sin(u*Math.PI*5)*env;old.ears+=.48*env;old.arch=.42*env;old.look=-.72+.22*Math.sin(u*Math.PI*4)*env;next.tail=-.55*Math.sin(u*Math.PI*5)*env;next.headReach=.40*env;}
+  if(variant==='reluctant'){old.headDip=.92*env;old.arch=.14*env;old.ears+=.57*env;old.blink=.90*env;old.headReach=-.32*env;next.headReach=.50*env;next.blink=.55*env;}
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
-  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.24),step=clamp((u-.24)/.76),a=smooth(step),followU=clamp((u-.38)/.62),follow=smooth(followU);
-  old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=.18*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=u>=1;
-  walk(old,step);
-  next.phase='entry';next.stand=1;next.facing=1;next.shift=-.43*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);
+  const u=clamp((time-t.approach-t.contact)/t.depart),turn=smooth(u/.20),step=clamp((u-.20)/.55),a=smooth(step),followU=clamp((u-.60)/.40),follow=smooth(followU);
+  old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=oldSeat*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=step>=1;
+  old.turnStep=Math.sin(Math.PI*turn);walk(old,step);
+  next.phase='entry';next.stand=1;next.facing=1;next.shift=nextSeat*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);
   walk(next,followU);
  }else{
   phase=time>=total?'idle':'settle';
   const u=clamp((time-t.approach-t.contact-t.depart)/t.settle),w=1-smooth(u);
   old.phase='exit';old.travel=1;old.look=.50;old.stand=1;old.facing=1;old.hidden=true;
-  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=w;next.hunch=.22*Math.sin(u*Math.PI);next.blink=.50*Math.sin(u*Math.PI);next.active=time<total;
+  next.phase=phase==='idle'?'idle':'settle';next.stand=w;next.facing=1-smooth(u/.55);next.turnStep=Math.sin(Math.PI*smooth(u/.55))*.65;
+  next.headDip=.16*Math.sin(u*Math.PI);next.blink=.45*Math.sin(u*Math.PI);next.active=time<total;
  }
  return {phase,outgoing:old,incoming:next,bothVisible:!old.hidden&&!next.hidden,duration:total};
 }

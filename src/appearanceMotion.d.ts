@@ -1,7 +1,7 @@
 export type AppearanceVariant='airplane'|'puff'|'glance'|'tail-flick'|'reluctant';
 export type AppearancePhase='idle'|'reaction'|'exit'|'entry'|'settle';
 export interface AppearancePose{
- active:boolean;phase:AppearancePhase;variant:AppearanceVariant;travel:number;shift:number;lean:number;stand:number;facing:number;walk:number;cycle:number;bob:number;
+ active:boolean;phase:AppearancePhase;variant:AppearanceVariant;travel:number;shift:number;lean:number;stand:number;facing:number;arch:number;headDip:number;headReach:number;turnStep:number;walk:number;cycle:number;bob:number;
  ears:number;puff:number;look:number;blink:number;tail:number;hunch:number;hidden:boolean;
 }
 export const APPEARANCE_VARIANTS:readonly AppearanceVariant[];

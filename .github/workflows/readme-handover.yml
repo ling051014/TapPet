@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'src/appearanceMotion.*'
+      - 'src/handoverForm.*'
+      - 'src/furShader3d.ts'
       - 'src/rendererHost.ts'
       - 'src/catEngine.ts'
       - 'src/catEngine3d.ts'
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

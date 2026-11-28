@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 const out=path.resolve(process.argv[2]??'readme-handover');
 mkdirSync(out,{recursive:true});
-const fps=20,width=640,height=440;
+const fps=18,width=640,height=440;
 const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const manifest=[];
 try{

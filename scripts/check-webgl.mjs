@@ -278,9 +278,13 @@ try {
     if(!partner||partner===live||partner.currentSkin.id===live.currentSkin.id||partner.furSystem===live.furSystem||partner.renderer!==live.renderer||partner.desk!==live.desk)throw Error('雙角色必須獨立毛色及姿態、共用單一 WebGL/鍵盤');
     live.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
     for(let i=0;i<20;i++){live.update(1/60);partner.update(1/60);}
+    if(Math.abs(live.catRoot.rotation.x)>1e-7||Math.abs(partner.catRoot.rotation.x)>1e-7)throw Error('站姿不得傾倒坐姿軀幹');
+    if(!live.handoverCpuTorso||!partner.handoverCpuTorso||live.walkingHind.length!==2||partner.walkingHind.length!==2)throw Error('缺少獨立站姿網格或完整後肢');
+    if(!live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>.25))throw Error('站姿網格沒有形態變化');
     live.renderAppearanceFrame();shots['3d-handover-contact']=live.renderer.domElement.toDataURL('image/png');
     if(live.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.position.length()>1e-6||partner.appearanceGroup.parent!==partner.scene)throw Error('換班後暫時群組座標未復原');
-    live.endAppearanceHandover();live.setAppearancePose(sampleAppearance('puff','in',1000));
+    live.endAppearanceHandover();live.setAppearancePose(sampleAppearance('puff','in',1000));live.update(1/60);
+    if(live.handoverCpuTorso||live.bodyGeo.attributes.position.array.some((n,i)=>Math.abs(n-live.bodyRestPos[i])>1e-6))throw Error('坐定後必須復原一般 Catta 軀幹');
     if(live.appearancePartner)throw Error('換班暫存角色未清理');
     // Test real Canvas characters as well, not just their state markers.
     original.setCatAppearance(old.id,old);original.beginAppearanceHandover(next);
