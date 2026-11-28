@@ -2214,10 +2214,10 @@ export class TapPetEngine {
       endX:mix(x+70+drift*.35+lash*12*thump-34*retract-12*puff-63*near+this.appearancePose.tail*14,this.catCenterX+37),endY:mix((y-35+drift-24*puff+15*retract-20*near)*(1-thump)+(this.catBaseY-4-lift*54)*thump,this.catBaseY+10),
     };
     if(p.stand<=0)return seated;
-    const rump=handoverBodyStation2D(p,.90),d=Math.sin(p.facing*Math.PI/2),lift=p.tailLift||0;
+    const rump=handoverBodyStation2D(p,.90),d=Math.sin(p.facing*Math.PI/2),handoverTailLift=p.tailLift||0;
     // Same rump contour as the body, with the root inside the silhouette.
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
-    const walking={startX:bx,startY:by,cp1X:bx-d*34,cp1Y:by-18,cp2X:bx-d*57+p.tail*36,cp2Y:by-72-lift*37-drift,endX:bx-d*43+p.tail*69,endY:by-85-lift*46+p.tail*14};
+    const walking={startX:bx,startY:by,cp1X:bx-d*34,cp1Y:by-18,cp2X:bx-d*57+p.tail*36,cp2Y:by-72-handoverTailLift*37-drift,endX:bx-d*43+p.tail*69,endY:by-85-handoverTailLift*46+p.tail*14};
     return {startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
       cp1X:seated.cp1X+(walking.cp1X-seated.cp1X)*p.stand,cp1Y:seated.cp1Y+(walking.cp1Y-seated.cp1Y)*p.stand,
       cp2X:seated.cp2X+(walking.cp2X-seated.cp2X)*p.stand,cp2Y:seated.cp2Y+(walking.cp2Y-seated.cp2Y)*p.stand,
