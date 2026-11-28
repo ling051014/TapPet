@@ -1,0 +1,95 @@
+name: Generate README handover GIFs
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/appearanceMotion.*'
+      - 'src/rendererHost.ts'
+      - 'src/catEngine.ts'
+      - 'src/catEngine3d.ts'
+      - 'scripts/generate-readme-handover.mjs'
+      - '.github/workflows/readme-handover.yml'
+permissions:
+  contents: write
+concurrency:
+  group: readme-handover-main
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Record both real renderers and verify the two actors
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dev -- --config vite.web.config.ts --host 127.0.0.1 --port 5173 --strictPort > /tmp/tappet-handover-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+          node scripts/generate-readme-handover.mjs "$RUNNER_TEMP/tappet-handover"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: readme-handover
+          path: ${{ runner.temp }}/tappet-handover/
+          if-no-files-found: warn
+      - name: Publish verified GIFs and README together
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- src website/src/builtinCats.ts website/src/previewExport.ts package.json package-lock.json scripts/generate-readme-handover.mjs .github/workflows/readme-handover.yml; then
+              echo "Render inputs changed; refusing to publish stale GIFs."
+              exit 1
+            fi
+            git switch --detach origin/main
+            cp "$RUNNER_TEMP"/tappet-handover/preview_handover_2d.gif "$RUNNER_TEMP"/tappet-handover/preview_handover_3d.gif assets/
+            python - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text(encoding="utf-8")
+          start, end = "<!-- previews-handover:start -->", "<!-- previews-handover:end -->"
+          if s.count(start) != 1 or s.count(end) != 1:
+              raise SystemExit("README insertion point changed")
+          block = """<!-- previews-handover:start -->
+
+          ### 貓咪換班動畫
+
+          | 2.5D 手繪 | 3D 立體 |
+          | :---: | :---: |
+          | ![2.5D 五種雙貓交接動畫](assets/preview_handover_2d.gif) | ![3D 五種雙貓交接動畫](assets/preview_handover_3d.gif) |
+
+          由實際雙模式引擎擷取的循環動畫，依序展示飛機耳、炸毛、回頭、甩尾及不情願五種交接；正式桌寵隨機洗牌，不固定此展示順序。並非原生桌面實機或四足步態的完整驗收。
+
+          <!-- previews-handover:end -->"""
+          a=s.index(start);b=s.index(end,a)+len(end)
+          p.write_text(s[:a]+block+s[b:],encoding="utf-8")
+          PY
+            git add README.md assets/preview_handover_2d.gif assets/preview_handover_3d.gif
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "docs: publish verified 2.5D and 3D handover GIFs"
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
