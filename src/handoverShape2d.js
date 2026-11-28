@@ -11,28 +11,36 @@ const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
 const LEFT=mirror(SIDE),sym=pts=>{const m=mirror(pts);return pts.map(([x,y],i)=>[(x+m[i][0])/2,(y+m[i][1])/2]);};
 const SEATED=sym(SEAT),FRONTAL=sym(FRONT);
-/** Clack-Clack reference: a rounded three-quarter face, not a stretched
- * true side profile. Reuse TapPet's own frontal cheek/crown landmarks.
- * The body can turn 90 degrees while the head still addresses the viewer. */
+/** Proportions only: keep the existing side silhouette, correspondence,
+ * head anchor and neck connection. No alternative head or body shape. */
+export function handoverHeadProportions2D(p){
+ const side=Math.abs(Math.sin(p.facing*Math.PI/2))*clamp(p.stand);
+ return {x:1-.06*side,y:1+.12*side};
+}
+// The camera-facing features use a three-quarter angle independently of
+// the original silhouette's longitudinal rotation.
 export function handoverHeadYaw2D(p){
  const body=p.facing*.92,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
  return clamp(body+relative,-1.02,1.02);
 }
+function originalOutlineYaw(p){
+ const body=p.facing*Math.PI/2,relative=clamp((p.look-p.facing*.72)*1.12,-1.26,1.26);
+ return clamp(body+relative,-1.48,1.48);
+}
 export function handoverOutline2D(p,tilt=0){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,a=Math.abs(Math.sin(yaw)),d=p.facing<0?-1:1;
- const hYaw=handoverHeadYaw2D(p),hs=Math.sin(hYaw),hAbs=Math.abs(hs);
- const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*23+(p.crouch||0)*24-p.bob*2-5*hAbs;
+ const headYaw=originalOutlineYaw(p),headFront=clamp(1-Math.abs(Math.sin(headYaw)))*a;
+ const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*26+(p.crouch||0)*26-p.bob*2;
  const head={x:hx*w,y:mix(-171,hy,w)};
  const side=d<0?LEFT:SIDE;
  const points=SEATED.map((q,i)=>{
-  // Symmetric head/neck weighting for both mirrored directions. The head
-  // never inherits the old pointed SIDE muzzle or the rump arch.
-  const s=side[i],f=FRONTAL[i],hw=i<=4||i>=22?1:i===5||i===21?.8:i===6||i===20?.35:0;
+  const s=side[i],f=FRONTAL[i],hw=i<=5||i>=22?1:i===6||i===21?.5:0;
   const back=d>0?(i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0):(i>=5&&i<=11?Math.sin((12-i)*Math.PI/8):0);
-  const bx=mix(f[0],s[0],a),by=mix(f[1],s[1],a)-back*(p.arch*32+p.puff*9)*a+(p.crouch||0)*18-p.bob*2;
-  const headX=hx+f[0]*(1-.20*hAbs)+hs*4,headY=hy+f[1]+171;
-  const x=mix(q[0],mix(bx,headX,hw),w),y=mix(q[1],mix(by,headY,hw),w);
-  const angle=tilt*hw,dx=x-head.x,dy=y-head.y;
+  const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
+  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
+  const y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w;
+  const ratio=handoverHeadProportions2D(p);
+  const angle=tilt*hw,dx=(x-head.x)*(1+(ratio.x-1)*hw),dy=(y-head.y)*(1+(ratio.y-1)*hw);
   return [head.x+dx*Math.cos(angle)-dy*Math.sin(angle),head.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
  });
  return {points,head,d:1,profile:a*w};
@@ -133,7 +141,7 @@ export function fitHandoverEye2D(p,x,y,rx,ry,visibility){
   for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if((a[1]<=h&&b[1]>h)||(b[1]<=h&&a[1]>h))hits.push(a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1])-g.head.x);}
   hits.sort((a,b)=>a-b);if(hits.length>=2){lo=Math.max(lo,hits[0]+2.5);hi=Math.min(hi,hits.at(-1)-2.5);}
  }
- const span=Math.max(1,hi-lo),scale=Math.min(1,span/(2*(rx+2)),.80+.20*(1-Math.abs(Math.sin(handoverHeadYaw2D(p)))));
+ const span=Math.max(1,hi-lo),scale=Math.min(1,span/(2*(rx+2)));
  const half=Math.min(span*.49,(rx+2)*scale*Math.max(.16,visibility)),cx=lo<=hi?clamp(x,lo+half,hi-half):(lo+hi)*.5;
  return {x:mix(x,cx,w),y,scale:mix(1,scale,w)};
 }
