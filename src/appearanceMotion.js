@@ -66,7 +66,7 @@ export function appearanceGroundPosition(p,left,right){
 export const APPEARANCE_NAMES=Object.freeze({airplane:'飛機耳',puff:'炸毛',glance:'回頭', 'tail-flick':'甩尾',reluctant:'不情願'});
 // Each stage has a separate physical purpose. Arrival does not pull the seated cat sideways.
 export function handoverTiming(variant){
- return {approach:2520,contact:variant==='puff'?2450:variant==='reluctant'?2200:1800,depart:variant==='reluctant'?3550:3250,settle:860};
+ return {approach:2520,contact:variant==='puff'?2800:variant==='reluctant'?2200:1800,depart:variant==='reluctant'?3550:3250,settle:860};
 }
 export function sampleHandover(variant,elapsed){
  const t=handoverTiming(variant),time=Math.max(0,elapsed),old={...APPEARANCE_REST,active:true,variant},next={...APPEARANCE_REST,active:true,variant};
@@ -99,34 +99,34 @@ export function sampleHandover(variant,elapsed){
   // departure pose. Offsets are physical, not just facial preset names.
   if(variant==='airplane'){
    // Defensive retreat: pin both ears, lower shoulders and brace wide.
-   old.ears+=.82*env;old.crouch=.78*env;old.stance=.52*env;old.shift+=.12*env;old.headDip=.50*env;old.headReach=-.90*env;old.tailLift=-.72*env;old.blink=.42*env;
-   next.crouch=.18*env;next.headReach=.62*env;next.headDip=.22*env;next.shift-=.035*env;
+   old.ears+=.82*env;old.crouch=.78*env;old.stance=.52*env;old.lean=-.10+.20*env;old.headDip=.50*env;old.headReach=-.90*env;old.tailLift=-.72*env;old.blink=.42*env;
+   next.crouch=.18*env;next.headReach=.62*env;next.headDip=.22*env;
   }
   if(variant==='puff'){
    // High arched back, broad stance, bottle-brush tail and startled newcomer.
-   old.ears+=.62*env;old.puff=env;old.arch=1.35*env;old.stance=.86*env;old.headDip=.82*env;old.headReach=.40*env;old.tailLift=env;old.tail=.32*env;
-   next.ears=.48*env;next.arch=.65*env;next.stance=.54*env;next.crouch=.28*env;next.shift-=.10*env;next.tailLift=.70*env;next.headDip=.46*env;
+   old.ears+=.62*env;old.puff=env;old.arch=1.35*env;old.stance=.86*env;old.headDip=.82*env;old.headReach=.40*env;old.tailLift=.72*env;old.tail=.12*env;
+   next.ears=.48*env;next.arch=.65*env;next.stance=.54*env;next.crouch=.28*env;next.lean=.10-.18*env;next.tailLift=-.42*env;next.headDip=.46*env;
   }
   if(variant==='glance'){
    // Turn shoulders toward viewer and look over the shoulder, then turn back.
    const turn=Math.sin(Math.PI*u)**2*env;
-   old.facing=-1+.80*turn;old.look=-.72+1.68*turn;old.turnStep=.75*turn;old.pawLift=.65*turn;old.shift+=.06*turn;old.headReach=-.30*turn;
+   old.facing=-1+.80*turn;old.look=-.72+1.68*turn;old.turnStep=.75*turn;old.pawLift=.65*turn;old.headReach=-.30*turn;
    next.headReach=.44*env;next.headDip=.18*env;next.blink=.36*env;next.tailLift=.28*env;
   }
   if(variant==='tail-flick'){
    // Three broad tail lashes, torso counterweight and one cautious raised paw.
    const lash=Math.sin(u*Math.PI*6)*env,weight=Math.abs(lash);
-   old.tail=lash*1.25;old.tailLift=.55*env;old.arch=.18*weight;old.lean=-.10+.38*lash;old.stance=.24*env;old.shift+=.035*lash;old.headDip=.12*weight;
-   next.pawLift=.88*env;next.crouch=.37*env;next.shift-=.055*env;next.tail=-.45*lash;next.headReach=.25*env;
+   old.tail=lash*1.25;old.tailLift=-.30*env;old.arch=.18*weight;old.lean=-.10+.38*lash;old.stance=.24*env;old.headDip=.12*weight;
+   next.pawLift=.88*env;next.crouch=.37*env;next.tail=-.45*lash;next.headReach=.25*env;
   }
   if(variant==='reluctant'){
    // Refusal: sink back toward the haunches, lift one forepaw, then stand.
-   old.stand=1-.62*env;old.crouch=.62*env;old.arch=-.26*env;old.ears+=.22*env;old.headDip=.95*env;old.headReach=-.58*env;old.shift+=.14*env;old.pawLift=.85*env;old.tailLift=-.60*env;old.blink=.68*env;
+   old.stand=1;old.crouch=.82*env;old.arch=-.16*env;old.ears+=.22*env;old.headDip=.40*env;old.headReach=-.30*env;old.lean=-.10+.26*env;old.pawLift=.60*env;old.tailLift=-.60*env;old.blink=.68*env;
    next.headReach=.45*env;next.crouch=.20*env;next.pawLift=.22*env;next.blink=.30*env;
   }
  }else if(time<t.approach+t.contact+t.depart){
   phase='depart';
-  const u=clamp((time-t.approach-t.contact)/t.depart),turnEnd=variant==='reluctant'?.27:variant==='puff'?.16:variant==='glance'?.23:.20,turn=smooth(u/turnEnd),step=clamp((u-turnEnd)/(.75-turnEnd)),a=smooth(step),followU=clamp((u-.60)/.32),follow=smooth(followU);
+  const u=clamp((time-t.approach-t.contact)/t.depart),turnStart=variant==='puff'?.07:0,turnEnd=variant==='reluctant'?.27:variant==='puff'?.30:variant==='glance'?.23:.20,turn=smooth((u-turnStart)/(turnEnd-turnStart)),step=clamp((u-turnEnd)/(.75-turnEnd)),a=smooth(step),followU=clamp((u-.60)/.32),follow=smooth(followU);
   old.phase='exit';old.stand=1;old.facing=-1+2*turn;old.travel=a;old.shift=oldSeat*(1-a);old.look=-.72+1.22*turn;old.lean=-.10*(1-turn);old.ears=.18*(1-turn);old.hidden=step>=1;
   old.turnStep=Math.sin(Math.PI*turn);walk(old,step);
   next.phase='entry';next.stand=1;next.facing=1;next.shift=nextSeat*(1-follow);next.look=.48*(1-follow);next.lean=.10*(1-follow);

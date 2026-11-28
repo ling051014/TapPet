@@ -7,3 +7,6 @@ export function tailCubicPoint(c:readonly TailPoint3D[],t:number):TailPoint3D;
 export function tailSegments2D(p:TailPose2D,kink?:number):TailCubic2D[];
 export function tailPoint2D(segments:TailCubic2D[],t:number):{x:number;y:number};
 export function traceTail2D(ctx:CanvasRenderingContext2D,segments:TailCubic2D[]):void;
+
+export const TAIL_KINK_BREAKS:readonly number[];
+export function tailLightningOffset(t:number):number;

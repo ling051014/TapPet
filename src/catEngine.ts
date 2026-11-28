@@ -1,5 +1,5 @@
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
-import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D} from './handoverShape2d.js';
+import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
 import { dampedStep, frameIntervalMs, FramePacer, DesktopFrameWatchdog, PetStrokeGate, type RenderPerformance } from './motion';
@@ -910,11 +910,26 @@ export class TapPetEngine {
     const p=this.appearancePose,angle=this.appearanceHeadAngle();
     const headScale = 1 - Math.abs(this.headYaw) * 0.11;
     return {
-      x: sideSign*31.5*headScale*(1-p.stand)+this.headYaw*4*(1-p.stand)+(sideSign*31.5*Math.cos(angle)-12*Math.sin(angle))*p.stand+sideSign*9*p.ears,
-      y: -26+this.sleepPose*2+Math.max(0,sideSign*Math.sin(angle))*5*p.stand+11*p.ears,
+      x: sideSign*31.5*headScale*(1-p.stand)+this.headYaw*4*(1-p.stand)+(sideSign*31.5*Math.cos(angle)-16*Math.sin(angle)+Math.sign(Math.sin(angle))*Math.max(0,sideSign*Math.sin(angle))*9)*p.stand+sideSign*9*p.ears,
+      y: -26+this.sleepPose*2-Math.max(0,sideSign*Math.sin(angle))*7*p.stand+11*p.ears,
     };
   }
 
+  private paintProjectedEars(ctx:CanvasRenderingContext2D,trace:()=>void,hx:number,hy:number,draw:(side:-1|1,twitch:number,farWeight?:number)=>void,l:number,r:number):void{
+    const yaw=this.appearanceHeadAngle(),s=Math.sin(yaw),w=this.appearancePose.stand;
+    const u=Math.min(1,Math.abs(s)*1.3)*w,occlusion=u*u*(3-2*u);
+    if(occlusion<=.00001){draw(-1,l);draw(1,r);return;}
+    const far:-1|1=s>0?1:-1,near:-1|1=far===1?-1:1,tw=(side:-1|1)=>side<0?l:r;
+    const mask=(outside:boolean,alpha:number)=>{
+      if(alpha<=.00001)return;
+      ctx.save();ctx.rotate(-this.headTilt);ctx.translate(-hx,-hy);trace();
+      if(outside)ctx.rect(-2000,-2000,4000,4000);
+      ctx.clip(outside?'evenodd':'nonzero');ctx.translate(hx,hy);ctx.rotate(this.headTilt);
+      ctx.globalAlpha*=alpha;draw(far,tw(far),occlusion);ctx.restore();
+    };
+    // Far ear is obscured by the head, never overpainted as a second near ear.
+    mask(true,1);mask(false,1-occlusion);draw(near,tw(near),0);
+  }
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
     const sp = this.spinePoint(paw.shoulderNormY, breath);
     return {
@@ -2053,28 +2068,38 @@ export class TapPetEngine {
     for(const leg of g.legs)if(leg.depth>=.5){ctx.beginPath();traceHandoverLegShape2D(ctx,leg);ctx.stroke();}
     ctx.restore();
   }
-  private drawWalkingLegs(ctx:CanvasRenderingContext2D,_breath:number,frontLayer:boolean):void{
-    const skin=this.customSkin,rag=this.catBreed==='ragdoll',g=this.handoverShape();
-    const body=skin?.furColor??(rag?'#fbf9f3':'#141314'),arm=skin?.armColor??(rag?'#f9f6ef':'#141314'),paw=skin?.pawColor??(rag?'#fcfaf4':'#141314');
+  private drawWalkingLegs(ctx:CanvasRenderingContext2D,breath:number,frontLayer:boolean,purrShift=0):void{
+    const skin=this.customSkin,rag=this.catBreed==='ragdoll',g=this.handoverShape(breath,purrShift);
+    const arm=skin?.armColor??(rag?'#f9f6ef':'#141314'),paw=skin?.pawColor??(rag?'#fcfaf4':'#141314');
     const edge=skin?.pawOutlineColor??skin?.outlineColor??(rag?'#5d5148':null);
-    ctx.save();ctx.translate(this.catCenterX,this.catBaseY);ctx.shadowBlur=0;
-    for(const leg of g.legs){
+    const legLine=skin?.legLineColor??(rag?'rgba(93,81,72,.68)':'rgba(210,212,216,.62)');
+    ctx.save();ctx.translate(this.catCenterX+purrShift,this.catBaseY);ctx.shadowBlur=0;
+    const torso=()=>{ctx.beginPath();traceHandoverOutline2D(ctx,g.outline);};
+    for(const leg of [...g.legs].sort((a,b)=>a.depth-b.depth)){
       const near=leg.depth>=.5;if(frontLayer!==near)continue;
       const {rx,ry,fx,fy}=leg;
-      ctx.save();ctx.beginPath();traceHandoverLegShape2D(ctx,leg);
-      const grad=ctx.createLinearGradient(rx,ry,fx,fy+10);
-      if(near){
-        // Complete opaque foreleg/near hindleg, with coat carried from the
-        // root to the wrist and toe. Never leave an unpainted upper half.
-        grad.addColorStop(0,body);grad.addColorStop(.22,arm);grad.addColorStop(.58,arm);grad.addColorStop(.88,paw);grad.addColorStop(1,paw);
-        ctx.fillStyle=grad;ctx.fill();
-        if(!edge){ctx.strokeStyle='rgba(205,208,214,.30)';ctx.lineWidth=1.05;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(rx+(fx-rx)*.48-6,ry+(fy-ry)*.48);ctx.quadraticCurveTo(fx-8,fy-20,fx-8,fy-3);ctx.stroke();}
-      }else{
-        grad.addColorStop(0,body);grad.addColorStop(.40,arm);grad.addColorStop(1,paw);
-        if(edge){ctx.strokeStyle=edge;ctx.lineWidth=1.6;ctx.lineJoin='round';ctx.stroke();}
-        ctx.fillStyle=grad;ctx.fill();ctx.fillStyle='rgba(20,16,18,.18)';ctx.fill();
+      const legPath=()=>{ctx.beginPath();traceHandoverLegShape2D(ctx,leg);};
+      const coat=(rootBlend:boolean)=>{
+        const grad=ctx.createLinearGradient(rx,ry,fx,fy+10);
+        grad.addColorStop(0,rootBlend?'transparent':arm);
+        grad.addColorStop(.28,rootBlend?'transparent':arm);grad.addColorStop(.48,arm);
+        grad.addColorStop(PAW_COAT_BLEND.start,arm);grad.addColorStop(PAW_COAT_BLEND.end,paw);grad.addColorStop(1,paw);
+        return grad;
+      };
+      if(!near){
+        ctx.save();legPath();ctx.fillStyle=coat(false);ctx.fill();
+        ctx.globalAlpha*=.10*(1-leg.depth);ctx.fillStyle='#201a18';ctx.fill();ctx.restore();
+        if(edge){legPath();ctx.strokeStyle=edge;ctx.lineWidth=1.6;ctx.lineJoin='round';ctx.stroke();}
+        continue;
       }
-      ctx.restore();
+      // The exposed limb is opaque, while the shoulder and thigh blend only
+      // INSIDE the already painted torso. No straight white cut at the root.
+      ctx.save();torso();ctx.rect(-1000,-1000,2000,2000);ctx.clip('evenodd');
+      legPath();ctx.fillStyle=coat(false);ctx.fill();ctx.restore();
+      ctx.save();torso();ctx.clip();legPath();ctx.fillStyle=coat(true);ctx.fill();
+      const line=ctx.createLinearGradient(rx,ry,fx,fy+10);
+      line.addColorStop(0,'transparent');line.addColorStop(.23,'transparent');line.addColorStop(.48,legLine);line.addColorStop(1,legLine);
+      ctx.strokeStyle=line;ctx.lineWidth=rag?1.55:skin?1.5:1.4;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();ctx.restore();
     }
     ctx.restore();
   }
@@ -2120,7 +2145,7 @@ export class TapPetEngine {
       if(layer==='tail'){this.drawTail(ctx);return;}
       if(layer==='body'){
         const standing=p.stand>.0001;
-        if(standing)this.drawWalkingLegs(ctx,breath,false);else this.drawRestingHindPaws(ctx,breath);
+        if(standing)this.drawWalkingLegs(ctx,breath,false,purrShift);else this.drawRestingHindPaws(ctx,breath);
         this.drawCatBody(ctx,breath,purrShift);this.drawHeadphones(ctx,breath,purrShift);
         if(!standing){this.drawPaw(ctx,this.leftPaw,breath,'resting');this.drawPaw(ctx,this.rightPaw,breath,'resting');}return;
       }
@@ -2221,7 +2246,7 @@ export class TapPetEngine {
     seated.cp2X-=joy*20;seated.cp2Y-=joy*43;seated.endX-=joy*35;seated.endY-=joy*75;
     seated.cp2Y+=alarm*25;seated.endY+=alarm*30;
     if(p.stand<=0)return seated;
-    const rump=handoverBodyStation2D(p,.90),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
+    const rump=handoverRump2D(p),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
     const controls=emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle);
     const project=(v:[number,number,number])=>({x:bx+110*(v[0]*co+v[2]*si),y:by+110*(-v[1]+.20*(v[2]*co-v[0]*si))});
@@ -2246,7 +2271,7 @@ export class TapPetEngine {
       endX=lerp(endX,tx);endY=lerp(endY,ty);
     }
 
-    const segments=tailSegments2D({startX,startY,cp1X,cp1Y,cp2X,cp2Y,endX,endY},this.kinkTail?1-this.tailPressWeight:0);
+    const segments=tailSegments2D({startX,startY,cp1X,cp1Y,cp2X,cp2Y,endX,endY},this.kinkTail?1:0);
     const tip=tailPoint2D(segments,1);endX=tip.x;endY=tip.y;
     ctx.save();
     ctx.lineCap = 'round';
@@ -2580,7 +2605,7 @@ export class TapPetEngine {
       ctx.fill();
     }
 
-    if(this.appearancePose.stand>.0001)this.drawWalkingLegs(ctx,breath,true);
+    if(this.appearancePose.stand>.0001)this.drawWalkingLegs(ctx,breath,true,purrShift);
     this.drawCollar(ctx,breath,purrShift,traceBodyPath);
 
     // 3）圓潤的貓耳（依原始影片 0.3 秒比例，比兔耳更短更可愛）
@@ -2591,13 +2616,13 @@ export class TapPetEngine {
     const lTwitch = Math.sin(this.earTwitchLeft * Math.PI) * 0.12 + this.idlePose.earLeft;
     const rTwitch = Math.sin(this.earTwitchRight * Math.PI) * 0.12 + this.idlePose.earRight;
 
-    const drawOneEar = (sideSign: -1 | 1, twitch: number) => {
+    const drawOneEar = (sideSign: -1 | 1, twitch: number, farWeight=0) => {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*1.40));
       // 只在入睡時稍微放低耳尖；原本耳形、內耳、耳根筆觸保持不變。
-      ctx.scale(1-.12*this.appearancePose.ears, 1 - this.sleepPose * 0.10-.20*this.appearancePose.ears);
+      ctx.scale((1-.12*this.appearancePose.ears)*(1-.18*farWeight),(1-this.sleepPose*.10-.20*this.appearancePose.ears)*(1-.12*farWeight));
 
       const earPath = () => {
         ctx.beginPath();
@@ -2637,7 +2662,7 @@ export class TapPetEngine {
         ctx.bezierCurveTo(sideSign * -8, -18, sideSign * -16, -6, sideSign * -19, 5);
         ctx.stroke();
 
-        // 柔和的霧玫瑰奶油色內耳
+        ctx.globalAlpha*=1-farWeight;
         ctx.fillStyle = '#dec4be';
         ctx.beginPath();
         ctx.moveTo(sideSign * 11, 10);
@@ -2655,8 +2680,7 @@ export class TapPetEngine {
       ctx.restore();
     };
 
-    drawOneEar(-1, lTwitch);
-    drawOneEar(1, rTwitch);
+    this.paintProjectedEars(ctx,traceBodyPath,hcx,hcy,drawOneEar,lTwitch,rTwitch);
 
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
@@ -2971,7 +2995,7 @@ export class TapPetEngine {
       const eyePoint = this.projectHeadSurface(ex - cx, eyeY, 13);
       const fit=fitHandoverEye2D(this.appearancePose,cx*(1-this.appearancePose.stand)+eyePoint.x,eyePoint.y,rx,ry,visibility);
       ctx.translate(fit.x,fit.y);
-      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
+      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*handoverEyeWidth2D(this.appearancePose,side)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');
@@ -4239,7 +4263,7 @@ export class TapPetEngine {
       ctx.restore();
     }
 
-    if(this.appearancePose.stand>.0001)this.drawWalkingLegs(ctx,breath,true);
+    if(this.appearancePose.stand>.0001)this.drawWalkingLegs(ctx,breath,true,purrShift);
     this.drawCollar(ctx,breath,purrShift,traceBodyPath);
 
     // 4）頭部座標系統中的耳朵、臉部細節與眼睛
@@ -4250,13 +4274,13 @@ export class TapPetEngine {
     const lTwitch = Math.sin(this.earTwitchLeft * Math.PI) * 0.12 + this.idlePose.earLeft;
     const rTwitch = Math.sin(this.earTwitchRight * Math.PI) * 0.12 + this.idlePose.earRight;
 
-    const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
+    const drawCustomEar = (sideSign: -1 | 1, twitch: number, farWeight=0) => {
       ctx.save();
       const earPoint = this.getHeadEarAnchor(sideSign);
       ctx.translate(earPoint.x, earPoint.y);
       ctx.rotate(sideSign * (0.08 + twitch + this.sleepPose * 0.11 + this.lifePose.anger*.55 + this.socialPose.alert*.47+this.appearancePose.ears*1.40));
       // 只在入睡時稍微放低耳尖；原本耳形、內耳、耳根筆觸保持不變。
-      ctx.scale(1-.12*this.appearancePose.ears, 1 - this.sleepPose * 0.10-.20*this.appearancePose.ears);
+      ctx.scale((1-.12*this.appearancePose.ears)*(1-.18*farWeight),(1-this.sleepPose*.10-.20*this.appearancePose.ears)*(1-.12*farWeight));
 
       const earPath = () => {
         ctx.beginPath();
@@ -4306,17 +4330,17 @@ export class TapPetEngine {
         ctx.stroke();
       }
 
-      if (s.earInnerColor) {
-        ctx.fillStyle = s.earInnerColor;
+      if (s.earInnerColor&&farWeight<.999) {
+        ctx.save();ctx.globalAlpha*=1-farWeight;ctx.fillStyle = s.earInnerColor;
         ctx.beginPath();
         ctx.moveTo(sideSign * 11, 10);
         ctx.bezierCurveTo(sideSign * 11, -3, sideSign * 7, -13, sideSign * 2, -11);
         ctx.bezierCurveTo(sideSign * -4, -9, sideSign * -9, -1, sideSign * -10, 8);
         ctx.closePath();
-        ctx.fill();
+        ctx.fill();ctx.restore();
       }
 
-      if (s.earTuftColor) {
+      if (s.earTuftColor&&farWeight<.999) {
         ctx.strokeStyle = s.earTuftColor;
         ctx.lineWidth = 1.5;
         ctx.lineCap = 'round';
@@ -4330,8 +4354,7 @@ export class TapPetEngine {
       ctx.restore();
     };
 
-    drawCustomEar(-1, lTwitch);
-    drawCustomEar(1, rTwitch);
+    this.paintProjectedEars(ctx,traceBodyPath,hcx,hcy,drawCustomEar,lTwitch,rTwitch);
 
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
@@ -4411,7 +4434,7 @@ export class TapPetEngine {
       const eyePoint = this.projectHeadSurface(eyeXs[idx] - cx, eyeY, 13);
       const fit=fitHandoverEye2D(this.appearancePose,cx*(1-this.appearancePose.stand)+eyePoint.x,eyePoint.y,rx,ry,visibility);
       ctx.translate(fit.x,fit.y);
-      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
+      ctx.scale((1-Math.max(0,side*this.headYaw)*.18)*Math.max(.16,visibility)*handoverEyeWidth2D(this.appearancePose,side)*fit.scale,(1-Math.abs(this.headPitch)*.07)*fit.scale);
 
       if (this.privacyMode || this.privacyClose > 0.45) {
         this.drawClosedEyeLid(ctx, closedEyeColor, 'privacy');

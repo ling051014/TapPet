@@ -5,7 +5,7 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const SEAT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[52,-140],[54,-120],[62,-97],[70,-72],[73,-47],[69,-23],[58,-7],[46,0],[0,5],[-46,0],[-58,-7],[-69,-23],[-73,-47],[-70,-72],[-62,-97],[-54,-120],[-52,-140],[-60,-158],[-56,-179],[-49,-199]];
 const FRONT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[49,-138],[45,-117],[52,-101],[56,-83],[60,-65],[57,-48],[44,-37],[30,-32],[0,-30],[-30,-32],[-44,-37],[-57,-48],[-60,-65],[-56,-83],[-52,-101],[-45,-117],[-49,-138],[-60,-158],[-56,-179],[-49,-199]];
-const SIDE=[[20,-181],[65,-183],[82,-173],[95,-155],[100,-137],[92,-118],[71,-106],[53,-87],[43,-66],[23,-55],[-4,-52],[-30,-54],[-56,-59],[-77,-65],[-91,-75],[-99,-89],[-99,-110],[-91,-127],[-74,-138],[-53,-142],[-25,-141],[-7,-141],[9,-147],[11,-159],[15,-173]];
+const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125],[65,-104],[48,-76],[24,-61],[-4,-58],[-30,-61],[-56,-63],[-76,-67],[-91,-76],[-99,-91],[-96,-113],[-88,-130],[-73,-140],[-52,-143],[-24,-143],[-7,-143],[7,-151],[11,-166],[15,-178]];
 // Canonical clockwise perimeter for both turn directions. Mirror the SIDE
 // correspondence, never the front or seated perimeter at facing=0.
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
@@ -94,14 +94,15 @@ export function handoverLegShape2D(p,i,step,drop,points){
  let upper=mix(front?13:15,front?15:22,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
  const fx=mix(s*(front?24:50),d*(long+(front?1:-1)*stance*9)+s*width*c,w)+step.x*306*w,fy=mix(front?drop:1,5+groundDepth*.23,w)-step.lift*25*w;
  const turnLift=Math.max(0,Math.sin(p.turnStep*Math.PI*2+i*Math.PI*.5))*p.turnStep*6;
- const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*7:d*13)*w,ky=mix(ry,footY,front?.59:.44),ax=fx-d*(front?1:8)*w,ay=footY-15*w;
+ const footY=fy-turnLift,kx=mix(rx,fx,.47)+(front?-d*9:d*20)*w,ky=mix(ry,footY,front?.56:.42),ax=fx-d*(front?1:15)*w,ay=footY-(front?15:24)*w;
  return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?10.5:12.5,w),t:mix(front?13.5:14,11.5,w),depth:mix(front?1:0,depth,w),index:i};
 }
 export function traceHandoverLegShape2D(ctx,g){
  const {rx,ry,fx,fy,kx,ky,ax,ay,u,l,t}=g;
  ctx.moveTo(rx+u,ry);ctx.bezierCurveTo(rx+u,mix(ry,ky,.28),kx+l,ky-8,kx+l,ky);ctx.quadraticCurveTo(ax+t,ay,fx+t,fy-4);
  ctx.bezierCurveTo(fx+t+2,fy+6,fx+7,fy+9,fx,fy+9);ctx.bezierCurveTo(fx-8,fy+9,fx-t-2,fy+6,fx-t,fy-3);
- ctx.quadraticCurveTo(ax-t,ay,kx-l,ky);ctx.bezierCurveTo(kx-l,ky-8,rx-u,mix(ry,ky,.28),rx-u,ry);ctx.closePath();
+ ctx.quadraticCurveTo(ax-t,ay,kx-l,ky);ctx.bezierCurveTo(kx-l,ky-8,rx-u,mix(ry,ky,.28),rx-u,ry);
+ ctx.bezierCurveTo(rx-u,ry-u*.65,rx+u,ry-u*.65,rx+u,ry);ctx.closePath();
 }
 
 /** Fit a projected eye to the visible head, leaving room for the eyelid
@@ -118,4 +119,15 @@ export function fitHandoverEye2D(p,x,y,rx,ry,visibility){
  const span=Math.max(1,hi-lo),scale=Math.min(1,span/(2*(rx+2)),.80+.20*(1-Math.abs(Math.sin(handoverHeadYaw2D(p)))));
  const half=Math.min(span*.49,(rx+2)*scale*Math.max(.16,visibility)),cx=lo<=hi?clamp(x,lo+half,hi-half):(lo+hi)*.5;
  return {x:mix(x,cx,w),y,scale:mix(1,scale,w)};
+}
+
+/** Upper rump attachment inside the torso in both profile directions. */
+export function handoverRump2D(p){
+ const g=handoverOutline2D({...p,stand:1}),pts=g.points,a=Math.abs(Math.sin(p.facing*Math.PI/2)),d=p.facing<0?-1:1;
+ const upper=pts[d>0?17:9],lower=pts[d>0?14:12],mid=handoverBodyStation2D(p,.79);
+ return {x:mix(mid.x,mix(upper[0],lower[0],.35)+d*11,a),y:mix(mid.y,mix(upper[1],lower[1],.35),a)};
+}
+export function handoverEyeWidth2D(p,side){
+ const yaw=handoverHeadYaw2D(p),normal=.86*Math.cos(yaw)-side*.51*Math.sin(yaw);
+ return mix(1,Math.max(.26,Math.sqrt(clamp(normal/.86))),clamp(p.stand));
 }

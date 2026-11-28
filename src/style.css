@@ -525,3 +525,8 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 
 .settings-window .settings-companion-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
 .settings-window .settings-companion-buttons .kb-pill{min-height:30px;min-width:0;max-width:100%;padding:5px 4px;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+
+.settings-window .tail-switch-native{appearance:none;position:relative;width:40px;height:23px;flex:none;margin:0;border:1px solid var(--line);border-radius:999px;background:var(--line);cursor:pointer;transition:background .16s}
+.settings-window .tail-switch-native::before{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .16s}
+.settings-window .tail-switch-native:checked{background:var(--accent);border-color:var(--accent)}.settings-window .tail-switch-native:checked::before{transform:translateX(17px)}
+.settings-window .tail-switch-native:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(prefers-reduced-motion:reduce){.settings-window .tail-switch-native,.settings-window .tail-switch-native::before{transition:none}}

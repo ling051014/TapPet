@@ -13,3 +13,6 @@ export function handoverLegShape2D(p:Readonly<AppearancePose>,i:number,step:{x:n
 export function traceHandoverLegShape2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverLegShape2D):void;
 
 export function fitHandoverEye2D(p:Readonly<AppearancePose>,x:number,y:number,rx:number,ry:number,visibility:number):{x:number;y:number;scale:number};
+
+export function handoverRump2D(p:Readonly<AppearancePose>):{x:number;y:number};
+export function handoverEyeWidth2D(p:Readonly<AppearancePose>,side:number):number;

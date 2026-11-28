@@ -1,3 +1,4 @@
+import {tailLightningOffset} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
@@ -696,6 +697,12 @@ export class TapPetEngine3D {
   }> = [];
   private readonly tailLimb: SimpleLimb3D;
   private readonly tailCurve: THREE.CatmullRomCurve3;
+  private readonly tailKinkNormal=new THREE.Vector3();
+  private tailKinkAmplitude=0;
+  private visibleTailPoint(u:number,out=new THREE.Vector3()):THREE.Vector3{
+    this.tailCurve.getPoint(u,out);
+    return out.addScaledVector(this.tailKinkNormal,this.tailKinkAmplitude*tailLightningOffset(u));
+  }
   // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
   // Catta 原始尾巴曲線；仍使用真正 3D 尾巴，保留 TW 的尾巴按鍵能力。
   private readonly tailRestPts=[
@@ -862,7 +869,7 @@ export class TapPetEngine3D {
       if(distance(nose)<10)return 'nose';if(distance(chin)<15)return 'chin';
     }
     if(overCat&&distance(center)<53)return 'head';
-    if(!this.tailHeld.size&&!overCat){for(let i=6;i<=12;i++)if(distance(this.tailCurve.getPoint(i/12))<12)return 'tail';}
+    if(!this.tailHeld.size&&!overCat){for(let i=6;i<=12;i++)if(distance(this.visibleTailPoint(i/12))<12)return 'tail';}
     return overCat?'body':null;
   }
   private lifePose:LifePose;
@@ -2611,15 +2618,6 @@ export class TapPetEngine3D {
       pt.copy(attached);
     }
 
-    if(this.kinkTail){
-      const points=this.tailCurve.points,pivot=points[3],dir=points[5].clone().sub(pivot).normalize();
-      // A distal lateral hook (not a second tail or a detached segment).
-      const lateral=new THREE.Vector3(1,0,0).applyQuaternion(this.catRoot.quaternion);
-      lateral.addScaledVector(dir,-lateral.dot(dir));
-      if(lateral.lengthSq()<1e-5)lateral.set(0,0,1).addScaledVector(dir,-dir.z);
-      const axis=dir.clone().cross(lateral.normalize()).normalize(),weight=1-this.tailTap.reach;
-      if(axis.lengthSq()>.01)for(let i=4;i<6;i++)points[i].sub(pivot).applyAxisAngle(axis,(i===4?.40:1.18)*weight).add(pivot);
-    }
     if (this.tailTap.reach > 0.01 && this.tailTap.keyId) {
       const tipWorld = this.desk
         .keyTopWorld(this.tailTap.keyId, this.tailTap.tip)
@@ -2642,8 +2640,16 @@ export class TapPetEngine3D {
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 
+    this.tailKinkAmplitude=0;
+    if(this.kinkTail){
+      const root=this.tailCurve.getPoint(.80),tip=this.tailCurve.getPoint(1),delta=tip.clone().sub(root),length=delta.length(),dir=delta.normalize();
+      this.tailKinkNormal.set(1,0,0).applyQuaternion(this.catRoot.quaternion);
+      this.tailKinkNormal.addScaledVector(dir,-this.tailKinkNormal.dot(dir));
+      if(this.tailKinkNormal.lengthSq()<1e-5)this.tailKinkNormal.set(0,0,1).addScaledVector(dir,-dir.z);
+      this.tailKinkNormal.normalize();this.tailKinkAmplitude=length*.32;
+    }
     if(updateGeometry)this.tailLimb.update(
-      (u, out) => this.tailCurve.getPoint(u, out),
+      (u, out) => this.visibleTailPoint(u, out),
       u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2)*(1+this.socialPose.puff*(1-this.tailTap.reach)*smoothstep(.05,.35,u)*(.75+.09*Math.sin(u*35))),
     );
 

@@ -16,7 +16,11 @@ for(const lift of [-1,-.5,0,.5,1])for(const lash of [-1,0,1]){
  assert(Math.abs(len-1.43)<.01,'情緒改變不得縮短尾巴');
 }
 const tk={startX:0,startY:0,cp1X:15,cp1Y:0,cp2X:40,cp2Y:-35,endX:50,endY:-60},normalTail=tailModule.tailSegments2D(tk),kinkTail=tailModule.tailSegments2D(tk,1);
-assert.deepEqual(tailModule.tailPoint2D(normalTail,0),tailModule.tailPoint2D(kinkTail,0));assert.notDeepEqual(tailModule.tailPoint2D(normalTail,1),tailModule.tailPoint2D(kinkTail,1));
+assert.deepEqual(tailModule.tailPoint2D(normalTail,0),tailModule.tailPoint2D(kinkTail,0));
+assert.deepEqual(tailModule.tailPoint2D(normalTail,1),tailModule.tailPoint2D(kinkTail,1));
+for(let i=0;i<=80;i++){const a=tailModule.tailPoint2D(normalTail,i/100),b=tailModule.tailPoint2D(kinkTail,i/100);assert(Math.hypot(a.x-b.x,a.y-b.y)<1e-7,'麒麟尾不可改變近端');}
+assert.equal(tailModule.tailLightningOffset(.865),1);assert(Math.abs(tailModule.tailLightningOffset(.93)+.72)<1e-10);
+const raisedTail=tailModule.emotionalTailControls(0),raisedTip=raisedTail[3];assert(raisedTip[1]>1.20&&Math.abs(raisedTip[2])<.30,'一般行走尾巴必須朝上');
 // Handover is not serial skin swapping: both distinct actors remain present at contact
 // and the newcomer begins settling while the old pet still departs.
 const signatures=new Set();
@@ -35,10 +39,11 @@ for(const v of APPEARANCE_VARIANTS){
  const turning=sampleHandover(v,timing.approach+timing.contact+timing.depart*.93).incoming;
  assert(turning.facing<1&&turning.stand<1,'轉身與坐下在離場末段開始');
  assert(contact.incoming.stand===1&&contact.incoming.facing===1);
- if(v==='reluctant')assert(contact.outgoing.stand<.5&&contact.outgoing.pawLift>.7);
+ if(v==='reluctant')assert(contact.outgoing.stand===1&&contact.outgoing.crouch>.8&&contact.outgoing.pawLift>.5);
  else assert(contact.outgoing.stand===1);
  if(v==='glance')assert(contact.outgoing.facing>-.3&&contact.outgoing.turnStep>.6);
  else assert(contact.outgoing.facing===-1);
+ if(v==='puff')for(let j=0;j<=100;j++){const a=sampleHandover(v,timing.approach+timing.contact*j/101);assert(a.outgoing.facing===-1&&a.incoming.facing===1&&a.outgoing.turnStep===0,'炸毛反應不可混入轉身');}
  for(let ms=0;ms<=total;ms+=5){
    const frame=sampleHandover(v,ms);
    if(frame.bothVisible)assert(frame.outgoing.travel+frame.outgoing.shift>frame.incoming.travel+frame.incoming.shift);
