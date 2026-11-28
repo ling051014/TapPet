@@ -19,4 +19,3 @@ export function handoverEyeWidth2D(p:Readonly<AppearancePose>,side:number):numbe
 
 export function traceHandoverHead2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverOutline2D):void;
 
-export function handoverHeadProportions2D(p:Readonly<AppearancePose>):{x:number;y:number};

@@ -26,11 +26,13 @@ for(const facing of [-1,-.65,0,.65,1]){
  const p={...sampleHandover('puff',3000).incoming,stand:1,facing,look:facing*.72,headDip:0,headReach:0,crouch:0,arch:0,bob:0};
  const h=headGeometry.handoverOutline2D(p);
  assert(Math.abs(headGeometry.handoverHeadYaw2D(p))<=1.02,'頭部保留三分之四視角');
- const ratio=headGeometry.handoverHeadProportions2D(p);
- assert(ratio.x>=.94-1e-9&&ratio.x<=1&&ratio.y>=1&&ratio.y<=1.12+1e-9,'僅調整頭部長寬比例');
  assert(h.points.length===25&&h.points.every(q=>q.every(Number.isFinite)));
- const idle=headGeometry.handoverHeadProportions2D({...p,stand:0});assert.deepEqual(idle,{x:1,y:1});
- if(facing===0)assert.deepEqual(ratio,{x:1,y:1});
+ assert(Math.abs(h.points[4][0]-h.points[22][0])>100,'維持圓潤臉頰');
+ const opposite=headGeometry.handoverOutline2D({...p,facing:-facing,look:-p.look});
+ for(const [left,right] of [[0,1],[2,24],[3,23],[4,22],[5,21]]){
+  assert(Math.abs(h.points[left][0]+opposite.points[right][0])<1e-6,'左右頭型對稱');
+  assert(Math.abs(h.points[left][1]-opposite.points[right][1])<1e-6);
+ }
 }
 // Handover is not serial skin swapping: both distinct actors remain present at contact
 // and the newcomer begins settling while the old pet still departs.

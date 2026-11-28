@@ -11,36 +11,24 @@ const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
 const LEFT=mirror(SIDE),sym=pts=>{const m=mirror(pts);return pts.map(([x,y],i)=>[(x+m[i][0])/2,(y+m[i][1])/2]);};
 const SEATED=sym(SEAT),FRONTAL=sym(FRONT);
-/** Proportions only: keep the existing side silhouette, correspondence,
- * head anchor and neck connection. No alternative head or body shape. */
-export function handoverHeadProportions2D(p){
- const side=Math.abs(Math.sin(p.facing*Math.PI/2))*clamp(p.stand);
- return {x:1-.06*side,y:1+.12*side};
-}
-// The camera-facing features use a three-quarter angle independently of
-// the original silhouette's longitudinal rotation.
+/** One three-quarter yaw for the existing silhouette and facial features. */
 export function handoverHeadYaw2D(p){
  const body=p.facing*.92,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
  return clamp(body+relative,-1.02,1.02);
 }
-function originalOutlineYaw(p){
- const body=p.facing*Math.PI/2,relative=clamp((p.look-p.facing*.72)*1.12,-1.26,1.26);
- return clamp(body+relative,-1.48,1.48);
-}
 export function handoverOutline2D(p,tilt=0){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,a=Math.abs(Math.sin(yaw)),d=p.facing<0?-1:1;
- const headYaw=originalOutlineYaw(p),headFront=clamp(1-Math.abs(Math.sin(headYaw)))*a;
+ const headYaw=handoverHeadYaw2D(p),headFront=clamp(1-.60*Math.abs(Math.sin(headYaw)))*a;
  const hx=d*53*a+d*p.headReach*12*a,hy=mix(-171,-144,a)+p.headDip*26+(p.crouch||0)*26-p.bob*2;
  const head={x:hx*w,y:mix(-171,hy,w)};
  const side=d<0?LEFT:SIDE;
  const points=SEATED.map((q,i)=>{
-  const s=side[i],f=FRONTAL[i],hw=i<=5||i>=22?1:i===6||i===21?.5:0;
+  const s=side[i],f=FRONTAL[i],hw=i<=5||i>=21?1:i===6||i===20?.5:0;
   const back=d>0?(i>=15&&i<=21?Math.sin((i-14)*Math.PI/8):0):(i>=5&&i<=11?Math.sin((12-i)*Math.PI/8):0);
   const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
   const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w;
   const y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w;
-  const ratio=handoverHeadProportions2D(p);
-  const angle=tilt*hw,dx=(x-head.x)*(1+(ratio.x-1)*hw),dy=(y-head.y)*(1+(ratio.y-1)*hw);
+  const angle=tilt*hw,dx=x-head.x,dy=y-head.y;
   return [head.x+dx*Math.cos(angle)-dy*Math.sin(angle),head.y+dx*Math.sin(angle)+dy*Math.cos(angle)];
  });
  return {points,head,d:1,profile:a*w};
