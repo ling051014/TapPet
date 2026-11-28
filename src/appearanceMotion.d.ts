@@ -20,3 +20,5 @@ export function sampleHandover(variant:AppearanceVariant,elapsed:number):Handove
 export const APPEARANCE_NAMES:Readonly<Record<AppearanceVariant,string>>;
 export function appearanceGroundFoot(p:Readonly<AppearancePose>,index:number,position:number,stride?:number):{x:number;lift:number;planted:boolean};
 export function appearanceGroundPosition(p:Readonly<AppearancePose>,left:number,right:number):number;
+
+export function handoverTurnWindow(variant:AppearanceVariant):{start:number;end:number};

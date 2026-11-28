@@ -34,4 +34,5 @@ for(const [mode,home] of [['2.5D',handoverFootHome2D],['3D',home3D]])for(const v
 }
 assert(felineLegBend(true,1).jointOffset<felineLegBend(true,0).jointOffset);
 assert(felineLegBend(false,1).jointOffset>felineLegBend(false,0).jointOffset);
+assert(maxOffset<.23,'轉身或行走時的足位不可過度遠離中立站位');
 console.log(JSON.stringify({frames,plantedPairs,events,maxOffset}));

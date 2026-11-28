@@ -1,4 +1,4 @@
-import {sampleHandover,handoverTiming,appearanceGroundPosition} from './appearanceMotion.js';
+import {sampleHandover,handoverTiming,appearanceGroundPosition,handoverTurnWindow} from './appearanceMotion.js';
 
 // Paw index: left fore, right fore, left hind, right hind.
 // Lateral sequence: RH, RF, LH, LF (J Neurophysiol 2014, 2026).
@@ -10,7 +10,7 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 function ranges(variant,role){
  const t=handoverTiming(variant),a=t.approach,b=a+t.contact,d=t.depart,total=b+d+t.settle;
- const turnStart=variant==='puff'?.07:0,turnEnd=variant==='reluctant'?.27:variant==='puff'?.30:variant==='glance'?.23:.20;
+ const window=handoverTurnWindow(variant),turnStart=window.start,turnEnd=window.end;
  const forward=FELINE_FOOTFALL,backward=[0,2,1,3];
  const contact=variant==='glance'&&role==='outgoing'?
  [[a,a+t.contact*.5,forward],[a+t.contact*.5,b,forward]]:
@@ -36,12 +36,13 @@ export function felineGaitPlan(previous,p,left,right,home,geometryKey=''){
   for(let k=1;k<=48;k++){
    const time=mix(start,end,k/48),next=at(time);
    distance+=Math.abs(appearanceGroundPosition(next,1.6,1.6)-appearanceGroundPosition(prev,1.6,1.6))+
-    .24*Math.abs(next.facing-prev.facing)+.08*Math.abs(next.stance-prev.stance)+.035*Math.abs(next.stand-prev.stand);
+    .36*Math.abs(next.facing-prev.facing)+.08*Math.abs(next.stance-prev.stance)+.035*Math.abs(next.stand-prev.stand);
    clock.push({t:time,s:distance});prev=next;
   }
   if(distance<.015)continue;
-  const count=Math.max(1,Math.ceil(distance/.30)),span=count-1+.75+FELINE_SWING;
+  const count=Math.max(1,Math.ceil(distance/.28)),span=count-1+.75+FELINE_SWING;
   cycles+=count;
+  const turning=Math.abs(at(end).facing-at(start).facing)>.4&&Math.abs(appearanceGroundPosition(at(end),1.6,1.6)-appearanceGroundPosition(at(start),1.6,1.6))<.1;
   const timeAt=u=>{
    const value=clamp(u)*distance;let k=1;
    while(k<clock.length-1&&clock[k].s<value)k++;
@@ -51,9 +52,9 @@ export function felineGaitPlan(previous,p,left,right,home,geometryKey=''){
    const i=order[rank],track=feet[i],s=k+rank*.25;
    const from=track.events.length?track.events.at(-1).to:track.initial;
    const liftAt=timeAt(s/span),landAt=timeAt((s+FELINE_SWING)/span);
-   const targetTime=k===count-1?end:timeAt((s+FELINE_SWING+.32)/span);
+   const targetTime=k===count-1?end:timeAt((s+FELINE_SWING+.22)/span);
    const to=anchor(targetTime,i);
-   track.events.push({start:liftAt,end:Math.max(liftAt+.000001,landAt),from,to,height:clamp(Math.hypot(to[0]-from[0],to[1]-from[1])/.12)});
+   track.events.push({start:liftAt,end:Math.max(liftAt+.000001,landAt),from,to,height:clamp(Math.hypot(to[0]-from[0],to[1]-from[1])/.12)*(turning?.65:1)});
   }
  }
  return {key,feet,cycles};
