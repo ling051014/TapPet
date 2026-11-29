@@ -1,5 +1,5 @@
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
-import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb,solveMousePosture} from './catPoseRig.js';
+import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveAnchoredReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {limbRadiusFactor,muzzleDepthOffset} from './catAnatomy.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
@@ -56,7 +56,8 @@ const BODY_H = CAT_HEAD_CENTER_Y+CAT_HEAD_RADII.y;
 const HEAD_CY = CAT_HEAD_CENTER_Y;
 // The original front paw is a rounded cap of the SAME limb mesh. All four
 // walking paws share this profile, including the narrow wrist and plush toe.
-const cattaWalkingPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*limbRadiusFactor(u);
+const cattaWalkingPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u));
+const cattaReachPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*limbRadiusFactor(u);
 const CATTA_SEATED_PAW_SCALE=[.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT] as const;
 
 interface PawTrack3D {
@@ -600,7 +601,6 @@ export class TapPetEngine3D {
   }
   private readonly catRoot = new THREE.Group();
   private readonly homePos = new THREE.Vector3(0.02, 0, -0.02);
-  private readonly mouseSeatOffset=new THREE.Vector3();
   private readonly bodyGeo: THREE.BufferGeometry;
   private readonly bodyHitMesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
   private hitPoseSignature='';
@@ -941,7 +941,7 @@ export class TapPetEngine3D {
     );
     catShadow.rotation.x = -Math.PI / 2;
     catShadow.position.set(0, 0.003, 0.02);
-    this.catRoot.add(catShadow); // 跟隨臀部小幅調整，不留下原座位的陰影。
+    catShadow.scale.setScalar(.90);catShadow.position.multiplyScalar(.90).add(this.homePos);this.appearanceGroup.add(catShadow);
 
     // 參數化非旋轉對稱軀幹：胸、背、頸部可獨立調整，頭部不再被軀幹網格拉扯。
     this.bodyGeo=makeCatTorso();
@@ -1345,22 +1345,20 @@ export class TapPetEngine3D {
       this.catRoot.updateWorldMatrix(true,false);
       for(const arm of this.arms){
         const paw=arm.s<0?this.paws.L:this.paws.R,mouse=arm.s<0&&mousing;
-        if(!mouse&&!(paw.keyId&&paw.down))continue;
+        const key=Boolean(paw.keyId&&(paw.down||this.elapsed-paw.t0<.52));
+        if(!mouse&&!key)continue;
         const section=torsoSection(arm.shoulderLocal.y),local=new THREE.Vector3(arm.s*section.width*.43,arm.shoulderLocal.y,section.center+section.depth*.43);
         const sh=this.catRoot.worldToLocal(this.attachLocal(local,new THREE.Vector3())).addScaledVector(this.reachOffset,-chestInfluence(local.y/h));
         const target=mouse?this.desk.mouseTopWorld(new THREE.Vector3()):this.desk.keyTopWorld(paw.keyId!,new THREE.Vector3());
+        if(!mouse&&!paw.down){target.y+=.14;target.z-=.05;}
+        this.pawCapCenter(target,target);
         this.catRoot.worldToLocal(target);
-        target.add(this.mouseSeatOffset); // 以原始座位為共同基準，避免位移反覆累加。
         goals.push({shoulder:[sh.x,sh.y,sh.z],target:[target.x,target.y,target.z],weight:mouse?2:1});
       }
     }
-    const mouseGoal=mousing&&goals.length>0&&goals[0].weight===2;
-    const pose=mouseGoal?solveMousePosture(goals,h,3):{chest:solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[-h*CAT_RIG.reachLower,0],[0,h*CAT_RIG.reachForward]]),seat:[0,0,0]};
-    this.reachOffset.lerp(this.tmpV3.set(pose.chest[0],pose.chest[1],pose.chest[2]),1-Math.exp(-18*Math.max(0,dt)));
-    if(this.appearancePose.active||this.appearancePose.stand>0)this.mouseSeatOffset.set(0,0,0);
-    else this.mouseSeatOffset.lerp(this.tmpV3.set(pose.seat[0],0,pose.seat[2]),1-Math.exp(-9*Math.max(0,dt)));
-    this.catRoot.position.copy(this.homePos).addScaledVector(this.mouseSeatOffset,this.catRoot.scale.x);
-    this.catRoot.updateWorldMatrix(true,false);
+    const [x,y,z]=solveAnchoredReach(goals,h,3);
+    this.reachOffset.lerp(this.tmpV3.set(x,y,z),1-Math.exp(-(goals.length?16:5)*Math.max(0,dt)));
+    // 只有四足交接與走路允許角色換位置，鍵鼠不得移動 catRoot。
   }
 
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
@@ -2503,11 +2501,8 @@ export class TapPetEngine3D {
           : null;
 
     let targetShift = 0;
-    if (mousing) targetShift = -0.08; // 主要傾身由共用可達範圍求解。
-    else if (striking && striking.keyId) {
-      const kt = this.desk.keyTopWorld(striking.keyId, this.tmpV1);
-      targetShift = clamp((kt.x - 0.14) * 0.15, -0.22, 0.22);
-    } else if (this.tailTap.reach > 0.1) {
+    // 肩胸伸向鍵鼠由共用求解器處理，不再額外加入每顆鍵的側向偏移。
+    if (!mousing&&!striking&&this.tailTap.reach > 0.1) {
       targetShift = 0.08 * this.tailTap.reach;
     }
 
@@ -2859,7 +2854,7 @@ export class TapPetEngine3D {
         if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius);
       }else if(ik&&updateGeometry)arm.limb.update((u,out)=>{
         const q=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(q[0],q[1],q[2]);
-      },cattaWalkingPawRadius);
+      },cattaReachPawRadius);
       else if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);

@@ -1,4 +1,4 @@
-import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
+import {CAT_RIG,chestInfluence,solveAnchoredReach,solveForelimb,limitForepaw} from './catPoseRig.js';
 import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,projectedForelimb,limbRadiusFactor,showsExpressionMuzzle} from './catAnatomy.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
@@ -215,7 +215,7 @@ export class TapPetEngine {
   }
 
   private syncLayoutPositions(): void {
-    this.mouseSeat={x:0,y:0};
+    this.reachOffset={x:0,y:0};
     const m=renderLayout(this.keyboardLayout);
     this.logicalW=m.width;this.logicalH=m.height;
     this.kbCenterX=m.kbX;this.kbCenterY=m.kbY;this.kbWidth=m.kbW;this.kbHeight=m.kbH;this.kbTiltRad=0;
@@ -279,7 +279,7 @@ export class TapPetEngine {
     this.petEnergy=this.petHeadEnergy=this.petBodyEnergy=this.squintAmount=this.huntIntensity=0;
     this.lastAnyKeyAt=this.lastMouseMoveAt=now-100000;this.lastPetCursorX=this.lastPetCursorY=null;
     this.tailPressWeight=0;this.bubbles.length=0;this.petSparkles.length=0;
-    this.reachOffset={x:0,y:0};this.applyMouseSeat(0,0);
+    this.reachOffset={x:0,y:0};
   }
   private spatialSkin:CatSkinConfig=DEFAULT_BUILTIN_CATS[0];
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
@@ -371,13 +371,7 @@ export class TapPetEngine {
   private catBaseY = 302;
   private readonly catHeight = CAT_RIG.bodyHeight2D;
   private reachOffset:Vec2={x:0,y:0};
-  private mouseSeat:Vec2={x:0,y:0};
-  private applyMouseSeat(x:number,y:number):void{
-    this.mouseSeat={x,y};
-    this.catCenterX=(this.keyboardLayout==='108'?278:217)+x;
-    this.catTopY=(this.keyboardLayout==='108'?66:76)+y;
-    this.catBaseY=this.catTopY+this.catHeight;
-  }
+
 
   // 坐在貓咪下方的機械鍵盤底座
   private kbCenterX = 241;
@@ -773,7 +767,7 @@ export class TapPetEngine {
     const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
     // 量測所得伸向滑鼠的頭部偏移（-46px），加上打字時軀幹與頭部的左右搖擺（約 ±25px）
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
-    const leanX = (this.appearancePose.lean*30+this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
+    const leanX = (this.appearancePose.lean*30+this.spineLean * leanAmp + this.typingSway * 4 + this.strikeRock * 2 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
@@ -934,17 +928,16 @@ export class TapPetEngine {
     mask(true,1);mask(false,1-occlusion);draw(near,tw(near),0);
   }
   private updateKeyboardReach(dt:number):void{
-    const h=CAT_RIG.shoulderHeight2D,previous=this.reachOffset,seat=this.mouseSeat;
+    const h=CAT_RIG.shoulderHeight2D,previous=this.reachOffset;
     const enabled=!this.privacyMode&&!this.appearancePose.active&&this.sleepPose<.01;
-    const mousing=enabled&&this.leftPaw.mode==='mouse';
     const goals=enabled?[this.leftPaw,this.rightPaw].filter(p=>p.mode==='mouse'||p.mode==='poke').map(p=>{
       const sh=this.getLiveShoulder(p,0),w=chestInfluence((1-p.shoulderNormY)/.5)*(1-this.sleepPose);
-      return {shoulder:[sh.x-previous.x*w-seat.x,sh.y-previous.y*w-seat.y],target:[p.target.x,p.target.y],weight:p.mode==='mouse'?2:1};
+      return {shoulder:[sh.x-previous.x*w,sh.y-previous.y*w],target:[p.target.x,p.target.y],weight:p.mode==='mouse'?2:1};
     }):[];
-    const pose=mousing?solveMousePosture(goals,h):{chest:solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]),seat:[0,0]};
-    const a=1-Math.exp(-12*Math.max(0,dt)),b=1-Math.exp(-9*Math.max(0,dt));
-    this.reachOffset={x:previous.x+(pose.chest[0]-previous.x)*a,y:previous.y+(pose.chest[1]-previous.y)*a};
-    this.applyMouseSeat(seat.x+(pose.seat[0]-seat.x)*b,seat.y+(pose.seat[1]-seat.y)*b);
+    const [x,y]=solveAnchoredReach(goals,h,2);
+    const a=1-Math.exp(-(goals.length?16:5)*Math.max(0,dt));
+    this.reachOffset={x:previous.x+(x-previous.x)*a,y:previous.y+(y-previous.y)*a};
+    // 鍵鼠不得改動 catCenterX、catTopY、catBaseY；座位只由鍵盤配置決定。
   }
 
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
@@ -1055,10 +1048,10 @@ export class TapPetEngine {
     }
 
     const sideSign = chosen.side === 'left' ? -1 : 1;
-    this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25);
+    this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25)*.25;
     if (!activelyMousing) {
       // 打字時的活潑擺動脈衝，讓頭部與上半身來回搖晃
-      this.typingSwayVel += (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) * (0.9 + this.typingEnergy * 0.45);
+      this.typingSwayVel += (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) * (0.9 + this.typingEnergy * 0.45)*.25;
     }
 
     const prevShoulder = this.getLiveShoulder(chosen, 0);
@@ -1462,21 +1455,14 @@ export class TapPetEngine {
     }
     const grooveWave = Math.sin(this.typingGroovePhase) * (0.58 + this.typingEnergy * 0.44);
     const targetTypingSway = pureTypingActive
-      ? Math.max(-1.1, Math.min(1.1, grooveWave * 0.72 + this.lastKeyBias * 0.55))
+      ? Math.max(-.25, Math.min(.25, grooveWave * .16 + this.lastKeyBias * .12))
       : this.leftPaw.mode === 'mouse' && isTypingRecently
-        ? Math.sin(this.typingGroovePhase) * 0.16
+        ? 0
         : 0;
     [this.typingSway, this.typingSwayVel] = dampedStep(this.typingSway, this.typingSwayVel, targetTypingSway, 118, 12.5, dt, 1.2);
 
-    // 量測所得的脊椎剪切傾斜：頭部及胸口往左前方滑鼠移動，臀部保持固定
-    let targetLean = 0;
-    if (this.leftPaw.mode === 'mouse') {
-      const mouseSweepBias = (this.mouseOffsetX / 18) * 0.22;
-      // 握鼠的主要身體傾斜由 solveMousePosture 統一求解，
-      // 不再與舊版固定側傾重複疊加。
-      targetLean = (this.rightPaw.mode === 'poke' ? -.12 : -.20)+mouseSweepBias*.15;
-    }
-    this.spineLean += (targetLean - this.spineLean) * (1 - Math.exp(-10 * dt));
+    // 鍵鼠由固定骨盆的可達範圍求解，不再重複加入滑鼠位置造成的側向平移。
+    this.spineLean += (0-this.spineLean) * (1 - Math.exp(-10 * dt));
 
     const desiredHeadTilt =
       this.typingSway * 0.18 +

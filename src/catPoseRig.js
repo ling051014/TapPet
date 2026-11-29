@@ -1,13 +1,14 @@
 /** Renderer-neutral anatomy and reach. Existing Catta scale retained.
  * Ratios are stylized calibration values, not measured feline anatomy. */
-export const CAT_RIG=Object.freeze({modelUnit:.72,modelScale:.90,bodyHeightFactor:.98,shoulderStation:1.5,bodyHeight2D:226,shoulderHeight2D:113,upperRatio:.61,lowerRatio:.66,comfortableReach:.90,reachLateral:.86,reachLower:.62,reachForward:.72});
+export const CAT_RIG=Object.freeze({modelUnit:.72,modelScale:.90,bodyHeightFactor:.98,shoulderStation:1.5,bodyHeight2D:226,shoulderHeight2D:113,upperRatio:.65,lowerRatio:.70,comfortableReach:.91,reachLateral:.86,reachLower:.62,reachForward:.72,pelvisLock:.35});
 export const RIG_SHOULDER_Y=CAT_RIG.modelUnit*CAT_RIG.bodyHeightFactor*CAT_RIG.shoulderStation;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const norm=v=>Math.hypot(...v);
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),scale=(a,k)=>a.map(x=>x*k);
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
-export function chestInfluence(h){const u=clamp(h,0,1);return u*u*(3-2*u);}
+/** 臀部與下腹鎖定；骨盆以上漸進參與前爪可達範圍，GPU 使用相同 smoothstep。 */
+export function chestInfluence(h){const u=clamp((h-CAT_RIG.pelvisLock)/(1-CAT_RIG.pelvisLock),0,1);return u*u*(3-2*u);}
 export function forelimbLengths(h){return [CAT_RIG.upperRatio*h,CAT_RIG.lowerRatio*h];}
 export function solveChestReach(goals,h,bounds){
  const offset=Array(bounds.length).fill(0),max=forelimbLengths(h).reduce((a,b)=>a+b)*CAT_RIG.comfortableReach;
@@ -49,28 +50,16 @@ export function sampleForelimb(shoulder,elbow,end,t){
  return mix(mix(a,elbow,v),mix(elbow,b,v),v);
 }
 
-/** 握鼠專用：肩胸沿傾身圓弧移動，而非任意向下壓縮。
- * 第一個目標為滑鼠；必要時有限度調整臀部的桌面位置，
- * 另一前爪仍參與可達範圍計算。2D 的 Y 朝下，3D 的 Y 朝上。 */
+/** 固定座位的鍵鼠共用求解：只調整肩胸，不搬動骨盆。 */
+export function solveAnchoredReach(goals,h,dimensions=2){
+ const n=goals[0]?.shoulder.length??dimensions;
+ const bounds=n===2?[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]:
+   [[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[-h*CAT_RIG.reachLower,0],[0,h*CAT_RIG.reachForward]];
+ return solveChestReach(goals,h,bounds);
+}
+/** 保留舊求解介面供驗證工具使用；seat 永遠為零。 */
 export function solveMousePosture(goals,h,dimensions=2){
- const n=goals[0]?.shoulder.length??dimensions,zero=Array(n).fill(0);
- if(!goals.length)return {chest:zero,seat:zero.slice(),angle:0};
- const g=goals[0],delta=sub(g.target,g.shoulder);
- const horizontal=n===2?[delta[0]]:[delta[0],delta[2]],length=norm(horizontal);
- const dir=length>1e-9?scale(horizontal,1/length):horizontal.map(()=>0);
- const max=h*(CAT_RIG.upperRatio+CAT_RIG.lowerRatio),comfortable=max*CAT_RIG.comfortableReach;
- let best=null,cost=Infinity;
- for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){
-  const angle=i/12*.68,slide=j/12*.60,side=Math.sin(angle)*h,down=(1-Math.cos(angle))*h;
-  const chest=n===2?[dir[0]*side,down]:[dir[0]*side,-down,dir[1]*side];
-  const seat=n===2?[dir[0]*slide*h,slide*h*.33]:[dir[0]*slide*h,0,dir[1]*slide*h];
-  let score=.045*angle*angle+.085*slide*slide;
-  for(const goal of goals){
-   const d=norm(sub(goal.target,add(goal.shoulder,add(chest,seat))));
-   const hard=Math.max(0,d-max)/h,soft=Math.max(0,d-comfortable)/h;
-   score+=goal.weight*(180*hard*hard+2.0*soft*soft);
-  }
-  if(score<cost){cost=score;best={chest,seat,angle};}
- }
- return best;
+ const n=goals[0]?.shoulder.length??dimensions;
+ const chest=solveAnchoredReach(goals,h,n);
+ return {chest,seat:Array(n).fill(0),angle:Math.atan2(Math.hypot(chest[0],n===3?chest[2]:0),h)};
 }

@@ -86,6 +86,36 @@ try{
    for(const id of ['orange-tabby','calico','ragdoll']){
      const skin=BUILTIN_WEB_CATS.find(s=>s.id===id);host.original.setCatAppearance(id,skin);host.original.render();shots['catta-2d-'+id]=host.original.canvas.toDataURL('image/png');
    }
+   // 真實 2.5D、3D 引擎的連續鍵鼠操作不得改變固定座位。
+   for(const layout of ['laptop','108']){
+     host.setKeyboardConfig(layout,'cat');host.clearHeldInputs();
+     const two=host.original,base=[two.catCenterX,two.catTopY,two.catBaseY],root=e.homePos.clone();
+     let now=performance.now();
+     two.setDemoReplayClock(now);
+     for(let i=0;i<150;i++){
+       now+=1000/60;two.setDemoReplayClock(now);
+       if(i<100&&i%8===0)two.onGlobalMouseMove(.5+.42*Math.sin(i*.12),.5+.38*Math.cos(i*.16));
+       if(i===10)two.onMouseDown('left');if(i===100)two.onMouseUp('left');
+       if(i>=40&&i%10===0)two.onKeyDown(i%20===0?65:76,false,true);
+       if(i>=40&&i%10===5)two.onKeyUp(i%20===5?65:76);
+       two.update(1/60,now);
+       if([two.catCenterX,two.catTopY,two.catBaseY].some((v,k)=>v!==base[k]))throw Error('2.5D 鍵鼠操作造成座位平移：'+layout);
+       if(i===80){two.render();shots['fixed-seat-2d-'+layout]=two.canvas.toDataURL('image/png');}
+     }
+     two.setDemoReplayClock(null);two.clearHeldInputs();
+     e.clearHeldInputs();
+     for(let i=0;i<150;i++){
+       if(i<100&&i%8===0)e.onGlobalMouseMove(.5+.42*Math.sin(i*.12),.5+.38*Math.cos(i*.16));
+       if(i===10)e.onMouseDown('left');if(i===100)e.onMouseUp('left');
+       if(i>=40&&i%10===0)e.onKeyDown(i%20===0?65:76,false,true);
+       if(i>=40&&i%10===5)e.onKeyUp(i%20===5?65:76);
+       e.update(1/60);
+       if(e.catRoot.position.distanceTo(root)>1e-8)throw Error('3D 鍵鼠操作造成座位平移：'+layout);
+       if(i===80){e.renderer.render(e.scene,e.camera);shots['fixed-seat-3d-'+layout]=e.renderer.domElement.toDataURL('image/png');}
+     }
+     e.clearHeldInputs();
+   }
+   host.setKeyboardConfig('laptop','cat');
    return shots;
  });
  for(const [name,data] of Object.entries(result))writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));

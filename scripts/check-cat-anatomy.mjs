@@ -3,9 +3,8 @@ import {CAT_ANATOMY as A,SEATED_BODY_SLICES as slices,muzzleDepthOffset,profileC
 import {handoverOutline2D} from '../src/handoverShape2d.js';
 import {APPEARANCE_REST,APPEARANCE_VARIANTS,sampleHandover,handoverTiming} from '../src/appearanceMotion.js';
 const width=t=>slices.find(s=>s.t===t).hw;
-// 頭頸與肩胸必須整段還原，不得只檢查頸部單點。
-assert.deepEqual(slices.filter(s=>s.t<=.57).map(s=>[s.t,s.hw]),[[.12,49],[.21,56],[.30,60],[.38,52],[.47,54],[.57,62]]);
-assert(width(.79)>=84,'保留腰腹以下的優化');
+// 逐點核對原版完整輪廓，不得保留放大的腰臀。
+assert.deepEqual(slices.map(s=>[s.t,s.hw]),[[.12,49],[.21,56],[.30,60],[.38,52],[.47,54],[.57,62],[.68,70],[.79,73],[.90,69],[.97,58],[1,46]]);
 assert.deepEqual([A.headSize,A.headW,A.headH,A.neckW,A.shoulderW],[.86,.94,1.01,1.31,1.15]);
 assert(A.shoulderX2D+A.shoulderRadius<width(.47));
 assert(A.shoulderRadius>A.elbowRadius&&A.elbowRadius>A.wristRadius&&A.pawRadiusX>A.wristRadius);
@@ -34,7 +33,7 @@ const seated=handoverOutline2D(APPEARANCE_REST);
 assert.equal(seated.points.length,25);
 for(let i=0;i<slices.length;i++)assert.equal(seated.points[i+2][0],slices[i].hw);
 const front=handoverOutline2D({...APPEARANCE_REST,stand:1,facing:0,look:0});
-assert.deepEqual(front.points.slice(2,8).map(p=>p[0]),[49,56,60,49,45,52],'交接動畫正面不得重新收窄頸胸');
+assert.deepEqual(front.points.slice(2,13).map(p=>p[0]),[49,56,60,49,45,52,56,60,57,44,30],'站姿正面完整恢復原版比例');
 let frames=0;
 for(const v of APPEARANCE_VARIANTS){
  const timing=handoverTiming(v),total=timing.approach+timing.contact+timing.depart+timing.settle;
