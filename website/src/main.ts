@@ -1,3 +1,4 @@
+import {orbitPointerStep,type OrbitPointerState} from '../../src/orbitGesture.js';
 import {initSpatialStage} from './spatialStage';
 import {setupEnvironmentDemo} from './environmentDemo';
 import {createWebAvatarGrid} from './webAvatars';
@@ -681,7 +682,7 @@ function initPlayground(): void {
   });
 
   // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
-  let orbitPointer:number|null=null,orbitX=0,orbitY=0,orbitTravel=0,orbitStarted=0;
+  let orbitPointer:number|null=null,orbitGesture:OrbitPointerState|null=null,orbitStarted=0;
   const realMouseButtons=new Set<number>();
   document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
   let pendingPointer:{clientX:number;clientY:number}|null=null,pointerFrame=0;
@@ -710,7 +711,13 @@ function initPlayground(): void {
   };
   viewport.addEventListener('pointermove',e=>{
     if(!stageRunning)return;
-    if(orbitPointer===e.pointerId){orbitTravel+=Math.hypot(e.clientX-orbitX,e.clientY-orbitY);engine.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;return;}
+    if(orbitPointer!==null){
+      if(orbitPointer===e.pointerId&&orbitGesture){
+        const next=orbitPointerStep(orbitGesture,e.clientX,e.clientY);orbitGesture=next;
+        if(next.dragging&&(next.dx||next.dy))engine.addOrbitDelta(next.dx,next.dy,viewport.clientHeight);
+      }
+      return;
+    }
     // 自動展示擁有模擬輸入；滑鼠經過不接管、不觸發撫摸，也不暫停。
     if(autoDemoRunning)return;
     pendingPointer={clientX:e.clientX,clientY:e.clientY};if(!pointerFrame)pointerFrame=requestAnimationFrame(flushPointer);
@@ -719,26 +726,39 @@ function initPlayground(): void {
   viewport.addEventListener('pointerleave', () => {
     cancelPointer();
     viewport.classList.remove('petting');
-    if(!autoDemoRunning)engine.onWindowCursor(0.5, 0.5, false,false);
+    if(!autoDemoRunning&&orbitPointer===null)engine.onWindowCursor(0.5, 0.5, false,false);
   });
 
   viewport.addEventListener('pointerdown', (e) => {
-    if(!stageRunning)return;
+    if(!stageRunning||orbitPointer!==null)return;
     if(autoDemoRunning)stopAutoDemo();
-    pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();
     if(manualTimers.size){clearManualTimers();engine.clearHeldInputs();}pendingManual=null;
-    if(e.button===0&&engine.renderMode==='3d'){orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;orbitTravel=0;orbitStarted=performance.now();viewport.setPointerCapture(e.pointerId);return;}
+    if(e.button===0&&engine.renderMode==='3d'){
+      cancelPointer();engine.cancelPetTap();
+      orbitPointer=e.pointerId;orbitGesture={startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,travel:0,dragging:false};
+      orbitStarted=performance.now();viewport.setPointerCapture(e.pointerId);e.preventDefault();return;
+    }
+    pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();
     if(e.button<0||e.button>2)return;realMouseButtons.add(e.button);
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseDown(btnName);
   });
 
-  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;if(!autoDemoRunning){engine.cancelPetTap();for(const b of realMouseButtons)engine.onMouseUp(b===2?'right':b===1?'middle':'left',false);}realMouseButtons.clear();});
-  viewport.addEventListener('lostpointercapture',()=>{orbitPointer=null;});
+  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;orbitGesture=null;if(!autoDemoRunning){engine.cancelPetTap();for(const b of realMouseButtons)engine.onMouseUp(b===2?'right':b===1?'middle':'left',false);}realMouseButtons.clear();});
+  viewport.addEventListener('lostpointercapture',e=>{if(orbitPointer===e.pointerId){orbitPointer=null;orbitGesture=null;cancelPointer();engine.cancelPetTap();}});
   window.addEventListener('pointerup', (e) => {
     if(!stageRunning||autoDemoRunning)return;
+    if(orbitPointer===e.pointerId){
+      const next=orbitGesture?orbitPointerStep(orbitGesture,e.clientX,e.clientY):null;
+      orbitPointer=null;orbitGesture=null;
+      if(next?.dragging&&(next.dx||next.dy))engine.addOrbitDelta(next.dx,next.dy,viewport.clientHeight);
+      if(next&&!next.dragging&&performance.now()-orbitStarted<350){
+        pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();engine.onLocalPetTap();
+      }else cancelPointer();
+      return;
+    }
+    if(orbitPointer!==null)return;
     flushPointer();
-    if(orbitPointer===e.pointerId){orbitPointer=null;if(orbitTravel<5&&performance.now()-orbitStarted<350)engine.onLocalPetTap();return;}
     if(!realMouseButtons.delete(e.button))return;
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseUp(btnName);
@@ -763,7 +783,7 @@ function initPlayground(): void {
       if(appearance)appearance();if(action)action();else scheduleDemo();
     }else{
       if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
-      scrubbing=false;scrubChanged=false;orbitPointer=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
+      scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
       clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();
     }
     syncDemoButton();
@@ -771,7 +791,7 @@ function initPlayground(): void {
   viewport.dataset.playback='paused';
   const visibility=new IntersectionObserver(syncStage,{threshold:0});visibility.observe(viewport);
   document.addEventListener('visibilitychange',syncStage);
-  window.addEventListener('pagehide',()=>{scrubbing=false;scrubChanged=false;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
+  window.addEventListener('pagehide',()=>{scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
   // 仍在可視範圍內的捲動不取消換班或消耗洗牌；真正離屏才停。

@@ -1,3 +1,4 @@
+import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
@@ -2002,15 +2003,19 @@ export class TapPetEngine3D {
     this.wake();
   }
 
-  public addOrbitDelta(dAzDeg: number, dElDeg: number): void {
-    this.orbitAzimuthTarget += dAzDeg;
+  public addOrbitDelta(dx:number,dy:number,height=this.viewH):void{
+    // 拖曳直接操控相機，不追趕另一個延遲的彈簧目標。
+    // 若正在重設視角，從畫面當下的角度繼續拖曳。
+    const next=orbitDrag(this.sOrbitAz.x,this.sOrbitEl.x,dx,dy,height);
+    this.orbitAzimuthTarget=next.azimuth;this.orbitElevTarget=next.elevation;
+    this.sOrbitAz.set(next.azimuth);this.sOrbitEl.set(next.elevation);
+    this.updateCameraFrame(next.azimuth*Math.PI/180,next.elevation*Math.PI/180);
     this.refreshRenderPacing();
-    this.orbitElevTarget = clamp(this.orbitElevTarget + dElDeg, 6, 58);
   }
 
   public resetOrbit(): void {
     this.orbitAzimuthTarget = Math.round(this.sOrbitAz.x/360)*360;
-    this.orbitElevTarget = 24.5;
+    this.orbitElevTarget = ORBIT_DEFAULT_ELEVATION;
     this.refreshRenderPacing();
   }
 

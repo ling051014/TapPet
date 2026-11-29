@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import './check-feline-gait.mjs';
+import './check-orbit-gesture.mjs';
 import {build} from 'esbuild';
 
 // 載入實際 TypeScript 模組，避免測試複製一套公式。

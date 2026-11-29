@@ -753,6 +753,7 @@ async function bootstrap(): Promise<void> {
   const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
   if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
   syncPowerPolling();
+  let orbitPointer:number|null=null,orbitX=0,orbitY=0;
   await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
@@ -763,6 +764,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if(!renderVisible&&p.kind!=='resetInputs')return;
+    // 環視的原生滑鼠移動／左鍵不再重複觸發桌寵操作。
+    if(orbitPointer!==null&&(p.kind==='mouseMove'||((p.kind==='mouseDown'||p.kind==='mouseUp')&&p.button==='left')))return;
     switch (p.kind) {
       case 'keyDown':
         if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine?.privacyMode) {
@@ -804,20 +807,20 @@ async function bootstrap(): Promise<void> {
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
     const interactive = !settings.clickThroughLocked || altOverride;
+    if(orbitPointer!==null)return;
     engine?.onWindowCursor(c.relX, c.relY, c.overCat,interactive);
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });
 
-  // 按住滑鼠左鍵拖曳，移動透明視窗位置
-  let orbitPointer:number|null=null,orbitX=0,orbitY=0;
-  canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!e.shiftKey||engine?.renderMode!=='3d'||(settings.clickThroughLocked&&!altOverride&&!e.altKey))return;orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;canvas.setPointerCapture(e.pointerId);e.preventDefault();});
-  canvas.addEventListener('pointermove',e=>{if(orbitPointer!==e.pointerId)return;engine?.addOrbitDelta((e.clientX-orbitX)*.65,(e.clientY-orbitY)*.4);orbitX=e.clientX;orbitY=e.clientY;});
+  // Shift＋左鍵為 3D 環視，一般左鍵仍拖曳桌寵視窗。
+  canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!e.shiftKey||engine?.renderMode!=='3d'||(settings.clickThroughLocked&&!altOverride&&!e.altKey))return;if(orbitPointer!==null)return;orbitPointer=e.pointerId;orbitX=e.clientX;orbitY=e.clientY;canvas.setPointerCapture(e.pointerId);engine?.onMouseUp('left',false);engine?.cancelPetTap();e.preventDefault();});
+  canvas.addEventListener('pointermove',e=>{if(orbitPointer!==e.pointerId)return;engine?.addOrbitDelta(e.clientX-orbitX,e.clientY-orbitY,canvas.clientHeight);orbitX=e.clientX;orbitY=e.clientY;});
   const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left',false);}};
   canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',stopOrbit);
   document.getElementById('reset-orbit')?.addEventListener('click',()=>{engine?.resetOrbit();closeContextMenu();});
   canvas.addEventListener('mousedown', async (e) => {
     if (e.button === 0) {
-      if(e.shiftKey&&engine?.renderMode==='3d')return;
+      if(orbitPointer!==null||(e.shiftKey&&engine?.renderMode==='3d'))return;
       closeContextMenu();
       if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
       canvas.classList.add('pet-dragging');engine?.setDragging(true);

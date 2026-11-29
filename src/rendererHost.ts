@@ -130,7 +130,7 @@ export class RendererHost {
   setEnvironmentEnabled(on:boolean){this.musicMotion.setEnvironmentEnabled(on);}
   reportEnvironment(value:unknown){return !this._privacy&&this.musicMotion.reportEnvironment(value);}
   clearEnvironment(){this.musicMotion.clearEnvironment();}
-  addOrbitDelta(dx:number,dy:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy);}
+  addOrbitDelta(dx:number,dy:number,height?:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy,height);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
   get showKeyBubbles(): boolean { return this._show; }
   set showKeyBubbles(value: boolean) {
