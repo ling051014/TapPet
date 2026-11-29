@@ -1,3 +1,4 @@
+import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -378,7 +379,8 @@ export class TapPetEngine {
   private catCenterX = 217;
   private catTopY = 76;
   private catBaseY = 302;
-  private readonly catHeight = 226;
+  private readonly catHeight = CAT_RIG.bodyHeight2D;
+  private reachOffset:Vec2={x:0,y:0};
 
   // 坐在貓咪下方的機械鍵盤底座
   private kbCenterX = 241;
@@ -780,7 +782,8 @@ export class TapPetEngine {
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     const p=this.appearancePose,w=stand;
-    const seatedX=this.catCenterX+leanX,seatedY=this.catTopY+t*this.catHeight+hunchY+leanDropY;
+    const reach=chestInfluence((1-t)/.5)*(1-this.sleepPose);
+    const seatedX=this.catCenterX+leanX+this.reachOffset.x*reach,seatedY=this.catTopY+t*this.catHeight+hunchY+leanDropY+this.reachOffset.y*reach;
     if(w<=0)return {x:seatedX,y:seatedY};
     // Keep the legacy face, markings and ears anchored to the new actual perimeter.
     if(t<=.38){const head=handoverOutline2D({...p,stand:1}).head;const x=this.catCenterX+head.x,y=this.catBaseY+head.y+(t-.24)*this.catHeight*(1-.14*Math.abs(p.facing));return {x:seatedX+(x-seatedX)*w,y:seatedY+(y-seatedY)*w};}
@@ -931,6 +934,17 @@ export class TapPetEngine {
     // Far ear is obscured by the head, never overpainted as a second near ear.
     mask(true,1);mask(false,1-occlusion);draw(near,tw(near),0);
   }
+  private updateKeyboardReach(dt:number):void{
+    const h=CAT_RIG.shoulderHeight2D,previous=this.reachOffset;
+    const goals=!this.privacyMode&&!this.appearancePose.active&&this.sleepPose<.01?[this.leftPaw,this.rightPaw].filter(p=>p.mode==='mouse'||p.mode==='poke').map(p=>{
+      const sh=this.getLiveShoulder(p,0),w=chestInfluence((1-p.shoulderNormY)/.5)*(1-this.sleepPose);
+      return {shoulder:[sh.x-previous.x*w,sh.y-previous.y*w],target:[p.target.x,p.target.y],weight:1};
+    }):[];
+    const [x,y]=solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]);
+    const a=1-Math.exp(-18*Math.max(0,dt));
+    this.reachOffset={x:previous.x+(x-previous.x)*a,y:previous.y+(y-previous.y)*a};
+  }
+
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
     const sp = this.spinePoint(paw.shoulderNormY, breath);
     return {
@@ -1554,6 +1568,7 @@ export class TapPetEngine {
 
     this.updatePaw(this.leftPaw, dt, now);
     this.updatePaw(this.rightPaw, dt, now);
+    this.updateKeyboardReach(dt);
 
     // 每個按鍵氣泡各自計時，移除過期項目；新按鍵不影響舊氣泡定位。
     this.bubbles = this.bubbles.filter((b) => now - b.createdAt < b.lifetime);
@@ -3524,14 +3539,11 @@ export class TapPetEngine {
 
     // 胸前原本的肩寬、前臂中段曲率與原腳掌尺寸皆不變；
     // 只將手腕末端直接接到後腳採用的同一種扁圓外弧。
-    const midUpper = {
-      x: (sx + wx) * 0.5 + nx * midArmRadius,
-      y: (sy + wy) * 0.5 + ny * midArmRadius,
-    };
-    const midLower = {
-      x: (sx + wx) * 0.5 - nx * midArmRadius,
-      y: (sy + wy) * 0.5 - ny * midArmRadius,
-    };
+    const joint=solveForelimb([sx,sy],[px,py],CAT_RIG.shoulderHeight2D,[dx<0?1:-1,1]);
+    const flex=Math.max(0,Math.min(1,(len-70)/55))*.60;
+    const mx=(sx+wx)*.5+(joint.elbow[0]-(sx+wx)*.5)*flex,my=(sy+wy)*.5+(joint.elbow[1]-(sy+wy)*.5)*flex;
+    const midUpper={x:mx+nx*midArmRadius,y:my+ny*midArmRadius};
+    const midLower={x:mx-nx*midArmRadius,y:my-ny*midArmRadius};
 
     // 完全沿用 traceHindFootPath 的腳掌弧線取點，不新增第二顆橢圓。
     const rear = 0.38;
@@ -3859,12 +3871,11 @@ export class TapPetEngine {
     if (layer === 'active' && !resting && !curled) {
       // 前腳維持原本肩膀的定位；不可把前臂改接到下腹或後腳。
       const sh = this.getLiveShoulder(paw, breath);
-      const px = paw.pos.x;
       const mouseClickDrop =
         paw.mode === 'mouse'
           ? Math.max(this.mouseLeftPress, this.mouseRightPress, this.mouseMiddlePress) * 1.8
           : 0;
-      const py = paw.pos.y + mouseClickDrop;
+      const [px,py]=limitForepaw([sh.x,sh.y],[paw.pos.x,paw.pos.y+mouseClickDrop],CAT_RIG.shoulderHeight2D);
 
       ctx.save();
       ctx.globalAlpha = 1;
