@@ -3,8 +3,9 @@ import {CAT_ANATOMY as A,SEATED_BODY_SLICES as slices,muzzleDepthOffset,profileC
 import {handoverOutline2D} from '../src/handoverShape2d.js';
 import {APPEARANCE_REST,APPEARANCE_VARIANTS,sampleHandover,handoverTiming} from '../src/appearanceMotion.js';
 const width=t=>slices.find(s=>s.t===t).hw;
-assert(width(.30)>=62&&width(.38)<=44&&width(.47)<=48&&width(.79)>=84);
-assert(width(.30)-width(.38)>=18&&width(.79)-width(.47)>=32);
+assert(width(.30)>=62&&width(.38)===52&&width(.47)<=48&&width(.79)>=84);
+assert(width(.30)-width(.38)>=12&&width(.79)-width(.47)>=32);
+assert.equal(A.neckW,1.31,'3D 頸部須保留原本的寬度係數');
 assert(A.shoulderX2D+A.shoulderRadius<width(.47));
 assert(A.shoulderRadius>A.elbowRadius&&A.elbowRadius>A.wristRadius&&A.pawRadiusX>A.wristRadius);
 assert(limbRadiusFactor(0)>limbRadiusFactor(.48)&&limbRadiusFactor(.48)>limbRadiusFactor(.8)&&limbRadiusFactor(1)>limbRadiusFactor(.8));

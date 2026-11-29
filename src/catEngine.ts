@@ -2412,7 +2412,7 @@ export class TapPetEngine {
     const head=this.awakeSpinePoint(.24,breath),neck=this.awakeSpinePoint(.38,breath);
     const ang=this.headTilt/3,cs=Math.cos(ang),sn=Math.sin(ang);
     const awake=(side:number):Vec2=>{
-      const x=(neck.x-head.x+side*(CAT_ANATOMY.neckW*38))*(1-Math.abs(this.headYaw)*.11)+this.headYaw*4;
+      const x=(neck.x-head.x+side*49)*(1-Math.abs(this.headYaw)*.11)+this.headYaw*4;
       const y=neck.y-head.y;
       return {x:head.x+purrShift+x*cs-y*sn,y:head.y+x*sn+y*cs};
     };
