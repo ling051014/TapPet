@@ -144,12 +144,12 @@ jobs:
             '禁止把活動前腳改接下腹或另創前後腳共用接點');
           assert(engine.includes('const sh = this.getLiveShoulder(paw, breath);'),
             '兩隻活動前爪必須沿用原本肩膀位置');
-          assert.equal(engine.split('const rShoulder = withCrease ? 14.2 : 11.9;').length - 1, 2,
-            '打字前臂保留原本肩部半徑，滑鼠前臂改為全段等粗');
-          assert.equal(engine.split('const rWrist = withCrease ? 9.4 : 11.9;').length - 1, 2,
-            '打字與鍵鼠並用的既有幾何保留，滑鼠手臂不再中途變細');
-          assert.equal(engine.split('const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;').length - 1, 2,
-            '八款貓咪應共用相同的中段前臂寬度規則');
+          assert.equal(engine.split('const rShoulder = CAT_ANATOMY.shoulderRadius;').length - 1, 2,
+            '八款貓咪及鍵鼠模式共用肩部半徑');
+          assert.equal(engine.split('const rWrist = CAT_ANATOMY.wristRadius;').length - 1, 2,
+            '腕部自然收窄，不再將整段畫為等粗細桿');
+          assert.equal(engine.split('const midArmRadius = CAT_ANATOMY.elbowRadius;').length - 1, 2,
+            '所有前腳使用同一肘部輪廓規則');
           assert(engine.includes('private drawProjectedMuzzle(') &&
             engine.includes("this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e'") &&
             engine.includes('this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor)'),
@@ -401,8 +401,10 @@ jobs:
           assert(frontContour.includes('const rear = 0.38;') &&
             frontContour.includes('const spread = Math.sqrt(1 - rear * rear);') &&
             frontContour.includes('ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);') &&
-            frontContour.includes('const joinHandle = Math.max(0.70, Math.min(1.05, 0.85 * rWrist / 9.4));') &&
-            frontContour.split('ctx.bezierCurveTo(').length===3 &&
+            frontContour.includes('const joint=solveForelimb(') &&
+            frontContour.includes('const elbowTangent=unit(') &&
+            frontContour.includes('const joinHandle=Math.min(1.05,Math.max(.35,lowerLength/32))') &&
+            frontContour.split('ctx.bezierCurveTo(').length===5 &&
             !frontContour.includes('upperWrist.x + (upperWrist.x - midUpper.x) * 0.35') &&
             !frontContour.includes('lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35'),
             '前腳與後腳應使用同樣的扁圓腳掌曲線，不得新增手腕過衝／鼓包');

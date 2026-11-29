@@ -71,10 +71,10 @@ export function traceHandoverLeg(ctx,g){
  * Ring order follows the existing seated torso topology (rump to neck).
  * Local Z points to the nose; Y remains upright in every pose. */
 const RINGS=[
- [0,-.83,.70,0,0],[.07,-.76,.70,.20,.21],
- [.20,-.55,.75,.37,.34],[.36,-.29,.79,.40,.34],
- [.52,-.02,.79,.38,.32],[.68,.26,.83,.35,.32],
- [.83,.49,.88,.29,.29],[.95,.65,.94,.24,.24],[1,.73,.97,.17,.18]
+ [0,-.83,.70,0,0],[.07,-.76,.70,.21,.22],
+ [.20,-.55,.75,.40,.36],[.36,-.29,.79,.42,.35],
+ [.52,-.02,.79,.38,.32],[.68,.26,.83,.33,.30],
+ [.83,.49,.88,.27,.28],[.95,.65,.94,.22,.23],[1,.73,.97,.17,.18]
 ];
 export function handoverTorso3D(p,t,angle){
  const [z,y,rx,ry]=row(RINGS,clamp(t));

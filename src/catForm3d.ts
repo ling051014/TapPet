@@ -1,4 +1,5 @@
 import {CAT_RIG} from './catPoseRig.js';
+import {CAT_ANATOMY,muzzleDepthOffset} from './catAnatomy.js';
 /**
  * Catta v1.1 cat3d.js：原始角色 buildBody、applyShape 與耳朵曲面的 TypeScript 適配。
  * Copyright (c) 2026 heavenambulance123 (Catta)
@@ -9,7 +10,7 @@ import * as THREE from 'three';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 export const CATTA_UNIT=CAT_RIG.modelUnit;
-export const CATTA_SHAPE={headSize:.86,headW:.94,headH:1.01,neck:.02,neckW:1.31,earSize:1.05,earSpread:.95,eyeSize:1.2,eyeSpread:.9,eyeY:.31,eyeTilt:-.08,bodyW:.86,bodyH:CAT_RIG.bodyHeightFactor,legThick:.97,legGap:1,footSize:.89,tailThick:.73,shoulderW:1.15,whiskY:.08} as const;
+export const CATTA_SHAPE={headSize:CAT_ANATOMY.headSize,headW:CAT_ANATOMY.headW,headH:CAT_ANATOMY.headH,neck:.02,neckW:CAT_ANATOMY.neckW,earSize:1.05,earSpread:.95,eyeSize:1.2,eyeSpread:.9,eyeY:.31,eyeTilt:-.08,bodyW:.86,bodyH:CAT_RIG.bodyHeightFactor,legThick:.97,legGap:1,footSize:.89,tailThick:.73,shoulderW:CAT_ANATOMY.shoulderW,whiskY:.08} as const;
 const P=CATTA_SHAPE,U=CATTA_UNIT;
 export const CATTA_HEAD_R=[.86,.66,.70] as const;
 export const CATTA_HEAD_SCALE=new THREE.Vector3(U*P.headSize*P.headW,U*P.headSize*P.headH,U*P.headSize);
@@ -27,7 +28,7 @@ const spline=(pts:Array<[number,number]>)=>{
     const a=table[k],b=table[k+1],f=clamp((y-a.x)/Math.max(1e-6,b.x-a.x),0,1);
     return a.y+(b.y-a.y)*f;};
 };
-const halfW=spline([[0,.86],[.07,.9],[.3,1],[.62,1.03],[.95,.93],[1.3,.75],[1.6,.58],[1.85,.47],[2.02,.41],[BODY_H,.37]]);
+const halfW=spline([[0,.92],[.07,.97],[.3,1.09],[.62,1.13],[.95,.99],[1.3,.71],[1.6,.54],[1.85,.43],[2.02,.38],[BODY_H,.35]]);
 const frontZ=spline([[0,.4],[.07,.43],[.3,.5],[.6,.54],[.95,.52],[1.3,.48],[1.6,.46],[1.9,.42],[2.02,.4],[BODY_H,.36]]);
 const backZ=spline([[0,-1.14],[.07,-1.19],[.3,-1.32],[.6,-1.38],[.95,-1.24],[1.3,-1],[1.6,-.76],[1.9,-.56],[2.02,-.5],[BODY_H,-.44]]);
 export function torsoSection(y:number){
@@ -69,13 +70,20 @@ export function makeCatTorso():THREE.BufferGeometry{
 }
 export function makeCatHead():THREE.SphereGeometry{
   const geo=new THREE.SphereGeometry(1,40,28);
-  geo.scale(CAT_HEAD_RADII.x,CAT_HEAD_RADII.y,CAT_HEAD_RADII.z);
+  const position=geo.attributes.position;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i)*CATTA_HEAD_R[0],y=position.getY(i)*CATTA_HEAD_R[1],z=position.getZ(i)*CATTA_HEAD_R[2];
+    position.setXYZ(i,x*CATTA_HEAD_SCALE.x,y*CATTA_HEAD_SCALE.y,(z+muzzleDepthOffset(x,y,z))*CATTA_HEAD_SCALE.z);
+  }
+  position.needsUpdate=true;
   const rest=geo.attributes.position.clone();
   for(let i=0;i<rest.count;i++)rest.setY(i,rest.getY(i)+CAT_HEAD_CENTER_Y);
   geo.setAttribute('rest',rest);geo.computeVertexNormals();geo.computeBoundingSphere();return geo;
 }
 export function catFaceDepth(x:number,y:number):number{
-  return CAT_HEAD_RADII.z*Math.sqrt(Math.max(0,1-(x/CAT_HEAD_RADII.x)**2-(y/CAT_HEAD_RADII.y)**2));
+  const nx=x/CATTA_HEAD_SCALE.x,ny=y/CATTA_HEAD_SCALE.y;
+  const z=CATTA_HEAD_R[2]*Math.sqrt(Math.max(0,1-(nx/CATTA_HEAD_R[0])**2-(ny/CATTA_HEAD_R[1])**2));
+  return (z+muzzleDepthOffset(nx,ny,z))*CATTA_HEAD_SCALE.z;
 }
 const earR=spline([[0,.3],[.12,.285],[.32,.22],[.48,.13],[.56,.062],[.588,0]]);
 export function makeCattaEar():THREE.LatheGeometry{

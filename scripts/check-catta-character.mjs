@@ -33,6 +33,12 @@ try{
    const e=host.three,shots={};
    const frame=(n=8)=>{for(let i=0;i<n;i++)e.update(1/60);e.renderer.render(e.scene,e.camera);return e.renderer.domElement.toDataURL('image/png');};
    if(e.bodyGeo.attributes.position.count!==45*57+1||e.headMesh.geometry.parameters.widthSegments!==40||e.headMesh.geometry.parameters.heightSegments!==28)throw Error('未使用 Catta 原始 56×44 軀幹和 40×28 頭部');
+   // 頭部仍是同一封閉網格，但下臉前面必須具備實際深度，而非球面上新增鼻口貼片。
+   const hp=e.headMesh.geometry.attributes.position;
+   let rx=0,ry=0,back=0,frontMuzzle=0;
+   for(let i=0;i<hp.count;i++){rx=Math.max(rx,Math.abs(hp.getX(i)));ry=Math.max(ry,Math.abs(hp.getY(i)));back=Math.max(back,-hp.getZ(i));}
+   for(let i=0;i<hp.count;i++){const x=hp.getX(i),y=hp.getY(i),z=hp.getZ(i);if(z>0&&Math.abs(x)<rx*.35&&y<-ry*.20&&y>-ry*.66)frontMuzzle=Math.max(frontMuzzle,z-back*Math.sqrt(Math.max(0,1-(x/rx)**2-(y/ry)**2)));}
+   if(frontMuzzle<.045)throw Error('側面吻部沒有真實網格深度');
    if(e.cattaFace.eyes.length!==2||e.cattaFace.eyes[0].iris.geometry.attributes.position.count!==193)throw Error('未接入 Catta 原始曲面眼睛');
    if(e.tailLimb.fill.mesh.geometry.attributes.position.count!==54*14||e.arms.some(a=>a.limb.fill.mesh.geometry.attributes.position.count!==54*14))throw Error('未接入 Catta 圓頭連續肢體網格');
    for(const skin of BUILTIN_WEB_CATS){host.setCatAppearance(skin.id,skin);shots['catta-3d-'+skin.id]=frame();

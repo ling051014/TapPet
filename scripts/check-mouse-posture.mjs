@@ -8,8 +8,8 @@ for(const n of [2,3]){
   const shoulder=n===2?[0,0]:[0,0,0],target=n===2?[x*h,y*h]:[x*h,-y*h,z*h];
   const q=solveMousePosture([{shoulder,target,weight:2}],h,n);
   assert(q.chest.every(Number.isFinite)&&q.seat.every(Number.isFinite));
-  assert(q.angle>=0&&q.angle<=.58+1e-9);
-  assert(Math.abs(q.chest[1])<=h*(1-Math.cos(.58))+1e-9);
+  assert(q.angle>=0&&q.angle<=.68+1e-9);
+  assert(Math.abs(q.chest[1])<=h*(1-Math.cos(.68))+1e-9);
   if(n===3)assert(q.seat[1]===0);
   assert(dist(shoulder.map((v,i)=>v+q.chest[i]+q.seat[i]),target)<=dist(shoulder,target)+1e-7);
   maxDrop=Math.max(maxDrop,Math.abs(q.chest[1])/h);samples++;
@@ -17,6 +17,6 @@ for(const n of [2,3]){
 }
 for(const [shoulder,target] of [[[180,191],[42,356]],[[235,180],[46,360]]]){
  const h=113,q=solveMousePosture([{shoulder,target,weight:2}],h);
- assert(dist(shoulder.map((v,i)=>v+q.chest[i]+q.seat[i]),target)<h*1.35,'常見單獨握鼠應能到達');
+ assert(dist(shoulder.map((v,i)=>v+q.chest[i]+q.seat[i]),target)<h*(CAT_RIG.upperRatio+CAT_RIG.lowerRatio),'常見單獨握鼠應能到達');
 }
 console.log(JSON.stringify({samples,maxChestDropRatio:maxDrop}));

@@ -13,5 +13,5 @@ for(const n of [2,3]){
 }
 const h=CAT_RIG.shoulderHeight2D,g={shoulder:[185,189],target:[42,358],weight:1};
 const offset=solveChestReach([g],h,[[-h*.86,h*.86],[0,h*.62]]);
-assert(offset[0]<0&&offset[1]>0);assert(dist(g.shoulder.map((v,i)=>v+offset[i]),g.target)<h*1.35);
+assert(offset[0]<0&&offset[1]>0);assert(dist(g.shoulder.map((v,i)=>v+offset[i]),g.target)<h*(CAT_RIG.upperRatio+CAT_RIG.lowerRatio));
 console.log(JSON.stringify({samples,maxError,offset}));

@@ -1,4 +1,5 @@
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
+import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,profileCheekOffset} from './catAnatomy.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -97,21 +98,8 @@ interface KeyAnim {
   lastHitAt: number;
 }
 
-// 根據原始影片 0.3 秒畫面測得的貓咪輪廓半寬設定（緊湊、圓潤的坐姿）
-// t = 0.0 為耳尖，t = 1.0 為與鍵盤貼齊的身體底部
-const BODY_SLICES: Array<{ t: number; hw: number }> = [
-  { t: 0.12, hw: 49 }, // 前額與耳根
-  { t: 0.21, hw: 56 }, // 眼睛高度
-  { t: 0.30, hw: 60 }, // 最寬的圓潤臉頰
-  { t: 0.38, hw: 52 }, // 頸部柔和內縮處
-  { t: 0.47, hw: 54 }, // 上胸部
-  { t: 0.57, hw: 62 }, // 胸部中段
-  { t: 0.68, hw: 70 }, // 圓潤腹部
-  { t: 0.79, hw: 73 }, // 最寬的柔軟大腿
-  { t: 0.90, hw: 69 }, // 大腿下緣曲線
-  { t: 0.97, hw: 58 }, // 向內漸縮的身體底部
-  { t: 1.00, hw: 46 }, // 舒適的坐姿底端
-];
+// 坐姿與站姿交接共用形體基準；頭頸與梨形臀部不再各自硬編碼。
+const BODY_SLICES = SEATED_BODY_SLICES;
 
 export class TapPetEngine {
   private canvas: HTMLCanvasElement;
@@ -511,7 +499,7 @@ export class TapPetEngine {
     this.leftPaw = {
       side: 'left',
       shoulderNormY: 0.50,
-      shoulderHalfX: -32,
+      shoulderHalfX: -CAT_ANATOMY.shoulderX2D,
       pos: { x: this.catCenterX - 18, y: this.catBaseY },
       vel: { x: 0, y: 0 },
       target: { x: this.catCenterX - 18, y: this.catBaseY },
@@ -527,7 +515,7 @@ export class TapPetEngine {
     this.rightPaw = {
       side: 'right',
       shoulderNormY: 0.50,
-      shoulderHalfX: 32,
+      shoulderHalfX: CAT_ANATOMY.shoulderX2D,
       pos: { x: this.catCenterX + 18, y: this.catBaseY },
       vel: { x: 0, y: 0 },
       target: { x: this.catCenterX + 18, y: this.catBaseY },
@@ -884,7 +872,8 @@ export class TapPetEngine {
           const ang = this.headTilt * tiltW;
           const cosA = Math.cos(ang), sinA = Math.sin(ang);
           const relY = sp.y-hcy+(pt.y-sp.y)*stand;
-          const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11*(1-stand)) + this.headYaw * 4*(1-stand);
+          const profile=profileCheekOffset(slice.t,side,this.headYaw*.50)*(1-stand);
+          const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11*(1-stand)) + this.headYaw * 4*(1-stand)+profile;
           pt = { x: hcx + relX * cosA - relY * sinA, y: hcy + relX * sinA + relY * cosA };
         }
         (side < 0 ? leftPts : rightPts).push(this.blendSleepContour(slice.t, side, pt, breath));
@@ -903,8 +892,10 @@ export class TapPetEngine {
     const yaw = this.appearanceHeadAngle();
     const stand=this.appearancePose.stand;
     // Orthographic projection of a curved face rather than sliding two flat eyes.
-    const surface=35*Math.sqrt(Math.max(.035,1-(x/57)**2-(y/54)**2));
+    const surface=35*Math.sqrt(Math.max(.035,1-(x/64)**2-(y/54)**2));
     z=z+(surface-z)*stand;
+    // 與 3D 相同的吻部深度；正面不新增鼻口筆畫，伏睡仍沿原有俯頭節奏。
+    z+=muzzleDepthOffset(x/64*.86,-y/44*.66,surface/35*.70)*(35/.70)*Math.min(1,Math.abs(Math.sin(yaw))*1.6)*(1-this.sleepPose);
     // 睡眠時增加獨立的低頭俯仰，讓眼鼻口與鬍鬚一起朝前爪轉下去。
     // 清醒時投影完全不變；睡姿進度同時控制骨架及俯仰，不做突兀切換。
     const pitch = this.headPitch * 0.36 + this.sleepPose * 0.56+this.appearancePose.headDip*.22*this.appearancePose.stand;
@@ -2421,7 +2412,7 @@ export class TapPetEngine {
     const head=this.awakeSpinePoint(.24,breath),neck=this.awakeSpinePoint(.38,breath);
     const ang=this.headTilt/3,cs=Math.cos(ang),sn=Math.sin(ang);
     const awake=(side:number):Vec2=>{
-      const x=(neck.x-head.x+side*49)*(1-Math.abs(this.headYaw)*.11)+this.headYaw*4;
+      const x=(neck.x-head.x+side*(CAT_ANATOMY.neckW*38))*(1-Math.abs(this.headYaw)*.11)+this.headYaw*4;
       const y=neck.y-head.y;
       return {x:head.x+purrShift+x*cs-y*sn,y:head.y+x*sn+y*cs};
     };
@@ -3541,63 +3532,36 @@ export class TapPetEngine {
     rShoulder: number, midArmRadius: number, rWrist: number,
     pawRx: number, pawRy: number, closeRoot = true,
   ): void {
-    const dx = px - sx;
-    const dy = py - sy;
-    const len = Math.max(1, Math.hypot(dx, dy));
-    const ux = dx / len, uy = dy / len;
-    const nx = -uy, ny = ux;
-    const wristDist = Math.max(6, len - 8);
-    const wx = sx + ux * wristDist, wy = sy + uy * wristDist;
-
-    // 胸前原本的肩寬、前臂中段曲率與原腳掌尺寸皆不變；
-    // 只將手腕末端直接接到後腳採用的同一種扁圓外弧。
+    const dx=px-sx,dy=py-sy,len=Math.max(1,Math.hypot(dx,dy));
+    const unit=(x:number,y:number):Vec2=>{const l=Math.hypot(x,y);return l>.00001?{x:x/l,y:y/l}:{x:dx/len,y:dy/len};};
     const joint=solveForelimb([sx,sy],[px,py],CAT_RIG.shoulderHeight2D,[dx<0?1:-1,1]);
-    const flex=Math.max(0,Math.min(1,(len-70)/55))*(Math.abs(rShoulder-rWrist)<.01?.18:.60);
-    const mx=(sx+wx)*.5+(joint.elbow[0]-(sx+wx)*.5)*flex,my=(sy+wy)*.5+(joint.elbow[1]-(sy+wy)*.5)*flex;
-    const midUpper={x:mx+nx*midArmRadius,y:my+ny*midArmRadius};
-    const midLower={x:mx-nx*midArmRadius,y:my-ny*midArmRadius};
-
-    // 完全沿用 traceHindFootPath 的腳掌弧線取點，不新增第二顆橢圓。
+    // 短距離（舔爪／收爪）限制折疊幅度；一般伸手使用真正的肘部位置。
+    const bendWeight=.82*Math.max(0,Math.min(1,(len-25)/55));
+    const ex=(sx+px)*.5+(joint.elbow[0]-(sx+px)*.5)*bendWeight;
+    const ey=(sy+py)*.5+(joint.elbow[1]-(sy+py)*.5)*bendWeight;
+    const upper=unit(ex-sx,ey-sy),lower=unit(px-ex,py-ey);
+    const elbowTangent=unit(upper.x+lower.x,upper.y+lower.y);
+    const ux=lower.x,uy=lower.y,nx=-uy,ny=ux;
+    const upperLength=Math.hypot(ex-sx,ey-sy),lowerLength=Math.hypot(px-ex,py-ey);
+    const root=(s:number):Vec2=>({x:sx-s*upper.y*rShoulder,y:sy+s*upper.x*rShoulder});
+    const elbow=(s:number):Vec2=>({x:ex-s*elbowTangent.y*midArmRadius,y:ey+s*elbowTangent.x*midArmRadius});
+    // 同一塊連續輪廓，從上臂沿肘部切線銜接前臂，再進入原有扁圓腳掌。
     const rear = 0.38;
     const spread = Math.sqrt(1 - rear * rear);
-    const angleOnPaw = (side: number): number =>
-      Math.atan2(
-        (-uy * rear + ny * side * spread) / pawRy,
-        (-ux * rear + nx * side * spread) / pawRx,
-      );
-    const entryAngle = angleOnPaw(1);
-    const exitAngle = angleOnPaw(-1);
-    const onPaw = (angle: number): Vec2 => ({
-      x: px + pawRx * Math.cos(angle),
-      y: py + pawRy * Math.sin(angle),
-    });
-    // 與後腳相同的弧線切線方向，避免手腕控制點過衝而形成尖角／鼓包。
-    const tangent = (angle: number): Vec2 => ({
-      x: pawRx * Math.sin(angle),
-      y: -pawRy * Math.cos(angle),
-    });
-    const entry = onPaw(entryAngle), exit = onPaw(exitAngle);
-    const enterTangent = tangent(entryAngle);
-    const leaveTangent = tangent(exitAngle);
-    // 保留鍵盤打字／滑鼠兩種既有手腕厚度，但不因此增加額外折點。
-    const joinHandle = Math.max(0.70, Math.min(1.05, 0.85 * rWrist / 9.4));
-
-    ctx.beginPath();
-    ctx.moveTo(sx + nx * rShoulder, sy + ny * rShoulder);
-    ctx.bezierCurveTo(
-      midUpper.x, midUpper.y,
-      entry.x - enterTangent.x * joinHandle,
-      entry.y - enterTangent.y * joinHandle,
-      entry.x, entry.y,
-    );
+    const angleOnPaw=(side:number)=>Math.atan2((-uy*rear+ny*side*spread)/pawRy,(-ux*rear+nx*side*spread)/pawRx);
+    const entryAngle=angleOnPaw(1),exitAngle=angleOnPaw(-1);
+    const onPaw=(a:number):Vec2=>({x:px+pawRx*Math.cos(a),y:py+pawRy*Math.sin(a)});
+    const tangent=(a:number):Vec2=>({x:pawRx*Math.sin(a),y:-pawRy*Math.cos(a)});
+    const entry=onPaw(entryAngle),exit=onPaw(exitAngle),et=tangent(entryAngle),xt=tangent(exitAngle);
+    const r1=root(1),r2=root(-1),e1=elbow(1),e2=elbow(-1);
+    const a=Math.min(upperLength*.32,24),b=Math.min(lowerLength*.32,24);
+    const joinHandle=Math.min(1.05,Math.max(.35,lowerLength/32))*(rWrist/10.4);
+    ctx.beginPath();ctx.moveTo(r1.x,r1.y);
+    ctx.bezierCurveTo(r1.x+upper.x*a,r1.y+upper.y*a,e1.x-elbowTangent.x*a,e1.y-elbowTangent.y*a,e1.x,e1.y);
+    ctx.bezierCurveTo(e1.x+elbowTangent.x*b,e1.y+elbowTangent.y*b,entry.x-et.x*joinHandle,entry.y-et.y*joinHandle,entry.x,entry.y);
     ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);
-    ctx.bezierCurveTo(
-      exit.x + leaveTangent.x * joinHandle,
-      exit.y + leaveTangent.y * joinHandle,
-      midLower.x, midLower.y,
-      sx - nx * rShoulder, sy - ny * rShoulder,
-    );
-    // 描線不封肩膀，填色與斑點裁切仍是一整塊連續封閉輪廓。
+    ctx.bezierCurveTo(exit.x+xt.x*joinHandle,exit.y+xt.y*joinHandle,e2.x+elbowTangent.x*b,e2.y+elbowTangent.y*b,e2.x,e2.y);
+    ctx.bezierCurveTo(e2.x-elbowTangent.x*a,e2.y-elbowTangent.y*a,r2.x+upper.x*a,r2.y+upper.y*a,r2.x,r2.y);
     if (closeRoot) ctx.closePath();
   }
 
@@ -3624,12 +3588,12 @@ export class TapPetEngine {
     const wy = sy + uy * wristDist;
 
     // 依 248px 貓咪身高設定的柔軟身體比例
-    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
-    const rShoulder = withCrease ? 14.2 : 11.9;
-    const rWrist = withCrease ? 9.4 : 11.9;
-    const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;
-    const pawRx = 14.5 * (1 + squash * 0.14);
-    const pawRy = 11.8 * (1 - squash * 0.12);
+    // 所有品種及鍵鼠模式共用肩、肘、腕與扁圓腳掌，不再把滑鼠前臂畫成等粗細桿。
+    const rShoulder = CAT_ANATOMY.shoulderRadius;
+    const rWrist = CAT_ANATOMY.wristRadius;
+    const midArmRadius = CAT_ANATOMY.elbowRadius;
+    const pawRx = CAT_ANATOMY.pawRadiusX * (1 + squash * 0.14);
+    const pawRy = CAT_ANATOMY.pawRadiusY * (1 - squash * 0.12);
 
     if (this.customSkin) {
       this.drawCustomPlumpArm(ctx, this.customSkin, side, sx, sy, px, py, squash, withCrease);
@@ -4586,12 +4550,12 @@ export class TapPetEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
-    const rShoulder = withCrease ? 14.2 : 11.9;
-    const rWrist = withCrease ? 9.4 : 11.9;
-    const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;
-    const pawRx = 14.5 * (1 + squash * 0.14);
-    const pawRy = 11.8 * (1 - squash * 0.12);
+    // 所有品種及鍵鼠模式共用肩、肘、腕與扁圓腳掌，不再把滑鼠前臂畫成等粗細桿。
+    const rShoulder = CAT_ANATOMY.shoulderRadius;
+    const rWrist = CAT_ANATOMY.wristRadius;
+    const midArmRadius = CAT_ANATOMY.elbowRadius;
+    const pawRx = CAT_ANATOMY.pawRadiusX * (1 + squash * 0.14);
+    const pawRy = CAT_ANATOMY.pawRadiusY * (1 - squash * 0.12);
 
     ctx.save();
     const traceArmPath = () =>

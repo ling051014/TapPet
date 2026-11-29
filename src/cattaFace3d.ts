@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {stepEyeClosure,eyesFullyClosed,eyeOpeningRatio,closedLidColor} from './eyeClosure';
 import type {FurPalette3D} from './furShader3d';
 import {CATTA_HEAD_R as HEAD_R,CATTA_SHAPE as P,CATTA_HEAD_SCALE} from './catForm3d';
+import {muzzleDepthOffset} from './catAnatomy.js';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -28,7 +29,7 @@ function makePatch(mat:THREE.MeshBasicMaterial,order:number){
 function onHead(x:number,y:number,z:number,lift:number,out:THREE.BufferAttribute|THREE.InterleavedBufferAttribute,n:number){
   const k=1/Math.sqrt((x/HEAD_R[0])**2+(y/HEAD_R[1])**2+(z/HEAD_R[2])**2);x*=k;y*=k;z*=k;
   const nx=x/HEAD_R[0]**2,ny=y/HEAD_R[1]**2,nz=z/HEAD_R[2]**2,nl=Math.hypot(nx,ny,nz);
-  out.setXYZ(n,x+nx/nl*lift,y+ny/nl*lift,z+nz/nl*lift);
+  out.setXYZ(n,x+nx/nl*lift,y+ny/nl*lift,z+muzzleDepthOffset(x,y,z)+nz/nl*lift);
 }
 function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>,cx:number,cy:number,rx:number,ry:number,turn:number,lift:number,bend=0){
   cx=clamp(cx,-.78,.78);cy=clamp(cy,-.58,.58);
@@ -83,7 +84,7 @@ export class CattaFace3D{
     for(const s of this.stripes)this.root.add(s.mesh);
     // Catta 原本不繪製靜態鼻口；只在特殊表情使用動態嘴部與舌頭。
     this.root.add(this.mask,this.mouth,this.tongue);
-    this.tongue.position.set(.02,-.36,.6);this.tongue.scale.set(.06,.085,.04);
+    this.tongue.position.set(.02,-.36,.6+muzzleDepthOffset(.02,-.36,.6));this.tongue.scale.set(.06,.085,.04);
     this.tongue.visible=this.mouth.visible=this.mask.visible=false;
     this.stripes.forEach(s=>s.mesh.visible=false);
     this.update(1/60,0,0,0,false,false,false,0,0);
@@ -129,7 +130,7 @@ export class CattaFace3D{
     if(this.tongue.visible){
       const y=-.32-.08*lickPhase;
       const z=HEAD_R[2]*Math.sqrt(Math.max(0,1-(y/HEAD_R[1])**2));
-      this.tongue.position.set(0,y,z+.035);
+      this.tongue.position.set(0,y,z+muzzleDepthOffset(0,y,z)+.035);
       this.tongue.scale.set(.035*lickAmount,(.038+.03*lickPhase)*lickAmount,.026*lickAmount);
     }
   }

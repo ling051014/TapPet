@@ -13,6 +13,9 @@ on:
       - 'scripts/check-shared-render-frame.mjs'
       - 'scripts/check-render-performance.mjs'
       - 'scripts/check-catta-character.mjs'
+      - 'scripts/check-cat-anatomy.mjs'
+      - 'scripts/check-cat-pose-rig.mjs'
+      - 'scripts/check-mouse-posture.mjs'
       - '.github/workflows/webgl-check.yml'
   workflow_dispatch:
 permissions:
@@ -28,6 +31,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node scripts/check-cat-anatomy.mjs && node scripts/check-cat-pose-rig.mjs && node scripts/check-mouse-posture.mjs
       - run: npm run test:idle-motion
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium

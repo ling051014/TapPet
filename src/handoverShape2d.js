@@ -1,12 +1,15 @@
 import {felineLegBend} from './felineGait.js';
+import {SEATED_BODY_SLICES,profileCheekOffset} from './catAnatomy.js';
 /** Actual handover silhouette for the existing 2.5D coat/face painter.
  * All three forms have corresponding perimeter landmarks. Arms and legs join
  * the silhouette with inward roots; no foreground limb overlays on the head. */
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+(b-a)*t;
-const SEAT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[52,-140],[54,-120],[62,-97],[70,-72],[73,-47],[69,-23],[58,-7],[46,0],[0,5],[-46,0],[-58,-7],[-69,-23],[-73,-47],[-70,-72],[-62,-97],[-54,-120],[-52,-140],[-60,-158],[-56,-179],[-49,-199]];
-const FRONT=[[-35,-203],[35,-203],[49,-196],[56,-179],[60,-158],[49,-138],[45,-117],[52,-101],[56,-83],[60,-65],[57,-48],[44,-37],[30,-32],[0,-30],[-30,-32],[-44,-37],[-57,-48],[-60,-65],[-56,-83],[-52,-101],[-45,-117],[-49,-138],[-60,-158],[-56,-179],[-49,-199]];
-const SIDE=[[20,-184],[58,-183],[76,-174],[85,-158],[99,-146],[97,-135],[84,-125],[65,-104],[48,-76],[24,-61],[-4,-58],[-30,-61],[-56,-63],[-76,-67],[-91,-76],[-99,-91],[-96,-113],[-88,-130],[-73,-140],[-52,-143],[-24,-143],[-7,-143],[7,-151],[11,-166],[15,-178]];
+const SEAT_Y=[-196,-179,-158,-140,-120,-97,-72,-47,-23,-7,0];
+const seatRight=SEATED_BODY_SLICES.map(({hw},i)=>[hw,SEAT_Y[i]]);
+const SEAT=[[-35,-203],[35,-203],...seatRight,[0,5],...seatRight.slice().reverse().map(([x,y])=>[-x,y])];
+const FRONT=[[-35,-203],[35,-203],[52,-196],[58,-179],[64,-158],[44,-138],[43,-117],[51,-101],[58,-83],[66,-65],[61,-48],[47,-37],[30,-32],[0,-30],[-30,-32],[-47,-37],[-61,-48],[-66,-65],[-58,-83],[-51,-101],[-43,-117],[-44,-138],[-64,-158],[-58,-179],[-52,-196]];
+const SIDE=[[20,-184],[58,-183],[76,-174],[88,-159],[99,-146],[97,-134],[80,-124],[65,-104],[48,-76],[24,-61],[-4,-58],[-30,-61],[-56,-63],[-76,-67],[-91,-76],[-99,-91],[-96,-113],[-88,-130],[-73,-140],[-52,-143],[-24,-143],[-7,-143],[7,-151],[11,-166],[15,-178]];
 // Canonical clockwise perimeter for both turn directions. Mirror the SIDE
 // correspondence, never the front or seated perimeter at facing=0.
 const mirror=pts=>[pts[1],pts[0],...pts.slice(2).reverse()].map(([x,y])=>[-x,y]);
@@ -21,8 +24,8 @@ const LENGTH_WEIGHT=[0,0,0,0,0,0,0,.08,.18,.34,.52,.70,.85,.95,1,1,.95,.82,.63,.
 const HIND_OFFSET=TORSO_EXTENSION*.88;
 /** One three-quarter yaw for the existing silhouette and facial features. */
 export function handoverHeadYaw2D(p){
- const body=p.facing*.92,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
- return clamp(body+relative,-1.02,1.02);
+ const body=p.facing*1.24,relative=clamp((p.look-p.facing*.72)*.72,-.9,.9);
+ return clamp(body+relative,-1.4,1.4);
 }
 export function handoverOutline2D(p,tilt=0){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,a=Math.abs(Math.sin(yaw)),d=p.facing<0?-1:1;
@@ -40,7 +43,10 @@ export function handoverOutline2D(p,tilt=0){
   const belly=Math.sin(Math.PI*clamp((i-6)/14))**1.25;
   const sx=mix(s[0],d*53+q[0],headFront*hw),sy=mix(s[1],-144+q[1]+171,headFront*hw);
   const longitudinal=LENGTH_WEIGHT[d>0?i:i<2?1-i:26-i]??0;
-  const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w-d*TORSO_EXTENSION*longitudinal*a*w;
+  // 前側吻部從共用深度自然突出，轉回正面時歸零，不疊加新鼻口圖層。
+   const profileSide=i===4||i===5?1:i===21||i===22?-1:0;
+   const profile=profileSide?profileCheekOffset(i===4||i===22?.30:.38,profileSide,headYaw)*w:0;
+   const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w-d*TORSO_EXTENSION*longitudinal*a*w+profile;
   let y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w+26*belly*w*(.65+.35*a);
   // The lowered head keeps a full jaw and does not get cut by the neck
   // when the back rises. Apply to the muzzle-facing attachment only.
