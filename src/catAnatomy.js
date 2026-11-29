@@ -1,3 +1,4 @@
+import {CAT_RIG,solveForelimb} from './catPoseRig.js';
 /** 共用角色形體基準。2.5D 以邏輯像素半寬、3D 以模型尺度校正；
  * 只調整解剖輪廓，不改五官的正面美術風格、品種配色或動畫狀態。
  */
@@ -33,4 +34,32 @@ export function limbRadiusFactor(u){
   const r0=a.shoulderRadius/a.elbowRadius,r1=a.wristRadius/a.elbowRadius,r2=a.pawRadiusX/a.elbowRadius;
   return u<=.48?r0+(1-r0)*smooth(0,.48,u):
     u<=.80?1+(r1-1)*smooth(.48,.80,u):r1+(r2-r1)*smooth(.80,1,u);
+}
+
+/** 2.5D 肘部、切線和上臂／前臂共用座標；毛色與分隔線不得走肩到爪的直線。 */
+export function projectedForelimb(sx,sy,px,py){
+  const dx=px-sx,dy=py-sy,len=Math.hypot(dx,dy);
+  const unit=(x,y)=>{const l=Math.hypot(x,y);return l>1e-7?{x:x/l,y:y/l}:len>1e-7?{x:dx/len,y:dy/len}:{x:0,y:1};};
+  const joint=solveForelimb([sx,sy],[px,py],CAT_RIG.shoulderHeight2D,[dx<0?1:-1,1]);
+  const w=.82*clamp((len-25)/55)*(len<=joint.upper+joint.lower+1e-4?1:0);
+  const ex=(sx+px)*.5+(joint.elbow[0]-(sx+px)*.5)*w,ey=(sy+py)*.5+(joint.elbow[1]-(sy+py)*.5)*w;
+  const upper=unit(ex-sx,ey-sy),lower=unit(px-ex,py-ey),elbowTangent=unit(upper.x+lower.x,upper.y+lower.y);
+  const upperLength=Math.hypot(ex-sx,ey-sy),lowerLength=Math.hypot(px-ex,py-ey);
+  // 中線使用兩條相切三次曲線；t=.5 為同一個手肘，不重新猜測毛色位置。
+  const u=Math.min(upperLength*.32,24),v=Math.min(lowerLength*.32,24);
+  const p0=[sx,sy],p1=[sx+upper.x*u,sy+upper.y*u],p2=[ex-elbowTangent.x*u,ey-elbowTangent.y*u],p3=[ex,ey];
+  const q0=p3,q1=[ex+elbowTangent.x*v,ey+elbowTangent.y*v],q2=[px-lower.x*v,py-lower.y*v],q3=[px,py];
+  const sample=(t,offset=0)=>{
+    t=clamp(t);
+    const [a,b,c,d]=t<=.5?[p0,p1,p2,p3]:[q0,q1,q2,q3],f=t<=.5?t*2:(t-.5)*2,g=1-f;
+    const x=g*g*g*a[0]+3*g*g*f*b[0]+3*g*f*f*c[0]+f*f*f*d[0];
+    const y=g*g*g*a[1]+3*g*g*f*b[1]+3*g*f*f*c[1]+f*f*f*d[1];
+    const tangent=unit(g*g*(b[0]-a[0])+2*g*f*(c[0]-b[0])+f*f*(d[0]-c[0]),g*g*(b[1]-a[1])+2*g*f*(c[1]-b[1])+f*f*(d[1]-c[1]));
+    return {x:x-tangent.y*offset,y:y+tangent.x*offset,angle:Math.atan2(tangent.y,tangent.x)};
+  };
+  return {ex,ey,upper,lower,elbowTangent,upperLength,lowerLength,sample};
+}
+/** 一般正面只有既有眼睛和鬍鬚；鼻口只由表演狀態啟用。 */
+export function showsExpressionMuzzle(privacy,yawn,mouthOpen,lick,smile){
+  return !privacy&&Math.max(yawn,mouthOpen,lick,smile)>.02;
 }

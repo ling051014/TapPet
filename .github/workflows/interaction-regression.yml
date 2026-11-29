@@ -401,8 +401,8 @@ jobs:
           assert(frontContour.includes('const rear = 0.38;') &&
             frontContour.includes('const spread = Math.sqrt(1 - rear * rear);') &&
             frontContour.includes('ctx.ellipse(px, py, pawRx, pawRy, 0, entryAngle, exitAngle, true);') &&
-            frontContour.includes('const joint=solveForelimb(') &&
-            frontContour.includes('const elbowTangent=unit(') &&
+            frontContour.includes('projectedForelimb(sx,sy,px,py)') &&
+            frontContour.includes('elbowTangent.x') &&
             frontContour.includes('const joinHandle=Math.min(1.05,Math.max(.35,lowerLength/32))') &&
             frontContour.split('ctx.bezierCurveTo(').length===5 &&
             !frontContour.includes('upperWrist.x + (upperWrist.x - midUpper.x) * 0.35') &&

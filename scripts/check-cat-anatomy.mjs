@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {CAT_ANATOMY as A,SEATED_BODY_SLICES as slices,muzzleDepthOffset,profileCheekOffset,limbRadiusFactor} from '../src/catAnatomy.js';
+import {CAT_ANATOMY as A,SEATED_BODY_SLICES as slices,muzzleDepthOffset,profileCheekOffset,limbRadiusFactor,projectedForelimb,showsExpressionMuzzle} from '../src/catAnatomy.js';
 import {handoverOutline2D} from '../src/handoverShape2d.js';
 import {APPEARANCE_REST,APPEARANCE_VARIANTS,sampleHandover,handoverTiming} from '../src/appearanceMotion.js';
 const width=t=>slices.find(s=>s.t===t).hw;
@@ -14,6 +14,20 @@ assert(muzzleDepthOffset(0,.35,.65)<.001);
 assert(profileCheekOffset(.30,1,0)===0);
 assert(profileCheekOffset(.30,1,1.3)>6);
 assert.equal(profileCheekOffset(.30,1,1.3),-profileCheekOffset(.30,-1,-1.3));
+assert(!showsExpressionMuzzle(false,0,0,0,0));
+assert(showsExpressionMuzzle(false,.5,0,0,0));
+assert(showsExpressionMuzzle(false,0,0,.5,0));
+assert(!showsExpressionMuzzle(true,1,1,1,1));
+for(const sign of [-1,1]){
+ const pose=projectedForelimb(0,0,sign*80,85);
+ const elbow=pose.sample(.5);
+ assert(Math.hypot(elbow.x-pose.ex,elbow.y-pose.ey)<1e-8);
+ assert(Math.abs(pose.ex-sign*40)+Math.abs(pose.ey-42.5)>5,'手肘不應退化成直線');
+ for(let i=0;i<=100;i++){
+  const p=pose.sample(i/100,7);
+  assert([p.x,p.y,p.angle].every(Number.isFinite));
+ }
+}
 const seated=handoverOutline2D(APPEARANCE_REST);
 assert.equal(seated.points.length,25);
 for(let i=0;i<slices.length;i++)assert.equal(seated.points[i+2][0],slices[i].hw);

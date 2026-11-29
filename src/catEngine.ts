@@ -1,5 +1,5 @@
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
-import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,profileCheekOffset} from './catAnatomy.js';
+import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,profileCheekOffset,projectedForelimb,limbRadiusFactor,showsExpressionMuzzle} from './catAnatomy.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -2746,7 +2746,7 @@ export class TapPetEngine {
 
       // 保留原鼻口顏色，改採真正的頭部曲面投影。
       this.drawProjectedMuzzle(ctx, wShift, '#ee8e9e', 'rgba(72, 77, 92, 0.80)');
-    }else if(this.idlePose.yawn>.02||this.idlePose.lickReach>.02||this.idlePose.mouthOpen>.02||this.idlePose.smile>.02){
+    }else{
       this.drawProjectedMuzzle(ctx,wShift,null,null);
     }
 
@@ -2966,6 +2966,8 @@ export class TapPetEngine {
     noseColor?: string | null,
     mouthColor?: string | null,
   ): void {
+    const lick=this.privacyMode?0:Math.max(this.idlePose.lickReach,this.idlePose.groomTongue);
+    if(!showsExpressionMuzzle(this.privacyMode,this.idlePose.yawn,this.idlePose.mouthOpen,lick,this.idlePose.smile))return;
     const point = (x: number, y: number, depth = 12): Vec2 =>
       this.projectHeadSurface(x+shift*(1-this.appearancePose.stand),y,depth);
 
@@ -2986,8 +2988,7 @@ export class TapPetEngine {
       ctx.fill();
     }
 
-    const lick=this.privacyMode?0:Math.max(this.idlePose.lickReach,this.idlePose.groomTongue);
-    const open=this.privacyMode?0:Math.max(this.idlePose.yawn,this.idlePose.mouthOpen,lick*(.32+.24*this.idlePose.lickCycle));
+    const open=Math.max(this.idlePose.yawn,this.idlePose.mouthOpen,lick*(.32+.24*this.idlePose.lickCycle));
     if(open>.025){
       const center=point(0,18+5*open);
       ctx.save();ctx.fillStyle='#572e38';
@@ -2998,7 +2999,7 @@ export class TapPetEngine {
         ctx.beginPath();ctx.ellipse(tongue.x,tongue.y,3.5*lick,(3+3*this.idlePose.lickCycle)*lick,0,0,Math.PI*2);ctx.fill();
       }
       ctx.restore();
-    }else if (mouthColor||this.idlePose.smile>.02) {
+    }else if (this.idlePose.smile>.02) {
       const left = point(-5.8-2*this.idlePose.smile, 16.6-2*this.idlePose.smile);
       const leftCurve = point(-2.9, 19.6);
       const center = point(0, 16.4);
@@ -3523,7 +3524,7 @@ export class TapPetEngine {
    */
   /**
    * 活動前腳也沿用後腳的「單一路徑直接轉入扁圓腳掌」：
-   * 保留原手臂肩膀、手腕及腳掌尺寸，只取代手腕平切加獨立橢圓的接法。
+   * 肩膀、手肘、手腕與腳掌沿同一骨架連成完整曲面，不另疊腳掌。
    * closeRoot=false 用來只描可見外緣，不畫一條橫線封住肩膀。
    */
   private traceConnectedFrontPawPath(
@@ -3532,17 +3533,8 @@ export class TapPetEngine {
     rShoulder: number, midArmRadius: number, rWrist: number,
     pawRx: number, pawRy: number, closeRoot = true,
   ): void {
-    const dx=px-sx,dy=py-sy,len=Math.max(1,Math.hypot(dx,dy));
-    const unit=(x:number,y:number):Vec2=>{const l=Math.hypot(x,y);return l>.00001?{x:x/l,y:y/l}:{x:dx/len,y:dy/len};};
-    const joint=solveForelimb([sx,sy],[px,py],CAT_RIG.shoulderHeight2D,[dx<0?1:-1,1]);
-    // 短距離（舔爪／收爪）限制折疊幅度；一般伸手使用真正的肘部位置。
-    const bendWeight=.82*Math.max(0,Math.min(1,(len-25)/55));
-    const ex=(sx+px)*.5+(joint.elbow[0]-(sx+px)*.5)*bendWeight;
-    const ey=(sy+py)*.5+(joint.elbow[1]-(sy+py)*.5)*bendWeight;
-    const upper=unit(ex-sx,ey-sy),lower=unit(px-ex,py-ey);
-    const elbowTangent=unit(upper.x+lower.x,upper.y+lower.y);
+    const {ex,ey,upper,lower,elbowTangent,upperLength,lowerLength}=projectedForelimb(sx,sy,px,py);
     const ux=lower.x,uy=lower.y,nx=-uy,ny=ux;
-    const upperLength=Math.hypot(ex-sx,ey-sy),lowerLength=Math.hypot(px-ex,py-ey);
     const root=(s:number):Vec2=>({x:sx-s*upper.y*rShoulder,y:sy+s*upper.x*rShoulder});
     const elbow=(s:number):Vec2=>({x:ex-s*elbowTangent.y*midArmRadius,y:ey+s*elbowTangent.x*midArmRadius});
     // 同一塊連續輪廓，從上臂沿肘部切線銜接前臂，再進入原有扁圓腳掌。
@@ -3563,6 +3555,24 @@ export class TapPetEngine {
     ctx.bezierCurveTo(exit.x+xt.x*joinHandle,exit.y+xt.y*joinHandle,e2.x+elbowTangent.x*b,e2.y+elbowTangent.y*b,e2.x,e2.y);
     ctx.bezierCurveTo(e2.x-elbowTangent.x*a,e2.y-elbowTangent.y*a,r2.x+upper.x*a,r2.y+upper.y*a,r2.x,r2.y);
     if (closeRoot) ctx.closePath();
+  }
+
+  /** 手臂分隔線必須跟隨同一彎曲中線，且不得跑出前腳外框。 */
+  private drawActiveArmCreases(ctx:CanvasRenderingContext2D,sx:number,sy:number,px:number,py:number,color:string|null=null):void{
+    const pose=projectedForelimb(sx,sy,px,py);
+    for(const side of [-1,1]){
+      const at=(t:number)=>pose.sample(t,side*CAT_ANATOMY.elbowRadius*limbRadiusFactor(t)*.82);
+      const start=at(.18),end=at(.72);
+      const gradient=ctx.createLinearGradient(start.x,start.y,end.x,end.y);
+      gradient.addColorStop(0,'rgba(0,0,0,0)');
+      gradient.addColorStop(.22,color??'rgba(216, 218, 222, 0.65)');
+      gradient.addColorStop(.84,color??'rgba(216, 218, 222, 0.56)');
+      gradient.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.strokeStyle=gradient;ctx.lineWidth=1.3;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(start.x,start.y);
+      for(let i=1;i<=12;i++){const q=at(.18+(.72-.18)*i/12);ctx.lineTo(q.x,q.y);}
+      ctx.stroke();
+    }
   }
 
   private drawPlumpCatArm(
@@ -3626,9 +3636,8 @@ export class TapPetEngine {
         ctx.save();
         traceArmPath();
         ctx.clip();
-        const spotX = sx + ux * (len * 0.64) + nx * 2.0;
-        const spotY = sy + uy * (len * 0.64) + ny * 2.0;
-        const armAngle = Math.atan2(dy, dx);
+        const spot=projectedForelimb(sx,sy,px,py).sample(.64,2);
+        const spotX=spot.x,spotY=spot.y,armAngle=spot.angle;
         ctx.fillStyle = 'rgba(134, 118, 102, 0.84)';
         ctx.shadowColor = 'rgba(134, 118, 102, 0.45)';
         ctx.shadowBlur = 2.5;
@@ -3669,28 +3678,7 @@ export class TapPetEngine {
 
     // 只有手臂跨越黑色身體時才畫出淺灰色分隔線（對照影片 2.2、8.3、13.2 秒）
     if (withCrease && len > 28) {
-      const startFrac = 0.18;
-      const endFrac = 0.72;
-      for (const sgn of [-1, 1]) {
-        const csx = sx + ux * (len * startFrac) + nx * sgn * (rShoulder * 0.86);
-        const csy = sy + uy * (len * startFrac) + ny * sgn * (rShoulder * 0.86);
-        const cex = sx + ux * (len * endFrac) + nx * sgn * (rWrist * 1.02);
-        const cey = sy + uy * (len * endFrac) + ny * sgn * (rWrist * 1.02);
-
-        const creaseGrad = ctx.createLinearGradient(csx, csy, cex, cey);
-        creaseGrad.addColorStop(0.0, 'rgba(216, 218, 222, 0.0)');
-        creaseGrad.addColorStop(0.22, 'rgba(216, 218, 222, 0.65)');
-        creaseGrad.addColorStop(0.84, 'rgba(216, 218, 222, 0.56)');
-        creaseGrad.addColorStop(1.0, 'rgba(216, 218, 222, 0.0)');
-
-        ctx.strokeStyle = creaseGrad;
-        ctx.lineWidth = 1.3;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(csx, csy);
-        ctx.lineTo(cex, cey);
-        ctx.stroke();
-      }
+      ctx.save();ctx.clip();this.drawActiveArmCreases(ctx,sx,sy,px,py);ctx.restore();
     }
 
     ctx.restore();
@@ -4580,21 +4568,21 @@ export class TapPetEngine {
     const armPart = side === 'left' ? 'leftArm' : 'rightArm';
     const armSpots = s.spots.filter((sp) => sp.part === armPart);
     if (armSpots.length > 0 && len > 24) {
-      const armAng = Math.atan2(dy, dx);
+      const projected=projectedForelimb(sx,sy,px,py);
       ctx.save();
       traceArmPath();
       ctx.clip();
       for (const sp of armSpots) {
         const frac = Math.max(0.1, Math.min(0.9, sp.x));
+        const spot=projected.sample(frac,sp.y);
         ctx.globalAlpha *= sp.opacity ?? 0.85;
         ctx.fillStyle = sp.color;
         ctx.beginPath();
         ctx.ellipse(
-          sx + ux * (len * frac) + nx * sp.y,
-          sy + uy * (len * frac) + ny * sp.y,
+          spot.x,spot.y,
           Math.max(2, sp.rx),
           Math.max(2, sp.ry),
-          armAng + (sp.rotation || 0),
+          spot.angle + (sp.rotation || 0),
           0,
           Math.PI * 2,
         );
@@ -4619,19 +4607,7 @@ export class TapPetEngine {
       );
       ctx.stroke();
     } else if (s.armCreaseColor && withCrease && len > 28) {
-      for (const sgn of [-1, 1]) {
-        const csx = sx + ux * (len * 0.18) + nx * sgn * (rShoulder * 0.86);
-        const csy = sy + uy * (len * 0.18) + ny * sgn * (rShoulder * 0.86);
-        const cex = sx + ux * (len * 0.72) + nx * sgn * (rWrist * 1.02);
-        const cey = sy + uy * (len * 0.72) + ny * sgn * (rWrist * 1.02);
-        ctx.strokeStyle = s.armCreaseColor;
-        ctx.lineWidth = 1.3;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(csx, csy);
-        ctx.lineTo(cex, cey);
-        ctx.stroke();
-      }
+      ctx.save();ctx.clip();this.drawActiveArmCreases(ctx,sx,sy,px,py,s.armCreaseColor);ctx.restore();
     }
 
     ctx.restore();

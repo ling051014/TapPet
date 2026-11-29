@@ -20,8 +20,21 @@ try{
      let n=0;for(let i=0;i<p.length;i+=4)if(p[i]===23&&p[i+1]===211&&p[i+2]===181&&p[i+3]===255)n++;
      return n;
    };
+   // 每個品種（包括有鼻口色設定的淺色品種）都不能在一般狀態繪製靜態鼻口。
+   const faceCanvas=document.createElement('canvas');faceCanvas.width=128;faceCanvas.height=128;
+   const faceCtx=faceCanvas.getContext('2d');faceCtx.translate(64,64);
+   const hasFaceInk=()=>faceCtx.getImageData(0,0,128,128).data.some((v,i)=>i%4===3&&v>0);
    for(const skin of BUILTIN_WEB_CATS){
-     host.setCatAppearance(skin.id,skin);host.setCollar('none');host.original.render();const baseline=collarPixels();
+     host.setCatAppearance(skin.id,skin);
+     faceCtx.clearRect(-64,-64,128,128);
+     host.original.drawProjectedMuzzle(faceCtx,0,'#ff9eac','#55434a');
+     if(hasFaceInk())throw Error('一般正面不應繪製靜態鼻口：'+skin.id);
+     const oldPose=host.original.idlePose;
+     host.original.idlePose={...oldPose,yawn:1};
+     host.original.drawProjectedMuzzle(faceCtx,0,'#ff9eac','#55434a');
+     host.original.idlePose=oldPose;
+     if(!hasFaceInk())throw Error('哈欠應顯示鼻口：'+skin.id);
+     host.setCollar('none');host.original.render();const baseline=collarPixels();
      host.setCollar('#17d3b5');host.original.render();
      if(collarPixels()<=baseline)throw Error('2.5D 項圈未繪製：'+skin.id);
      host.setCollar('none');host.original.render();if(collarPixels()!==baseline)throw Error('2.5D 項圈未關閉：'+skin.id);

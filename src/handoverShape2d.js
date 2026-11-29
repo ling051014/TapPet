@@ -45,7 +45,7 @@ export function handoverOutline2D(p,tilt=0){
   const longitudinal=LENGTH_WEIGHT[d>0?i:i<2?1-i:26-i]??0;
   // 前側吻部從共用深度自然突出，轉回正面時歸零，不疊加新鼻口圖層。
    const profileSide=i===4||i===5?1:i===21||i===22?-1:0;
-   const profile=profileSide?profileCheekOffset(i===4||i===22?.30:.38,profileSide,headYaw)*w:0;
+   const profile=profileSide?profileCheekOffset((i===4||i===22) ? .30 : .38,profileSide,headYaw)*w:0;
    const x=mix(q[0],mix(f[0],sx,a),w)+hw*d*p.headReach*12*a*w-d*TORSO_EXTENSION*longitudinal*a*w+profile;
   let y=mix(q[1],mix(f[1],sy,a),w)+hw*p.headDip*26*w-back*(p.arch*32+p.puff*9)*a*w+(p.crouch||0)*(18+8*hw)*w-p.bob*2*w+26*belly*w*(.65+.35*a);
   // The lowered head keeps a full jaw and does not get cut by the neck

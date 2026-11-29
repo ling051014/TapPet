@@ -941,7 +941,7 @@ export class TapPetEngine3D {
     );
     catShadow.rotation.x = -Math.PI / 2;
     catShadow.position.set(0, 0.003, 0.02);
-    catShadow.scale.setScalar(.90);catShadow.position.multiplyScalar(.90).add(this.homePos);this.appearanceGroup.add(catShadow);
+    this.catRoot.add(catShadow); // 跟隨臀部小幅調整，不留下原座位的陰影。
 
     // 參數化非旋轉對稱軀幹：胸、背、頸部可獨立調整，頭部不再被軀幹網格拉扯。
     this.bodyGeo=makeCatTorso();
