@@ -1,3 +1,4 @@
+import {CAT_RIG} from './catPoseRig.js';
 /**
  * Catta v1.1 cat3d.js：原始角色 buildBody、applyShape 與耳朵曲面的 TypeScript 適配。
  * Copyright (c) 2026 heavenambulance123 (Catta)
@@ -7,8 +8,8 @@
 import * as THREE from 'three';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
-export const CATTA_UNIT=.72;
-export const CATTA_SHAPE={headSize:.86,headW:.94,headH:1.01,neck:.02,neckW:1.31,earSize:1.05,earSpread:.95,eyeSize:1.2,eyeSpread:.9,eyeY:.31,eyeTilt:-.08,bodyW:.86,bodyH:.98,legThick:.97,legGap:1,footSize:.89,tailThick:.73,shoulderW:1.15,whiskY:.08} as const;
+export const CATTA_UNIT=CAT_RIG.modelUnit;
+export const CATTA_SHAPE={headSize:.86,headW:.94,headH:1.01,neck:.02,neckW:1.31,earSize:1.05,earSpread:.95,eyeSize:1.2,eyeSpread:.9,eyeY:.31,eyeTilt:-.08,bodyW:.86,bodyH:CAT_RIG.bodyHeightFactor,legThick:.97,legGap:1,footSize:.89,tailThick:.73,shoulderW:1.15,whiskY:.08} as const;
 const P=CATTA_SHAPE,U=CATTA_UNIT;
 export const CATTA_HEAD_R=[.86,.66,.70] as const;
 export const CATTA_HEAD_SCALE=new THREE.Vector3(U*P.headSize*P.headW,U*P.headSize*P.headH,U*P.headSize);

@@ -1,3 +1,4 @@
+import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D} from './handoverForm.js';
@@ -890,6 +891,7 @@ export class TapPetEngine3D {
   private readonly tailAttached=new THREE.Vector3();
   private readonly tailScratch=new THREE.Vector3();
   private readonly armTipScratch=new THREE.Vector3();
+  private readonly reachOffset=new THREE.Vector3();
   private readonly tmpV1 = new THREE.Vector3();
   private readonly tmpV2 = new THREE.Vector3();
   private readonly tmpV3 = new THREE.Vector3();
@@ -921,7 +923,7 @@ export class TapPetEngine3D {
 
     // 1) Original KuroCat Continuous One-Piece Mochi-Pear Silhouette (exact BODY_SLICES proportions!)
     this.catRoot.position.copy(this.homePos);
-    this.catRoot.scale.setScalar(0.90);
+    this.catRoot.scale.setScalar(CAT_RIG.modelScale);
     this.scene.add(this.appearanceGroup);this.appearanceGroup.add(this.catRoot);
 
     // Soft studio contact shadow underneath the plush sitting body
@@ -1091,7 +1093,7 @@ export class TapPetEngine3D {
         paw,
         tuckArc: tuckArc.mesh,
         // Cozy mid-lower plush flank shoulder (matches approved 2D 0.65/±43 proportions — shorter, cuter arms!)
-        shoulderLocal: new THREE.Vector3(s*.25*CATTA_SHAPE.legGap*CATTA_UNIT,1.5*CATTA_SHAPE.bodyH*CATTA_UNIT,.19*CATTA_UNIT),
+        shoulderLocal: new THREE.Vector3(s*.25*CATTA_SHAPE.legGap*CATTA_UNIT,RIG_SHOULDER_Y,.19*CATTA_UNIT),
         shoulder: new THREE.Vector3(),
         c1: new THREE.Vector3(),
         c2: new THREE.Vector3(),
@@ -1334,17 +1336,35 @@ export class TapPetEngine3D {
     return smoothstep(0.18, BODY_H, y);
   }
 
+  private updateKeyboardReach(dt:number,mousing:boolean):void{
+    const h=RIG_SHOULDER_Y,goals:{shoulder:number[];target:number[];weight:number}[]=[];
+    if(!this.privacyMode&&!this.appearancePose.active&&this.sleepAmt<.01){
+      this.catRoot.updateWorldMatrix(true,false);
+      for(const arm of this.arms){
+        const paw=arm.s<0?this.paws.L:this.paws.R,mouse=arm.s<0&&mousing;
+        if(!mouse&&!(paw.keyId&&paw.down))continue;
+        const section=torsoSection(arm.shoulderLocal.y),local=new THREE.Vector3(arm.s*section.width*.43,arm.shoulderLocal.y,section.center+section.depth*.43);
+        const sh=this.catRoot.worldToLocal(this.attachLocal(local,new THREE.Vector3())).addScaledVector(this.reachOffset,-chestInfluence(local.y/h));
+        const target=mouse?this.desk.mouseTopWorld(new THREE.Vector3()):this.desk.keyTopWorld(paw.keyId!,new THREE.Vector3());
+        this.catRoot.worldToLocal(target);
+        goals.push({shoulder:[sh.x,sh.y,sh.z],target:[target.x,target.y,target.z],weight:1});
+      }
+    }
+    const [x,y,z]=solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[-h*CAT_RIG.reachLower,0],[0,h*CAT_RIG.reachForward]]);
+    this.reachOffset.lerp(this.tmpV3.set(x,y,z),1-Math.exp(-18*Math.max(0,dt)));
+  }
+
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-    const w = this.spineWeight(local.y);
+    const w = this.spineWeight(local.y),reach=chestInfluence(local.y/RIG_SHOULDER_Y);
     const swell =
       1 +
       this.bend.bellySwell * smoothstep(1.30, 0.65, local.y) * smoothstep(0.0, 0.25, local.y);
     this.catRoot.updateWorldMatrix(true,false);
     return out
       .set(
-        local.x * swell + this.bend.x * w,
-        local.y * (1 - this.bend.squash * this.sinkWeight(local.y)),
-        local.z * swell + this.bend.z * w,
+        local.x * swell + this.bend.x * w+this.reachOffset.x*reach,
+        local.y * (1 - this.bend.squash * this.sinkWeight(local.y))+this.reachOffset.y*reach,
+        local.z * swell + this.bend.z * w+this.reachOffset.z*reach,
       )
       .applyMatrix4(this.catRoot.matrixWorld);
   }
@@ -1355,10 +1375,11 @@ export class TapPetEngine3D {
   private deformCatBody():void{
     (this.furSystem.uniforms.uTorsoBend.value as THREE.Vector4).set(this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell);
     (this.furSystem.uniforms.uTorsoRotation.value as THREE.Vector3).set(this.headRot.pitch,this.headRot.yaw,this.headRot.roll);
+    (this.furSystem.uniforms.uChestReach.value as THREE.Vector3).copy(this.reachOffset);
   }
 
   private refreshBodyHitMesh(): void {
-    const pose=[this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell,this.headRot.pitch,this.headRot.yaw,this.headRot.roll].join(',');
+    const pose=[this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell,this.headRot.pitch,this.headRot.yaw,this.headRot.roll,this.reachOffset.x,this.reachOffset.y,this.reachOffset.z].join(',');
     if(pose===this.hitPoseSignature)return;
     this.hitPoseSignature=pose;
     const pos=this.bodyHitMesh.geometry.attributes.position.array as Float32Array;
@@ -1397,9 +1418,10 @@ export class TapPetEngine3D {
       const torsoY = py * (1 - squash * sw);
       const headRigidY = py - HEAD_CY + headSinkY;
 
-      pos[i] = px + bx * w;
-      pos[i + 1] = mix(torsoY, headRigidY, headW);
-      pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW;
+      const reach=chestInfluence(y0/RIG_SHOULDER_Y);
+      pos[i] = px + bx * w+this.reachOffset.x*reach;
+      pos[i + 1] = mix(torsoY, headRigidY, headW)+this.reachOffset.y*reach;
+      pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW+this.reachOffset.z*reach;
     }
 
     this.bodyHitMesh.geometry.attributes.position.needsUpdate=true;
@@ -1413,7 +1435,7 @@ export class TapPetEngine3D {
       this.bend.x * wHead,
       HEAD_CY * (1 - this.bend.squash * sHead),
       this.bend.z * wHead+CAT_HEAD_DEPTH_OFFSET,
-    );
+    ).add(this.reachOffset);
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
 
     if (!this.collarGroup.visible) return;
@@ -1426,7 +1448,7 @@ export class TapPetEngine3D {
       this.bend.x * w,
       y * (1 - this.bend.squash * this.sinkWeight(y)),
       this.bend.z * w+section.center,
-    );
+    ).addScaledVector(this.reachOffset,chestInfluence(y/RIG_SHOULDER_Y));
     const tx = clamp(Math.atan(this.bend.z * dw) * 0.45, -0.16, 0.16);
     const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
     this.collarGroup.rotation.set(tx, 0, tz);
@@ -2490,6 +2512,7 @@ export class TapPetEngine3D {
     this.bend.z = this.sHunch.step(targetHunch, dt);
     this.bend.squash = this.sSquash.step(targetSquash, dt);
     this.bend.bellySwell = this.sleepAmt * 0.095 + (typingActive ? 0.035 : 0) + this.socialPose.puff*.23;
+    this.updateKeyboardReach(dt,mousing);
 
     // 5) Head pose & silky eye tracking
     const gx = Math.tanh(this.cursorNdc.x * 1.45);
@@ -2801,6 +2824,10 @@ export class TapPetEngine3D {
       const onMouse = arm.s < 0 && mousing;
       // Catta drawLimb 原始二次曲線：伸手距離及垂直落差共同決定手肘彎曲。
       const tip=this.pawCapCenter(arm.hand,this.armTipScratch);
+      const reaching=!this.appearancePose.active&&!this.privacyMode&&!this.asleep&&(onMouse||Boolean(pawTrack.keyId&&(pawTrack.down||t-pawTrack.t0<.52)));
+      const shoulder=[arm.shoulder.x,arm.shoulder.y,arm.shoulder.z];
+      const ik=reaching?solveForelimb(shoulder,[tip.x,tip.y,tip.z],RIG_SHOULDER_Y*this.catRoot.scale.x,[arm.s*.25,0,-1]):null;
+      if(ik){arm.hand.add(new THREE.Vector3(ik.end[0]-tip.x,ik.end[1]-tip.y,ik.end[2]-tip.z));tip.set(ik.end[0],ik.end[1],ik.end[2]);}
       const dx=tip.x-arm.shoulder.x,dz=tip.z-arm.shoulder.z,drop=arm.shoulder.y-tip.y;
       const slack=clamp(1-drop/(1.25*CATTA_UNIT),0,1),far=Math.hypot(dx,dz)/CATTA_UNIT;
       arm.c1.set(arm.shoulder.x+dx*.5+arm.s*(.1*slack+.04*far)*CATTA_UNIT,
@@ -2817,7 +2844,10 @@ export class TapPetEngine3D {
         const wrist=new THREE.Vector3().lerpVectors(arm.shoulder,tip,bend.distal).addScaledVector(this.appearanceForward,bend.distalOffset*span);
         arm.c1.copy(c1.lerp(elbow,w));arm.c2.copy(c2.lerp(wrist,w));
         if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius);
-      }else if(updateGeometry)arm.limb.update((u,out)=>{
+      }else if(ik&&updateGeometry)arm.limb.update((u,out)=>{
+        const q=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(q[0],q[1],q[2]);
+      },cattaWalkingPawRadius);
+      else if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
       },cattaWalkingPawRadius);
