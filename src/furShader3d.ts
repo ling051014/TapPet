@@ -1,4 +1,4 @@
-import {CAT_RIG,RIG_SHOULDER_Y} from './catPoseRig.js';
+import {RIG_SHOULDER_Y} from './catPoseRig.js';
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
 import {TABBY_FOREHEAD_GLSL,TABBY_FLANK_GLSL,COAT_PATCH_WAVE,PAW_COAT_BLEND} from './catCoatPatterns';
@@ -463,7 +463,7 @@ export class FurShaderSystem {
         p.y=mix(p.y*(1.0-uTorsoBend.z*sw),p.y-headY+headSink,headW);
         p.x+=uTorsoBend.x*w;
         p.z+=uTorsoBend.y*w+${CAT_HEAD_DEPTH_OFFSET.toFixed(9)}*headW;
-        p+=uChestReach*smoothstep(${(RIG_SHOULDER_Y*CAT_RIG.pelvisLock).toFixed(9)},${RIG_SHOULDER_Y.toFixed(9)},y0);
+        p+=uChestReach*smoothstep(0.0,${RIG_SHOULDER_Y.toFixed(9)},y0);
         return p;
       }
       #endif

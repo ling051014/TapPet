@@ -1,6 +1,5 @@
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
-import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveAnchoredReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
-import {limbRadiusFactor,muzzleDepthOffset} from './catAnatomy.js';
+import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D} from './handoverForm.js';
@@ -57,7 +56,6 @@ const HEAD_CY = CAT_HEAD_CENTER_Y;
 // The original front paw is a rounded cap of the SAME limb mesh. All four
 // walking paws share this profile, including the narrow wrist and plush toe.
 const cattaWalkingPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u));
-const cattaReachPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*limbRadiusFactor(u);
 const CATTA_SEATED_PAW_SCALE=[.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT] as const;
 
 interface PawTrack3D {
@@ -1045,7 +1043,7 @@ export class TapPetEngine3D {
       const pivot=new THREE.Group();
       const x=s*.4,y=CATTA_SHAPE.eyeY*.35-.2+CATTA_SHAPE.whiskY-i*.085;
       const z=.7*Math.sqrt(Math.max(.03,1-(x/.86)**2-(y/.66)**2));
-      pivot.position.set(x,y,z+muzzleDepthOffset(x,y,z)+.008);pivot.rotation.set(0,-s*.52,s*(.2-i*.2));
+      pivot.position.set(x,y,z+.008);pivot.rotation.set(0,-s*.52,s*(.2-i*.2));
       const pts=new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,0,0),new THREE.Vector3(s*.24,.005,0),new THREE.Vector3(s*.44,-.075,0)).getPoints(14);
       pivot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(0,7)),8,.008,5),this.whiskerMat));
       pivot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.slice(6)),10,.008,5),this.whiskerMat));
@@ -1345,20 +1343,16 @@ export class TapPetEngine3D {
       this.catRoot.updateWorldMatrix(true,false);
       for(const arm of this.arms){
         const paw=arm.s<0?this.paws.L:this.paws.R,mouse=arm.s<0&&mousing;
-        const key=Boolean(paw.keyId&&(paw.down||this.elapsed-paw.t0<.52));
-        if(!mouse&&!key)continue;
+        if(!mouse&&!(paw.keyId&&paw.down))continue;
         const section=torsoSection(arm.shoulderLocal.y),local=new THREE.Vector3(arm.s*section.width*.43,arm.shoulderLocal.y,section.center+section.depth*.43);
         const sh=this.catRoot.worldToLocal(this.attachLocal(local,new THREE.Vector3())).addScaledVector(this.reachOffset,-chestInfluence(local.y/h));
         const target=mouse?this.desk.mouseTopWorld(new THREE.Vector3()):this.desk.keyTopWorld(paw.keyId!,new THREE.Vector3());
-        if(!mouse&&!paw.down){target.y+=.14;target.z-=.05;}
-        this.pawCapCenter(target,target);
         this.catRoot.worldToLocal(target);
-        goals.push({shoulder:[sh.x,sh.y,sh.z],target:[target.x,target.y,target.z],weight:mouse?2:1});
+        goals.push({shoulder:[sh.x,sh.y,sh.z],target:[target.x,target.y,target.z],weight:1});
       }
     }
-    const [x,y,z]=solveAnchoredReach(goals,h,3);
-    this.reachOffset.lerp(this.tmpV3.set(x,y,z),1-Math.exp(-(goals.length?16:5)*Math.max(0,dt)));
-    // 只有四足交接與走路允許角色換位置，鍵鼠不得移動 catRoot。
+    const [x,y,z]=solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[-h*CAT_RIG.reachLower,0],[0,h*CAT_RIG.reachForward]]);
+    this.reachOffset.lerp(this.tmpV3.set(x,y,z),1-Math.exp(-18*Math.max(0,dt)));
   }
 
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
@@ -2501,8 +2495,11 @@ export class TapPetEngine3D {
           : null;
 
     let targetShift = 0;
-    // 肩胸伸向鍵鼠由共用求解器處理，不再額外加入每顆鍵的側向偏移。
-    if (!mousing&&!striking&&this.tailTap.reach > 0.1) {
+    if (mousing) targetShift = -0.24;
+    else if (striking && striking.keyId) {
+      const kt = this.desk.keyTopWorld(striking.keyId, this.tmpV1);
+      targetShift = clamp((kt.x - 0.14) * 0.15, -0.22, 0.22);
+    } else if (this.tailTap.reach > 0.1) {
       targetShift = 0.08 * this.tailTap.reach;
     }
 
@@ -2854,7 +2851,7 @@ export class TapPetEngine3D {
         if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius);
       }else if(ik&&updateGeometry)arm.limb.update((u,out)=>{
         const q=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(q[0],q[1],q[2]);
-      },cattaReachPawRadius);
+      },cattaWalkingPawRadius);
       else if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
