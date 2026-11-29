@@ -1,4 +1,4 @@
-import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw} from './catPoseRig.js';
+import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -227,6 +227,7 @@ export class TapPetEngine {
   }
 
   private syncLayoutPositions(): void {
+    this.mouseSeat={x:0,y:0};
     const m=renderLayout(this.keyboardLayout);
     this.logicalW=m.width;this.logicalH=m.height;
     this.kbCenterX=m.kbX;this.kbCenterY=m.kbY;this.kbWidth=m.kbW;this.kbHeight=m.kbH;this.kbTiltRad=0;
@@ -290,6 +291,7 @@ export class TapPetEngine {
     this.petEnergy=this.petHeadEnergy=this.petBodyEnergy=this.squintAmount=this.huntIntensity=0;
     this.lastAnyKeyAt=this.lastMouseMoveAt=now-100000;this.lastPetCursorX=this.lastPetCursorY=null;
     this.tailPressWeight=0;this.bubbles.length=0;this.petSparkles.length=0;
+    this.reachOffset={x:0,y:0};this.applyMouseSeat(0,0);
   }
   private spatialSkin:CatSkinConfig=DEFAULT_BUILTIN_CATS[0];
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
@@ -381,6 +383,13 @@ export class TapPetEngine {
   private catBaseY = 302;
   private readonly catHeight = CAT_RIG.bodyHeight2D;
   private reachOffset:Vec2={x:0,y:0};
+  private mouseSeat:Vec2={x:0,y:0};
+  private applyMouseSeat(x:number,y:number):void{
+    this.mouseSeat={x,y};
+    this.catCenterX=(this.keyboardLayout==='108'?278:217)+x;
+    this.catTopY=(this.keyboardLayout==='108'?66:76)+y;
+    this.catBaseY=this.catTopY+this.catHeight;
+  }
 
   // 坐在貓咪下方的機械鍵盤底座
   private kbCenterX = 241;
@@ -935,14 +944,17 @@ export class TapPetEngine {
     mask(true,1);mask(false,1-occlusion);draw(near,tw(near),0);
   }
   private updateKeyboardReach(dt:number):void{
-    const h=CAT_RIG.shoulderHeight2D,previous=this.reachOffset;
-    const goals=!this.privacyMode&&!this.appearancePose.active&&this.sleepPose<.01?[this.leftPaw,this.rightPaw].filter(p=>p.mode==='mouse'||p.mode==='poke').map(p=>{
+    const h=CAT_RIG.shoulderHeight2D,previous=this.reachOffset,seat=this.mouseSeat;
+    const enabled=!this.privacyMode&&!this.appearancePose.active&&this.sleepPose<.01;
+    const mousing=enabled&&this.leftPaw.mode==='mouse';
+    const goals=enabled?[this.leftPaw,this.rightPaw].filter(p=>p.mode==='mouse'||p.mode==='poke').map(p=>{
       const sh=this.getLiveShoulder(p,0),w=chestInfluence((1-p.shoulderNormY)/.5)*(1-this.sleepPose);
-      return {shoulder:[sh.x-previous.x*w,sh.y-previous.y*w],target:[p.target.x,p.target.y],weight:1};
+      return {shoulder:[sh.x-previous.x*w-seat.x,sh.y-previous.y*w-seat.y],target:[p.target.x,p.target.y],weight:p.mode==='mouse'?2:1};
     }):[];
-    const [x,y]=solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]);
-    const a=1-Math.exp(-18*Math.max(0,dt));
-    this.reachOffset={x:previous.x+(x-previous.x)*a,y:previous.y+(y-previous.y)*a};
+    const pose=mousing?solveMousePosture(goals,h):{chest:solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]),seat:[0,0]};
+    const a=1-Math.exp(-12*Math.max(0,dt)),b=1-Math.exp(-9*Math.max(0,dt));
+    this.reachOffset={x:previous.x+(pose.chest[0]-previous.x)*a,y:previous.y+(pose.chest[1]-previous.y)*a};
+    this.applyMouseSeat(seat.x+(pose.seat[0]-seat.x)*b,seat.y+(pose.seat[1]-seat.y)*b);
   }
 
   private getLiveShoulder(paw: PawState, breath: number): Vec2 {
@@ -1173,7 +1185,7 @@ export class TapPetEngine {
 
     this.lastMouseMoveAt = now;
     this.leftPaw.mode = 'mouse';
-    this.leftPaw.impactSquash = 0.72;
+    this.leftPaw.impactSquash = 0.16; // 點擊只回饋爪尖，不擠壓整隻貓
     this.leftPaw.lastActiveAt = now;
   }
 
@@ -1470,9 +1482,9 @@ export class TapPetEngine {
     let targetLean = 0;
     if (this.leftPaw.mode === 'mouse') {
       const mouseSweepBias = (this.mouseOffsetX / 18) * 0.22;
-      targetLean = this.rightPaw.mode === 'poke'
-        ? -0.52 + mouseSweepBias
-        : -0.96 + mouseSweepBias;
+      // 握鼠的主要身體傾斜由 solveMousePosture 統一求解，
+      // 不再與舊版固定側傾重複疊加。
+      targetLean = (this.rightPaw.mode === 'poke' ? -.12 : -.20)+mouseSweepBias*.15;
     }
     this.spineLean += (targetLean - this.spineLean) * (1 - Math.exp(-10 * dt));
 
@@ -3540,7 +3552,7 @@ export class TapPetEngine {
     // 胸前原本的肩寬、前臂中段曲率與原腳掌尺寸皆不變；
     // 只將手腕末端直接接到後腳採用的同一種扁圓外弧。
     const joint=solveForelimb([sx,sy],[px,py],CAT_RIG.shoulderHeight2D,[dx<0?1:-1,1]);
-    const flex=Math.max(0,Math.min(1,(len-70)/55))*.60;
+    const flex=Math.max(0,Math.min(1,(len-70)/55))*(Math.abs(rShoulder-rWrist)<.01?.18:.60);
     const mx=(sx+wx)*.5+(joint.elbow[0]-(sx+wx)*.5)*flex,my=(sy+wy)*.5+(joint.elbow[1]-(sy+wy)*.5)*flex;
     const midUpper={x:mx+nx*midArmRadius,y:my+ny*midArmRadius};
     const midLower={x:mx-nx*midArmRadius,y:my-ny*midArmRadius};
@@ -3873,7 +3885,7 @@ export class TapPetEngine {
       const sh = this.getLiveShoulder(paw, breath);
       const mouseClickDrop =
         paw.mode === 'mouse'
-          ? Math.max(this.mouseLeftPress, this.mouseRightPress, this.mouseMiddlePress) * 1.8
+          ? Math.max(this.mouseLeftPress, this.mouseRightPress, this.mouseMiddlePress) * .9
           : 0;
       const [px,py]=limitForepaw([sh.x,sh.y],[paw.pos.x,paw.pos.y+mouseClickDrop],CAT_RIG.shoulderHeight2D);
 

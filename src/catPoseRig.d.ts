@@ -7,3 +7,5 @@ export function solveChestReach(goals:readonly ReachGoal[],h:number,bounds:reado
 export function limitForepaw(shoulder:number[],target:number[],h:number):number[];
 export function solveForelimb(shoulder:number[],target:number[],h:number,pole:number[]):{end:number[];elbow:number[];upper:number;lower:number;clamped:boolean};
 export function sampleForelimb(shoulder:number[],elbow:number[],end:number[],t:number):number[];
+
+export function solveMousePosture(goals:readonly ReachGoal[],h:number,dimensions?:2|3):{chest:number[];seat:number[];angle:number};

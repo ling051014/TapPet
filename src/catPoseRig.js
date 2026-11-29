@@ -48,3 +48,29 @@ export function sampleForelimb(shoulder,elbow,end,t){
  const v=(u-.42)/.16;
  return mix(mix(a,elbow,v),mix(elbow,b,v),v);
 }
+
+/** 握鼠專用：肩胸沿傾身圓弧移動，而非任意向下壓縮。
+ * 第一個目標為滑鼠；必要時有限度調整臀部的桌面位置，
+ * 另一前爪仍參與可達範圍計算。2D 的 Y 朝下，3D 的 Y 朝上。 */
+export function solveMousePosture(goals,h,dimensions=2){
+ const n=goals[0]?.shoulder.length??dimensions,zero=Array(n).fill(0);
+ if(!goals.length)return {chest:zero,seat:zero.slice(),angle:0};
+ const g=goals[0],delta=sub(g.target,g.shoulder);
+ const horizontal=n===2?[delta[0]]:[delta[0],delta[2]],length=norm(horizontal);
+ const dir=length>1e-9?scale(horizontal,1/length):horizontal.map(()=>0);
+ const max=h*(CAT_RIG.upperRatio+CAT_RIG.lowerRatio),comfortable=max*.94;
+ let best=null,cost=Infinity;
+ for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){
+  const angle=i/12*.58,slide=j/12*.60,side=Math.sin(angle)*h,down=(1-Math.cos(angle))*h;
+  const chest=n===2?[dir[0]*side,down]:[dir[0]*side,-down,dir[1]*side];
+  const seat=n===2?[dir[0]*slide*h,slide*h*.33]:[dir[0]*slide*h,0,dir[1]*slide*h];
+  let score=.055*angle*angle+.032*slide*slide;
+  for(const goal of goals){
+   const d=norm(sub(goal.target,add(goal.shoulder,add(chest,seat))));
+   const hard=Math.max(0,d-max)/h,soft=Math.max(0,d-comfortable)/h;
+   score+=goal.weight*(75*hard*hard+1.1*soft*soft);
+  }
+  if(score<cost){cost=score;best={chest,seat,angle};}
+ }
+ return best;
+}
