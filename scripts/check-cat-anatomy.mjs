@@ -3,9 +3,10 @@ import {CAT_ANATOMY as A,SEATED_BODY_SLICES as slices,muzzleDepthOffset,profileC
 import {handoverOutline2D} from '../src/handoverShape2d.js';
 import {APPEARANCE_REST,APPEARANCE_VARIANTS,sampleHandover,handoverTiming} from '../src/appearanceMotion.js';
 const width=t=>slices.find(s=>s.t===t).hw;
-assert(width(.30)>=62&&width(.38)===52&&width(.47)<=48&&width(.79)>=84);
-assert(width(.30)-width(.38)>=12&&width(.79)-width(.47)>=32);
-assert.equal(A.neckW,1.31,'3D 頸部須保留原本的寬度係數');
+// 頭頸與肩胸必須整段還原，不得只檢查頸部單點。
+assert.deepEqual(slices.filter(s=>s.t<=.57).map(s=>[s.t,s.hw]),[[.12,49],[.21,56],[.30,60],[.38,52],[.47,54],[.57,62]]);
+assert(width(.79)>=84,'保留腰腹以下的優化');
+assert.deepEqual([A.headSize,A.headW,A.headH,A.neckW,A.shoulderW],[.86,.94,1.01,1.31,1.15]);
 assert(A.shoulderX2D+A.shoulderRadius<width(.47));
 assert(A.shoulderRadius>A.elbowRadius&&A.elbowRadius>A.wristRadius&&A.pawRadiusX>A.wristRadius);
 assert(limbRadiusFactor(0)>limbRadiusFactor(.48)&&limbRadiusFactor(.48)>limbRadiusFactor(.8)&&limbRadiusFactor(1)>limbRadiusFactor(.8));
@@ -32,6 +33,8 @@ for(const sign of [-1,1]){
 const seated=handoverOutline2D(APPEARANCE_REST);
 assert.equal(seated.points.length,25);
 for(let i=0;i<slices.length;i++)assert.equal(seated.points[i+2][0],slices[i].hw);
+const front=handoverOutline2D({...APPEARANCE_REST,stand:1,facing:0,look:0});
+assert.deepEqual(front.points.slice(2,8).map(p=>p[0]),[49,56,60,49,45,52],'交接動畫正面不得重新收窄頸胸');
 let frames=0;
 for(const v of APPEARANCE_VARIANTS){
  const timing=handoverTiming(v),total=timing.approach+timing.contact+timing.depart+timing.settle;

@@ -1,5 +1,5 @@
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
-import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,profileCheekOffset,projectedForelimb,limbRadiusFactor,showsExpressionMuzzle} from './catAnatomy.js';
+import {CAT_ANATOMY,SEATED_BODY_SLICES,muzzleDepthOffset,projectedForelimb,limbRadiusFactor,showsExpressionMuzzle} from './catAnatomy.js';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -872,8 +872,7 @@ export class TapPetEngine {
           const ang = this.headTilt * tiltW;
           const cosA = Math.cos(ang), sinA = Math.sin(ang);
           const relY = sp.y-hcy+(pt.y-sp.y)*stand;
-          const profile=profileCheekOffset(slice.t,side,this.headYaw*.50)*(1-stand);
-          const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11*(1-stand)) + this.headYaw * 4*(1-stand)+profile;
+          const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11*(1-stand)) + this.headYaw * 4*(1-stand);
           pt = { x: hcx + relX * cosA - relY * sinA, y: hcy + relX * sinA + relY * cosA };
         }
         (side < 0 ? leftPts : rightPts).push(this.blendSleepContour(slice.t, side, pt, breath));
@@ -892,10 +891,10 @@ export class TapPetEngine {
     const yaw = this.appearanceHeadAngle();
     const stand=this.appearancePose.stand;
     // Orthographic projection of a curved face rather than sliding two flat eyes.
-    const surface=35*Math.sqrt(Math.max(.035,1-(x/64)**2-(y/54)**2));
+    const surface=35*Math.sqrt(Math.max(.035,1-(x/57)**2-(y/54)**2));
     z=z+(surface-z)*stand;
     // 與 3D 相同的吻部深度；正面不新增鼻口筆畫，伏睡仍沿原有俯頭節奏。
-    z+=muzzleDepthOffset(x/64*.86,-y/44*.66,surface/35*.70)*(35/.70)*Math.min(1,Math.abs(Math.sin(yaw))*1.6)*(1-this.sleepPose);
+    z+=muzzleDepthOffset(x/57*.86,-y/44*.66,surface/35*.70)*(35/.70)*Math.min(1,Math.abs(Math.sin(yaw))*1.6)*(1-this.sleepPose);
     // 睡眠時增加獨立的低頭俯仰，讓眼鼻口與鬍鬚一起朝前爪轉下去。
     // 清醒時投影完全不變；睡姿進度同時控制骨架及俯仰，不做突兀切換。
     const pitch = this.headPitch * 0.36 + this.sleepPose * 0.56+this.appearancePose.headDip*.22*this.appearancePose.stand;

@@ -3,12 +3,12 @@ import {CAT_RIG,solveForelimb} from './catPoseRig.js';
  * 只調整解剖輪廓，不改五官的正面美術風格、品種配色或動畫狀態。
  */
 export const SEATED_BODY_SLICES=Object.freeze([
-  {t:.12,hw:52},{t:.21,hw:58},{t:.30,hw:64},{t:.38,hw:52},
-  {t:.47,hw:48},{t:.57,hw:60},{t:.68,hw:76},{t:.79,hw:84},
+  {t:.12,hw:49},{t:.21,hw:56},{t:.30,hw:60},{t:.38,hw:52},
+  {t:.47,hw:54},{t:.57,hw:62},{t:.68,hw:76},{t:.79,hw:84},
   {t:.90,hw:78},{t:.97,hw:62},{t:1,hw:50}
 ].map(Object.freeze));
 export const CAT_ANATOMY=Object.freeze({
-  headSize:.96,headW:.97,headH:1,neckW:1.31,shoulderW:1.03,
+  headSize:.86,headW:.94,headH:1.01,neckW:1.31,shoulderW:1.15,
   shoulderX2D:27,shoulderRadius:14.5,elbowRadius:12.4,wristRadius:10.4,
   pawRadiusX:14.5,pawRadiusY:11.8,muzzleDepth:.155,
 });
