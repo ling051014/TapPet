@@ -368,8 +368,9 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .faq-list details { border-bottom: 1px solid var(--border); }
 .faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; padding: 17px 0; font-weight: 550; font-size: 14px; list-style: none; }
 .faq-list summary::-webkit-details-marker { display: none; }
-.faq-chevron { flex-shrink: 0; color: var(--muted); display: inline-flex; }
-.faq-list details[open] .faq-chevron { transform: rotate(180deg); color: var(--accent); }
+.faq-chevron { flex-shrink: 0; color: var(--muted); display: inline-flex; transition: transform .2s ease, color .2s ease; }
+.faq-list details[open]:not(.is-closing) .faq-chevron { transform: rotate(180deg); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .faq-chevron { transition: none; } }
 .faq-answer { color: var(--muted); font-size: 13px; line-height: 1.85; padding: 0 30px 16px 0; }
 .faq-answer p { margin: 0; }
 .final-section { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; border-top: 1px solid var(--border); padding-top: 26px; }

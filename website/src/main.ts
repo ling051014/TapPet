@@ -15,6 +15,7 @@ import { BUILTIN_WEB_CATS } from './builtinCats';
 import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
+import { initFaqMotion } from './faqMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
 import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
@@ -869,6 +870,7 @@ function initSiteControls(): void {
 }
 
 initSiteControls();
+initFaqMotion();
 initHeroPreview();
 initPlayground();
 initStateGallery();
