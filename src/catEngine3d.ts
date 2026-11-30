@@ -72,6 +72,7 @@ interface PawTrack3D {
   down: boolean;
   lastActive: number;
   tuckWeight: number;
+  supportWeight: number;
 }
 
 interface Popup3D {
@@ -98,7 +99,7 @@ interface Fx3D {
 interface SimpleLimb3D {
   fill: {mesh:THREE.Mesh};
   caps: THREE.Mesh[];
-  update(point: (t: number, out: THREE.Vector3) => void, radius: (t: number) => number): void;
+  update(point: (t: number, out: THREE.Vector3) => void, radius: (t: number) => number, contact?:{y:number;weight:number}): void;
 }
 
 const CAP_GEO = new THREE.SphereGeometry(1, 14, 10);
@@ -565,7 +566,7 @@ export class TapPetEngine3D {
     this.bend={...incoming.bend};this.headRot={...incoming.headRot};
     for(const key of ['squintAmt','sleepAmt','excite','tailPhase','thumpLift','thumpLash','stretchWeight','lastCursorRelX','lastCursorRelY'] as const)this[key]=incoming[key];
     this.cursorNdc.copy(incoming.cursorNdc);
-    for(const key of ['L','R'] as const){const a=this.paws[key],b=incoming.paws[key];a.pos.copy(b.pos);a.last.copy(b.last);a.from.copy(b.from);a.spring.x.copy(b.spring.x);a.spring.v.copy(b.spring.v);a.tuckWeight=b.tuckWeight;}
+    for(const key of ['L','R'] as const){const a=this.paws[key],b=incoming.paws[key];a.pos.copy(b.pos);a.last.copy(b.last);a.from.copy(b.from);a.spring.x.copy(b.spring.x);a.spring.v.copy(b.spring.v);a.tuckWeight=b.tuckWeight;a.supportWeight=b.supportWeight;}
     this.appearanceGroundX=incoming.appearanceGroundX;this.appearanceGroundUnit=incoming.appearanceGroundUnit;
     this.appearanceForward.copy(incoming.appearanceForward);this.appearanceRight.copy(incoming.appearanceRight);
     this.catRoot.rotation.copy(incoming.catRoot.rotation);this.catRoot.position.copy(incoming.catRoot.position);
@@ -1106,7 +1107,7 @@ export class TapPetEngine3D {
     }
 
     const mkTrack = (side: -1 | 1): PawTrack3D => {
-      const pos = new THREE.Vector3(side * 0.28, 0.34, 0.62);
+      const pos = this.seatedFrontFoot(side,new THREE.Vector3());
       return {
         side,
         pos,
@@ -1119,6 +1120,7 @@ export class TapPetEngine3D {
         down: false,
         lastActive: -100,
         tuckWeight: 1,
+        supportWeight: 1,
       };
     };
     this.paws = { L: mkTrack(-1), R: mkTrack(1) };
@@ -1531,6 +1533,19 @@ export class TapPetEngine3D {
   }
   /** Shared cap center for all walking paws; follow the cat's heading, not
    * camera/world Z. The front paw's ordinary seated offset stays unchanged. */
+  /** 清醒坐姿是承重姿態，不是蜷爪。肩根留在胸口內，腳掌沿身體中線成對落地。
+   * 支撐點不受呼吸、頭部追視或胸部微動影響；只有離開坐姿才重新尋找目標。
+   */
+  private seatedFrontFoot(side:-1|1,out:THREE.Vector3):THREE.Vector3{
+    const section=torsoSection(RIG_SHOULDER_Y);
+    const front=Math.max(section.front,torsoSection(.40).front);
+    this.catRoot.updateWorldMatrix(true,false);
+    out.set(side*section.width*.50,0,front+.085).applyMatrix4(this.catRoot.matrixWorld);
+    // pawCapCenter 的既有偏移只在繪製時加回；圓頭底部稍壓平，形成真正承重面。
+    out.y=this.homePos.y+.004+cattaWalkingPawRadius(1)*.68-.12*CATTA_SHAPE.footSize*CATTA_UNIT;
+    out.z+=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
+    return out;
+  }
   private pawCapCenter(foot:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
     const w=this.appearancePose.stand,back=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
     out.copy(foot);out.y+=.12*CATTA_SHAPE.footSize*CATTA_UNIT;
@@ -1866,9 +1881,9 @@ export class TapPetEngine3D {
       this.bend={x:0,z:0,squash:0,bellySwell:0};this.headRot={pitch:-.04,yaw:0,roll:0};
       this.hindMoving=false;this.hindRest.visible=true;this.hindPaw.visible=false;this.hindLimb.fill.mesh.visible=false;
       for(const paw of [this.paws.L,this.paws.R]){
-        paw.pos.set(paw.side*.28,.34,.62);paw.from.copy(paw.pos);paw.last.copy(paw.pos);
+        this.seatedFrontFoot(paw.side,paw.pos);paw.from.copy(paw.pos);paw.last.copy(paw.pos);
         paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);
-        paw.keyId=null;paw.down=false;paw.t0=paw.lastActive=-100;paw.tuckWeight=1;
+        paw.keyId=null;paw.down=false;paw.t0=paw.lastActive=-100;paw.tuckWeight=1;paw.supportWeight=1;
       }
       this.desk.resetPreviewPose();
       this.showKeyBubbles=true;this.bubbleInputMode='english';this.resize();
@@ -2794,6 +2809,17 @@ export class TapPetEngine3D {
       const wantTuck = !activeForMouse&&!activeForKey ? (1-stretch*.45)*(1-(activeForLick?lickReach:0))*(1-.85*knead)*(1-.95*Math.max(reach,dance,drag)) : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 22, dt);
 
+      // 正常坐姿獨立於原本的蜷爪、打字、握鼠及睡眠。兩前腿落地承重；
+      // 活動時保留原有骨架與目標，收爪後平滑回到支撐位置。
+      const supported=!scruff.active&&!this.appearancePose.active&&!activeForMouse&&!activeForKey&&!activeForLick&&!typingActive&&!mousing&&!tap;
+      const flex=Math.max(this.sleepAmt,stretch,reach,dance,Math.abs(pose.tuck),knead);
+      const wantSupport=supported?1-smoothstep(.01,.35,flex):0;
+      if(!supported)paw.supportWeight=0;
+      else{
+        paw.supportWeight+=(wantSupport-paw.supportWeight)*approach(14,dt);
+        if(Math.abs(wantSupport-paw.supportWeight)<.002)paw.supportWeight=wantSupport;
+      }
+
       const tuckHome = this.attachLocal(
         new THREE.Vector3(paw.side * (mix(0.24,0.18,this.sleepAmt) + stretch * 0.035 + knead*.035-.07*pose.tuck+.04*dance),
           mix(0.16,0.12,this.sleepAmt) - stretch * 0.035 + knead*.06-pressWeight*.12+.2*dance+(isLeft?0:.035*this.lifePose.dreamTwitch), mix(0.54,0.56,this.sleepAmt) + stretch * 0.18 + pressWeight*.11-.11*pose.tuck),
@@ -2852,8 +2878,13 @@ export class TapPetEngine3D {
         goal.lerp(tuckHome,1-lickReach);
         paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
-      // Smoothly tuck sleek paws onto front tummy above the keyboard when calm/idle!
+      // 清醒時從肩根向地面直立支撐；只有睡眠、舔爪等動作才回到蜷爪目標。
+      if(paw.supportWeight>0)tuckHome.lerp(this.seatedFrontFoot(paw.side,new THREE.Vector3()),paw.supportWeight);
       paw.pos.copy(paw.spring.step(tuckHome, dt));
+      // 完成落座後腳掌固定，避免呼吸造成腳掌滑移或彈簧殘留抖動。
+      if(paw.supportWeight===1&&paw.pos.distanceTo(tuckHome)<.002&&paw.spring.v.lengthSq()<.002){
+        paw.pos.copy(tuckHome);paw.spring.x.copy(tuckHome);paw.spring.v.set(0,0,0);
+      }
       paw.last.copy(paw.pos);
     };
     updatePaw(this.paws.L, true);
@@ -2928,8 +2959,11 @@ export class TapPetEngine3D {
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
       const section=torsoSection(arm.shoulderLocal.y);
-      arm.shoulderLocal.x=arm.s*section.width*.43;
-      arm.shoulderLocal.z=section.center+section.depth*.43;
+      const support=pawTrack.supportWeight;
+      // 只有承重坐姿將肩根移到胸前的實際接合處，仍深入軀幹截面，
+      // 手臂不會從腹部橫向伸出；鍵鼠、交班及懸空使用原肩根。
+      arm.shoulderLocal.x=arm.s*section.width*mix(.43,.50,support);
+      arm.shoulderLocal.z=section.center+section.depth*mix(.43,.80,support);
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       if(this.appearancePose.stand>0)this.handoverJoint(arm.s<0?0:1,arm.shoulder);
       arm.hand.copy(pawTrack.pos);
@@ -2949,6 +2983,9 @@ export class TapPetEngine3D {
         arm.shoulder.z+dz*.5+(.08+.45*slack+.1*far)*CATTA_UNIT);
       const out=smoothstep(.6,1,far),lifted=smoothstep(.25*CATTA_UNIT,.7*CATTA_UNIT,arm.hand.y);
       arm.c1.z=mix(Math.max(arm.c1.z,tip.z+.32*CATTA_UNIT),arm.c1.z,Math.max(out,lifted));
+      // 二次曲線的控制點位於肩與掌的中點時，中心線恰為直線。
+      // 不再把待機前肘強制推到掌尖前方；關節只在動作時彎曲。
+      if(support>0)arm.c1.lerp(this.tmpV3.copy(arm.shoulder).lerp(tip,.5),support);
       arm.c2.copy(arm.c1).lerp(tip,.75);
       if(this.appearancePose.stand>0){
         const w=this.appearancePose.stand,bend=felineLegBend(true,this.appearanceFootLift[arm.s<0?0:1]),span=.62;
@@ -2978,7 +3015,7 @@ export class TapPetEngine3D {
       else if(updateGeometry)arm.limb.update((u,out)=>{
         const v=1-u;
         out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
-      },cattaWalkingPawRadius);
+      },cattaWalkingPawRadius,support>0?{y:this.homePos.y+.004,weight:support}:undefined);
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm
       const pawScale = mix(1.0, 0.94, tuck);

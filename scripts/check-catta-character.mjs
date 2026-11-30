@@ -44,6 +44,34 @@ try{
         if(e.cattaFace.mouth.visible||e.cattaFace.tongue.visible)throw Error('非特殊表情出現嘴部：'+skin.id);
       }
     }
+   // 清醒坐姿：測試真實引擎的網格，不僅檢查一個參數。
+   // 平均每圈 14 點取得中心線；不讀取任何相機投影來改動腳掌。
+   const verifySeatedSupport=()=>{
+     for(const [i,arm] of e.arms.entries()){
+       const paw=i===0?e.paws.L:e.paws.R,pos=arm.limb.fill.mesh.geometry.attributes.position;
+       if(paw.supportWeight!==1)throw Error('待機未完成承重姿態');
+       const center=row=>{let x=0,y=0,z=0;for(let j=0;j<14;j++){const k=row*14+j;x+=pos.getX(k);y+=pos.getY(k);z+=pos.getZ(k);}return [x/14,y/14,z/14];};
+       const a=center(0),b=center(46),d=b.map((v,k)=>v-a[k]),length=Math.hypot(...d);
+       if(d[1]>=-.60||Math.abs(d[0])>.10||Math.abs(d[2])>Math.abs(d[1])*.55)throw Error('前腳不是朝桌面自然直立：'+JSON.stringify(d));
+       for(let row=1;row<46;row++){
+         const p=center(row),v=p.map((x,k)=>x-a[k]),q=v.reduce((s,x,k)=>s+x*d[k],0)/(length*length);
+         if(Math.hypot(...v.map((x,k)=>x-q*d[k]))>.003)throw Error('待機前腿仍有非承重彎曲');
+       }
+       let min=Infinity,contact=0;
+       for(let k=0;k<pos.count;k++){const y=pos.getY(k);min=Math.min(min,y);if(Math.abs(y-(e.homePos.y+.004))<.00001)contact++;}
+       if(Math.abs(min-(e.homePos.y+.004))>.00002||contact<6)throw Error('前掌未落地或只剩尖端接觸');
+     }
+     const feet=[e.paws.L.pos,e.paws.R.pos];
+     if(Math.abs(feet[0].y-feet[1].y)>.005||Math.abs(feet[0].z-feet[1].z)>.005||feet[1].x-feet[0].x<.20)throw Error('雙前腳未成對落地');
+   };
+   for(const skin of BUILTIN_WEB_CATS){
+     e.captureStatePreview(skin,'idle','image/png');verifySeatedSupport();
+     for(const az of [0,90,180,270]){
+       e.sOrbitAz.set(az);e.orbitAzimuthTarget=az;e.update(1/60,true);e.renderAppearanceFrame();verifySeatedSupport();
+       if(skin.id==='black'||skin.id==='ragdoll')shots['seated-support-'+skin.id+'-'+az]=e.canvas.toDataURL('image/png');
+     }
+   }
+   e.resetOrbit();
    const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
    host.setCatAppearance(orange.id,orange);
    if(!e.furSystem.uniforms.uCattaCoat.value)throw Error('Catta 原始 UV 紋路未啟用');

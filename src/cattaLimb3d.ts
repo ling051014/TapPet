@@ -20,7 +20,7 @@ export function createCattaLimb(parent:THREE.Object3D,material:THREE.Material,or
   const P=new THREE.Vector3(),T=new THREE.Vector3(),N=new THREE.Vector3(),B=new THREE.Vector3(),lo=new THREE.Vector3(),hi=new THREE.Vector3();
   const ref=tail?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
   const eps=1e-4;
-  return {fill:{mesh},caps:[] as THREE.Mesh[],update(point:(t:number,out:THREE.Vector3)=>void,radius:(t:number)=>number){
+  return {fill:{mesh},caps:[] as THREE.Mesh[],update(point:(t:number,out:THREE.Vector3)=>void,radius:(t:number)=>number,contact?:{y:number;weight:number}){
     const pos=geo.attributes.position;let n=0,endR=0;
     for(let r=0;r<RINGS;r++){
       const u=Math.min(1,r/SEG);
@@ -34,7 +34,10 @@ export function createCattaLimb(parent:THREE.Object3D,material:THREE.Material,or
       if(N.lengthSq()<1e-6){N.set(0,1,0).addScaledVector(T,-T.y);if(N.lengthSq()<1e-6)N.set(0,0,1).addScaledVector(T,-T.z);}
       N.normalize();B.crossVectors(T,N).normalize();
       for(let k=0;k<SIDES;k++){const c=RING_COS[k]*rad,d=RING_SIN[k]*rad;
-        pos.setXYZ(n++,P.x+N.x*c+B.x*d,P.y+N.y*c+B.y*d,P.z+N.z*c+B.z*d);}
+        const y=P.y+N.y*c+B.y*d;
+        // 只有明確提供承重平面的前腳才壓平底部；其餘所有原有管狀網格完全不變。
+        const planted=contact&&y<contact.y?y+(contact.y-y)*contact.weight:y;
+        pos.setXYZ(n++,P.x+N.x*c+B.x*d,planted,P.z+N.z*c+B.z*d);}
     }
     pos.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();
   }};
