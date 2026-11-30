@@ -8,7 +8,7 @@ const DEFINITIONS={
  loaf:    [1.48,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
  prone:   [1.78,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
  curl:    [1.48,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
- side:    [1.94,1.00,.91,.10,-1.14,1.38,.52,.07,1.13,-.88,.29,.15,.53,0,.23,.13],
+ side:    [1.94,1.00,.91,.10,-1.14,1.57,.51,.07,1.44,-1.10,.29,.15,.53,0,.23,.13],
  face:    [1.79,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
  stretch: [2.08,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
  belly:   [1.80,1.03,1.01,.07,-.96,2.64,.62,-.13,1.63,-1.33,.14,.18,.46,0,.34,.12]
@@ -96,6 +96,14 @@ export function sleepLeg(p,index,adjust=0){
  // 連續權重避免跨角度時腳掌突然落地或抬起。
  const groundWeight=side<0?1-phase(p.roll,1.55,2.30):1-phase(p.roll,.18,1.12);
  foot[1]=mix(foot[1],.13,groundWeight);
+ // 側睡時上側腳放鬆，沿身體前後方向略錯開，避免兩腳疊成同一團。
+ // 翻回腹面朝上時，才逐步恢復仰睡的抬腳姿態。
+ const sideRest=phase(p.roll,.20,1.20)*(1-phase(p.roll,1.57,2.64));
+ if(side>0&&!p.arch){
+  const relax=sideRest*(1-(front?.85:0)*p.face);
+  foot=add(foot,mul(f.forward,(front?.14:-.16)*relax));
+  foot[1]=mix(foot[1],front?.35:.34,relax);
+ }
  if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.40),add(mul(f.lateral,.16),[0,.02,0])));foot=lerp(foot,face,p.face);}
  if(p.arch){foot=add(f.center,add(mul(f.forward,front?p.fore:-.10),mul(f.lateral,side*(front?.23:.28))));foot[1]=.13;}
  const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81;

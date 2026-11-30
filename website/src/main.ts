@@ -18,7 +18,7 @@ import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import { initFaqMotion } from './faqMotion';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
-import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
+import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,restoreDemoScenePosition,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
 import {APPEARANCE_NAMES,APPEARANCE_VARIANTS,type AppearanceVariant} from '../../src/appearanceMotion.js';
  
@@ -320,9 +320,10 @@ function initPlayground(): void {
   DEMO_CHAPTERS.forEach(chapter=>demoChapter.add(new Option(chapter,chapter)));
   demoChapter.value=Array.from(demoChapter.options).some(o=>o.value===prefs.chapter)?prefs.chapter:'all';
   cursorToggle.checked=prefs.cursor;captionToggle.checked=prefs.caption;
-  let demoScenes=demoScenesFor(demoChapter.value),timeline=buildDemoTimeline(demoScenes),demoIndex=Math.max(0,demoScenes.findIndex(s=>s.marks[0].id===prefs.scene)),demoPoint:DemoPoint={...DEMO_START};
-  // 用情境 ID 加相對毫秒保存，新增前面情境不會把舊進度跳到不同動作。
-  let pendingSeek:number|null=demoScenes[demoIndex].marks[0].id===prefs.scene?Math.min(prefs.offset,timeline.entries[demoIndex].duration-1):null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
+  const restoredDemo=restoreDemoScenePosition(prefs.scene,prefs.offset);
+  let demoScenes=demoScenesFor(demoChapter.value),timeline=buildDemoTimeline(demoScenes),demoIndex=Math.max(0,demoScenes.findIndex(s=>s.marks[0].id===restoredDemo.scene)),demoPoint:DemoPoint={...DEMO_START};
+  // 用情境 ID 加相對毫秒保存，合併睡眠情境時也遷移舊進度。
+  let pendingSeek:number|null=demoScenes[demoIndex].marks[0].id===restoredDemo.scene?Math.min(restoredDemo.offset,timeline.entries[demoIndex].duration-1):null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
   let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
   let demoPrivacy=false,demoInterruptedByAppearance=false;
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;

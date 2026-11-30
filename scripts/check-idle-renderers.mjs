@@ -62,6 +62,33 @@ try{
    two.update(1/60,performance.now());const next=host.getMusicPose();if(next.phase===music.phase)throw Error('2.5D 未續播節拍');
    await host.setRenderMode('3d');if(JSON.stringify(host.getMusicPose())!==JSON.stringify(next))throw Error('切回 3D 重置節拍');
    host.setMusicMode('off');host.setPrivacyMode(true);host.setPrivacyMode(false);
+   // 直接執行官網睡眠情境與真正共用生命週期，驗收每個標籤落定且中途不醒。
+   const {MAIN_DEMO_SCENES,validateDemoCoverage,restoreDemoScenePosition}=await import('/src/demoSequence.ts');
+   validateDemoCoverage();
+   const migrated=restoreDemoScenePosition('sleep-loaf',4000);
+   if(migrated.scene!=='doze'||migrated.offset!==20600)throw Error('舊睡姿展示進度未遷移');
+   const sequence=MAIN_DEMO_SCENES.find(s=>s.marks[0].id==='doze');
+   const lifecycle=new host.lifeMotion.constructor(()=>.5);
+   const wakeAt=sequence.marks.find(m=>m.id==='wake').at;
+   let eventIndex=0,markIndex=0;const observed=new Set();
+   for(let frame=0;frame<=Math.ceil(wakeAt*60/1000)+120;frame++){
+     const at=frame*1000/60;
+     while(eventIndex<sequence.events.length&&sequence.events[eventIndex].at<=at){
+       const command=sequence.events[eventIndex++].command;
+       if(command.kind==='sleep-start')lifecycle.seekIdleForPreview();
+       else if(command.kind==='sleep-posture')lifecycle.requestSleepPostureForDemo(command.id);
+       else if(command.kind==='move'||command.kind==='action')lifecycle.activity('move');
+     }
+     const pose=lifecycle.step(1/60);
+     if(at>=4900&&at<wakeAt&&(pose.sleep<.98||pose.phase==='wake'||pose.phase==='awake'))throw Error('官網睡姿切換中途喚醒');
+     if(at<wakeAt&&pose.sleep>=.98&&!pose.sleepPosture.transitioning)observed.add(pose.sleepPosture.id);
+     while(markIndex<sequence.marks.length&&sequence.marks[markIndex].at<=at){
+       const mark=sequence.marks[markIndex++];
+       if(/^sleep-(loaf|prone|curl|side|face|stretch|belly)$/.test(mark.id)&&(pose.sleepPosture.id!==mark.id.slice(6)||pose.sleepPosture.transitioning))throw Error(mark.id+': 展示標籤早於姿勢落定');
+       if(mark.id==='sleep-turn'&&!pose.sleepPosture.transitioning)throw Error('翻身未接續同一睡眠');
+     }
+   }
+   if(observed.size!==7||lifecycle.sample().sleep>.01)throw Error('睡眠情境未完整展示七姿及最終喚醒');
    const frames=[];
    const shots={};
    for(const def of IDLE_MOTIONS){

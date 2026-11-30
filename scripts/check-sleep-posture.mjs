@@ -93,3 +93,15 @@ for(const id of SLEEP_POSTURES){
 checkSilhouette(STRETCH_SHAPE,'awake-stretch');
 assert(loafNormalStep<9,'香箱睡背部仍呈分段鼓包');
 console.log(JSON.stringify({maxNormalStep,loafNormalStep}));
+// 側睡本身必須側躺、頭頰貼近桌面，並收妥上側四肢；不是只修正通用離地高度。
+// 半徑與正式 Catta 頭部相同，保持原始頭部大小。
+const sideShape=SLEEP_SHAPES.side,sideHead=sleepHead(sideShape);
+const headR=[.86*.72*.86*.94,.66*.72*.86*1.01,.70*.72*.86];
+const cheekGap=sideHead.center[1]-Math.hypot(headR[0]*Math.sin(sideHead.roll)*Math.cos(sideHead.pitch),headR[1]*Math.cos(sideHead.roll)*Math.cos(sideHead.pitch),headR[2]*Math.sin(sideHead.pitch));
+assert(Math.abs(sideShape.roll-Math.PI/2)<.02&&cheekGap>=0&&cheekGap<.035,'側睡未側躺或頭頰懸空');
+for(const i of [0,2]){
+ const lower=sleepLeg(sideShape,i)[3],upper=sleepLeg(sideShape,i+1)[3];
+ assert(lower[1]<.15&&upper[1]<.38,'側睡腳掌僵直懸空');
+ assert(dist(lower,upper)>.24,'側睡上下腳掌重疊');
+}
+console.log(JSON.stringify({sideCheekGap:cheekGap,sideFeet:[0,1,2,3].map(i=>sleepLeg(sideShape,i)[3][1])}));

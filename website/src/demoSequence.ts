@@ -127,15 +127,23 @@ export const DEMO_SCENES:readonly DemoScene[]=[
  ]),
  ...chapter('睡眠與喚醒',[
   ...actions('yawn'),
-  chain(18100,[mark(0,'doze'),mark(900,'sleep-enter'),mark(4900,'sleep'),mark(12600,'deep-sleep'),mark(14300,'sleep-twitch'),mark(16600,'wake')],[event(0,{kind:'sleep-start'}),move(16600,.2,.3,420)]),
-  // 一個睡眠情境、同一控制器：指定下一個可達姿態，不重設睡眠或重播入睡。
-  chain(32700,[mark(0,'sleep-loaf'),mark(2700,'sleep-prone'),mark(6300,'sleep-curl'),mark(9900,'sleep-side'),mark(13500,'sleep-face'),mark(17700,'sleep-stretch'),mark(24100,'sleep-belly'),mark(27900,'sleep-turn')],[
-    event(0,{kind:'life',id:'sleep-loaf'}),event(2500,{kind:'sleep-posture',id:'prone'}),
-    event(6100,{kind:'sleep-posture',id:'curl'}),event(9700,{kind:'sleep-posture',id:'side'}),
-    event(13300,{kind:'sleep-posture',id:'face'}),event(17500,{kind:'sleep-posture',id:'stretch'}),
-    event(23900,{kind:'sleep-posture',id:'belly'}),event(27700,{kind:'sleep-posture',id:'side'}),move(30800,.2,.3,420)
+  // 入睡到正常喚醒、伸懶腰只有一條情境時計；換姿不重設、不發送虛擬滑鼠。
+  // 各睡姿標籤在轉場落定後顯示，保留實際觀察姿勢的時間。
+  chain(49300+idleDuration('stretch'),[
+    mark(0,'doze'),mark(900,'sleep-enter'),mark(4900,'sleep'),mark(11600,'deep-sleep'),mark(12500,'sleep-twitch'),
+    mark(16600,'sleep-loaf'),mark(21600,'sleep-prone'),mark(25200,'sleep-curl'),mark(29000,'sleep-side'),
+    mark(32500,'sleep-face'),mark(38900,'sleep-stretch'),mark(43200,'sleep-belly'),mark(44300,'sleep-turn'),
+    mark(47500,'wake'),mark(49300,'stretch')
+  ],[
+    event(0,{kind:'sleep-start'}),
+    event(19100,{kind:'sleep-posture',id:'prone'}),event(22700,{kind:'sleep-posture',id:'curl'}),
+    event(26300,{kind:'sleep-posture',id:'side'}),event(29900,{kind:'sleep-posture',id:'face'}),
+    event(34100,{kind:'sleep-posture',id:'stretch'}),event(40500,{kind:'sleep-posture',id:'belly'}),
+    event(44300,{kind:'sleep-posture',id:'side'}),
+    move(47500,.2,.3,420),event(49300,{kind:'action',id:'stretch'})
   ]),
-  scene('startle-wake',2200,[event(0,{kind:'life',id:'startle-wake'})]),life('wake-grump',3500),...actions('stretch'),
+  // 突然驚醒與起床氣為獨立情境示範，不插入正常睡姿循環。
+  scene('startle-wake',2200,[event(0,{kind:'life',id:'startle-wake'})]),life('wake-grump',3500),
  ]),
  ...chapter('防窺（模擬）',[
   chain(2900,[mark(0,'privacy'),mark(1300,'privacy-look-away')],[event(0,{kind:'privacy',active:true}),event(2600,{kind:'privacy',active:false})]),
@@ -167,7 +175,19 @@ export function locateDemoTime(timeline:ReturnType<typeof buildDemoTimeline>,tim
  let markIndex=0;for(let i=1;i<entry.scene.marks.length;i++)if(entry.scene.marks[i].at<=offset)markIndex=i;
  return {index,offset,markIndex,time:t,entry};
 }
+/** 舊版睡姿情境合併後仍保留使用者原本的相對進度，不跳回章節開頭。 */
+export function restoreDemoScenePosition(scene:string,offset:number){
+ return scene==='sleep-loaf'?{scene:'doze',offset:16600+Math.min(32699,Math.max(0,offset))}:{scene,offset};
+}
 export function validateDemoCoverage(){
+ const sleeping=MAIN_DEMO_SCENES.find(s=>s.marks[0].id==='doze');
+ if(!sleeping)throw Error('缺少連續睡眠情境');
+ const wake=sleeping.marks.find(m=>m.id==='wake');
+ if(!wake||sleeping.marks.filter(m=>m.id.startsWith('sleep-')&&m.id!=='sleep-enter'&&m.id!=='sleep-twitch').length!==8||
+   sleeping.marks.some(m=>m.id.startsWith('sleep-')&&m.at>=wake.at)||
+   sleeping.events.some(e=>e.at<wake.at&&e.command.kind!=='sleep-start'&&e.command.kind!=='sleep-posture')||
+   sleeping.events.filter(e=>e.command.kind==='sleep-start').length!==1)
+   throw Error('七種睡姿與翻身必須先於唯一正常喚醒，且中途不得重設或模擬輸入');
  const ids=DEMO_SCENES.flatMap(s=>s.marks.map(m=>m.id)),expected=PREVIEW_STATES.map(s=>s.id);
  const missing=expected.filter(id=>!ids.includes(id)),extra=ids.filter(id=>!expected.includes(id)),duplicates=ids.filter((id,i)=>ids.indexOf(id)!==i);
  if(missing.length||extra.length||duplicates.length)throw Error('自動展示清冊不一致：missing='+missing.join(',')+' extra='+extra.join(',')+' duplicate='+duplicates.join(','));
