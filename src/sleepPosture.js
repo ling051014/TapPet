@@ -60,10 +60,18 @@ export class SleepPostureController{
 // 從原 Catta 軀幹半寬約 .64、半深約 .69 校正睡姿體積。
 // 胸腹及臀部在躺下時仍保有原本體格，頭部網格、耳朵及五官完全不縮放。
 // 頭頸內的末端截面維持原值；不要透過增加頸部厚度來填補體積。
-const PROFILE=[[0,0,0],[.08,.32,.33],[.20,.55,.51],[.37,.64,.57],[.53,.63,.55],[.68,.53,.45],[.84,.34,.32],[.95,.22,.22],[1,.15,.16]];
-function section(t){const u=clamp(t);let i=1;while(i<PROFILE.length-1&&PROFILE[i][0]<u)i++;const a=PROFILE[i-1],b=PROFILE[i],f=smooth((u-a[0])/(b[0]-a[0]));return [mix(a[1],b[1],f),mix(a[2],b[2],f)];}
+// 單一 Bernstein 截面曲線。sqrt(u) 形成圓鈍臀端；半徑沿脊柱連續變化，
+// 不在中間截面強制水平切線，避免一節一節的鼓包。保留原有胸腹體積及頸端尺寸。
+function section(t){
+ const u=clamp(t),v=1-u,k=Math.sqrt(u),a=v*v*v,b=3*u*v*v,c=3*u*u*v,d=u*u*u;
+ return [k*(1.1264*a+1.4388*b+.5653*c+.15*d),k*(1.2349*a+1.1229*b+.5159*c+.16*d)];
+}
+const smoothMax=(a,b,band=.025)=>{const d=Math.abs(a-b),h=Math.max(0,band-d);return Math.max(a,b)+h*h/(4*band);};
 export function sleepFrame(p,t){
- const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length,x=p.curve*Math.sin(Math.PI*u),dx=p.curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
+ const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length;
+ // 截面內側不可越過曲率中心；以最大有效半徑限制蜷縮，翻身時平滑接近上限。
+ const maxCurve=.72*p.length*p.length/(Math.PI*Math.PI*Math.max(.66*p.width,.59*p.thickness));
+ const curve=-smoothMax(-p.curve,-maxCurve,.015),x=curve*Math.sin(Math.PI*u),dx=curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
  const forward=unit([co*dx+si*dz,0,-si*dx+co*dz]),lateral=[forward[2],0,-forward[0]],cr=Math.cos(p.roll),sr=Math.sin(p.roll);
  const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.64*p.width*sr,.57*p.thickness*cr);
  const baseY=mix(maxHeight+.055,p.headY-.015,phase(u,.69,1));
@@ -71,7 +79,7 @@ export function sleepFrame(p,t){
  const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
  const [r,d]=section(u),floor=Math.hypot(r*p.width*sr,d*p.thickness*cr)+.055;
  // 翻身時依旋轉後截面的實際高度維持桌面接觸，而不是把軀幹壓扁。
- const center=[co*x+si*z,Math.max(floor,mix(baseY,bowY,p.arch||0)),-si*x+co*z-.10];
+ const center=[co*x+si*z,smoothMax(floor,mix(baseY,bowY,p.arch||0)),-si*x+co*z-.10];
  return {center,forward,lateral,right,up,width:r*p.width,height:d*p.thickness};
 }
 export function sleepTorsoPoint(p,t,nx,nz){const f=sleepFrame(p,t);return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
@@ -96,7 +104,7 @@ export function sleepLeg(p,index,adjust=0){
  return [root,joint,wrist,foot];
 }
 export function sleepTail(p){
- const f=sleepFrame(p,.147),root=sleepTorsoPoint(p,.147,0,-.48),wrap=p.wrap,rear=mul(f.forward,-1),side=f.lateral;
+ const f=sleepFrame(p,.147),root=sleepTorsoPoint(p,.147,0,-.43),wrap=p.wrap,rear=mul(f.forward,-1),side=f.lateral;
  if(p.arch){
   return [root,add(root,add(mul(rear,.34),[0,.12,0])),add(root,add(mul(rear,.65),add(mul(side,.12),[0,.78,0]))),add(root,add(mul(rear,.42),add(mul(side,.18),[0,.98,0])))];
  }

@@ -10,7 +10,7 @@ import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTa
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
 import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
-import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII,CAT_TORSO_TOP} from './catForm3d';
+import {makeCatTorso,computeTorsoNormals,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII,CAT_TORSO_TOP} from './catForm3d';
 import {CattaFace3D} from './cattaFace3d';
 import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
@@ -1602,7 +1602,7 @@ export class TapPetEngine3D {
           if(i>=grid){q[1]=SCRUFF_3D.grip[1];q[2]=SCRUFF_3D.grip[2];}
           pos.setXYZ(i,...q);
         }
-        pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();
+        pos.needsUpdate=true;computeTorsoNormals(this.bodyGeo);this.bodyGeo.computeBoundingSphere();
         this.scruffCpuTorso=true;this.handoverCpuTorso=true;
       }
       this.furSystem.uniforms.uHandoverCpu.value=this.scruffAmount;return;
@@ -1615,7 +1615,7 @@ export class TapPetEngine3D {
       if(updateGeometry){
         const pos=this.bodyGeo.attributes.position,grid=45*57;
         for(let i=0;i<pos.count;i++){const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;pos.setXYZ(i,...sleepTorsoPoint(posture,t,i<grid?Math.cos(a):0,i<grid?Math.sin(a):0));}
-        pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();this.handoverCpuTorso=true;
+        pos.needsUpdate=true;computeTorsoNormals(this.bodyGeo);this.bodyGeo.computeBoundingSphere();this.handoverCpuTorso=true;
       }
       this.furSystem.uniforms.uHandoverCpu.value=sw;
       const h=sleepHead(posture);
@@ -1649,7 +1649,7 @@ export class TapPetEngine3D {
         if(i>=grid){const a=handoverTorso3D(p,1,0),b=handoverTorso3D(p,1,Math.PI);target[0]=0;target[1]=(a[1]+b[1])*.5;target[2]=(a[2]+b[2])*.5;}
         const j=i*3;arr[j]=target[0];arr[j+1]=target[1];arr[j+2]=target[2];
       }
-      pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();
+      pos.needsUpdate=true;computeTorsoNormals(this.bodyGeo);this.bodyGeo.computeBoundingSphere();
       this.handoverCpuTorso=true;
     }
     this.furSystem.uniforms.uHandoverCpu.value=w;

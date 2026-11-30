@@ -41,6 +41,37 @@ export function torsoSection(y:number){
   const depth=(frontZ(h)-backZ(h))/2*g*close*top*U;
   return {width,front:center+depth,back:center-depth,center,depth};
 }
+/** 保留 UV 接縫的重複頂點，但共享同一法線；封閉臀端則共用極點法線。
+ * morph 只改位置，不合併索引或 UV，避免破壞原本毛色、花紋與碰撞拓撲。
+ */
+export function computeTorsoNormals(geo:THREE.BufferGeometry):void{
+  geo.computeVertexNormals();
+  const rows=44,sides=56,stride=sides+1,pos=geo.attributes.position,nor=geo.attributes.normal;
+  if(pos.count!==(rows+1)*stride+1)return;
+  const a=new THREE.Vector3(),b=new THREE.Vector3();
+  for(let row=0;row<=rows;row++){
+    const i=row*stride,j=i+sides;
+    a.set(nor.getX(i),nor.getY(i),nor.getZ(i));
+    b.set(nor.getX(j),nor.getY(j),nor.getZ(j));
+    a.add(b).normalize();
+    if(a.lengthSq()>0){
+      nor.setXYZ(i,a.x,a.y,a.z);nor.setXYZ(j,a.x,a.y,a.z);
+    }
+  }
+  // 第一環可能退化為同一個圓鈍極點；其法線須與角度無關。
+  const x=pos.getX(0),y=pos.getY(0),z=pos.getZ(0);
+  let pole=true;
+  for(let col=1;col<=sides;col++){
+    if(Math.hypot(pos.getX(col)-x,pos.getY(col)-y,pos.getZ(col)-z)>1e-6){pole=false;break;}
+  }
+  if(pole){
+    a.set(0,0,0);
+    for(let col=0;col<sides;col++)a.add(b.set(nor.getX(col),nor.getY(col),nor.getZ(col)));
+    a.normalize();
+    if(a.lengthSq()>0)for(let col=0;col<=sides;col++)nor.setXYZ(col,a.x,a.y,a.z);
+  }
+  nor.needsUpdate=true;
+}
 export function makeCatTorso():THREE.BufferGeometry{
   // 原始 56×44 參數化曲面；u=.25 朝向正面，統一外側法線。
   const rings=44,sides=56,vertices:number[]=[],uv:number[]=[],indices:number[]=[];
@@ -62,7 +93,7 @@ export function makeCatTorso():THREE.BufferGeometry{
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  geo.setIndex(indices);geo.computeVertexNormals();
+  geo.setIndex(indices);computeTorsoNormals(geo);
   geo.setAttribute('rest',geo.attributes.position.clone());
   geo.setAttribute('restNormal',geo.attributes.normal.clone());
   geo.computeBoundingSphere();return geo;

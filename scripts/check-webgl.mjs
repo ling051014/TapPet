@@ -231,6 +231,11 @@ try {
       const root=e.tailCurve.points[0],target=root.clone().set(...sleepTail(e.lifePose.sleepPosture.shape)[0]).applyMatrix4(e.catRoot.matrixWorld);
       const expected=e.attachLocal(e.tailRestPts[0],root.clone()).lerp(target,e.sleepRigWeight);
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
+      // 實際 GPU morph 網格保留 UV 重複點，但法線不能形成縱向接縫或極點尖刺。
+      const bodyNormals=e.bodyGeo.attributes.normal;
+      const normalGap=(a,b)=>Math.hypot(bodyNormals.getX(a)-bodyNormals.getX(b),bodyNormals.getY(a)-bodyNormals.getY(b),bodyNormals.getZ(a)-bodyNormals.getZ(b));
+      for(let row=0;row<=44;row++)if(normalGap(row*57,row*57+56)>1e-6)throw Error(id+': 睡姿網格 UV 接縫法線不連續');
+      for(let col=1;col<=56;col++)if(normalGap(0,col)>1e-6)throw Error(id+': 睡姿臀端極點法線不一致');
       shots[id+'-sleep']=render(1);
       host.onKeyDown(65,false,true);
       for(let i=0;i<10;i++)e.update(1/60);

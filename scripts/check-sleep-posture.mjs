@@ -55,3 +55,32 @@ for(const id of SLEEP_POSTURES){
  const w=Math.max(...layout.outline.map(q=>q[0]))-Math.min(...layout.outline.map(q=>q[0]));
  assert(w>(id==='loaf'?165:215),'2.5D 軀幹投影過短，造成大頭小身');
 }
+
+// 曲面法線直接取截面參數的兩條切線，而非只測頂點是否穿桌。
+// 使用 3D 原網格的 44 個縱向環，排除自然收束的頭頸與臀端極點。
+const sub3=(a,b)=>a.map((v,i)=>v-b[i]),dot3=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function surfaceNormal(shape,t,angle){
+ const e=1e-4,point=(u,a)=>sleepTorsoPoint(shape,u,Math.cos(a),Math.sin(a));
+ const n=cross3(sub3(point(t+e,angle),point(t-e,angle)),sub3(point(t,angle+e),point(t,angle-e)));
+ const len=Math.hypot(...n);
+ assert(len/(4*e*e)>.025,'軀幹曲面退化或折疊');
+ return n.map(v=>v/len);
+}
+let maxNormalStep=0,loafNormalStep=0;
+function checkSilhouette(shape,id){
+ for(let row=4;row<39;row++)for(let col=0;col<24;col++){
+  const a=col*Math.PI/12,n=surfaceNormal(shape,row/44,a),m=surfaceNormal(shape,(row+1)/44,a);
+  const deg=Math.acos(Math.max(-1,Math.min(1,dot3(n,m))))*180/Math.PI;
+  maxNormalStep=Math.max(maxNormalStep,deg);
+  if(id==='loaf')loafNormalStep=Math.max(loafNormalStep,deg);
+  assert(deg<15,id+': 相鄰軀幹截面法線突然轉折 '+deg);
+ }
+}
+for(const id of SLEEP_POSTURES){
+ checkSilhouette(SLEEP_SHAPES[id],id);
+ for(const next of SLEEP_NEIGHBORS[id])for(let i=0;i<=10;i++)checkSilhouette(sleepTransition(SLEEP_SHAPES[id],SLEEP_SHAPES[next],i/10).shape,id+'-'+next);
+}
+checkSilhouette(STRETCH_SHAPE,'awake-stretch');
+assert(loafNormalStep<9,'香箱睡背部仍呈分段鼓包');
+console.log(JSON.stringify({maxNormalStep,loafNormalStep}));
