@@ -14,6 +14,7 @@ on:
       - 'scripts/check-render-performance.mjs'
       - 'scripts/check-catta-character.mjs'
       - 'scripts/check-scruff.mjs'
+      - 'scripts/check-sleep-posture.mjs'
       - 'scripts/check-scruff-body3d.mjs'
       - 'scripts/check-handover-ground.mjs'
       - 'scripts/check-handover-tail.mjs'
@@ -32,7 +33,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node scripts/check-scruff.mjs && node scripts/check-scruff-body3d.mjs && node scripts/check-handover-ground.mjs && node scripts/check-feline-gait.mjs && node scripts/check-handover-tail.mjs
+      - run: node scripts/check-scruff.mjs && node scripts/check-scruff-body3d.mjs && node scripts/check-handover-ground.mjs && node scripts/check-feline-gait.mjs && node scripts/check-handover-tail.mjs && node scripts/check-sleep-posture.mjs
       - run: npm run test:idle-motion
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium

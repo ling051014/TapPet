@@ -1,3 +1,4 @@
+import type {SleepPostureId} from '../../src/sleepPosture.js';
 import {PREVIEW_STATES,type PreviewStateId} from '../../src/previewStates';
 import {IDLE_MOTIONS,type IdleMotionId} from '../../src/idleMotion';
 import type {LifePreviewId} from '../../src/lifeMotion';
@@ -15,6 +16,7 @@ export type DemoCommand=
  |{kind:'action';id:IdleMotionId;miss?:boolean}
  |{kind:'life';id:LifePreviewId|'sleep'}
  |{kind:'sleep-start'}
+ |{kind:'sleep-posture';id:SleepPostureId}
  |{kind:'social';id:SocialPreviewId}
  |{kind:'music';id:MusicPreviewId}
  |{kind:'privacy';active:boolean}
@@ -126,6 +128,13 @@ export const DEMO_SCENES:readonly DemoScene[]=[
  ...chapter('睡眠與喚醒',[
   ...actions('yawn'),
   chain(18100,[mark(0,'doze'),mark(900,'sleep-enter'),mark(4900,'sleep'),mark(12600,'deep-sleep'),mark(14300,'sleep-twitch'),mark(16600,'wake')],[event(0,{kind:'sleep-start'}),move(16600,.2,.3,420)]),
+  // 一個睡眠情境、同一控制器：指定下一個可達姿態，不重設睡眠或重播入睡。
+  chain(32700,[mark(0,'sleep-loaf'),mark(2700,'sleep-prone'),mark(6300,'sleep-curl'),mark(9900,'sleep-side'),mark(13500,'sleep-face'),mark(17700,'sleep-stretch'),mark(24100,'sleep-belly'),mark(27900,'sleep-turn')],[
+    event(0,{kind:'life',id:'sleep-loaf'}),event(2500,{kind:'sleep-posture',id:'prone'}),
+    event(6100,{kind:'sleep-posture',id:'curl'}),event(9700,{kind:'sleep-posture',id:'side'}),
+    event(13300,{kind:'sleep-posture',id:'face'}),event(17500,{kind:'sleep-posture',id:'stretch'}),
+    event(23900,{kind:'sleep-posture',id:'belly'}),event(27700,{kind:'sleep-posture',id:'side'}),move(30800,.2,.3,420)
+  ]),
   scene('startle-wake',2200,[event(0,{kind:'life',id:'startle-wake'})]),life('wake-grump',3500),...actions('stretch'),
  ]),
  ...chapter('防窺（模擬）',[

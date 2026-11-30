@@ -1,3 +1,4 @@
+import {STRETCH_SHAPE,sleepCanvasLayout,sleepLeg,sleepTail,sleepCubic,sleepProject,sleepTorsoPoint,type SleepShape,type SleepCanvasLayout} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
 import {sampleScruffPose} from './scruffPose.js';
@@ -456,6 +457,16 @@ export class TapPetEngine {
   private huntIntensity = 0;
   private sleepiness = 0;
   private sleepPose = 0;
+  private get stretchRigWeight():number{return this.appearancePose.active||this.privacyMode||this.lifePose.drag>.015||this.sleepPose>.001?0:this.idlePose.stretch;}
+  private get restRigWeight():number{return this.appearancePose.active?0:Math.max(this.sleepPose,this.stretchRigWeight);}
+  private get restRigShape():Readonly<SleepShape>{return this.stretchRigWeight>0?STRETCH_SHAPE:this.lifePose.sleepPosture.shape;}
+  private sleepLayoutShape:Readonly<SleepShape>|null=null;
+  private sleepLayoutCache:SleepCanvasLayout|null=null;
+  private getSleepLayout():SleepCanvasLayout{
+    const p=this.restRigShape;
+    if(this.sleepLayoutShape!==p||!this.sleepLayoutCache){this.sleepLayoutShape=p;this.sleepLayoutCache=sleepCanvasLayout(p);}
+    return this.sleepLayoutCache;
+  }
   private headYaw = 0;
   private headPitch = 0;
   private heldKeys: InteractionKeys = { left: null, right: null, hind: null };
@@ -605,7 +616,7 @@ export class TapPetEngine {
     this.render();
     const busy = this.lifePose.dragging || this.lifePose.drag>.015 || this.appearancePose.active || this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
       this.mouseMiddleDown || this.bubbles.length > 0 ||
-      this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepPose<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 || this.lifePose.anger>.01 || this.lifePose.blinkActive || this.lifePose.startleWake>.001 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' || this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
+      this.lifePose.sleepPosture.transitioning || this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepPose<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 || this.lifePose.anger>.01 || this.lifePose.blinkActive || this.lifePose.startleWake>.001 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' || this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
     this.renderInterval=frameIntervalMs(now-this.lastRenderActivity,this.sleepPose>.98,busy,this.performanceMode,this.gameActive,this.frameRateLimit);
     const wait=Math.max(0,this.renderInterval-17-(performance.now()-now));
@@ -698,7 +709,7 @@ export class TapPetEngine {
       case 'idle':break;
       case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
         frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
-      case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+      case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'sleep-loaf':case 'sleep-prone':case 'sleep-curl':case 'sleep-side':case 'sleep-face':case 'sleep-stretch':case 'sleep-belly':case 'sleep-turn':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
       case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
         frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
         if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
@@ -808,68 +819,29 @@ export class TapPetEngine {
 
   }
 
-  // 伏睡的整體輪廓包含頭頰與軀幹，不把已降低的頭再與另一個頸部輪廓混合。
-  // 右側從耳根附近向背部、臀部自然延伸；左頰沿胸口連到前爪。
-  private getSleepBodyEdge(t: number, side: -1 | 1, breath: number): Vec2 {
-    const shape = [
-      // 左側是俯下的頭頰，右側沿肩背往上，再以完整圓弧回到臀部。
-      // 背部最高點刻意高於頭頂，才能表現把臉埋進前爪的伏睡姿勢。
-      { t: 0.12, left: [-74, -69], right: [18, -70] },
-      { t: 0.21, left: [-83, -53], right: [37, -85] },
-      { t: 0.30, left: [-86, -35], right: [57, -94] },
-      { t: 0.38, left: [-82, -18], right: [77, -88] },
-      { t: 0.47, left: [-74, -5],  right: [93, -65] },
-      { t: 0.57, left: [-65, 2],   right: [98, -42] },
-      { t: 0.68, left: [-55, 5],   right: [96, -23] },
-      { t: 0.79, left: [-48, 5],   right: [85, -8] },
-      { t: 0.90, left: [-44, 4],   right: [66, 1] },
-      { t: 0.97, left: [-42, 3],   right: [53, 3] },
-      { t: 1.00, left: [-42, 1],   right: [42, 1] },
-    ];
-    const i = Math.max(1, shape.findIndex(p => p.t >= t));
-    const a = shape[i - 1], b = shape[i];
-    const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
-    const p0 = side < 0 ? a.left : a.right;
-    const p1 = side < 0 ? b.left : b.right;
-    return {
-      x: this.catCenterX + p0[0] + (p1[0] - p0[0]) * f,
-      y: this.catBaseY + p0[1] + (p1[1] - p0[1]) * f + breath * Math.max(0, 1 - t) * 0.8,
-    };
+  // 睡姿輪廓由共用立體截面投影，頭、胸、臀使用相同的當前翻身進度。
+  private getSleepBodyEdge(t:number,side:-1|1,breath:number):Vec2{
+    const q=this.getSleepLayout().edge(t,side);
+    return {x:this.catCenterX+q[0],y:this.catBaseY+q[1]+breath*.75*(1-t)};
   }
-
-  private spinePoint(t: number, breath: number, stand=this.appearancePose.stand): Vec2 {
-    const awake = this.awakeSpinePoint(t, breath,stand);
-    if (this.sleepPose === 0 || t === 1) return awake;
-    // 保留原本左側伏頭、右側蜷背的睡姿。頭頸與軀幹不再於 t=.38
-    // 突然跳接（舊版在該處有約 50px 落差）；用平滑權重接至同一身體輪廓。
-    const neckT = Math.max(0, Math.min(1, (t - 0.30) / 0.27));
-    const neck = neckT * neckT * (3 - 2 * neckT);
-    const headX = this.catCenterX - 27;
-    const headY = this.catBaseY - 34 + (Math.min(t, 0.30) - 0.24) * this.catHeight + breath * 0.75;
-    const l = this.getSleepBodyEdge(t, -1, breath);
-    const r = this.getSleepBodyEdge(t, 1, breath);
-    const x = headX + ((l.x + r.x) / 2 - headX) * neck;
-    // 軀幹軸在坐姿底部收回桌面基準，避免最後一個切片的 1px 高差。
-    const baseJoin = Math.max(0, (t - 0.97) / 0.03);
-    const bodyY = (l.y + r.y) / 2 - baseJoin;
-    const y = headY + (bodyY - headY) * neck;
-    return {
-      x: awake.x + (x - awake.x) * this.sleepPose,
-      y: awake.y + (y - awake.y) * this.sleepPose,
-    };
+  private spinePoint(t:number,breath:number,stand=this.appearancePose.stand):Vec2{
+    const awake=this.awakeSpinePoint(t,breath,stand),w=this.restRigWeight;
+    if(w<=0||stand>0)return awake;
+    const q=this.getSleepLayout().spine(t);
+    return {x:awake.x+(this.catCenterX+q[0]-awake.x)*w,y:awake.y+(this.catBaseY+q[1]+breath*.75-awake.y)*w};
   }
 
   private blendSleepContour(t: number, side: -1 | 1, awake: Vec2, breath: number): Vec2 {
-    if (this.sleepPose === 0) return awake;
+    const w=this.restRigWeight;if(w<=0)return awake;
     const sleep = this.getSleepBodyEdge(t, side, breath);
-    return { x: awake.x + (sleep.x - awake.x) * this.sleepPose, y: awake.y + (sleep.y - awake.y) * this.sleepPose };
+    return { x: awake.x + (sleep.x - awake.x) * w, y: awake.y + (sleep.y - awake.y) * w };
   }
 
   /**
    * 全部品種共用同一條輪廓。先完成清醒姿態的頭部投影，再一次性混合至
    * 完整伏睡輪廓；避免頭頰與頸部各自變形，在入睡時產生凹陷或折角。
    */
-  private getBodyContour(breath: number, purrShift: number, stand=this.appearancePose.stand): { leftPts: Vec2[]; rightPts: Vec2[] } {
+  private getBodyContour(breath: number, purrShift: number, stand=this.appearancePose.stand,ignoreSleep=false): { leftPts: Vec2[]; rightPts: Vec2[] } {
     const leftPts: Vec2[] = [];
     const rightPts: Vec2[] = [];
     const bellySwell = 1 + this.typingHunch * 0.04;
@@ -893,10 +865,30 @@ export class TapPetEngine {
           const relX = (pt.x - hcx) * (1 - Math.abs(this.headYaw) * 0.11*(1-stand)) + this.headYaw * 4*(1-stand);
           pt = { x: hcx + relX * cosA - relY * sinA, y: hcy + relX * sinA + relY * cosA };
         }
-        (side < 0 ? leftPts : rightPts).push(this.blendSleepContour(slice.t, side, pt, breath));
+        (side < 0 ? leftPts : rightPts).push(ignoreSleep?pt:this.blendSleepContour(slice.t, side, pt, breath));
       }
     }
     return { leftPts, rightPts };
+  }
+
+  /** 以原坐姿 25 段 cubic 和睡姿對應的 25 段共用輪廓連續變形。
+   * 原面部五官、耳朵、毛色、花紋及項圈仍由正式畫家繪製。
+   */
+  private traceSleepBodyPath(ctx:CanvasRenderingContext2D,breath:number,purrShift:number,includeCrown=true):boolean{
+    const w=this.restRigWeight;if(w<=0||this.appearancePose.active)return false;
+    const {leftPts,rightPts}=this.getBodyContour(breath,purrShift,0,true),head=this.awakeSpinePoint(.24,breath,0),hy=this.awakeSpinePoint(.11,breath,0).y-head.y;
+    const crown={x:head.x+purrShift-hy*Math.sin(this.headTilt),y:head.y+hy*Math.cos(this.headTilt)};
+    const base=this.awakeSpinePoint(1,breath,0),normal=seatedBodyCubics(leftPts,rightPts,crown,{x:base.x+purrShift,y:base.y},this.headTilt);
+    const target=this.getSleepLayout(),x=this.catCenterX+purrShift,y=this.catBaseY+breath*.75;
+    const blend=(a:number,b:number,k:number)=>a+(b+(k%2?y:x)-a)*w;
+    ctx.beginPath();
+    if(includeCrown)ctx.moveTo(blend(normal.start[0],target.start[0],0),blend(normal.start[1],target.start[1],1));
+    else ctx.moveTo(blend(normal.segments[0][4],target.segments[0][4],4),blend(normal.segments[0][5],target.segments[0][5],5));
+    for(let i=includeCrown?0:1;i<normal.segments.length;i++){
+      const q=normal.segments[i].map((v,k)=>blend(v,target.segments[i][k],k));
+      ctx.bezierCurveTo(q[0],q[1],q[2],q[3],q[4],q[5]);
+    }
+    if(includeCrown)ctx.closePath();return true;
   }
 
   // 參照球面透視旋轉：深度 z 不同的耳朵、眼睛與鬍鬚會有一致視差。
@@ -1526,7 +1518,9 @@ export class TapPetEngine {
     this.idlePose=this.idleMotion.step(dt,idleBlocked);
     this.headYaw = this.privacyMode?-.82:Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36+this.appearancePose.look*.8));
     this.headPitch = Math.max(-1,Math.min(1,behavior.headPitch+this.idlePose.headPitch/.36-this.socialPose.chin*.48-this.socialPose.nose*.30+(this.keyReactionPose.pitch+this.musicPose.nod-.19*this.lifePose.startleWake)/.36));
-    this.headTilt += (desiredHeadTilt+this.idlePose.headRoll+this.socialPose.nose*.16+this.socialPose.tailRetract*.12+this.musicPose.roll - this.headTilt) * (1 - Math.exp(-12 * dt));
+    const awakeTilt=desiredHeadTilt+this.idlePose.headRoll+this.socialPose.nose*.16+this.socialPose.tailRetract*.12+this.musicPose.roll;
+    const sleepTilt=this.restRigShape.canvasTilt;
+    this.headTilt += (awakeTilt+(sleepTilt-awakeTilt)*this.restRigWeight-this.headTilt) * (1 - Math.exp(-12 * dt));
     this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
     const tailKey=[...this.tailHeld.values()].pop();
     const tailActive=!!tailKey&&!this.privacyMode;
@@ -1711,14 +1705,11 @@ export class TapPetEngine {
    * 腳掌位於身體底部與鍵盤上緣之間，無論摸頭、睡眠或隱私狀態都可見。
    */
   private getRestingFrontPawPos(side: 'left' | 'right', breath = 0): Vec2 {
-    const base = this.spinePoint(1, breath);
-    // 讓原本的前腳掌完整露在鍵盤後緣上方，避免下半圈全被鍵盤蓋掉。
-    const pawDrop = this.keyboardLayout === '108' ? 23 : 19;
-    const sign = side === 'left' ? -1 : 1,step=appearanceFoot(this.appearancePose,side==='left'?0:1);
-    return {
-      x: base.x + sign * 24+step.x*8 + (-27 + sign * 14.5 - sign * 24) * this.sleepPose-sign*7*this.idlePose.tuck,
-      y: base.y + pawDrop + (-5.0 - pawDrop) * this.sleepPose-11*this.idlePose.tuck+(side==='right'?2.8*this.lifePose.dreamTwitch:0)-step.lift*9,
-    };
+    const base=this.awakeSpinePoint(1,breath),pawDrop=this.keyboardLayout==='108'?23:19,sign=side==='left'?-1:1,step=appearanceFoot(this.appearancePose,side==='left'?0:1);
+    const x=base.x+sign*24+step.x*8-sign*7*this.idlePose.tuck,y=base.y+pawDrop-11*this.idlePose.tuck-step.lift*9,w=this.sleepPose;
+    if(w<=0)return {x,y};
+    const p=this.lifePose.sleepPosture,q=sleepProject(sleepLeg(p.shape,sign<0?0:1,p.adjust)[3]);
+    return {x:x+(this.catCenterX+q[0]-x)*w,y:y+(this.catBaseY+q[1]-y)*w+(side==='right'?2.8*this.lifePose.dreamTwitch:0)*w};
   }
 
   /**
@@ -1729,6 +1720,43 @@ export class TapPetEngine {
    * 待機前腳與扁圓腳掌是同一塊完整輪廓，沒有腳掌陰影或方形截斷。
    * 身體內既有的四條前腿線條保留，不在身體外額外加線。
    */
+  /** 四腳使用同一條圓頭連續肢體輪廓；翻身時跟隨真正關節，沒有第二隻貓或透明交叉淡化。 */
+  private drawSleepLimbs(ctx:CanvasRenderingContext2D,breath:number,near:boolean):void{
+    const w=this.restRigWeight,posture=this.lifePose.sleepPosture,p=this.restRigShape,skin=this.customSkin,rag=this.catBreed==='ragdoll';
+    const base=this.awakeSpinePoint(1,breath,0),drop=this.keyboardLayout==='108'?23:19;
+    const entries=[0,1,2,3].map(i=>({i,q:sleepLeg(p,i,this.stretchRigWeight>0?0:posture.adjust)})).sort((a,b)=>a.q[3][2]-b.q[3][2]);
+    for(const {i,q} of entries){
+      const front=i<2,side=i%2===0?-1:1,paw=i===0?this.leftPaw:this.rightPaw;
+      const frontLayer=p.roll>1.88||front&&i===1&&p.face>.05||q[3][2]>=q[0][2]-.04;
+      if(near!==frontLayer)continue;
+      const active=front&&(this.lifePose.phase==='wake'||this.stretchRigWeight>0)&&(paw.mode==='poke'||paw.mode==='mouse');
+      const end:Vec2=active?paw.pos:{x:base.x+side*(front?24:50),y:base.y+(front?drop:1)};
+      const sh=active?this.awakeSpinePoint(paw.shoulderNormY,breath,0):{x:base.x+side*(front?22:43),y:base.y-(front?2:9)};
+      if(active)sh.x+=paw.shoulderHalfX;
+      const normal=[sh,{x:sh.x+(end.x-sh.x)/3,y:sh.y+(end.y-sh.y)/3},{x:sh.x+(end.x-sh.x)*2/3,y:sh.y+(end.y-sh.y)*2/3},end];
+      const target=q.map(v=>sleepProject(v));
+      const curve=normal.map((v,k)=>[v.x+(this.catCenterX+target[k][0]-v.x)*w,v.y+(this.catBaseY+target[k][1]-v.y)*w,0] as [number,number,number]);
+      const samples=Array.from({length:21},(_,k)=>sleepCubic(curve,k/20)),left:Vec2[]=[],right:Vec2[]=[];
+      let dx=0,dy=1;
+      for(let k=0;k<samples.length;k++){
+        const a=samples[Math.max(0,k-1)],b=samples[Math.min(20,k+1)],len=Math.max(.0001,Math.hypot(b[0]-a[0],b[1]-a[1]));dx=(b[0]-a[0])/len;dy=(b[1]-a[1])/len;
+        const u=k/20,r=(front?13.2:14.2)-(front?3.6:4.6)*Math.sin(Math.PI*u)**2;
+        left.push({x:samples[k][0]-dy*r,y:samples[k][1]+dx*r});right.push({x:samples[k][0]+dy*r,y:samples[k][1]-dx*r});
+      }
+      const last=samples[20],a=samples[0],stroke=skin?.pawOutlineColor??skin?.outlineColor??(rag?'#5d5148':null);
+      const arm=front?(skin?.armColor??(rag?'#f9f6ef':'#141314')):(skin?.furColor??(rag?'#f5f1e8':'#141314')),foot=skin?.pawColor??(rag?'#fcfaf4':'#141314');
+      const trace=()=>{ctx.beginPath();ctx.moveTo(left[0].x,left[0].y);for(const v of left.slice(1))ctx.lineTo(v.x,v.y);
+        ctx.quadraticCurveTo(last[0]+dx*17,last[1]+dy*17,right[20].x,right[20].y);for(let k=19;k>=0;k--)ctx.lineTo(right[k].x,right[k].y);ctx.closePath();};
+      const paint=(inside:boolean)=>{trace();const g=ctx.createLinearGradient(a[0],a[1],last[0]+.001,last[1]+.001);g.addColorStop(0,inside?'transparent':arm);g.addColorStop(.30,inside?'transparent':arm);g.addColorStop(.55,arm);g.addColorStop(.84,foot);g.addColorStop(1,foot);ctx.fillStyle=g;ctx.fill();
+        if(stroke){const line=ctx.createLinearGradient(a[0],a[1],last[0]+.001,last[1]+.001);line.addColorStop(0,'transparent');line.addColorStop(.42,stroke);line.addColorStop(1,stroke);ctx.strokeStyle=line;ctx.lineWidth=1.65;ctx.lineJoin='round';ctx.stroke();}};
+      ctx.save();
+      if(!near)paint(false);
+      else{ctx.save();this.traceSleepBodyPath(ctx,breath,0);ctx.rect(-1500,-1500,3000,3000);ctx.clip('evenodd');paint(false);ctx.restore();
+        ctx.save();this.traceSleepBodyPath(ctx,breath,0);ctx.clip();paint(true);ctx.restore();}
+      ctx.restore();
+    }
+  }
+
   private drawRestingFrontPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
     // 同一雙前腳使用同一條連續曲線，由自然坐姿逐漸收成伏睡，不切換獨立圖形。
     const w = this.sleepPose;
@@ -2211,15 +2239,16 @@ export class TapPetEngine {
       if(layer==='tail'){this.drawTail(ctx);return;}
       if(layer==='body'){
         const standing=p.stand>.0001;
-        if(standing)this.drawWalkingLegs(ctx,breath,false,purrShift);else this.drawRestingHindPaws(ctx,breath);
+        if(standing)this.drawWalkingLegs(ctx,breath,false,purrShift);else if(this.restRigWeight>.001&&!p.active)this.drawSleepLimbs(ctx,breath,false);else this.drawRestingHindPaws(ctx,breath);
         this.drawCatBody(ctx,breath,purrShift);this.drawHeadphones(ctx,breath,purrShift);
         if(!standing){this.drawPaw(ctx,this.leftPaw,breath,'resting');this.drawPaw(ctx,this.rightPaw,breath,'resting');}return;
       }
       if(this.tailPressWeight>0.001&&!this.privacyMode&&!p.active){
         ctx.save();this.clipHindOutsideBody(ctx,breath);this.drawTail(ctx,true);ctx.restore();
       }
-      if(!p.active)this.drawHindFoot(ctx,breath);
-      if(p.stand<=.0001){this.drawPaw(ctx,this.leftPaw,breath,'active');this.drawPaw(ctx,this.rightPaw,breath,'active');}
+      if(this.restRigWeight>.001&&!p.active)this.drawSleepLimbs(ctx,breath,true);
+      else{if(!p.active)this.drawHindFoot(ctx,breath);
+      if(p.stand<=.0001){this.drawPaw(ctx,this.leftPaw,breath,'active');this.drawPaw(ctx,this.rightPaw,breath,'active');}}
       if(!p.active&&!this.appearanceActor){this.drawSleepMarks(ctx);this.drawLifeFx(ctx);this.drawMotionExtras(ctx);this.drawPetSparkles(ctx);}
     }finally{ctx.restore();}
   }
@@ -2230,6 +2259,9 @@ export class TapPetEngine {
     const frame=this.getRenderFrame();ctx.translate(frame.offsetX,frame.offsetY);ctx.scale(frame.scale,frame.scale);
     const scruff=sampleScruffPose(this.lifePose.drag,this.lifePose.dragging,this.elapsed,this.kinkTail);
     this.canvas.dataset.scruffPhase=scruff.phase;
+    this.canvas.dataset.sleepPosture=this.sleepPose>.001?this.lifePose.sleepPosture.id:'awake';
+    this.canvas.dataset.sleepTransition=this.lifePose.sleepPosture.transitioning?'true':'false';
+    this.canvas.dataset.stretchRig=String(this.stretchRigWeight);
     if(scruff.active&&!this.appearancePose.active&&!this.appearancePartner){
       const breath=this.lifePose.breath,head=this.spinePoint(.24,breath);
       ctx.translate(this.catCenterX,this.catTopY+12);
@@ -2310,7 +2342,7 @@ export class TapPetEngine {
     const hip = this.awakeSpinePoint(0.84,0);
     const hipX=hip.x+(this.catCenterX-hip.x)*p.stand;
     const hipY=hip.y+(this.catTopY+.84*this.catHeight-hip.y)*p.stand;
-    const w = this.sleepPose;
+    const w = 0; // 睡姿由下方的共用尾巴關節完整取代，不再套用固定伏睡目標。
     const x = hipX+56, y=hipY-2;
     const mix=(a:number,b:number)=>a+(b-a)*w;
     // 保留原根部與單一尾巴，只有睡眠曲線外擴：中段實際繞過臀部，
@@ -2327,7 +2359,12 @@ export class TapPetEngine {
     const alarm=Math.max(this.huntIntensity*.70,retract*.80)*(1-w)*(1-thump);
     seated.cp2X-=joy*20;seated.cp2Y-=joy*43;seated.endX-=joy*35;seated.endY-=joy*75;
     seated.cp2Y+=alarm*25;seated.endY+=alarm*30;
-    if(p.stand<=0)return seated;
+    if(p.stand<=0){
+      const a=this.restRigWeight;if(a<=0)return seated;
+      const q=sleepTail(this.restRigShape).map(sleepProject),keys=['start','cp1','cp2','end'] as const;
+      for(let i=0;i<4;i++){const x=keys[i]+'X' as keyof typeof seated,y=keys[i]+'Y' as keyof typeof seated;seated[x]+=(this.catCenterX+q[i][0]-seated[x])*a;seated[y]+=(this.catBaseY+q[i][1]-seated[y])*a;}
+      return seated;
+    }
     const rump=handoverRump2D(p),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
     const controls=handoverTailControls(p);
@@ -2459,12 +2496,12 @@ export class TapPetEngine {
       const y=neck.y-head.y;
       return {x:head.x+purrShift+x*cs-y*sn,y:head.y+x*sn+y*cs};
     };
-    const sleepHead={x:this.catCenterX-27+purrShift,y:this.catBaseY-34+breath*.75};
-    const w=this.sleepPose;
+    const posture=this.restRigShape,neckPoint=(nx:number,nz:number):Vec2=>{const q=sleepProject(sleepTorsoPoint(posture,.83,nx,nz));return {x:this.catCenterX+purrShift+q[0],y:this.catBaseY+breath*.75+q[1]};};
+    const w=this.restRigWeight;
     const lerp=(a:Vec2,b:Vec2):Vec2=>({x:a.x+(b.x-a.x)*w,y:a.y+(b.y-a.y)*w});
-    const left=lerp(awake(-1),{x:sleepHead.x+22,y:sleepHead.y-30});
-    const right=lerp(awake(1),{x:sleepHead.x+43,y:sleepHead.y+19});
-    const bend=lerp({x:(left.x+right.x)*.5+this.headYaw*3,y:(awake(-1).y+awake(1).y)*.5+17},{x:sleepHead.x+49,y:sleepHead.y-9});
+    const left=lerp(awake(-1),neckPoint(-1,0));
+    const right=lerp(awake(1),neckPoint(1,0));
+    const bend=lerp({x:(left.x+right.x)*.5+this.headYaw*3,y:(awake(-1).y+awake(1).y)*.5+17},neckPoint(0,1));
     const bell={x:(left.x+2*bend.x+right.x)*.25,y:(left.y+2*bend.y+right.y)*.25};
     ctx.save();ctx.shadowBlur=0;ctx.shadowOffsetX=ctx.shadowOffsetY=0;
     traceBodyPath();ctx.clip();
@@ -2517,6 +2554,7 @@ export class TapPetEngine {
 
     // 2）利用量測後的輪廓切片建立平滑曲線（左上→右上→右下→底部→左上）
     const traceBodyPath = (includeCrown = true) => {
+      if(this.traceSleepBodyPath(ctx,breath,purrShift,includeCrown))return;
       if(this.appearancePose.stand>.0001){this.traceHandoverTorso(ctx,breath,purrShift);return;}
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);
@@ -3851,7 +3889,7 @@ export class TapPetEngine {
       ctx.globalAlpha = 1;
       ctx.save();
       // 伏睡時胸口長線收起，短圓腳掌依同一前腳路徑銜接。
-      ctx.globalAlpha *= 1 - this.sleepPose;
+      ctx.globalAlpha *= 1 - this.restRigWeight;
       const topSp = this.spinePoint(0.66, breath);
       const midSp = this.spinePoint(0.84, breath);
       const botSp = this.spinePoint(1.0, breath);
@@ -3904,7 +3942,7 @@ export class TapPetEngine {
         ctx.stroke();
       }
       ctx.restore();
-      this.drawRestingFrontPaw(ctx, paw, breath);
+      if(this.restRigWeight<=.001)this.drawRestingFrontPaw(ctx, paw, breath);
       ctx.restore();
     }
 
@@ -4036,6 +4074,7 @@ export class TapPetEngine {
 
     // 2）整合後的柔性身體路徑
     const traceBodyPath = (includeCrown = true) => {
+      if(this.traceSleepBodyPath(ctx,breath,purrShift,includeCrown))return;
       if(this.appearancePose.stand>.0001){this.traceHandoverTorso(ctx,breath,purrShift);return;}
       ctx.beginPath();
       const crownCos = Math.cos(this.headTilt);

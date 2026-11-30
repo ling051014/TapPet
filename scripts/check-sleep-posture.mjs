@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepTorsoPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
+const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity;
+function check(p,adjust=0,canvas=true){
+ const head=sleepHead(p),neck=sleepFrame(p,1);
+ assert(dist(head.center,neck.center)<.26,'頭頸必須重疊');
+ assert(head.center[1]>=.48-1e-8);
+ for(let k=0;k<=22;k++)for(let j=0;j<24;j++){const a=j*Math.PI/12,q=sleepTorsoPoint(p,k/22,Math.cos(a),Math.sin(a));minY=Math.min(minY,q[1]);assert(q.every(Number.isFinite)&&q[1]>.035,'軀幹不可穿桌');vertices++;}
+ for(let i=0;i<4;i++){
+  const c=sleepLeg(p,i,adjust),f=sleepFrame(p,i<2?.60:.244);
+  assert(dist(c[0],f.center)<.18,'腳根未嵌入軀幹');
+  assert(dist(c[0],c[3])<.90,'肢體過度伸長');
+  for(let u=0;u<=20;u++){const q=sleepCubic(c,u/20);assert(q.every(Number.isFinite)&&q[1]>.08,'腳掌穿桌');}
+  rootChecks++;
+ }
+ const t=sleepTail(p);assert(dist(t[0],sleepFrame(p,.147).center)<.22);for(let u=0;u<=20;u++)assert(sleepCubic(t,u/20)[1]>.10-1e-8,'尾巴穿桌');
+ if(canvas){const g=sleepCanvasLayout(p);assert.equal(g.segments.length,25);assert(g.outline.length>10);assert(g.segments.flat().every(Number.isFinite));assert(dist(g.segments.at(-1).slice(4),g.start)<1e-8);}
+ poses++;
+}
+for(const id of SLEEP_POSTURES){
+ check(SLEEP_SHAPES[id]);
+ for(const next of SLEEP_NEIGHBORS[id]){
+  let prev=null;for(let i=0;i<=100;i++){const q=sleepTransition(SLEEP_SHAPES[id],SLEEP_SHAPES[next],i/100);check(q.shape,q.adjust,i%10===0);
+   const sample=[sleepHead(q.shape).center,...Array.from({length:4},(_,j)=>sleepLeg(q.shape,j,q.adjust)[3]),sleepTail(q.shape)[3]];
+   if(prev)assert(sample.every((p,j)=>dist(p,prev[j])<.065),'翻身座標跳動');prev=sample;}
+  transitions++;
+ }
+}
+let seen=new Set(),seed=373;const r=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+const c=new SleepPostureController(r);
+for(let i=0;i<120000;i++){const q=c.step(1/60,true,1);seen.add(q.id);if(q.transitioning)assert.notEqual(q.id,q.target);}
+assert(seen.size===7,'長時間睡姿未自動輪替');
+for(const id of SLEEP_POSTURES){c.seek(id);c.request(SLEEP_NEIGHBORS[id][0]);for(let i=0;i<55;i++)c.step(1/60,true,1);const a=c.sample(),copy=new SleepPostureController(()=>0);copy.adopt(c);assert.deepEqual(copy.sample(),a,'模式切換重設睡姿');c.step(1/60,false,.92);assert(dist(sleepHead(c.sample().shape).center,sleepHead(a.shape).center)<.1,'喚醒瞬移');c.step(1/60,false,0);assert.equal(c.sample().id,'loaf');}
+console.log(JSON.stringify({poses,vertices,rootChecks,transitions,minY,autoPostures:[...seen]}));
+
+const p=STRETCH_SHAPE,h=sleepHead(p),back=[];
+for(let i=0;i<=100;i++){const t=i/100;for(let j=0;j<56;j++){const a=j*Math.PI/28;const q=sleepTorsoPoint(p,t,Math.cos(a),Math.sin(a));assert(q[1]>.035);if(t>=.12&&t<=.55)back.push(q[1]);}}
+const crest=Math.max(...back),headTop=h.center[1]+.43;
+assert(crest-headTop>.22,'伸懶腰背部必須高過頭頂');
+for(let i=0;i<4;i++){const q=sleepLeg(p,i),f=sleepFrame(p,i<2?.60:.244),d=q[3].map((v,j)=>v-q[0][j]);assert(Math.abs(q[3][1]-.13)<.025,'伸懶腰腳掌須落地');if(i<2)assert(d.reduce((s,v,j)=>s+v*f.forward[j],0)>.48,'前腿沒有前伸');assert(dist(q[0],q[3])<1.03);}
+const layout=sleepCanvasLayout(p);assert.equal(layout.segments.length,25);assert(Math.min(...layout.outline.map(q=>q[1]))<layout.head[1]-56,'2.5D 弓背投影不明顯');
+console.log(JSON.stringify({stretchCrest:crest,headTop,backAboveHead:crest-headTop,forelegs:[sleepLeg(p,0)[3],sleepLeg(p,1)[3]],hindlegs:[sleepLeg(p,2)[3],sleepLeg(p,3)[3]]}));

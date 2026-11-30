@@ -466,6 +466,7 @@ function initPlayground(): void {
       case 'action':demoCursor.hidden=true;engine.playDemoAction(command.id,command.miss);break;
       case 'life':engine.prepareDemoLife(command.id);break;
       case 'sleep-start':engine.prepareDemoSleep();break;
+      case 'sleep-posture':engine.requestDemoSleepPosture(command.id);break;
       case 'social':engine.prepareDemoSocial(command.id);break;
       case 'music':engine.prepareDemoMusic(command.id);break;
       case 'privacy':

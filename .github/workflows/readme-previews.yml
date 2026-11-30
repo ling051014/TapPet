@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'scripts/generate-readme-previews.mjs'
+      - 'src/sleepPosture.*'
+      - 'src/lifeMotion.ts'
+      - 'src/previewStates.ts'
+      - 'src/catEngine.ts'
+      - 'scripts/check-sleep-posture.mjs'
       - 'src/scruffPose.js'
       - 'src/scruffView2d.ts'
       - 'src/scruffBody3d.js'
@@ -28,6 +33,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node scripts/check-sleep-posture.mjs
       - run: npx tsc --noEmit
       - run: npm run build:web
       - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk

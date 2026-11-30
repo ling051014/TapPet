@@ -1,3 +1,4 @@
+import type {SleepPostureId} from './sleepPosture.js';
 import {APPEARANCE_REST,AppearanceShuffleBag,sampleHandover,type HandoverFrame,type AppearancePose,type AppearanceVariant} from './appearanceMotion.js';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {clampRenderScale} from './renderFrame';
@@ -113,6 +114,7 @@ export class RendererHost {
   playDemoAction(id:IdleMotionId,miss=false):void{if(this.demoSaved&&!this._privacy){this.lifeMotion.activity('move');this.idleMotion.requestDemoAction(id,miss);}}
   prepareDemoLife(id:LifePreviewId|'sleep'):void{if(this.demoSaved&&!this._privacy){prepareLifePreview(this.lifeMotion,id);this.current.syncLifePose();}}
   prepareDemoSleep():void{if(this.demoSaved&&!this._privacy){this.lifeMotion.seekIdleForPreview();this.current.syncLifePose();}}
+  requestDemoSleepPosture(id:SleepPostureId):void{if(this.demoSaved&&!this._privacy){this.lifeMotion.requestSleepPostureForDemo(id);this.current.syncLifePose();}}
   prepareDemoSocial(id:SocialPreviewId):void{if(this.demoSaved&&!this._privacy){prepareSocialPreview(this.socialMotion,id);this.current.syncSocialPose();}}
   prepareDemoMusic(id:MusicPreviewId):void{if(this.demoSaved&&!this._privacy){prepareMusicPreview(this.musicMotion,id);this.current.syncMotionPose();}}
   renderSpatialDemo(sample:SpatialSample):void{if(this.demoSaved&&!this._privacy)this.current.renderSpatialDemo(sample);}
@@ -422,7 +424,7 @@ export class RendererHost {
     const initial=!this.appearanceModeReady;this.appearanceModeReady=true;
     if(this.appearanceChanging){await this.appearanceTask;return this.active;}
     if(mode===this.active&&this.desired===mode)return this.active;
-    if(initial||!this.appearanceReady||!this.canAnimateAppearance()||mode===this.active){
+    if(initial||!this.appearanceReady||!this.canAnimateAppearance()||mode===this.active||this.lifeMotion.sample().sleep>.001){
       const actual=await this.switchRenderModeNow(mode);
       if(this.appearanceMode===mode&&actual!==mode)this.appearanceMode=actual;
       return actual;

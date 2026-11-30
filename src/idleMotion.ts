@@ -9,7 +9,7 @@ export const IDLE_MOTIONS = [
   {id:'slow-blink',name:'慢眨眼',detail:'柔和閉眼與睜眼',duration:1.45,frames:43},
   {id:'look-around',name:'環顧四周',detail:'頭部與視線轉向再回中位',duration:2.1,frames:63},
   {id:'tail-watch',name:'看尾巴',detail:'轉頭望向尾尖、尾巴輕擺',duration:1.1,frames:33},
-  {id:'stretch',name:'伸懶腰',detail:'軀幹與雙前爪連續伸展',duration:2.4,frames:65},
+  {id:'stretch',name:'伸懶腰',detail:'前胸伏低、前腳伸直、後腿承重與臀背拱起，再連續回到坐姿',duration:2.8,frames:78},
   {id:'lick',name:'舔爪',detail:'低頭抬爪、舌頭與爪同步',duration:3.2,frames:75},
   {id:'yawn',name:'打哈欠',detail:'抬頭、閉眼、張嘴再放鬆',duration:1.9,frames:52},
   {id:'groom-face',name:'洗臉',detail:'舔爪後以同一前爪拂過臉頰',duration:3.2,frames:92},
@@ -234,7 +234,7 @@ export class IdleMotionController {
       case 'slow-blink':p.blink=blinkEnvelope(u)*release;break;
       case 'look-around':p.headYaw=c.side*.22*env;p.gazeX=c.side*.85;p.gazeWeight=env;break;
       case 'tail-watch':p.headYaw=.16*env;p.headPitch=.09*env;p.gazeX=.82;p.gazeWeight=env;p.tailSway=1.35*env;break;
-      case 'stretch':p.stretch=env;p.headPitch=-.18*env;p.blink=.82*env;break;
+      case 'stretch':p.stretch=env;p.headPitch=.14*env;p.blink=.82*env;break;
       case 'lick':p.lickReach=env;p.lickCycle=(1+Math.sin(c.elapsed*1000/140))*.5;p.headPitch=(.34+(p.lickCycle*2-1)*.09)*env;p.headRoll=-.12*env;p.blink=env;break;
       case 'yawn':p.yawn=arc;p.headPitch=-.30*arc;p.blink=arc;break;
     }

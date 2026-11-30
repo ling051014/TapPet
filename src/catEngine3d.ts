@@ -1,3 +1,4 @@
+import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepHead,sleepLeg,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
@@ -843,6 +844,10 @@ export class TapPetEngine3D {
   private squintAmt = 0;
   private asleep = false;
   private sleepAmt = 0;
+  private get sleepRigWeight():number{return !this.appearancePose.active&&this.scruffAmount===0?this.sleepAmt:0;}
+  private get stretchRigWeight():number{return this.appearancePose.active||this.scruffAmount>0||this.privacyMode||this.sleepAmt>.001?0:this.stretchWeight;}
+  private get restRigWeight():number{return Math.max(this.sleepRigWeight,this.stretchRigWeight);}
+  private get restRigShape(){return this.stretchRigWeight>0?STRETCH_SHAPE:this.lifePose.sleepPosture.shape;}
   private wakeAt = -100;
   private nextZ = 0;
   private privacyClose = 0;
@@ -860,7 +865,7 @@ export class TapPetEngine3D {
   private readonly musicMotion:MusicMotionController;
   private keyReactionPose:KeyReactionPose;
   private musicPose:MusicPose;
-  public syncMotionPose():void{this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();}
+  public syncMotionPose():void{this.keyReactionPose=this.keyReaction.sample();this.musicPose=this.musicMotion.sample();this.stretchWeight=this.idleMotion.sample().stretch*(1-this.sleepAmt);}
   public setMusicMode(mode:MusicMode):void{this.musicMotion.setMode(mode);this.refreshRenderPacing();}
   public playIdleAction(id:IdleMotionId):boolean{if(this.privacyMode||this.musicMotion.sample().mode!=='off')return false;this.lifeMotion.activity('move');this.idleMotion.requestAction(id);this.refreshRenderPacing();return true;}
   private readonly lifeMotion:LifeMotionController;
@@ -1393,7 +1398,7 @@ export class TapPetEngine3D {
   }
 
   private refreshBodyHitMesh(): void {
-    const pose=[this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell,this.headRot.pitch,this.headRot.yaw,this.headRot.roll,this.reachOffset.x,this.reachOffset.y,this.reachOffset.z,this.scruffAmount].join(',');
+    const pose=[this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell,this.headRot.pitch,this.headRot.yaw,this.headRot.roll,this.reachOffset.x,this.reachOffset.y,this.reachOffset.z,this.scruffAmount,this.restRigWeight,this.restRigWeight>0?JSON.stringify(this.restRigShape):''].join(',');
     if(pose===this.hitPoseSignature)return;
     this.hitPoseSignature=pose;
     const pos=this.bodyHitMesh.geometry.attributes.position.array as Float32Array;
@@ -1437,6 +1442,9 @@ export class TapPetEngine3D {
       pos[i + 1] = mix(torsoY, headRigidY, headW)+this.reachOffset.y*reach;
       pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW+this.reachOffset.z*reach;
       if(this.scruffAmount>0){const q=this.scruffLocal(new THREE.Vector3(x0,y0,z0),new THREE.Vector3());pos[i]=mix(pos[i],q.x,this.scruffAmount);pos[i+1]=mix(pos[i+1],q.y,this.scruffAmount);pos[i+2]=mix(pos[i+2],q.z,this.scruffAmount);}
+      else if(this.restRigWeight>0){const k=i/3,grid=45*57,t=k<grid?Math.floor(k/57)/44:1,a=k<grid?(k%57)/56*Math.PI*2:0;
+        const q=sleepTorsoPoint(this.restRigShape,t,k<grid?Math.cos(a):0,k<grid?Math.sin(a):0);
+        for(let j=0;j<3;j++)pos[i+j]=mix(pos[i+j],q[j],this.restRigWeight);}
     }
 
     this.bodyHitMesh.geometry.attributes.position.needsUpdate=true;
@@ -1600,6 +1608,28 @@ export class TapPetEngine3D {
       this.furSystem.uniforms.uHandoverCpu.value=this.scruffAmount;return;
     }
     this.scruffCpuTorso=false;
+    const sw=this.restRigWeight;
+    if(w<=0&&sw>0){
+      // 原身體網格、拓撲與 rest-space 花紋保持不變；使用當下睡姿截面作連續形變。
+      const posture=this.restRigShape;
+      if(updateGeometry){
+        const pos=this.bodyGeo.attributes.position,grid=45*57;
+        for(let i=0;i<pos.count;i++){const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;pos.setXYZ(i,...sleepTorsoPoint(posture,t,i<grid?Math.cos(a):0,i<grid?Math.sin(a):0));}
+        pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();this.handoverCpuTorso=true;
+      }
+      this.furSystem.uniforms.uHandoverCpu.value=sw;
+      const h=sleepHead(posture);
+      this.headMount.position.lerp(new THREE.Vector3(...h.center),sw);
+      this.headMount.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.pitch,h.yaw,h.roll,'YXZ')),sw);
+      if(this.collarGroup.visible){
+        const f=sleepFrame(posture,.83),right=new THREE.Vector3(...f.right),forward=new THREE.Vector3(...f.forward),ventral=new THREE.Vector3(...f.up).negate();
+        const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,forward,ventral));
+        this.collarGroup.position.lerp(new THREE.Vector3(...f.center),sw);this.collarGroup.quaternion.slerp(q,sw);
+        this.collarGroup.scale.x=mix(this.collarGroup.scale.x,f.width/Math.max(.05,this.collarR),sw);
+        this.collarGroup.scale.z=mix(this.collarGroup.scale.z,f.height/Math.max(.05,torsoSection(this.collarY).depth),sw);
+      }
+      return;
+    }
     if(w<=0){
       if(this.handoverCpuTorso){
         const pos=this.bodyGeo.attributes.position,nor=this.bodyGeo.attributes.normal;
@@ -1638,6 +1668,9 @@ export class TapPetEngine3D {
   private renderAppearanceFrame():void{
     const scruff=sampleScruffPose(this.lifePose.drag,this.lifePose.dragging,this.elapsed,this.kinkTail);
     this.canvas.dataset.scruffPhase=scruff.phase;
+    this.canvas.dataset.sleepPosture=this.sleepAmt>.001?this.lifePose.sleepPosture.id:'awake';
+    this.canvas.dataset.sleepTransition=this.lifePose.sleepPosture.transitioning?'true':'false';
+    this.canvas.dataset.stretchRig=String(this.stretchRigWeight);
     if(scruff.active&&!this.appearancePose.active&&!this.appearancePartner){
       // 只有正式場景的一隻貓。軀幹、頭、耳、四足、尾巴、配件一起繞後頸支點，
       // 不複製模型、不換相機、不限制環視。鍵鼠及效果只暫時不繪製。
@@ -1704,7 +1737,7 @@ export class TapPetEngine3D {
         this.petting ||
         this.elapsed < this.curiousUntil ||
         // 自發動作與眨眼正在播放時不降至閒置幀率；結束後再省電。
-        this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepAmt<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 ||
+        this.lifePose.sleepPosture.transitioning || this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepAmt<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 ||
         this.stretchWeight > 0.005 ||
         this.lifePose.blinkActive || this.lifePose.startleWake>.001 ||
         this.popups.length > 0 ||
@@ -1924,7 +1957,7 @@ export class TapPetEngine3D {
           this.petHead=state==='pet-head';this.petting=true;this.petUntil=this.elapsed+.36;
           this.behavior.pet(this.elapsed*1000);frames=16;break;
         }
-        case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
+        case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'sleep-loaf':case 'sleep-prone':case 'sleep-curl':case 'sleep-side':case 'sleep-face':case 'sleep-stretch':case 'sleep-belly':case 'sleep-turn':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
         case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
           frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
           if(state==='typing-fast'||state==='typing-mash'||state==='typing-annoy')press(0x4b,0x55);
@@ -2328,9 +2361,9 @@ export class TapPetEngine3D {
     style: RenderStyle3D;
   } {
     const mood = this.privacyMode
-      ? '隐私防偷窥'
+      ? '密碼防窺'
       : this.sleepAmt > 0.5
-        ? '打瞌睡 Zzz'
+        ? (this.lifePose.sleepPosture.transitioning?'睡夢翻身':SLEEP_NAMES[this.lifePose.sleepPosture.id])+' Zzz'
         : this.isCross
           ? '生气飞机耳 💢'
           : this.elapsed < this.curiousUntil
@@ -2666,6 +2699,7 @@ export class TapPetEngine3D {
     this.deformCatBody();
     this.placeHeadAndCollar();
     this.updateHandoverTorso(updateGeometry);
+    const sleepRig=this.restRigWeight,posture=this.lifePose.sleepPosture,restShape=this.restRigShape,adjust=this.stretchRigWeight>0?0:posture.adjust;
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
     const hsVal=this.musicPose.headphones;
@@ -2733,9 +2767,10 @@ export class TapPetEngine3D {
     const tmpTail = this.tailScratch;
     // 同一幀只計算一次完整情緒曲線；所有尾巴關節使用相同控制點。
     const walkingTail=this.appearancePose.stand>0?handoverTailControls(this.appearancePose):undefined;
+    const sleepingTail=sleepRig>0?sleepTail(restShape):null;
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
-      const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
+      const pt = this.tailCurve.points[i].copy(this.tailRestPts[i]);
       if(!this.tailHeld.size){const tailWeight=Math.pow(w,1.5);pt.x-=(.32*this.socialPose.tailRetract+.59*pose.tailNear)*tailWeight;pt.y+=(.38*this.socialPose.puff-.09*this.socialPose.tailRetract+.35*pose.tailNear)*tailWeight;pt.z+=.48*pose.tailNear*tailWeight;}
       if (cross > 0.01 && this.tailHeld.size===0) {
         tmpTail.copy(this.tailThumpPts[i]);
@@ -2758,6 +2793,7 @@ export class TapPetEngine3D {
       this.attachLocal(pt, attached);
       // 連同尾尖一律使用同一根貓咪骨架的座標，不混入未縮放的場景座標。
       if(this.appearancePose.stand>0){const target=this.tmpV3.set(...handoverTail3D(this.appearancePose,w,walkingTail)).applyMatrix4(this.catRoot.matrixWorld);attached.lerp(target,this.appearancePose.stand);}
+      else if(sleepingTail){const target=this.tmpV3.set(...sleepCubic(sleepingTail,w)).applyMatrix4(this.catRoot.matrixWorld);attached.lerp(target,sleepRig);}
       pt.copy(attached);
     }
 
@@ -2802,6 +2838,7 @@ export class TapPetEngine3D {
     if(updateGeometry)this.tailLimb.update(
       (u, out) => this.visibleTailPoint(u, out),
       u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2)*(1+this.socialPose.puff*(1-this.tailTap.reach)*smoothstep(.05,.35,u)*(.75+.09*Math.sin(u*35))),
+      sleepRig>0?{y:this.homePos.y+.004,weight:sleepRig}:undefined,
     );
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws!
@@ -2962,6 +2999,21 @@ export class TapPetEngine3D {
         leg.fill.mesh.visible=growth>.001;
         if(updateGeometry)leg.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(hock,3*v*u*u).addScaledVector(end,u*u*u);},u=>mix(cattaWalkingPawRadius(u),scruffLimbRadius3D(false,u)*scale,carry)*growth);
       }
+    }else if(sleepRig>0){
+      // 原後腿網格與同一臀部截面同步形變，原待機後掌收進連續腳掌末端。
+      if(!this.walkingHind.length)for(const side of [-1,1])this.walkingHind.push(createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('ARM',side),18));
+      const growth=smoothstep(0,.32,sleepRig),seatWeight=1-growth;
+      this.hindLimb.fill.mesh.visible=this.hindPaw.visible=false;for(const cap of this.hindLimb.caps)cap.visible=false;
+      for(let i=0;i<2;i++){
+        const side=i===0?-1:1,limb=this.walkingHind[i],hp=this.appearanceHind[i],s=torsoSection(.43);
+        const root=this.attachLocal(new THREE.Vector3(side*s.width*.30,.43,s.center+s.depth*.12),new THREE.Vector3());
+        const normalEnd=(i===1&&this.hindMoving?end.clone():this.appearanceHindHome[i].clone().applyMatrix4(this.catRoot.matrixWorld));
+        const target=sleepLeg(restShape,i+2,adjust).map(v=>new THREE.Vector3(...v).applyMatrix4(this.catRoot.matrixWorld));
+        const controls=[root,root.clone().lerp(normalEnd,1/3),root.clone().lerp(normalEnd,2/3),normalEnd].map((v,k)=>v.lerp(target[k],sleepRig));
+        hp.position.copy(this.catRoot.worldToLocal(controls[3].clone()));hp.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);hp.visible=seatWeight>.001;
+        limb.fill.mesh.visible=growth>.001;
+        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(controls[0]).multiplyScalar(v*v*v).addScaledVector(controls[1],3*v*v*u).addScaledVector(controls[2],3*v*u*u).addScaledVector(controls[3],u*u*u);},u=>cattaWalkingPawRadius(u)*growth,{y:this.homePos.y+.004,weight:sleepRig});
+      }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
@@ -3003,6 +3055,15 @@ export class TapPetEngine3D {
         arm.c1.lerpVectors(arm.shoulder,tip,1/3).addScaledVector(this.appearanceForward,bend.jointOffset*span*w);
         arm.c2.lerpVectors(arm.shoulder,tip,2/3).addScaledVector(this.appearanceForward,bend.distalOffset*span*w);
         if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius,{y:this.homePos.y+.004+lift*.19*w,weight:1-smoothstep(0,.25,lift)});
+      }else if(sleepRig>0&&updateGeometry){
+        // 使用原前臂網格，輸入時仍由既有 IK 接管。睡姿只改四足關節，不疊加爪塊。
+        const q=sleepLeg(restShape,arm.s<0?0:1,adjust),target=new THREE.Vector3();
+        arm.limb.update((u,out)=>{
+          const v=1-u;
+          if(ik){const p=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(p[0],p[1],p[2]);}
+          else out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
+          target.set(...sleepCubic(q,u)).applyMatrix4(this.catRoot.matrixWorld);out.lerp(target,sleepRig);
+        },cattaWalkingPawRadius,{y:this.homePos.y+.004,weight:sleepRig});
       }else if(carry>0&&updateGeometry){
         // 前腳的起點永遠是原肩根。原曲線平滑過渡到放鬆的肘、腕，
         // 同一段圓頭網格負責整隻前腳，沒有附加掌塊。

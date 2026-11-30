@@ -32,7 +32,7 @@ export const PREVIEW_STATES = [
   { id: 'mouse-wheel', name: '滑鼠滾輪', detail: '滾輪觸發回饋' },
   { id: 'pet-head', name: '摸頭', detail: '閉眼、呼嚕及微光' },
   { id: 'pet-back', name: '摸背', detail: '半瞇眼及微光' },
-  { id: 'sleep', name: '閒置睡眠', detail: '臉埋向收起的雙爪、背部高於頭頂、閉眼及浮動 Z' },
+  { id: 'sleep', name: '閒置睡眠', detail: '閒置後閉眼入睡，持續呼吸並自動輪替七種睡姿' },
   { id: 'privacy', name: '密碼防窺', detail: '閉眼與遮蔽鍵帽' },
   ...IDLE_MOTIONS.map(({id,name,detail})=>({id,name,detail})),
   ...LIFE_PREVIEWS,

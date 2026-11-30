@@ -1,0 +1,118 @@
+/** 七種連續睡姿，與生命週期及呼吸共用時計。+Y 向上、+Z 向前。
+ * 同一頭部、脊柱截面、四肢與尾根，翻身依序收爪、轉移重心、落定。
+ */
+export const SLEEP_POSTURES=Object.freeze(['loaf','prone','curl','side','face','stretch','belly']);
+export const SLEEP_NAMES=Object.freeze({loaf:'香箱睡',prone:'趴睡',curl:'蜷縮睡',side:'側睡',face:'遮臉睡',stretch:'伸展睡',belly:'仰睡'});
+// length, width, thickness, curve, yaw, roll, headY, headPitch, headRoll, canvasTilt, fore, hind, ventral, face, wrap, headReach
+const DEFINITIONS={
+ loaf:    [1.02,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
+ prone:   [1.29,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
+ curl:    [1.07,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
+ side:    [1.48,1.00,.91,.10,-1.14,1.38,.52,.07,1.13,-.88,.29,.15,.53,0,.23,.13],
+ face:    [1.30,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
+ stretch: [1.61,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
+ belly:   [1.35,1.03,1.01,.07,-.96,2.64,.62,-.13,1.63,-1.33,.14,.18,.46,0,.34,.12]
+};
+const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach'];
+export const SLEEP_SHAPES=Object.freeze(Object.fromEntries(SLEEP_POSTURES.map(id=>[id,Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,DEFINITIONS[id][i]])))])));
+/** 清醒伸懶腰：雙前爪前伸、肩胸伏低、後腿承重、脊背與臀部拱起。 */
+export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.40,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,ventral:.25,face:0,wrap:.20,headReach:.12});
+export const SLEEP_NEIGHBORS=Object.freeze({loaf:['prone','curl'],prone:['loaf','curl','side','stretch'],curl:['loaf','prone','side','face'],side:['prone','curl','face','stretch','belly'],face:['curl','side','prone'],stretch:['prone','side','belly'],belly:['side','stretch']});
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
+const smooth=x=>{const t=clamp(x);return t*t*t*(10+t*(-15+6*t));};
+const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=>a.map(v=>v*k),lerp=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
+const norm=a=>Math.hypot(...a),unit=a=>mul(a,1/Math.max(1e-8,norm(a))),phase=(t,a,b)=>smooth((t-a)/(b-a));
+export function sleepTransition(from,to,t){
+ const u=clamp(t),roll=phase(u,.12,.85),body=phase(u,.10,.88),head=phase(u,.20,.96),legs=phase(u,.02,.97),tail=phase(u,.27,1),p={};
+ for(const k of FIELDS){const q=k==='roll'||k==='yaw'?roll:k.startsWith('head')||k==='canvasTilt'?head:k==='fore'||k==='hind'||k==='ventral'||k==='face'?legs:k==='wrap'?tail:body;p[k]=mix(from[k],to[k],q);}
+ const lift=Math.sin(Math.PI*body)**2;p.headY+=.035*lift;
+ return {shape:p,adjust:lift};
+}
+export function sleepTransitionDuration(from,to){return 2.15+.45*Math.min(1,Math.abs(SLEEP_SHAPES[from].roll-SLEEP_SHAPES[to].roll));}
+export class SleepPostureController{
+ constructor(random=Math.random){this.random=random;this.reset();}
+ reset(){this.current=this.target='loaf';this.frame=this.from=SLEEP_SHAPES.loaf;this.elapsed=this.duration=this.hold=this.adjust=0;this.wait=18+24*clamp(this.random());this.queue=[];this.last=null;this.session=this.waking=false;}
+ adopt(other){for(const k of ['current','target','elapsed','duration','hold','wait','last','adjust','session','waking'])this[k]=other[k];this.frame={...other.frame};this.from={...other.from};this.queue=[...other.queue];}
+ path(to){if(!SLEEP_POSTURES.includes(to))return [];const from=this.target,work=[[from]],seen=new Set([from]);while(work.length){const a=work.shift(),last=a.at(-1);if(last===to)return a.slice(1);for(const b of SLEEP_NEIGHBORS[last])if(!seen.has(b)){seen.add(b);work.push([...a,b]);}}return [];}
+ request(to){this.queue=this.path(to);if(!this.duration&&this.queue.length)this.begin(this.queue.shift());return this.queue.length>0||this.target===to;}
+ begin(id){if(id===this.current)return;this.from=this.frame;this.target=id;this.elapsed=0;this.duration=sleepTransitionDuration(this.current,id);this.hold=0;}
+ seek(id){if(!SLEEP_POSTURES.includes(id))return;this.current=this.target=id;this.frame=this.from=SLEEP_SHAPES[id];this.elapsed=this.duration=this.hold=this.adjust=0;this.wait=60;this.queue=[];this.session=true;this.waking=false;}
+ step(dt,asleep,weight){
+  const d=clamp(Number.isFinite(dt)?dt:0,0,.2);
+  if(!asleep&&weight<=.001){if(this.session)this.reset();return this.sample();}
+  this.session=true;
+  if(!asleep){
+   // 先從當下角度收回重心，再配合睡意抬頭；打斷翻身不跳到終點。
+   if(!this.waking){this.from=this.frame;this.waking=true;this.elapsed=0;this.duration=0;this.queue=[];}
+   this.elapsed+=d;this.frame=sleepTransition(this.from,SLEEP_SHAPES.loaf,phase(this.elapsed,0,.48)).shape;this.adjust=0;return this.sample();
+  }
+  this.waking=false;if(weight<.98)return this.sample();
+  if(this.duration>0){
+   this.elapsed=Math.min(this.duration,this.elapsed+d);const u=this.elapsed/this.duration,q=sleepTransition(this.from,SLEEP_SHAPES[this.target],u);
+   this.frame=q.shape;this.adjust=q.adjust;
+   if(u>=1){this.last=this.current;this.current=this.target;this.frame=SLEEP_SHAPES[this.current];this.duration=this.elapsed=this.adjust=0;this.hold=0;this.wait=18+24*clamp(this.random());}
+  }else if(this.queue.length)this.begin(this.queue.shift());
+  else{this.hold+=d;if(this.hold>=this.wait){let a=SLEEP_NEIGHBORS[this.current].filter(x=>x!==this.last);if(!a.length)a=SLEEP_NEIGHBORS[this.current];this.begin(a[Math.min(a.length-1,Math.floor(clamp(this.random())*a.length))]);}}
+  return this.sample();
+ }
+ sample(){return {id:this.current,target:this.target,transitioning:this.duration>0&&!this.waking,progress:this.duration>0?clamp(this.elapsed/this.duration):1,adjust:this.adjust,shape:this.frame};}
+}
+const PROFILE=[[0,0,0],[.08,.23,.23],[.20,.40,.33],[.37,.47,.37],[.53,.48,.38],[.68,.39,.33],[.84,.28,.27],[.95,.21,.21],[1,.15,.16]];
+function section(t){const u=clamp(t);let i=1;while(i<PROFILE.length-1&&PROFILE[i][0]<u)i++;const a=PROFILE[i-1],b=PROFILE[i],f=smooth((u-a[0])/(b[0]-a[0]));return [mix(a[1],b[1],f),mix(a[2],b[2],f)];}
+export function sleepFrame(p,t){
+ const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length,x=p.curve*Math.sin(Math.PI*u),dx=p.curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
+ const forward=unit([co*dx+si*dz,0,-si*dx+co*dz]),lateral=[forward[2],0,-forward[0]],cr=Math.cos(p.roll),sr=Math.sin(p.roll);
+ const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.48*p.width*sr,.38*p.thickness*cr);
+ const baseY=mix(maxHeight+.055,p.headY-.015,phase(u,.69,1));
+ // 腰背與臀部真正抬高，肩胸降低。
+ const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
+ const center=[co*x+si*z,mix(baseY,bowY,p.arch||0),-si*x+co*z-.10],[r,d]=section(u);
+ return {center,forward,lateral,right,up,width:r*p.width,height:d*p.thickness};
+}
+export function sleepTorsoPoint(p,t,nx,nz){const f=sleepFrame(p,t);return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
+export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2]),roll:p.headRoll,canvasTilt:p.canvasTilt};}
+export function sleepLeg(p,index,adjust=0){
+ const front=index<2,side=index%2===0?-1:1,t=front?.60:.244,f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.30,front?.25:.12);
+ const extension=front?p.fore:-p.hind;
+ let foot=add(f.center,add(mul(f.forward,extension),add(mul(f.right,side*.19),mul(f.up,-p.ventral))));
+ foot[1]=Math.max(.115,foot[1]);
+ if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.40),add(mul(f.lateral,.16),[0,.02,0])));foot=lerp(foot,face,p.face);}
+ if(p.arch){foot=add(f.center,add(mul(f.forward,front?p.fore:-.10),mul(f.lateral,side*(front?.23:.28))));foot[1]=.13;}
+ const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81;
+ if(dist>limit)foot=add(root,mul(delta,limit/dist));
+ foot[1]+=adjust*(index%2===0?.065:.035)*(1-p.face*.4);
+ const joint=add(lerp(root,foot,.36),add(mul(f.forward,front?-.055:.075),mul(f.right,side*.045)));joint[1]=Math.max(.12,joint[1]);
+ const wrist=lerp(root,foot,.78);wrist[1]=Math.max(.115,wrist[1]);
+ if(p.arch&&front){for(let i=0;i<3;i++){joint[i]=mix(root[i],foot[i],1/3);wrist[i]=mix(root[i],foot[i],2/3);}}
+ return [root,joint,wrist,foot];
+}
+export function sleepTail(p){
+ const f=sleepFrame(p,.147),root=sleepTorsoPoint(p,.147,0,-.48),wrap=p.wrap,rear=mul(f.forward,-1),side=f.lateral;
+ if(p.arch){
+  return [root,add(root,add(mul(rear,.34),[0,.12,0])),add(root,add(mul(rear,.65),add(mul(side,.12),[0,.78,0]))),add(root,add(mul(rear,.42),add(mul(side,.18),[0,.98,0])))];
+ }
+ const c1=add(root,add(mul(rear,.33),[0,-.10,0]));
+ const c2=add(root,add(mul(rear,mix(.88,.18,wrap)),add(mul(side,mix(.12,.78,wrap)),[0,-.25,0])));
+ const end=add(root,add(mul(rear,mix(1.12,-.72,wrap)),add(mul(side,mix(.22,.60,wrap)),[0,-.18,0])));
+ for(const q of [c1,c2,end])q[1]=Math.max(.105,q[1]);return [root,c1,c2,end];
+}
+export function sleepCubic(c,t){const u=clamp(t),v=1-u;return c[0].map((x,i)=>v*v*v*x+3*v*v*u*c[1][i]+3*v*u*u*c[2][i]+u*u*u*c[3][i]);}
+export function sleepProject(q){return [104*q[0],104*(-q[1]+.20*q[2])];}
+const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+function hull(points){const q=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),chain=a=>{const out=[];for(const p of a){while(out.length>1&&cross(out.at(-2),out.at(-1),p)<=0)out.pop();out.push(p);}return out;};return [...chain(q).slice(0,-1),...chain(q.reverse()).slice(0,-1)];}
+/** 2.5D 使用立體截面與正式頭部的投影，不另造一張臉。 */
+export function sleepCanvasLayout(p){
+ const h=sleepHead(p),head=sleepProject(h.center),rump=sleepProject(sleepFrame(p,0).center),points=[];
+ for(let i=0;i<=16;i++)for(let j=0;j<24;j++){const a=j*Math.PI/12;points.push(sleepProject(sleepTorsoPoint(p,i/16,Math.cos(a),Math.sin(a))));}
+ const co=Math.cos(p.canvasTilt),si=Math.sin(p.canvasTilt);
+ for(let j=0;j<64;j++){const a=j*Math.PI/32,x=56*Math.cos(a),y=43*Math.sin(a);points.push([head[0]+co*x-si*y,head[1]+si*x+co*y]);}
+ const outline=hull(points),center=outline.reduce((a,b)=>add(a,b),[0,0]).map(v=>v/outline.length),axis=unit(sub(rump,head)),right=[axis[1],-axis[0]];
+ const at=angle=>{
+  const d=add(mul(axis,-Math.cos(angle)),mul(right,Math.sin(angle)));let hit=Infinity;
+  for(let i=0;i<outline.length;i++){const a=outline[i],b=outline[(i+1)%outline.length],e=sub(b,a),ac=sub(a,center),den=d[0]*e[1]-d[1]*e[0];if(Math.abs(den)<1e-9)continue;const t=(ac[0]*e[1]-ac[1]*e[0])/den,u=(ac[0]*d[1]-ac[1]*d[0])/den;if(t>=0&&u>=-1e-8&&u<=1+1e-8)hit=Math.min(hit,t);}
+  return add(center,mul(d,Number.isFinite(hit)?hit:0));
+ };
+ const angles=[-.24,.24];for(let j=1;j<=12;j++)angles.push(mix(.24,Math.PI-.28,j/12));angles.push(Math.PI+.28);for(let j=1;j<=10;j++)angles.push(mix(Math.PI+.28,2*Math.PI-.24,j/11));
+ const nodes=angles.map(at),segments=nodes.map((b,i)=>{const a=nodes[(i+24)%25],c=nodes[(i+1)%25],d=nodes[(i+2)%25],span=norm(sub(c,b));const tan=(x,y)=>mul(sub(y,x),Math.min(.16,span*.36/Math.max(.001,norm(sub(y,x)))));return [...add(b,tan(a,c)),...sub(c,tan(b,d)),...c];});
+ return {head,rump,outline,start:nodes[0],segments,edge(t,side){return at(side*mix(.40,Math.PI-.28,clamp((t-.12)/.88)));},spine(t){if(t<=.30){const y=(t-.24)*226;return add(head,[-si*y,co*y]);}return lerp(head,sleepProject(sleepFrame(p,clamp((1-t)/.70)).center),phase(t,.30,.52));}};
+}
