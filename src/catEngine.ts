@@ -822,13 +822,13 @@ export class TapPetEngine {
   // 睡姿輪廓由共用立體截面投影，頭、胸、臀使用相同的當前翻身進度。
   private getSleepBodyEdge(t:number,side:-1|1,breath:number):Vec2{
     const q=this.getSleepLayout().edge(t,side);
-    return {x:this.catCenterX+q[0],y:this.catBaseY+q[1]+breath*.75*(1-t)};
+    return {x:this.catCenterX+q[0],y:this.catBaseY+q[1]};
   }
   private spinePoint(t:number,breath:number,stand=this.appearancePose.stand):Vec2{
     const awake=this.awakeSpinePoint(t,breath,stand),w=this.restRigWeight;
     if(w<=0||stand>0)return awake;
     const q=this.getSleepLayout().spine(t);
-    return {x:awake.x+(this.catCenterX+q[0]-awake.x)*w,y:awake.y+(this.catBaseY+q[1]+breath*.75-awake.y)*w};
+    return {x:awake.x+(this.catCenterX+q[0]-awake.x)*w,y:awake.y+(this.catBaseY+q[1]-awake.y)*w};
   }
 
   private blendSleepContour(t: number, side: -1 | 1, awake: Vec2, breath: number): Vec2 {
@@ -879,7 +879,7 @@ export class TapPetEngine {
     const {leftPts,rightPts}=this.getBodyContour(breath,purrShift,0,true),head=this.awakeSpinePoint(.24,breath,0),hy=this.awakeSpinePoint(.11,breath,0).y-head.y;
     const crown={x:head.x+purrShift-hy*Math.sin(this.headTilt),y:head.y+hy*Math.cos(this.headTilt)};
     const base=this.awakeSpinePoint(1,breath,0),normal=seatedBodyCubics(leftPts,rightPts,crown,{x:base.x+purrShift,y:base.y},this.headTilt);
-    const target=this.getSleepLayout(),x=this.catCenterX+purrShift,y=this.catBaseY+breath*.75;
+    const target=this.getSleepLayout(),x=this.catCenterX+purrShift,y=this.catBaseY;
     const blend=(a:number,b:number,k:number)=>a+(b+(k%2?y:x)-a)*w;
     ctx.beginPath();
     if(includeCrown)ctx.moveTo(blend(normal.start[0],target.start[0],0),blend(normal.start[1],target.start[1],1));
@@ -2496,7 +2496,7 @@ export class TapPetEngine {
       const y=neck.y-head.y;
       return {x:head.x+purrShift+x*cs-y*sn,y:head.y+x*sn+y*cs};
     };
-    const posture=this.restRigShape,neckPoint=(nx:number,nz:number):Vec2=>{const q=sleepProject(sleepTorsoPoint(posture,.83,nx,nz));return {x:this.catCenterX+purrShift+q[0],y:this.catBaseY+breath*.75+q[1]};};
+    const posture=this.restRigShape,neckPoint=(nx:number,nz:number):Vec2=>{const q=sleepProject(sleepTorsoPoint(posture,.83,nx,nz));return {x:this.catCenterX+purrShift+q[0],y:this.catBaseY+q[1]};};
     const w=this.restRigWeight;
     const lerp=(a:Vec2,b:Vec2):Vec2=>({x:a.x+(b.x-a.x)*w,y:a.y+(b.y-a.y)*w});
     const left=lerp(awake(-1),neckPoint(-1,0));

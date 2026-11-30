@@ -1,4 +1,4 @@
-import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepHead,sleepLeg,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
+import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepRingPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
@@ -1625,7 +1625,12 @@ export class TapPetEngine3D {
       const posture=this.restRigShape;
       if(updateGeometry){
         const pos=this.bodyGeo.attributes.position,grid=45*57;
-        for(let i=0;i<pos.count;i++){const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;pos.setXYZ(i,...sleepTorsoPoint(posture,t,i<grid?Math.cos(a):0,i<grid?Math.sin(a):0));}
+        // 每個縱向環只計算一次呼吸與承重截面，不重複計算 57 次。
+        for(let row=0;row<=44;row++){
+          const f=sleepFrame(posture,row/44);
+          for(let col=0;col<=56;col++){const a=col/56*Math.PI*2;pos.setXYZ(row*57+col,...sleepRingPoint(f,Math.cos(a),Math.sin(a)));}
+        }
+        pos.setXYZ(grid,...sleepFrame(posture,1).center);
         pos.needsUpdate=true;computeTorsoNormals(this.bodyGeo);this.bodyGeo.computeBoundingSphere();this.handoverCpuTorso=true;
       }
       this.furSystem.uniforms.uHandoverCpu.value=sw;

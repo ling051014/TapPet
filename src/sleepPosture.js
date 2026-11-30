@@ -7,7 +7,7 @@ export const SLEEP_NAMES=Object.freeze({loaf:'香箱睡',prone:'趴睡',curl:'�
 const DEFINITIONS={
  loaf:    [1.48,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
  prone:   [1.78,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
- curl:    [1.48,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
+ curl:    [1.53,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
  side:    [1.94,1.00,.91,.10,-1.14,1.57,.51,.07,1.44,-1.10,.29,.15,.53,0,.23,.13],
  face:    [1.79,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
  stretch: [2.08,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
@@ -70,27 +70,41 @@ const smoothMax=(a,b,band=.025)=>{const d=Math.abs(a-b),h=Math.max(0,band-d);ret
 export function sleepFrame(p,t){
  const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length;
  // 截面內側不可越過曲率中心；以最大有效半徑限制蜷縮，翻身時平滑接近上限。
- const maxCurve=.72*p.length*p.length/(Math.PI*Math.PI*Math.max(.66*p.width,.59*p.thickness));
+ const maxCurve=.60*p.length*p.length/(Math.PI*Math.PI*Math.max(.66*p.width,.59*p.thickness));
  const curve=-smoothMax(-p.curve,-maxCurve,.015),x=curve*Math.sin(Math.PI*u),dx=curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
  const forward=unit([co*dx+si*dz,0,-si*dx+co*dz]),lateral=[forward[2],0,-forward[0]],cr=Math.cos(p.roll),sr=Math.sin(p.roll);
- const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.64*p.width*sr,.57*p.thickness*cr);
- const baseY=mix(maxHeight+.008,p.headY-.015,phase(u,.69,1));
+ const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]);
+ // 躺下後依承重方向局部卸力；互逆半徑比例保留原截面面積。
+ // 呼吸只使肋腹柔和擴縮，頭頸、臀端及承重面不應整體上下移動。
+ const envelope=Math.sin(Math.PI*u)**2;
+ const load=p.arch?0:.055*envelope*Math.cos(2*p.roll);
+ const rib=p.arch?0:.060*clamp(p.breath||0,-1,1)*envelope*envelope;
+ const widthScale=(1+load)*(1+rib),depthScale=(1+rib)/(1+load);
+ const baseY=mix(Math.hypot(.64*p.width*widthScale*sr,.57*p.thickness*depthScale*cr)+.008,p.headY-.015,phase(u,.69,1));
  // 腰背與臀部真正抬高，肩胸降低。
  const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
- const [r,d]=section(u),radiusY=Math.hypot(r*p.width*sr,d*p.thickness*cr),floor=radiusY+.005;
+ const [r,d]=section(u),width=r*p.width*widthScale,height=d*p.thickness*depthScale,radiusY=Math.hypot(width*sr,height*cr),floor=radiusY+.005;
  // 沿實際旋轉截面的底面建立連續承重區，不能用尾巴或懸起的腳掌代替胸腹承重。
  // 平滑權重保留肩頸、臀端與脊背的連續曲線；只調整截面中心高度，不縮放身體。
  const contact=Math.sin(Math.PI*u)**4;
  const supportedY=mix(baseY,floor+.001,contact);
  const center=[co*x+si*z,p.arch?smoothMax(radiusY+.055,bowY):smoothMax(floor,supportedY,.008),-si*x+co*z-.10];
- return {center,forward,lateral,right,up,width:r*p.width,height:d*p.thickness};
+ return {center,forward,lateral,right,up,width,height};
 }
-export function sleepTorsoPoint(p,t,nx,nz){const f=sleepFrame(p,t);return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
+/** 單一生命週期的呼吸取樣；不改寫睡姿控制器或轉場時計。 */
+export function sleepBreathingShape(p,breath){
+ const b=clamp(Number.isFinite(breath)?breath:0,-1,1);
+ return p.arch||Math.abs(b)<1e-8?p:{...p,breath:b};
+}
+export function sleepRingPoint(f,nx,nz){return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
+export function sleepTorsoPoint(p,t,nx,nz){return sleepRingPoint(sleepFrame(p,t),nx,nz);}
 export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2]),roll:p.headRoll,canvasTilt:p.canvasTilt};}
 export function sleepLeg(p,index,adjust=0){
  const front=index<2,side=index%2===0?-1:1,t=front?.60:.244,f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.23,front?.18:.10);
  const extension=front?p.fore:-p.hind;
- let foot=add(f.center,add(mul(f.forward,extension),add(mul(f.right,side*.19),mul(f.up,-p.ventral))));
+ // 腿根可隨胸腹起伏，腳掌目標仍取未呼吸的承重截面。
+ const support=p.breath?sleepFrame({...p,breath:0},t):f;
+ let foot=add(support.center,add(mul(support.forward,extension),add(mul(support.right,side*.19),mul(support.up,-p.ventral))));
  foot[1]=Math.max(.13,foot[1]);
  // 朝下的腳留在桌面，上側的腳隨側身放鬆；翻至仰睡時逐步抬離桌面。
  // 連續權重避免跨角度時腳掌突然落地或抬起。
@@ -135,7 +149,7 @@ function hull(points){const q=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),chai
 /** 2.5D 使用立體截面與正式頭部的投影，不另造一張臉。 */
 export function sleepCanvasLayout(p){
  const h=sleepHead(p),head=sleepProject(h.center),rump=sleepProject(sleepFrame(p,0).center),points=[];
- for(let i=0;i<=16;i++)for(let j=0;j<24;j++){const a=j*Math.PI/12;points.push(sleepProject(sleepTorsoPoint(p,i/16,Math.cos(a),Math.sin(a))));}
+ for(let i=0;i<=16;i++){const f=sleepFrame(p,i/16);for(let j=0;j<24;j++){const a=j*Math.PI/12;points.push(sleepProject(sleepRingPoint(f,Math.cos(a),Math.sin(a))));}}
  const co=Math.cos(p.canvasTilt),si=Math.sin(p.canvasTilt);
  for(let j=0;j<64;j++){const a=j*Math.PI/32,x=56*Math.cos(a),y=43*Math.sin(a);points.push([head[0]+co*x-si*y,head[1]+si*x+co*y]);}
  const outline=hull(points),center=outline.reduce((a,b)=>add(a,b),[0,0]).map(v=>v/outline.length),axis=unit(sub(rump,head)),right=[axis[1],-axis[0]];

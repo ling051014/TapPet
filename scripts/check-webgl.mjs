@@ -261,6 +261,16 @@ try {
             if(gap<=.020)longest=Math.max(longest,++run);else run=0;
           }
           if(minGap<-.005||minGap>.012||longest<10)throw Error(posture+': 軀幹懸空或穿桌 '+minGap+' / '+longest);
+          // 正式 WebGL 軀幹必須隨生命週期呼吸，不能被固定睡姿 morph 凍結。
+          const ribTop=()=>{let y=-Infinity;for(let j=0;j<=56;j++)y=Math.max(y,e.bodyGeo.attributes.position.getY(22*57+j));return y;};
+          const fixedHead=e.headMount.position.clone();
+          let low=Infinity,high=-Infinity;
+          for(let i=0;i<360;i++){
+            e.update(1/60,i%12===0);
+            if(i%12===0){const y=ribTop();low=Math.min(low,y);high=Math.max(high,y);}
+          }
+          if(high-low<.035)throw Error(posture+': 正式睡眠網格沒有胸腹呼吸');
+          if(e.headMount.position.distanceTo(fixedHead)>.025)throw Error(posture+': 呼吸造成頭部整體漂移');
         }
       }
       host.onKeyDown(65,false,true);

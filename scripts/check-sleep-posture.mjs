@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepTorsoPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
+import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0;
 function check(p,adjust=0,canvas=true){
@@ -105,3 +105,27 @@ for(const i of [0,2]){
  assert(dist(lower,upper)>.24,'側睡上下腳掌重疊');
 }
 console.log(JSON.stringify({sideCheekGap:cheekGap,sideFeet:[0,1,2,3].map(i=>sleepLeg(sideShape,i)[3][1])}));
+
+// 七種姿勢與翻身同時呼吸：胸腹幾何真正形變，頭部與承重腳掌不隨輪廓漂移。
+let minRise=Infinity,minProjected=Infinity,maxPawDrift=0;
+for(const id of SLEEP_POSTURES){
+ const pose=SLEEP_SHAPES[id],low=sleepBreathingShape(pose,-.48),high=sleepBreathingShape(pose,.48);
+ const top=f=>f.center[1]+Math.hypot(f.width*f.right[1],f.height*f.up[1]);
+ const rise=top(sleepFrame(high,.50))-top(sleepFrame(low,.50));minRise=Math.min(minRise,rise);
+ const lo=sleepCanvasLayout(low),hi=sleepCanvasLayout(high);
+ const contour=Math.max(...lo.segments.flat().map((v,i)=>Math.abs(v-hi.segments.flat()[i])));minProjected=Math.min(minProjected,contour);
+ const paws=Math.max(...[0,1,2,3].map(i=>dist(sleepLeg(low,i)[3],sleepLeg(high,i)[3])));maxPawDrift=Math.max(maxPawDrift,paws);
+ assert(rise>.04&&contour>2,id+': 胸腹沒有可見的呼吸起伏');
+ assert(paws<.025&&dist(sleepHead(low).center,sleepHead(high).center)<1e-8,id+': 呼吸拖動頭部或腳掌');
+ for(const b of [-.75,.75]){
+  const p=sleepBreathingShape(pose,b);
+  check(p,0,true);checkSilhouette(p,id+'-breath');
+  assert(dist(sleepRingPoint(sleepFrame(p,.5),.6,.8),sleepTorsoPoint(p,.5,.6,.8))<1e-9,'環取樣與正式曲面不一致');
+  for(const next of SLEEP_NEIGHBORS[id])for(let i=0;i<=10;i++){
+   const q=sleepTransition(pose,SLEEP_SHAPES[next],i/10),shape=sleepBreathingShape(q.shape,b);
+   check(shape,q.adjust,false);checkSilhouette(shape,id+'-'+next+'-breath');
+  }
+ }
+}
+assert(sleepBreathingShape(STRETCH_SHAPE,.75)===STRETCH_SHAPE,'熟睡呼吸不可覆寫清醒伸懶腰');
+console.log(JSON.stringify({minRise,minProjected,maxPawDrift,posesIncludingBreath:poses,maxNormalStep}));
