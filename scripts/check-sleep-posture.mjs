@@ -22,7 +22,12 @@ function check(p,adjust=0,canvas=true){
   for(let u=0;u<=20;u++){const q=sleepCubic(c,u/20);assert(q.every(Number.isFinite)&&q[1]>.08,'腳掌穿桌');}
   rootChecks++;
  }
- const t=sleepTail(p);assert(dist(t[0],sleepFrame(p,.147).center)<.22);for(let u=0;u<=20;u++)assert(sleepCubic(t,u/20)[1]>.10-1e-8,'尾巴穿桌');
+ const t=sleepTail(p);assert(dist(t[0],sleepFrame(p,.147).center)<.22,'尾根離開臀部');
+ const tailTip=sleepCubic(t,1),tailLate=sleepCubic(t,.80),tailMid=sleepCubic(t,.65);
+ assert(Math.abs(tailTip[1]-.10)<1e-8&&tailLate[1]<.12&&tailMid[1]<.16,'睡姿尾巴末段懸空');
+ for(let u=0;u<=20;u++){const q=sleepCubic(t,u/20);assert(q.every(Number.isFinite)&&q[1]>=.10-1e-8,'尾巴穿桌');if(u>0)assert(q[1]<=sleepCubic(t,(u-1)/20)[1]+1e-8,'熟睡尾巴不應重新翹起');}
+ // 尾巴退出臀部後不得穿過胸腹；沿脊柱尋找對應橢圓截面。
+ for(let u=9;u<=20;u++){const q=sleepCubic(t,u/20);let best=Infinity,station=0,radial=Infinity;for(let i=1;i<40;i++){const f=sleepFrame(p,i/40),d=q.map((v,j)=>v-f.center[j]),dot=(a,b)=>a.reduce((s,v,j)=>s+v*b[j],0),ax=Math.abs(dot(d,f.forward));if(ax<best){best=ax;station=i/40;radial=Math.hypot(dot(d,f.right)/f.width,dot(d,f.up)/f.height);}}if(station>.025&&station<.975)assert(radial>1.10,'尾巴中後段穿入軀幹');}
  if(canvas){const g=sleepCanvasLayout(p);assert.equal(g.segments.length,25);assert(g.outline.length>10);assert(g.segments.flat().every(Number.isFinite));assert(dist(g.segments.at(-1).slice(4),g.start)<1e-8);}
  poses++;
 }

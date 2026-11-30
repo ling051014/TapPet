@@ -108,10 +108,14 @@ export function sleepTail(p){
  if(p.arch){
   return [root,add(root,add(mul(rear,.34),[0,.12,0])),add(root,add(mul(rear,.65),add(mul(side,.12),[0,.78,0]))),add(root,add(mul(rear,.42),add(mul(side,.18),[0,.98,0])))];
  }
- const c1=add(root,add(mul(rear,.33),[0,-.10,0]));
- const c2=add(root,add(mul(rear,mix(.88,.18,wrap)),add(mul(side,mix(.12,.78,wrap)),[0,-.25,0])));
- const end=add(root,add(mul(rear,mix(1.12,-.72,wrap)),add(mul(side,mix(.22,.60,wrap)),[0,-.18,0])));
- for(const q of [c1,c2,end])q[1]=Math.max(.105,q[1]);return [root,c1,c2,end];
+ // 睡眠尾根留在臀部，之後向外退出再垂落；末段以桌面為參考而非尾根高度。
+ // 3D 尾管半徑約 .084，模型縮放 .90；.10 使尾端貼近桌面而不穿透。
+ const restY=.10;
+ const c1=add(root,mul(rear,.62));
+ const c2=add(root,add(mul(rear,mix(1.10,.26,wrap)),mul(side,mix(.16,1.06,wrap))));
+ const end=add(root,add(mul(rear,mix(1.12,-.65,wrap)),mul(side,mix(.22,.85,wrap))));
+ c1[1]=restY+.075;c2[1]=restY;end[1]=restY;
+ return [root,c1,c2,end];
 }
 export function sleepCubic(c,t){const u=clamp(t),v=1-u;return c[0].map((x,i)=>v*v*v*x+3*v*v*u*c[1][i]+3*v*u*u*c[2][i]+u*u*u*c[3][i]);}
 export function sleepProject(q){return [104*q[0],104*(-q[1]+.20*q[2])];}

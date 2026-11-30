@@ -231,6 +231,13 @@ try {
       const root=e.tailCurve.points[0],target=root.clone().set(...sleepTail(e.lifePose.sleepPosture.shape)[0]).applyMatrix4(e.catRoot.matrixWorld);
       const expected=e.attachLocal(e.tailRestPts[0],root.clone()).lerp(target,e.sleepRigWeight);
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
+      // 尾端的實際 3D 管狀網格須接近桌面，而不是只驗證尾根或控制點。
+      if(e.sleepRigWeight>.98&&!e.kinkTail){
+        const tailPos=e.tailLimb.fill.mesh.geometry.attributes.position;
+        let minTailY=Infinity;
+        for(let i=Math.floor(tailPos.count*.80);i<tailPos.count;i++)minTailY=Math.min(minTailY,tailPos.getY(i));
+        if(minTailY<e.homePos.y-.005||minTailY>e.homePos.y+.04)throw Error(id+': 熟睡尾端未貼近桌面 '+minTailY);
+      }
       // 實際 GPU morph 網格保留 UV 重複點，但法線不能形成縱向接縫或極點尖刺。
       const bodyNormals=e.bodyGeo.attributes.normal;
       const normalGap=(a,b)=>Math.hypot(bodyNormals.getX(a)-bodyNormals.getX(b),bodyNormals.getY(a)-bodyNormals.getY(b),bodyNormals.getZ(a)-bodyNormals.getZ(b));
