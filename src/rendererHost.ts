@@ -138,6 +138,8 @@ export class RendererHost {
   clearEnvironment(){this.musicMotion.clearEnvironment();}
   addOrbitDelta(dx:number,dy:number,height?:number):void{if(this.active==='3d')this.three?.addOrbitDelta(dx,dy,height);}
   resetOrbit():void{if(this.active==='3d')this.three?.resetOrbit();}
+  getOrbitView(){return this.active==='3d'?this.three?.getOrbitView()??null:null;}
+  setOrbitView(azimuth:number,elevation:number):void{if(this.active==='3d')this.three?.setOrbitView(azimuth,elevation);}
   get showKeyBubbles(): boolean { return this._show; }
   set showKeyBubbles(value: boolean) {
     this._show = value; this.original.showKeyBubbles = value;

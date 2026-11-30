@@ -52,7 +52,8 @@ export function initStateGallery():void{
     const text=document.createElement('label');text.textContent=label;text.htmlFor=id;
     const select=document.createElement('select');select.className='control-select';select.id=id;
     options.forEach(option=>select.add(new Option(option.name,option.id)));
-    select.value=initial;field.append(text,select);toolbar.append(field);return select;
+    let saved:string|null=null;try{saved=localStorage.getItem('tappet-'+id);}catch{}
+    select.value=saved!==null&&options.some(o=>o.id===saved)?saved:initial;field.append(text,select);toolbar.append(field);return select;
   };
   const modeFilter=makeFilter('gallery-mode-filter','模式',[{id:'2d',name:modeName('2d')},{id:'3d',name:modeName('3d')}],'2d');
   const skinFilter=makeFilter('gallery-skin-filter','外觀',[{id:'all',name:'全部外觀'},...BUILTIN_WEB_CATS],'all');
@@ -155,7 +156,8 @@ export function initStateGallery():void{
     if(document.hidden){queue.splice(0).forEach(task=>{task.queued=false;});if(renderer3d&&!working)releaseInactive3d();}
     else scheduleVisible();
   });
-  modeFilter.addEventListener('change',updateGallery);skinFilter.addEventListener('change',updateGallery);stateFilter.addEventListener('change',updateGallery);
-  document.getElementById('preview-3d-link')?.addEventListener('click',()=>{modeFilter.value='3d';syncStyledSelect(modeFilter);updateGallery();});
+  const saveGallery=()=>{try{for(const select of [modeFilter,skinFilter,stateFilter])localStorage.setItem('tappet-'+select.id,select.value);}catch{}updateGallery();};
+  modeFilter.addEventListener('change',saveGallery);skinFilter.addEventListener('change',saveGallery);stateFilter.addEventListener('change',saveGallery);
+  document.getElementById('preview-3d-link')?.addEventListener('click',()=>{modeFilter.value='3d';syncStyledSelect(modeFilter);saveGallery();});
   updateGallery();
 }

@@ -1,3 +1,4 @@
+import {readPlaygroundSettings,writePlaygroundSettings,type PlaygroundSettings} from './playgroundSettings';
 import {orbitPointerStep,type OrbitPointerState} from '../../src/orbitGesture.js';
 import {initSpatialStage} from './spatialStage';
 import {setupEnvironmentDemo} from './environmentDemo';
@@ -40,14 +41,18 @@ function initPlayground(): void {
   if (!canvas || !viewport) return;
 
   const engine = new RendererHost(canvas, { embedded: true,pixelRatioLimit:window.innerWidth<=768?1.5:2 });
-  let currentLayout: KeyboardLayoutId = 'laptop';
-  let currentOrient: KeyboardOrientation = 'cat';
-  let currentSkinId = 'black';
+  let prefs=readPlaygroundSettings();
+  const savePrefs=(patch:Partial<PlaygroundSettings>)=>{prefs={...prefs,...patch};writePlaygroundSettings(prefs);};
+  let currentLayout: KeyboardLayoutId = prefs.layout;
+  let currentOrient: KeyboardOrientation = prefs.orient;
+  let currentSkinId = BUILTIN_WEB_CATS.find(s=>s.id===prefs.skin)?.id??'black';
   let handoverPreviewActive=false;
-  let webScale=1;
+  let webScale=prefs.scale/100;
   // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英 / 注音。
-  engine.bubbleInputMode = 'english';
-  let autoDemoRunning = true;
+  engine.bubbleInputMode = prefs.bubbleMode;
+  engine.showKeyBubbles=prefs.bubbles;
+  let autoDemoRunning = prefs.auto;
+  let initialRenderReady=false;
   let autoDemoTimer: number | null = null;
   let stageRunning=false;
   let pendingAppearance:(()=>void)|null=null;
@@ -79,7 +84,7 @@ function initPlayground(): void {
       const panel=document.getElementById(tab.getAttribute('aria-controls')??'');if(panel)panel.hidden=!on;
     }
     if(activeTrialTab!==id){activeTrialTab=id;settingsBody.scrollTop=tabScroll.get(id)??0;}
-    if(focus)selected.focus({preventScroll:true});
+    savePrefs({tab:id});if(focus)selected.focus({preventScroll:true});
   };
   trialTabs.forEach((tab,i)=>{
     tab.addEventListener('click',()=>selectTrialTab(tab.dataset.trialTab!));
@@ -88,7 +93,7 @@ function initPlayground(): void {
       if(n<0)return;e.preventDefault();e.stopPropagation();selectTrialTab(trialTabs[n].dataset.trialTab!,true);
     });
   });
-  selectTrialTab(activeTrialTab);
+  selectTrialTab(trialTabs.some(t=>t.dataset.trialTab===prefs.tab)?prefs.tab:activeTrialTab);
   const coarsePointer=window.matchMedia('(pointer: coarse)');
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const lowPower=()=>coarsePointer.matches||window.innerWidth<=768||(navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4);
@@ -102,22 +107,25 @@ function initPlayground(): void {
     statusPill.textContent = `${layoutText} · ${orientText}`;
   };
 
-  engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);void engine.setRenderMode('2d');
+  engine.setCatAppearance(currentSkinId,BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!);
   engine.setKeyboardConfig(currentLayout, currentOrient);
   // 可視生命週期統一在下方初始化；下載頁深層連結不啟動動畫迴圈。
   const collarSelect=document.getElementById('web-collar-color') as HTMLSelectElement|null;
   const collarPicker=document.getElementById('web-collar-custom-color') as HTMLInputElement|null;
+  if(collarSelect&&Array.from(collarSelect.options).some(o=>o.value===prefs.collar))collarSelect.value=prefs.collar;
+  if(collarPicker)collarPicker.value=prefs.collarCustom;
   const applyCollar=()=>{
     if(!collarSelect||!collarPicker)return;
     collarPicker.hidden=collarSelect.value!=='custom';
     engine.setCollar(normalizeCollarColor(collarSelect.value==='custom'?collarPicker.value:collarSelect.value));
+    savePrefs({collar:collarSelect.value,collarCustom:collarPicker.value});
   };
   collarSelect?.addEventListener('change',applyCollar);collarPicker?.addEventListener('input',applyCollar);applyCollar();
   const kinkTailButton=document.getElementById('web-kink-tail');
-  let kinkTail=false;try{kinkTail=localStorage.getItem('tappet-kink-tail')==='true';}catch{}
+  let kinkTail=prefs.kinkTail;
   const applyKinkTail=()=>{engine.setKinkTail(kinkTail);kinkTailButton?.setAttribute('aria-checked',String(kinkTail));};
-  kinkTailButton?.addEventListener('click',()=>{kinkTail=!kinkTail;try{localStorage.setItem('tappet-kink-tail',String(kinkTail));}catch{}applyKinkTail();});applyKinkTail();
-  const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot)mountKeyboardColorControls(paletteRoot,colors=>engine.setKeyboardColors(colors),{website:true});
+  kinkTailButton?.addEventListener('click',()=>{kinkTail=!kinkTail;savePrefs({kinkTail});applyKinkTail();});applyKinkTail();
+  const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot){const controls=mountKeyboardColorControls(paletteRoot,colors=>{engine.setKeyboardColors(colors);savePrefs({colors});},{website:true});controls.sync(prefs.colors,true);engine.setKeyboardColors(prefs.colors);}
   updateStatusPill();
 
   const avatars=createWebAvatarGrid();
@@ -137,6 +145,7 @@ function initPlayground(): void {
       await engine.setRenderMode(mode);
       if(request!==renderRequest)return;
       syncRenderMode();
+      if(engine.renderMode===mode){savePrefs({mode});if(mode==='3d')engine.setOrbitView(prefs.orbit.azimuth,prefs.orbit.elevation);}
       const status=document.getElementById('web-render-status');
       if(status)status.textContent=engine.renderMode!==mode?'此瀏覽器無法啟用 3D，已回到 2.5D。':'';
     });
@@ -156,7 +165,7 @@ function initPlayground(): void {
       const name=document.createElement('span');name.textContent=skin.name;btn.append(avatars.create(skin,engine.renderMode),name);
       btn.addEventListener('click', () => {
         if(handoverPreviewActive||currentSkinId===skin.id)return;
-        currentSkinId = skin.id;
+        currentSkinId = skin.id;savePrefs({skin:skin.id});
         requestAppearance(()=>engine.setCatAppearance(skin.id,skin));
         skinHost.querySelectorAll('.skin-btn').forEach((el) => {
           const selected = (el as HTMLElement).dataset.skinId === skin.id;
@@ -170,7 +179,7 @@ function initPlayground(): void {
 
   // 鍵盤配置與方向切換按鈕
   const setLayout = (layout: KeyboardLayoutId) => {
-    currentLayout = layout;
+    currentLayout = layout;savePrefs({layout});
     engine.setKeyboardConfig(currentLayout, currentOrient);
     document.querySelectorAll('[data-layout]').forEach((el) => {
       const selected = (el as HTMLElement).dataset.layout === layout;
@@ -181,7 +190,7 @@ function initPlayground(): void {
   };
 
   const setOrient = (orient: KeyboardOrientation) => {
-    currentOrient = orient;
+    currentOrient = orient;savePrefs({orient});
     engine.setKeyboardConfig(currentLayout, currentOrient);
     document.querySelectorAll('[data-orient]').forEach((el) => {
       const selected = (el as HTMLElement).dataset.orient === orient;
@@ -198,16 +207,14 @@ function initPlayground(): void {
     });
   });
 
-  document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.webBubbleMode === 'zhuyin' ? 'zhuyin' : 'english';
-      engine.bubbleInputMode = mode;
-      document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach((item) => {
-        item.classList.toggle('active', item.dataset.webBubbleMode === mode);
-        item.setAttribute('aria-pressed', String(item.dataset.webBubbleMode === mode));
-      });
+  const setBubbleMode=(mode:PlaygroundSettings['bubbleMode'])=>{
+    engine.bubbleInputMode=mode;savePrefs({bubbleMode:mode});
+    document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach(item=>{
+      item.classList.toggle('active',item.dataset.webBubbleMode===mode);item.setAttribute('aria-pressed',String(item.dataset.webBubbleMode===mode));
     });
-  });
+  };
+  document.querySelectorAll<HTMLButtonElement>('[data-web-bubble-mode]').forEach(btn=>btn.addEventListener('click',()=>setBubbleMode(btn.dataset.webBubbleMode==='zhuyin'?'zhuyin':'english')));
+  setLayout(currentLayout);setOrient(currentOrient);setBubbleMode(prefs.bubbleMode);
 
   document.querySelectorAll('[data-orient]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -228,39 +235,22 @@ function initPlayground(): void {
   }
 
   // 桌布預覽背景切換（深色 / 淺色）
-  document.querySelectorAll('[data-backdrop]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = (btn as HTMLElement).dataset.backdrop === 'light' ? 'light' : 'dark';
-      viewport.classList.toggle('backdrop-light', mode === 'light');
-      viewport.classList.toggle('backdrop-dark', mode === 'dark');
-      document.querySelectorAll('[data-backdrop]').forEach((b) => {
-        const selected = (b as HTMLElement).dataset.backdrop === mode;
-        b.classList.toggle('active', selected);
-        b.setAttribute('aria-pressed', String(selected));
-      });
-    });
-  });
+  const setBackdrop=(mode:PlaygroundSettings['backdrop'])=>{
+    savePrefs({backdrop:mode});
+    viewport.classList.toggle('backdrop-light',mode==='light');viewport.classList.toggle('backdrop-dark',mode==='dark');
+    document.querySelectorAll<HTMLElement>('[data-backdrop]').forEach(b=>{const selected=b.dataset.backdrop===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});
+  };
+  document.querySelectorAll<HTMLElement>('[data-backdrop]').forEach(btn=>btn.addEventListener('click',()=>setBackdrop(btn.dataset.backdrop==='dark'?'dark':'light')));
+  setBackdrop(prefs.backdrop);
 
   // 按鍵氣泡與呼嚕聲切換
   const btnBubbles = document.getElementById('btn-bubbles');
-  if (btnBubbles) {
-    btnBubbles.addEventListener('click', () => {
-      engine.showKeyBubbles = !engine.showKeyBubbles;
-      btnBubbles.classList.toggle('active', engine.showKeyBubbles);
-      btnBubbles.setAttribute('aria-pressed', String(engine.showKeyBubbles));
-    });
-  }
-
-  let purrEnabled = true;
-  const btnPurr = document.getElementById('btn-purr');
-  if (btnPurr) {
-    btnPurr.addEventListener('click', () => {
-      purrEnabled = !purrEnabled;
-      catAudio.setEnabled(purrEnabled);
-      btnPurr.classList.toggle('active', purrEnabled);
-      btnPurr.setAttribute('aria-pressed', String(purrEnabled));
-    });
-  }
+  const syncBubbles=()=>{btnBubbles?.classList.toggle('active',engine.showKeyBubbles);btnBubbles?.setAttribute('aria-pressed',String(engine.showKeyBubbles));};
+  btnBubbles?.addEventListener('click',()=>{engine.showKeyBubbles=!engine.showKeyBubbles;savePrefs({bubbles:engine.showKeyBubbles});syncBubbles();});syncBubbles();
+  let purrEnabled=prefs.purr;
+  const btnPurr=document.getElementById('btn-purr');
+  const syncPurr=()=>{catAudio.setEnabled(purrEnabled);btnPurr?.classList.toggle('active',purrEnabled);btnPurr?.setAttribute('aria-pressed',String(purrEnabled));};
+  btnPurr?.addEventListener('click',()=>{purrEnabled=!purrEnabled;savePrefs({purr:purrEnabled});syncPurr();});syncPurr();
 
   // 密碼隱私互動示範（手動切換，或聚焦真正的 <input type="password">）
   const btnPrivacy = document.getElementById('btn-privacy-demo');
@@ -303,7 +293,7 @@ function initPlayground(): void {
   const scaleValBtn = document.getElementById('web-scale-val');
   const applyScalePct = (pct: number) => {
     const clamped = Math.max(20, Math.min(150, Math.round(pct)));
-    webScale=clamped/100;engine.setRenderScale(webScale);
+    webScale=clamped/100;engine.setRenderScale(webScale);savePrefs({scale:clamped});
     if (scaleSlider) scaleSlider.value = String(clamped);
     if (scaleValBtn) scaleValBtn.textContent = `${clamped}%`;
   };
@@ -313,6 +303,8 @@ function initPlayground(): void {
   if (scaleValBtn) {
     scaleValBtn.addEventListener('click', () => applyScalePct(100));
   }
+
+  applyScalePct(prefs.scale);
 
   // 完整自動展示：圖鑑清冊 → 情境時間軸 → 共用動作控制器；不輪播靜態縮圖。
   const btnAutoDemo = document.getElementById('btn-auto-demo');
@@ -326,12 +318,18 @@ function initPlayground(): void {
   const captionToggle=document.getElementById('demo-show-caption') as HTMLInputElement;
   validateDemoCoverage();
   DEMO_CHAPTERS.forEach(chapter=>demoChapter.add(new Option(chapter,chapter)));
-  let demoScenes=demoScenesFor('all'),timeline=buildDemoTimeline(demoScenes),demoIndex=0,demoPoint:DemoPoint={...DEMO_START};
-  let pendingSeek:number|null=null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
+  demoChapter.value=Array.from(demoChapter.options).some(o=>o.value===prefs.chapter)?prefs.chapter:'all';
+  cursorToggle.checked=prefs.cursor;captionToggle.checked=prefs.caption;
+  let demoScenes=demoScenesFor(demoChapter.value),timeline=buildDemoTimeline(demoScenes),demoIndex=Math.max(0,demoScenes.findIndex(s=>s.marks[0].id===prefs.scene)),demoPoint:DemoPoint={...DEMO_START};
+  // 用情境 ID 加相對毫秒保存，新增前面情境不會把舊進度跳到不同動作。
+  let pendingSeek:number|null=demoScenes[demoIndex].marks[0].id===prefs.scene?Math.min(prefs.offset,timeline.entries[demoIndex].duration-1):null,scrubbing=false,scrubChanged=false,demoTailVk:number|null=null;
   let activeScene:DemoScene|null=null,elapsed=0,lastTick=0,eventIndex=0,markIndex=-1,sceneDuration=0;
   let demoPrivacy=false,demoInterruptedByAppearance=false;
   let movement:{from:DemoPoint;to:DemoPoint;at:number;duration:number;pet:boolean;visualOnly:boolean}|null=null;
   const demoButtons=new Set<string>();
+  let lastPositionSave=-Infinity;
+  const rememberDemoPosition=(force=false)=>{const now=performance.now();if(!force&&now-lastPositionSave<1000)return;lastPositionSave=now;savePrefs({chapter:demoChapter.value,scene:demoScenes[demoIndex]?.marks[0].id??'',offset:activeScene?elapsed:pendingSeek??0});};
+  const preserveDemoPosition=()=>{if(activeScene)pendingSeek=Math.min(elapsed,Math.max(0,sceneDuration-1));rememberDemoPosition(true);};
   const hideDemoCursor=()=>{demoCursor.hidden=true;demoCursor.classList.remove('is-clicking');};
   const phaseNames:Record<string,string>={approach:'入場',contact:'交接',depart:'離場',settle:'坐定'};
   let observedHandover=false;
@@ -355,7 +353,7 @@ function initPlayground(): void {
     if(manualPrivacyPinned||pwdInputFocused){action();return;}
     // The previous scene belongs to the outgoing cat. Release it BEFORE entry.
     if(autoDemoRunning&&activeScene&&!engine.appearanceChanging){
-      pendingSeek=null;finishDemoScene(demoPrivacy);demoIndex=(demoIndex+1)%demoScenes.length;
+      pendingSeek=null;finishDemoScene(demoPrivacy);demoIndex=(demoIndex+1)%demoScenes.length;rememberDemoPosition(true);
       demoInterruptedByAppearance=true;
     }
     pendingAppearance=action;
@@ -366,8 +364,9 @@ function initPlayground(): void {
   const handoverPlay=document.getElementById('web-handover-play') as HTMLButtonElement|null;
   const handoverChoice=document.getElementById('web-handover-preview') as HTMLSelectElement|null;
   const handoverStatus=document.getElementById('web-handover-status');
+  if(handoverChoice){if(Array.from(handoverChoice.options).some(o=>o.value===prefs.handover))handoverChoice.value=prefs.handover;handoverChoice.addEventListener('change',()=>savePrefs({handover:handoverChoice.value}));}
   const syncHandoverSkinSelection=()=>{
-    currentSkinId=canvas.dataset.appearanceSkin??currentSkinId;
+    currentSkinId=canvas.dataset.appearanceSkin??currentSkinId;savePrefs({skin:currentSkinId});
     skinHost?.querySelectorAll<HTMLButtonElement>('.skin-btn').forEach(b=>{const active=b.dataset.skinId===currentSkinId;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   };
   async function runHandoverPreview(){
@@ -405,7 +404,7 @@ function initPlayground(): void {
     const t=Math.max(0,Math.min(timeline.total,time));demoProgress.max=String(timeline.total);demoProgress.value=String(t);
     demoProgress.style.setProperty('--demo-fill',(100*t/Math.max(1,timeline.total))+'%');demoTime.textContent=clockLabel(t)+' / '+clockLabel(timeline.total);
   };
-  renderProgress(0);demoCaption.textContent='準備展示';demoCaption.hidden=!captionToggle.checked;
+  renderProgress(timeline.entries[demoIndex].start+(pendingSeek??0));demoCaption.textContent='準備展示';demoCaption.hidden=!captionToggle.checked;
   const showDemoCaption=(index:number)=>{
     if(!activeScene)return;
     const mark=activeScene.marks[index],caption=DEMO_STATE_NAMES.get(mark.id)??mark.id;
@@ -449,8 +448,9 @@ function initPlayground(): void {
     btnAutoDemo.textContent=autoDemoRunning?(stageRunning?'⏸ 停止展示':'⏸ 展示暫停'):'▶ 自動展示';
     if(!autoDemoRunning&&!engine.appearanceChanging){demoStatus.textContent='手動互動 · '+demoScenes.reduce((n,s)=>n+s.marks.length,0)+' 種可視狀態';demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;}
   };
-  const stopAutoDemo = () => {
-    autoDemoRunning=false;demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;pendingSeek=null;clearDemoTimers();engine.setDemoControlled(false);
+  const stopAutoDemo = (persist=true) => {
+    preserveDemoPosition();if(persist)savePrefs({auto:false});
+    autoDemoRunning=false;demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;clearDemoTimers();engine.setDemoControlled(false);
     delete viewport.dataset.demoState;delete viewport.dataset.demoStateId;delete viewport.dataset.demoProgress;
     if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();
   };
@@ -534,8 +534,8 @@ function initPlayground(): void {
     const now=performance.now(),dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
     processEventsTo(elapsed);
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
-    renderProgress(timeline.entries[demoIndex].start+elapsed);
-    if(elapsed>=sceneDuration){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;scheduleDemo(33);return;}
+    renderProgress(timeline.entries[demoIndex].start+elapsed);rememberDemoPosition();
+    if(elapsed>=sceneDuration){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;rememberDemoPosition(true);scheduleDemo(33);return;}
     scheduleDemo();
   };
   let stopEnvironment=()=>{};
@@ -547,7 +547,7 @@ function initPlayground(): void {
       engine.setCompanion({mode:'off',minutes:25,startedAt:Date.now()});
       const status=document.getElementById('web-companion-status');if(status)status.textContent='自動展示已結束陪伴計時。';
     }
-    demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);
+    demoInterruptedByAppearance=false;scrubbing=false;scrubChanged=false;clearDemoTimers();clearManualTimers();pendingManual=null;engine.clearHeldInputs();autoDemoRunning=true;engine.setDemoControlled(true);savePrefs({auto:true});rememberDemoPosition(true);
     engine.setMusicMode('off');const selector=document.getElementById('web-music-mode') as HTMLSelectElement|null;if(selector){selector.value='off';syncStyledSelect(selector);}
     if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();scheduleDemo();
   };
@@ -587,8 +587,8 @@ function initPlayground(): void {
   demoProgress.addEventListener('change',commitScrub);
   demoProgress.addEventListener('pointercancel',commitScrub);
   demoProgress.addEventListener('blur',commitScrub);
-  cursorToggle.addEventListener('change',()=>{if(!cursorToggle.checked)demoCursor.hidden=true;});
-  captionToggle.addEventListener('change',()=>{demoCaption.hidden=!captionToggle.checked;});
+  cursorToggle.addEventListener('change',()=>{savePrefs({cursor:cursorToggle.checked});if(!cursorToggle.checked)demoCursor.hidden=true;});
+  captionToggle.addEventListener('change',()=>{savePrefs({caption:captionToggle.checked});demoCaption.hidden=!captionToggle.checked;});
 
   // 獨立滑鼠左右鍵示範按鈕（方便手機使用者）
   const musicSelect=document.getElementById('web-music-mode') as HTMLSelectElement|null;
@@ -697,7 +697,9 @@ function initPlayground(): void {
   // 舞台上的滑鼠移動、撫摸、視線追蹤與左 / 右 / 中鍵點擊
   let orbitPointer:number|null=null,orbitGesture:OrbitPointerState|null=null,orbitStarted=0;
   const realMouseButtons=new Set<number>();
-  document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
+  document.getElementById('web-reset-orbit')?.addEventListener('click',()=>{engine.resetOrbit();savePrefs({orbit:{azimuth:0,elevation:24.5}});});
+  const rotateOrbit=(dx:number,dy:number)=>{engine.addOrbitDelta(dx,dy,viewport.clientHeight);};
+  const rememberOrbit=()=>{if(!initialRenderReady)return;const orbit=engine.getOrbitView();if(orbit)savePrefs({orbit});};
   let pendingPointer:{clientX:number;clientY:number}|null=null,pointerFrame=0;
   const cancelPointer=()=>{if(pointerFrame)cancelAnimationFrame(pointerFrame);pointerFrame=0;pendingPointer=null;};
   const flushPointer=()=>{
@@ -727,7 +729,7 @@ function initPlayground(): void {
     if(orbitPointer!==null){
       if(orbitPointer===e.pointerId&&orbitGesture){
         const next=orbitPointerStep(orbitGesture,e.clientX,e.clientY);orbitGesture=next;
-        if(next.dragging&&(next.dx||next.dy))engine.addOrbitDelta(next.dx,next.dy,viewport.clientHeight);
+        if(next.dragging&&(next.dx||next.dy))rotateOrbit(next.dx,next.dy);
       }
       return;
     }
@@ -742,35 +744,38 @@ function initPlayground(): void {
     if(!autoDemoRunning&&orbitPointer===null)engine.onWindowCursor(0.5, 0.5, false,false);
   });
 
+  const takeManualInput=()=>{if(autoDemoRunning)stopAutoDemo();if(manualTimers.size){clearManualTimers();engine.clearHeldInputs();}pendingManual=null;};
   viewport.addEventListener('pointerdown', (e) => {
-    if(!stageRunning||orbitPointer!==null)return;
-    if(autoDemoRunning)stopAutoDemo();
-    if(manualTimers.size){clearManualTimers();engine.clearHeldInputs();}pendingManual=null;
+    if(!stageRunning||orbitPointer!==null||e.button<0||e.button>2)return;
+    // 左鍵在 3D 先保留為可能的環視。只有放開時確認是短按才接管展示。
     if(e.button===0&&engine.renderMode==='3d'){
-      cancelPointer();engine.cancelPetTap();
+      cancelPointer();if(!autoDemoRunning)engine.cancelPetTap();
       orbitPointer=e.pointerId;orbitGesture={startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,travel:0,dragging:false};
       orbitStarted=performance.now();viewport.setPointerCapture(e.pointerId);e.preventDefault();return;
     }
-    pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();
-    if(e.button<0||e.button>2)return;realMouseButtons.add(e.button);
+    takeManualInput();
+    pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();realMouseButtons.add(e.button);
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
     engine.onMouseDown(btnName);
   });
 
-  viewport.addEventListener('pointercancel',()=>{orbitPointer=null;orbitGesture=null;if(!autoDemoRunning){engine.cancelPetTap();for(const b of realMouseButtons)engine.onMouseUp(b===2?'right':b===1?'middle':'left',false);}realMouseButtons.clear();});
-  viewport.addEventListener('lostpointercapture',e=>{if(orbitPointer===e.pointerId){orbitPointer=null;orbitGesture=null;cancelPointer();engine.cancelPetTap();}});
+  viewport.addEventListener('pointercancel',e=>{
+    if(orbitPointer===e.pointerId){rememberOrbit();orbitPointer=null;orbitGesture=null;cancelPointer();return;}
+    if(!autoDemoRunning){engine.cancelPetTap();for(const b of realMouseButtons)engine.onMouseUp(b===2?'right':b===1?'middle':'left',false);}realMouseButtons.clear();
+  });
+  viewport.addEventListener('lostpointercapture',e=>{if(orbitPointer===e.pointerId){rememberOrbit();orbitPointer=null;orbitGesture=null;cancelPointer();if(!autoDemoRunning)engine.cancelPetTap();}});
   window.addEventListener('pointerup', (e) => {
-    if(!stageRunning||autoDemoRunning)return;
+    // 環視的結束事件優先於自動展示的輸入閘門，否則指標會永遠卡在拖曳狀態。
     if(orbitPointer===e.pointerId){
       const next=orbitGesture?orbitPointerStep(orbitGesture,e.clientX,e.clientY):null;
       orbitPointer=null;orbitGesture=null;
-      if(next?.dragging&&(next.dx||next.dy))engine.addOrbitDelta(next.dx,next.dy,viewport.clientHeight);
-      if(next&&!next.dragging&&performance.now()-orbitStarted<350){
-        pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();engine.onLocalPetTap();
+      if(stageRunning&&next?.dragging){if(next.dx||next.dy)rotateOrbit(next.dx,next.dy);rememberOrbit();cancelPointer();}
+      else if(stageRunning&&next&&!next.dragging&&performance.now()-orbitStarted<350){
+        takeManualInput();pendingPointer={clientX:e.clientX,clientY:e.clientY};flushPointer();engine.onLocalPetTap();
       }else cancelPointer();
       return;
     }
-    if(orbitPointer!==null)return;
+    if(!stageRunning||autoDemoRunning||orbitPointer!==null)return;
     flushPointer();
     if(!realMouseButtons.delete(e.button))return;
     const btnName = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
@@ -788,14 +793,15 @@ function initPlayground(): void {
 
   // 只在舞台實際可見時推進物理、音樂、自動展示。隱藏分頁及離屏不補算離開時間。
   const syncStage=()=>{
-    const next=isStageVisible();
+    const next=initialRenderReady&&isStageVisible();
     if(next===stageRunning)return;
     stageRunning=next;viewport.dataset.playback=next?'running':'paused';
     if(next){
       engine.start();const appearance=pendingAppearance;pendingAppearance=null;const action=pendingManual;pendingManual=null;
       if(appearance)appearance();if(action)action();else scheduleDemo();
     }else{
-      if(orbitPointer!==null&&viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);
+      if(autoDemoRunning)preserveDemoPosition();
+      if(orbitPointer!==null){rememberOrbit();if(viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);}
       scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
       clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();
     }
@@ -804,15 +810,23 @@ function initPlayground(): void {
   viewport.dataset.playback='paused';
   const visibility=new IntersectionObserver(syncStage,{threshold:0});visibility.observe(viewport);
   document.addEventListener('visibilitychange',syncStage);
-  window.addEventListener('pagehide',()=>{scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
+  window.addEventListener('pagehide',()=>{if(autoDemoRunning)preserveDemoPosition();rememberOrbit();scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();stageRunning=false;viewport.dataset.playback='paused';});
   window.addEventListener('pageshow',syncStage);
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
   // 仍在可視範圍內的捲動不取消換班或消耗洗牌；真正離屏才停。
   window.addEventListener('scroll',syncStage,{passive:true});
   coarsePointer.addEventListener('change',syncFrameLimit);
-  reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopAutoDemo();else syncFrameLimit();});
-  if(reducedMotion.matches)stopAutoDemo();else startAutoDemo();
-  syncStage();
+  reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopAutoDemo(false);else syncFrameLimit();});
+  // 設定先還原再開始動畫，不以預設 2.5D 畫面覆蓋保存的 3D 選擇。
+  const initialMode=prefs.mode;
+  void engine.setRenderMode(initialMode).then(()=>{
+    syncRenderMode();if(engine.renderMode==='3d')engine.setOrbitView(prefs.orbit.azimuth,prefs.orbit.elevation);
+    if(initialMode!==engine.renderMode){const status=document.getElementById('web-render-status');if(status)status.textContent='此瀏覽器無法啟用 3D，已回到 2.5D。';}
+  }).finally(()=>{
+    initialRenderReady=true;
+    if(reducedMotion.matches||!prefs.auto)stopAutoDemo(false);else startAutoDemo();
+    syncStage();
+  });
 }
 
 function initMcp(): void {

@@ -1,6 +1,6 @@
 import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepHead,sleepLeg,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
-import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
+import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
@@ -2129,6 +2129,13 @@ export class TapPetEngine3D {
     this.refreshRenderPacing();
   }
 
+  public getOrbitView(){return {azimuth:((this.orbitAzimuthTarget%360)+360)%360,elevation:this.orbitElevTarget};}
+  public setOrbitView(azimuth:number,elevation:number):void{
+    if(!Number.isFinite(azimuth)||!Number.isFinite(elevation))return;
+    const az=((azimuth%360)+360)%360,el=Math.max(ORBIT_MIN_ELEVATION,Math.min(ORBIT_MAX_ELEVATION,elevation));
+    this.orbitAzimuthTarget=az;this.orbitElevTarget=el;this.sOrbitAz.set(az);this.sOrbitEl.set(el);
+    this.updateCameraFrame(az*Math.PI/180,el*Math.PI/180);this.refreshRenderPacing();
+  }
   public resetOrbit(): void {
     this.orbitAzimuthTarget = Math.round(this.sOrbitAz.x/360)*360;
     this.orbitElevTarget = ORBIT_DEFAULT_ELEVATION;

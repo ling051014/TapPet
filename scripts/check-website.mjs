@@ -498,9 +498,46 @@ try {
     const hasCache=await page.evaluate(async()=>{try{return (await caches.keys()).some(k=>k.startsWith('tappet-web-preview-v1-'));}catch{return false;}});
     if(hasCache){
       await page.waitForFunction(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('tappet-web-preview-v1-'));for(const name of names){if((await (await caches.open(name)).keys()).some(r=>r.url.includes('/avatar/2d/')))return true;}return false;},null,{timeout:10000});
-      await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
+      await page.evaluate(()=>{const k='tappet-playground-settings-v1',p=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...p,mode:'2d'}));});await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
       assert(await page.locator('#skin-pills .cat-choice-avatar').evaluateAll(images=>images.every(img=>['cache','static'].includes(img.dataset.previewSource))),'重整應復用同版本頭像');
     }
+    // Dedicated fresh page: persistent settings, playback and camera gestures.
+    const persisted=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'no-preference'});
+    await persisted.goto('http://127.0.0.1:5173/kurocat/#playground');
+    await persisted.locator('#skin-pills .skin-btn').last().waitFor();
+    const selected=await persisted.locator('#skin-pills .skin-btn').last().getAttribute('data-skin-id');
+    await persisted.evaluate(({selected})=>{
+      localStorage.setItem('tappet-playground-settings-v1',JSON.stringify({mode:'3d',layout:'108',orient:'viewer',skin:selected,scale:83,collar:'custom',collarCustom:'#123456',kinkTail:true,backdrop:'dark',bubbleMode:'zhuyin',bubbles:false,purr:false,cursor:false,caption:true,tab:'input',chapter:'睡眠與喚醒',scene:'sleep-loaf',offset:4000,auto:true,orbit:{azimuth:45,elevation:35},colors:{shell:'#123456',key:'#f0faf4',accent:'#66b99a',pressed:'#e88b91'}}));
+      localStorage.setItem('tappet-gallery-state-filter','sleep-side');
+    },{selected});
+    await persisted.reload();await persisted.locator('#canvas-viewport').scrollIntoViewIfNeeded();
+    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running');
+    assert.equal(await persisted.locator('[data-layout="108"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await persisted.locator('[data-orient="viewer"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await persisted.locator('#web-scale-slider').inputValue(),'83');
+    assert.equal(await persisted.locator('#web-demo-chapter').inputValue(),'睡眠與喚醒');
+    assert.equal(await persisted.locator('#gallery-state-filter').inputValue(),'sleep-side');
+    assert.equal(await persisted.locator('#btn-bubbles').getAttribute('aria-pressed'),'false');
+    assert.equal(await persisted.locator('#btn-purr').getAttribute('aria-pressed'),'false');
+    assert.equal(await persisted.locator('#trial-tab-input').getAttribute('aria-selected'),'true');
+    await persisted.waitForFunction(()=>Number(document.getElementById('demo-progress').value)>4000);
+    const stageBox=await persisted.locator('#canvas-viewport').boundingBox();
+    assert(stageBox);
+    const progress=Number(await persisted.locator('#demo-progress').inputValue());
+    await persisted.mouse.move(stageBox.x+stageBox.width*.4,stageBox.y+stageBox.height*.4);
+    await persisted.mouse.down();await persisted.mouse.move(stageBox.x+stageBox.width*.7,stageBox.y+stageBox.height*.55,{steps:12});await persisted.mouse.up();
+    await persisted.waitForFunction(p=>Number(document.getElementById('demo-progress').value)>p,progress);
+    assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','環視不可停止自動展示');
+    const orbit=await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit);
+    assert.notEqual(orbit.azimuth,45);
+    await persisted.reload();await persisted.locator('#canvas-viewport').scrollIntoViewIfNeeded();
+    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running');
+    assert.deepEqual(await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit),orbit);
+    const box2=await persisted.locator('#canvas-viewport').boundingBox();assert(box2);
+    await persisted.mouse.click(box2.x+box2.width*.5,box2.y+box2.height*.5);
+    assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'false','短按仍應接管');
+    await persisted.reload();assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'false','停止展示應保留');
+    await persisted.close();
     await page.close();
     console.log(name+': 版面、實際畫布、主題、平台分頁、圖鑑及試玩控制通過');
   }
