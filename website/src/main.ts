@@ -640,9 +640,9 @@ function initPlayground(): void {
     if(manualScruff){clearManualTimers();return;}
     runManual(()=>{
       if(engine.privacyMode)return;
-      manualScruff=true;scruffButton.setAttribute('aria-pressed','true');engine.setDragging(true);
+      manualScruff=true;scruffButton?.setAttribute('aria-pressed','true');engine.setDragging(true);
       demoCaption.textContent='拎起移動';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='手動互動 · 拎起移動';
-      manualTimeout(()=>{manualScruff=false;scruffButton.setAttribute('aria-pressed','false');engine.setDragging(false);demoCaption.textContent='放下';demoStatus.textContent='手動互動 · 放下';manualTimeout(()=>{demoCaption.textContent='待機';demoStatus.textContent='手動互動 · 待機';},650);},1250);
+      manualTimeout(()=>{manualScruff=false;scruffButton?.setAttribute('aria-pressed','false');engine.setDragging(false);demoCaption.textContent='放下';demoStatus.textContent='手動互動 · 放下';manualTimeout(()=>{demoCaption.textContent='待機';demoStatus.textContent='手動互動 · 待機';},650);},1250);
     });
   });
   const btnMouseDemo = document.getElementById('btn-click-demo');

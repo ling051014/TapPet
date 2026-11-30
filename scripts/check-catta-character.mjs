@@ -76,13 +76,13 @@ try{
      try{
        two.renderStatePreview('scruff-reaction');if(two.canvas.dataset.scruffPhase!=='held'||calls!==0)throw Error('2.5D 懸空仍顯示鍵鼠：'+skin.id);
        shots['scruff-2d-'+skin.id]=two.canvas.toDataURL('image/png');
-       two.renderStatePreview('idle');if(two.canvas.dataset.scruffPhase!=='idle'||calls<2)throw Error('2.5D 放下未恢復鍵鼠：'+skin.id);
+       two.setDragging(false);let now=performance.now();two.advanceDemoReplay(1/60,now+=1000/60,true);if(two.canvas.dataset.scruffPhase!=='landing'||calls!==0)throw Error('2.5D 放下過早顯示鍵鼠：'+skin.id);for(let i=0;i<45;i++)two.advanceDemoReplay(1/60,now+=1000/60,true);if(two.canvas.dataset.scruffPhase!=='idle'||calls<2)throw Error('2.5D 放下未恢復鍵鼠：'+skin.id);
      }finally{two.drawCachedKeyboard=desk;two.drawMiniMouse=mouse;}
      let lastScene=null;const render=e.renderer.render.bind(e.renderer);e.renderer.render=(scene,camera)=>{lastScene=scene;return render(scene,camera);};
      try{
        shots['scruff-3d-'+skin.id]=e.captureStatePreview(skin,'scruff-reaction','image/png');
        if(e.canvas.dataset.scruffPhase!=='held'||!e.scruffView||lastScene===e.scene)throw Error('3D 懸空未使用獨立無鍵鼠場景：'+skin.id);
-       e.captureStatePreview(skin,'idle','image/png');if(e.canvas.dataset.scruffPhase!=='idle'||lastScene!==e.scene)throw Error('3D 放下未恢復原場景：'+skin.id);
+       e.setDragging(false);e.advanceDemoReplay(1/60,0,true);if(e.canvas.dataset.scruffPhase!=='landing'||lastScene===e.scene)throw Error('3D 放下過早顯示鍵鼠：'+skin.id);for(let i=0;i<45;i++)e.advanceDemoReplay(1/60,0,true);if(e.canvas.dataset.scruffPhase!=='idle'||lastScene!==e.scene)throw Error('3D 放下未恢復原場景：'+skin.id);
      }finally{e.renderer.render=render;}
    }
    return shots;
