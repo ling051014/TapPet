@@ -102,8 +102,13 @@ export function handoverTailRoot3D(p){
  const a=handoverTorso3D(p,.16,0),b=handoverTorso3D(p,.16,Math.PI);
  return a.map((v,i)=>(v+b[i])*.5);
 }
-export function handoverTail3D(p,t){
- const u=clamp(t),root=handoverTailRoot3D(p),q=tailCubicPoint(emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle),u);
+/** 兩個正式渲染器共用同一條情緒尾巴。以實際臀部高度保留尾毛與桌面間隙。 */
+export function handoverTailControls(p){
+ const root=handoverTailRoot3D(p);
+ return emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle,Math.min(.43,root[1]-.18));
+}
+export function handoverTail3D(p,t,controls=handoverTailControls(p)){
+ const u=clamp(t),root=handoverTailRoot3D(p),q=tailCubicPoint(controls,u);
  return [root[0]+q[0],root[1]+q[1],root[2]+q[2]];
 }
 

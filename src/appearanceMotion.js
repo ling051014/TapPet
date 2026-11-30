@@ -110,7 +110,7 @@ export function sampleHandover(variant,elapsed){
   if(variant==='puff'){
    // High arched back, broad stance, bottle-brush tail and startled newcomer.
    old.ears+=.62*env;old.puff=env;old.arch=1.35*env;old.stance=.86*env;old.headDip=.82*env;old.headReach=.40*env;old.tailLift=.72*env;old.tail=.12*env;
-   next.ears=.48*env;next.arch=.65*env;next.stance=.54*env;next.crouch=.28*env;next.lean=.10-.18*env;next.tailLift=-.42*env;next.headDip=.46*env;
+   next.ears=.48*env;next.arch=.65*env;next.stance=.54*env;next.crouch=.28*env;next.lean=.10-.18*env;next.tailLift=-.62*env;next.headDip=.46*env;
   }
   if(variant==='glance'){
    // Turn shoulders toward viewer and look over the shoulder, then turn back.
@@ -121,7 +121,7 @@ export function sampleHandover(variant,elapsed){
   if(variant==='tail-flick'){
    // Three broad tail lashes, torso counterweight and one cautious raised paw.
    const lash=Math.sin(u*Math.PI*6)*env,weight=Math.abs(lash);
-   old.tail=lash*1.25;old.tailLift=-.30*env;old.arch=.18*weight;old.lean=-.10+.38*lash;old.stance=.24*env;old.headDip=.12*weight;
+   old.tail=lash*1.25;old.tailLift=-.16*env;old.arch=.18*weight;old.lean=-.10+.38*lash;old.stance=.24*env;old.headDip=.12*weight;
    next.pawLift=.88*env;next.crouch=.37*env;next.tail=-.45*lash;next.headReach=.25*env;
   }
   if(variant==='reluctant'){

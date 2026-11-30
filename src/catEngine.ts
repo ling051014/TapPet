@@ -3,7 +3,8 @@ import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveM
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
-import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
+import {tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
+import {handoverTailControls} from './handoverForm.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import { normalizeKeyboardColors, keyboardCapColor, keyboardLegendColor, shadeKeyboardColor, isKeyboardBreathing, keyboardBreathingLevel, keyboardRainbowColor, KEYCAP_RGB_WALL_LOW, KEYCAP_RGB_WALL_HIGH, KEYCAP_TOP_LIGHT,KEYCAP_EDGE_LIGHT,KEYCAP_EDGE_DARK,mouseTheme, type KeyboardColors } from './keyboardColors';
@@ -2329,7 +2330,7 @@ export class TapPetEngine {
     if(p.stand<=0)return seated;
     const rump=handoverRump2D(p),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
-    const controls=emotionalTailControls(p.tailLift||0,p.tail,p.walk,p.cycle);
+    const controls=handoverTailControls(p);
     const project=(v:[number,number,number])=>({x:bx+110*(v[0]*co+v[2]*si),y:by+110*(-v[1]+.20*(v[2]*co-v[0]*si))});
     const q=controls.map(project);
     const walking={startX:q[0].x,startY:q[0].y,cp1X:q[1].x,cp1Y:q[1].y,cp2X:q[2].x,cp2Y:q[2].y,endX:q[3].x,endY:q[3].y};

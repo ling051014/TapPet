@@ -7,15 +7,34 @@ const lerp=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t));
 export function tailCubicPoint(c,t){
  const u=1-t;return c[0].map((x,i)=>u*u*u*x+3*u*u*t*c[1][i]+3*u*t*t*c[2][i]+t*t*t*c[3][i]);
 }
-export function emotionalTailControls(lift=0,lash=0,walk=0,cycle=0){
+/** 降尾不是把整條尾巴當成直桿旋轉。
+ * 遠端先放鬆、中段跟隨、根部最後調整；低垂姿態以柔弧向後再收回。
+ * 保持曲線長度及固定尾根；垂直空間不足時只收斂向下的彎曲量。
+ */
+export function emotionalTailControls(lift=0,lash=0,walk=0,cycle=0,maxDrop=.43){
  const e=clamp(lift,-1,1),s=clamp(lash,-1.5,1.5);
  const neutral=[[0,0,0],[0,.29,-.23],[.08,1.20,-.30],[.16,1.39,-.12]];
  const raised=[[0,0,0],[0,.35,-.14],[.09,1.44,-.15],[.27,1.36,.10]];
- const low=[[0,0,0],[0,-.06,-.34],[.17,-.32,-.96],[.23,-.34,-1.22]];
- const goal=e>=0?raised:low,w=Math.abs(e),c=neutral.map((p,i)=>lerp(p,goal[i],w));
- c[2][0]+=s*.32;c[3][0]+=s*.64+Math.sin(cycle*Math.PI*2)*.06*walk;
- let len=0,prev=c[0];for(let i=1;i<=32;i++){const q=tailCubicPoint(c,i/32);len+=Math.hypot(...q.map((x,k)=>x-prev[k]));prev=q;}
- return c.map(p=>p.map(x=>x*1.43/Math.max(.001,len)));
+ const lowered=[[0,0,0],[0,.12,-.60],[.38,-.73,-1.18],[.40,-.37,-.54]];
+ const smooth=(a,b,v)=>{const q=clamp((v-a)/(b-a),0,1);return q*q*(3-2*q);};
+ const w=Math.abs(e);
+ const c=e>=0?neutral.map((p,i)=>lerp(p,raised[i],w)):neutral.map((p,i)=>lerp(p,lowered[i],i===0?0:i===1?smooth(.03,.80,w):i===2?smooth(.04,.66,w):smooth(0,.51,w)));
+ // 尾根的 X 永遠為零；甩動與步態從中段及尾端逐步放大，不把尾巴拉成橫桿。
+ c[2][0]+=s*.19;c[3][0]+=s*.36+Math.sin(cycle*Math.PI*2)*.045*walk;
+ const fit=down=>{
+  const q=c.map(([x,y,z])=>[x,y<0?y*down:y,z]);
+  let len=0,prev=q[0];
+  for(let i=1;i<=48;i++){const p=tailCubicPoint(q,i/48);len+=Math.hypot(...p.map((v,k)=>v-prev[k]));prev=p;}
+  const out=q.map(p=>p.map(v=>v*1.43/Math.max(.001,len)));
+  // 控制點可低於地面，但實際曲線不得穿過桌面。
+  let minimum=0;for(let i=1;i<=64;i++)minimum=Math.min(minimum,tailCubicPoint(out,i/64)[1]);
+  return {out,drop:-minimum};
+ };
+ const limit=clamp(maxDrop,.10,.48),full=fit(1);
+ if(full.drop<=limit)return full.out;
+ let lo=0,hi=1,best=fit(0).out;
+ for(let i=0;i<12;i++){const m=(lo+hi)*.5,q=fit(m);if(q.drop<=limit){lo=m;best=q.out;}else hi=m;}
+ return best;
 }
 // A local lightning shape: the first 80% is IDENTICAL, followed by two
 // opposite corners and a terminal segment. Root and tip remain fixed.

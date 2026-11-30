@@ -5,7 +5,7 @@ import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scr
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
-import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D} from './handoverForm.js';
+import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
 import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
@@ -2731,6 +2731,8 @@ export class TapPetEngine3D {
 
     const attached = this.tailAttached;
     const tmpTail = this.tailScratch;
+    // 同一幀只計算一次完整情緒曲線；所有尾巴關節使用相同控制點。
+    const walkingTail=this.appearancePose.stand>0?handoverTailControls(this.appearancePose):undefined;
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
       const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
@@ -2755,7 +2757,7 @@ export class TapPetEngine3D {
       }
       this.attachLocal(pt, attached);
       // 連同尾尖一律使用同一根貓咪骨架的座標，不混入未縮放的場景座標。
-      if(this.appearancePose.stand>0){const target=this.tmpV3.set(...handoverTail3D(this.appearancePose,w)).applyMatrix4(this.catRoot.matrixWorld);attached.lerp(target,this.appearancePose.stand);}
+      if(this.appearancePose.stand>0){const target=this.tmpV3.set(...handoverTail3D(this.appearancePose,w,walkingTail)).applyMatrix4(this.catRoot.matrixWorld);attached.lerp(target,this.appearancePose.stand);}
       pt.copy(attached);
     }
 

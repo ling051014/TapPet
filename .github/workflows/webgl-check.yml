@@ -16,6 +16,7 @@ on:
       - 'scripts/check-scruff.mjs'
       - 'scripts/check-scruff-body3d.mjs'
       - 'scripts/check-handover-ground.mjs'
+      - 'scripts/check-handover-tail.mjs'
       - '.github/workflows/webgl-check.yml'
   workflow_dispatch:
 permissions:
@@ -31,7 +32,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node scripts/check-scruff.mjs && node scripts/check-scruff-body3d.mjs && node scripts/check-handover-ground.mjs && node scripts/check-feline-gait.mjs
+      - run: node scripts/check-scruff.mjs && node scripts/check-scruff-body3d.mjs && node scripts/check-handover-ground.mjs && node scripts/check-feline-gait.mjs && node scripts/check-handover-tail.mjs
       - run: npm run test:idle-motion
       - run: npm install --no-save --package-lock=false playwright
       - run: npx playwright install --with-deps chromium
