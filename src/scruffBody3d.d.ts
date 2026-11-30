@@ -1,5 +1,9 @@
-export const SCRUFF_3D:Readonly<{upper:number;width:number;depth:number;drop:number;back:number;lift:number;yaw:number;pitch:number;frontDrop:number;frontForward:number;hindDrop:number;tailDrop:number}>;
-export function scruffSection3D(y:number,amount:number):{xScale:number;zScale:number;yDrop:number;zShift:number};
-export function scruffPoint3D(x:number,y:number,z:number,amount:number):[number,number,number];
-export function scruffJointLocal3D(width:number,center:number,depth:number,y:number,side:number,front:boolean):[number,number,number];
-export function scruffTailDelta3D(u:number,t:number,kink:boolean):[number,number,number];
+export type ScruffVector3=[number,number,number];
+export const SCRUFF_3D:Readonly<{head:Readonly<ScruffVector3>;headPitch:number;headYaw:number;headRoll:number;lift:number;yaw:number;pitch:number;grip:Readonly<ScruffVector3>}>;
+export const SCRUFF_TORSO_RINGS:ReadonlyArray<Readonly<[number,number,number,number,number]>>;
+export function scruffTorsoSection3D(t:number):{y:number;width:number;depth:number;center:number};
+export function scruffTorsoPoint3D(t:number,nx:number,nz:number):ScruffVector3;
+export function scruffJointLocal3D(width:number,center:number,depth:number,y:number,side:number,front:boolean):ScruffVector3;
+export function scruffLimbOffsets3D(front:boolean,side:number):{joint:ScruffVector3;distal:ScruffVector3;end:ScruffVector3};
+export function scruffLimbRadius3D(front:boolean,u:number):number;
+export function scruffTailDelta3D(u:number,t:number,kink:boolean):ScruffVector3;

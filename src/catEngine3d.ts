@@ -1,6 +1,6 @@
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
-import {SCRUFF_3D,scruffPoint3D,scruffSection3D,scruffJointLocal3D,scruffTailDelta3D} from './scruffBody3d.js';
+import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
@@ -8,7 +8,7 @@ import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTa
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
 import {clampRenderScale,renderViewport,sharedRenderFrame,renderLayout} from './renderFrame';
-import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII} from './catForm3d';
+import {makeCatTorso,makeCatHead,torsoSection,catFaceDepth,makeCattaEar,makeCattaInnerEar,CATTA_UNIT,CATTA_SHAPE,CATTA_HEAD_SCALE,CAT_HEAD_CENTER_Y,CAT_HEAD_DEPTH_OFFSET,CAT_HEAD_RADII,CAT_TORSO_TOP} from './catForm3d';
 import {CattaFace3D} from './cattaFace3d';
 import {createCattaLimb} from './cattaLimb3d';
 import * as THREE from 'three';
@@ -1358,6 +1358,13 @@ export class TapPetEngine3D {
     this.reachOffset.lerp(this.tmpV3.set(x,y,z),1-Math.exp(-18*Math.max(0,dt)));
   }
 
+  /** Map one original rest-space station to the exact new torso cross-section.
+   * Used by the existing mesh and by all attachment roots; no camera-dependent offsets.
+   */
+  private scruffLocal(local:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
+    const y=clamp(local.y,0,CAT_TORSO_TOP),sec=torsoSection(y),t=y/CAT_TORSO_TOP;
+    return out.set(...scruffTorsoPoint3D(t,sec.width>1e-6?local.x/sec.width:0,sec.depth>1e-6?(local.z-sec.center)/sec.depth:0));
+  }
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
     const w = this.spineWeight(local.y),reach=chestInfluence(local.y/RIG_SHOULDER_Y);
     const swell =
@@ -1370,7 +1377,7 @@ export class TapPetEngine3D {
       local.z * swell + this.bend.z * w+this.reachOffset.z*reach,
     );
     // 僅拎起期間：附著點必須與 GPU 軀幹使用同一個局部變形。
-    if(this.scruffAmount>0)out.set(...scruffPoint3D(out.x,out.y,out.z,this.scruffAmount));
+    if(this.scruffAmount>0)out.lerp(this.scruffLocal(local,new THREE.Vector3()),this.scruffAmount);
     return out.applyMatrix4(this.catRoot.matrixWorld);
   }
 
@@ -1381,7 +1388,6 @@ export class TapPetEngine3D {
     (this.furSystem.uniforms.uTorsoBend.value as THREE.Vector4).set(this.bend.x,this.bend.z,this.bend.squash,this.bend.bellySwell);
     (this.furSystem.uniforms.uTorsoRotation.value as THREE.Vector3).set(this.headRot.pitch,this.headRot.yaw,this.headRot.roll);
     (this.furSystem.uniforms.uChestReach.value as THREE.Vector3).copy(this.reachOffset);
-    this.furSystem.uniforms.uScruffCarry.value=this.scruffAmount;
   }
 
   private refreshBodyHitMesh(): void {
@@ -1428,7 +1434,7 @@ export class TapPetEngine3D {
       pos[i] = px + bx * w+this.reachOffset.x*reach;
       pos[i + 1] = mix(torsoY, headRigidY, headW)+this.reachOffset.y*reach;
       pos[i + 2] = pz + bz * w + CAT_HEAD_DEPTH_OFFSET*headW+this.reachOffset.z*reach;
-      if(this.scruffAmount>0){const q=scruffPoint3D(pos[i],pos[i+1],pos[i+2],this.scruffAmount);pos[i]=q[0];pos[i+1]=q[1];pos[i+2]=q[2];}
+      if(this.scruffAmount>0){const q=this.scruffLocal(new THREE.Vector3(x0,y0,z0),new THREE.Vector3());pos[i]=mix(pos[i],q.x,this.scruffAmount);pos[i+1]=mix(pos[i+1],q.y,this.scruffAmount);pos[i+2]=mix(pos[i+2],q.z,this.scruffAmount);}
     }
 
     this.bodyHitMesh.geometry.attributes.position.needsUpdate=true;
@@ -1443,9 +1449,12 @@ export class TapPetEngine3D {
       HEAD_CY * (1 - this.bend.squash * sHead),
       this.bend.z * wHead+CAT_HEAD_DEPTH_OFFSET,
     ).add(this.reachOffset);
-    // 上頸與頭部保持原始尺寸和轉軸；若剛喚醒頭部較低，仍共用同一局部變形。
-    if(this.scruffAmount>0){const q=this.headMount.position;q.set(...scruffPoint3D(q.x,q.y,q.z,this.scruffAmount));}
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
+    // 原頭部不縮小、不複製。抓握點從背側被拉高，臉自然移到前下方。
+    if(this.scruffAmount>0){
+      this.headMount.position.lerp(new THREE.Vector3(...SCRUFF_3D.head),this.scruffAmount);
+      this.headMount.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(SCRUFF_3D.headPitch,SCRUFF_3D.headYaw,SCRUFF_3D.headRoll,'YXZ')),this.scruffAmount);
+    }
 
     if (!this.collarGroup.visible) return;
     const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
@@ -1458,7 +1467,12 @@ export class TapPetEngine3D {
       y * (1 - this.bend.squash * this.sinkWeight(y)),
       this.bend.z * w+section.center,
     ).addScaledVector(this.reachOffset,chestInfluence(y/RIG_SHOULDER_Y));
-    if(this.scruffAmount>0){const q=this.collarGroup.position,s=scruffSection3D(q.y,this.scruffAmount);q.set(...scruffPoint3D(q.x,q.y,q.z,this.scruffAmount));this.collarGroup.scale.x*=s.xScale;this.collarGroup.scale.z*=s.zScale;}
+    if(this.scruffAmount>0){
+      const s=scruffTorsoSection3D(y/CAT_TORSO_TOP),target=new THREE.Vector3(0,s.y,s.center);
+      this.collarGroup.position.lerp(target,this.scruffAmount);
+      this.collarGroup.scale.x=mix(this.collarGroup.scale.x,s.width/Math.max(.05,this.collarR),this.scruffAmount);
+      this.collarGroup.scale.z=mix(this.collarGroup.scale.z,s.depth/Math.max(.05,rest.depth),this.scruffAmount);
+    }
     const tx = clamp(Math.atan(this.bend.z * dw) * 0.45, -0.16, 0.16);
     const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
     this.collarGroup.rotation.set(tx, 0, tz);
@@ -1550,6 +1564,23 @@ export class TapPetEngine3D {
    * attributes/UVs for coat patterns; use CPU normals only during the handover. */
   private updateHandoverTorso(updateGeometry:boolean):void{
     const p=this.appearancePose,w=p.stand;
+    if(w<=0&&this.scruffAmount>0){
+      // 原 56×44 網格只上傳一次固定的拎起 morph target，GPU 沿正常坐姿平滑混合；
+      // 每個環仍為封閉橢圓且高度單調，後頸是真正有厚度的背側收束。
+      if(updateGeometry&&!this.scruffCpuTorso){
+        const pos=this.bodyGeo.attributes.position,grid=45*57;
+        for(let i=0;i<pos.count;i++){
+          const t=i<grid?Math.floor(i/57)/44:1,a=i<grid?(i%57)/56*Math.PI*2:0;
+          const q=scruffTorsoPoint3D(t,i<grid?Math.cos(a):0,i<grid?Math.sin(a):0);
+          if(i>=grid){q[1]=SCRUFF_3D.grip[1];q[2]=SCRUFF_3D.grip[2];}
+          pos.setXYZ(i,...q);
+        }
+        pos.needsUpdate=true;this.bodyGeo.computeVertexNormals();this.bodyGeo.computeBoundingSphere();
+        this.scruffCpuTorso=true;this.handoverCpuTorso=true;
+      }
+      this.furSystem.uniforms.uHandoverCpu.value=this.scruffAmount;return;
+    }
+    this.scruffCpuTorso=false;
     if(w<=0){
       if(this.handoverCpuTorso){
         const pos=this.bodyGeo.attributes.position,nor=this.bodyGeo.attributes.normal;
@@ -1594,7 +1625,7 @@ export class TapPetEngine3D {
       const group=this.appearanceGroup,position=group.position.clone(),rotation=group.quaternion.clone();
       const hidden=[this.desk.deskGroup,this.catShadow,this.angerSprite,...this.motionSprites,...this.spectrumBars,...this.popups.map(p=>p.sprite),...this.fxList.map(f=>f.sprite)];
       const visibility=hidden.map(o=>o.visible);
-      const pivot=new THREE.Vector3(0,HEAD_CY+.08,-.13).applyMatrix4(this.catRoot.matrix);
+      const pivot=new THREE.Vector3(0,HEAD_CY+.08,-.13).lerp(new THREE.Vector3(...SCRUFF_3D.grip),scruff.amount).applyMatrix4(this.catRoot.matrix);
       const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(SCRUFF_3D.pitch*scruff.amount,SCRUFF_3D.yaw*scruff.amount,-scruff.swing,'YXZ'));
       try{
         hidden.forEach(o=>o.visible=false);
@@ -1796,6 +1827,7 @@ export class TapPetEngine3D {
 
   private spatialView:SpatialView3D|null=null;
   private scruffAmount=0;
+  private scruffCpuTorso=false;
   public renderSpatialDemo(sample:SpatialSample):void{
     const skin=this.currentSkin??DEFAULT_BUILTIN_CATS[0];this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,sample,[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);
   }
@@ -2644,6 +2676,7 @@ export class TapPetEngine3D {
 
     // 6) Compact ears: perk when curious, fold flat sideways into airplane ears when cross
     const earTarget =
+      -.10*carry+
       0.12 * this.excite * (1 - cross) +
       0.16 * curious -
       (petActive ? 0.15 : 0) -
@@ -2653,7 +2686,7 @@ export class TapPetEngine3D {
     for (const e of this.ears) {
       const flick=e.s<0?pose.earLeft:pose.earRight;
       const fold=clamp(this.appearancePose.ears,0,1);
-      const airplaneFold = cross*.56+this.socialPose.alert*.47+fold*1.22;
+      const airplaneFold = cross*.56+this.socialPose.alert*.47+fold*1.22+.10*carry;
       // True lateral/backward pinned ear, with the pivot embedded in the head.
       e.group.rotation.z=-e.s*(e.tilt+airplaneFold-earState*.28+flick);
       e.group.rotation.x=-.06-cross*.14+curious*.10-this.socialPose.alert*.15-fold*.46;
@@ -2696,6 +2729,11 @@ export class TapPetEngine3D {
       pt.x += this.appearancePose.tail*w*.19;
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      if(carry>0&&i===0){
+        const y=.43,section=torsoSection(y);
+        const root=new THREE.Vector3(section.width*.20,y,section.center-section.depth*.64);
+        pt.lerp(root,carry);
+      }
       this.attachLocal(pt, attached);
       // 連同尾尖一律使用同一根貓咪骨架的座標，不混入未縮放的場景座標。
       if(this.appearancePose.stand>0){const target=this.tmpV3.set(...handoverTail3D(this.appearancePose,w)).applyMatrix4(this.catRoot.matrixWorld);attached.lerp(target,this.appearancePose.stand);}
@@ -2766,8 +2804,11 @@ export class TapPetEngine3D {
       if(carry>0){
         const section=torsoSection(RIG_SHOULDER_Y);
         const root=this.attachLocal(new THREE.Vector3(...scruffJointLocal3D(section.width,section.center,section.depth,RIG_SHOULDER_Y,paw.side,true)),new THREE.Vector3());
-        const d=new THREE.Vector3(paw.side*.07,-SCRUFF_3D.frontDrop,SCRUFF_3D.frontForward).multiplyScalar(this.catRoot.scale.x).applyQuaternion(this.catRoot.quaternion);
-        const goal=tuckHome.clone().lerp(root.add(d),carry);
+        const offsets=scruffLimbOffsets3D(true,paw.side);
+        const d=new THREE.Vector3(...offsets.end).multiplyScalar(this.catRoot.scale.x).applyQuaternion(this.catRoot.quaternion);
+        // 以連續腳掌網格的中心為目標，反算既有 pawCapCenter 偏移。
+        const target=root.add(d);target.y-=.12*CATTA_SHAPE.footSize*CATTA_UNIT;target.z+=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
+        const goal=tuckHome.clone().lerp(target,carry);
         paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
       if (activeForMouse) {
@@ -2874,15 +2915,14 @@ export class TapPetEngine3D {
       for(let i=0;i<2;i++){
         const side=i===0?-1:1,leg=this.walkingHind[i],hp=this.appearanceHind[i],y=.43,sec=torsoSection(y);
         const root=this.attachLocal(new THREE.Vector3(...scruffJointLocal3D(sec.width,sec.center,sec.depth,y,side,false)),new THREE.Vector3());
-        const home=this.appearanceHindHome[i],mapped=new THREE.Vector3(...scruffPoint3D(home.x,home.y,home.z,carry));
-        const rest=mapped.clone().applyMatrix4(this.catRoot.matrixWorld);
-        const delta=new THREE.Vector3(side*.06,-SCRUFF_3D.hindDrop,.08).multiplyScalar(scale).applyQuaternion(this.catRoot.quaternion);
-        const end=rest.lerp(root.clone().add(delta),carry);
-        const knee=root.clone().lerp(end,.42).add(new THREE.Vector3(side*.055,-.015,-.065).multiplyScalar(scale*carry).applyQuaternion(this.catRoot.quaternion));
-        const hock=root.clone().lerp(end,.76).add(new THREE.Vector3(0,.015,.04).multiplyScalar(scale*carry).applyQuaternion(this.catRoot.quaternion));
+        const rest=this.appearanceHindHome[i].clone().applyMatrix4(this.catRoot.matrixWorld),offsets=scruffLimbOffsets3D(false,side);
+        const target=(v:[number,number,number])=>root.clone().add(new THREE.Vector3(...v).multiplyScalar(scale).applyQuaternion(this.catRoot.quaternion));
+        const end=rest.clone().lerp(target(offsets.end),carry);
+        const knee=root.clone().lerp(rest,.43).lerp(target(offsets.joint),carry);
+        const hock=root.clone().lerp(rest,.79).lerp(target(offsets.distal),carry);
         hp.position.copy(this.catRoot.worldToLocal(end.clone()));hp.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);hp.visible=seatWeight>.001;
         leg.fill.mesh.visible=growth>.001;
-        if(updateGeometry)leg.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(hock,3*v*u*u).addScaledVector(end,u*u*u);},u=>cattaWalkingPawRadius(u)*growth);
+        if(updateGeometry)leg.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(hock,3*v*u*u).addScaledVector(end,u*u*u);},u=>mix(cattaWalkingPawRadius(u),scruffLimbRadius3D(false,u)*scale,carry)*growth);
       }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
@@ -2922,15 +2962,16 @@ export class TapPetEngine3D {
         // 前腳的起點永遠是原肩根。原曲線平滑過渡到放鬆的肘、腕，
         // 同一段圓頭網格負責整隻前腳，沒有附加掌塊。
         const scale=this.catRoot.scale.x;
-        const elbow=arm.shoulder.clone().lerp(tip,.38).add(new THREE.Vector3(arm.s*.035,.025,.105).multiplyScalar(scale).applyQuaternion(this.catRoot.quaternion));
-        const wrist=tip.clone().add(new THREE.Vector3(0,.16,-.018).multiplyScalar(scale).applyQuaternion(this.catRoot.quaternion));
+        const offsets=scruffLimbOffsets3D(true,arm.s);
+        const target=(v:[number,number,number])=>arm.shoulder.clone().add(new THREE.Vector3(...v).multiplyScalar(scale).applyQuaternion(this.catRoot.quaternion));
+        const elbow=target(offsets.joint),wrist=target(offsets.distal);
         const heldPoint=new THREE.Vector3();
         arm.limb.update((u,out)=>{
           const v=1-u;
           out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
           heldPoint.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(elbow,3*v*v*u).addScaledVector(wrist,3*v*u*u).addScaledVector(tip,u*u*u);
           out.lerp(heldPoint,carry);
-        },cattaWalkingPawRadius);
+        },u=>mix(cattaWalkingPawRadius(u),scruffLimbRadius3D(true,u)*scale,carry));
       }else if(ik&&updateGeometry)arm.limb.update((u,out)=>{
         const q=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(q[0],q[1],q[2]);
       },cattaWalkingPawRadius);

@@ -1,4 +1,3 @@
-import {SCRUFF_3D} from './scruffBody3d.js';
 import {RIG_SHOULDER_Y} from './catPoseRig.js';
 import * as THREE from 'three';
 import type { CatSkinConfig, CatSpot } from './catSkins';
@@ -389,7 +388,7 @@ export class FurShaderSystem {
   constructor() {
     this.uniforms = {
       uFur: { value: new THREE.Color('#141315') },
-      uTorsoBend:{value:new THREE.Vector4()},uTorsoRotation:{value:new THREE.Vector3()},uChestReach:{value:new THREE.Vector3()},uHandoverCpu:{value:0},uScruffCarry:{value:0},
+      uTorsoBend:{value:new THREE.Vector4()},uTorsoRotation:{value:new THREE.Vector3()},uChestReach:{value:new THREE.Vector3()},uHandoverCpu:{value:0},
       uCattaBody:{value:this.cattaCoat.body.t},uCattaHead:{value:this.cattaCoat.head.t},uCattaCoat:{value:0},
       uLight: { value: new THREE.Color('#f7f5ee') },
       uDark: { value: new THREE.Color('#141315') },
@@ -431,7 +430,6 @@ export class FurShaderSystem {
       uniform vec3 uTorsoRotation;
       uniform vec3 uChestReach;
       uniform float uHandoverCpu;
-      uniform float uScruffCarry;
       varying vec3 vRest;
       varying vec3 vNormal;
       varying vec3 vViewDir;
@@ -466,15 +464,6 @@ export class FurShaderSystem {
         p.x+=uTorsoBend.x*w;
         p.z+=uTorsoBend.y*w+${CAT_HEAD_DEPTH_OFFSET.toFixed(9)}*headW;
         p+=uChestReach*smoothstep(0.0,${RIG_SHOULDER_Y.toFixed(9)},y0);
-        // 原軀幹的連續變形，CPU 的 scruffPoint3D 使用相同參數；
-        // 正常坐姿與換班的 weight=0，原有網格、UV、材質保持不變。
-        if(uScruffCarry>0.0){
-          float q=clamp((${SCRUFF_3D.upper.toFixed(6)}-p.y)/${SCRUFF_3D.upper.toFixed(6)},0.0,1.0);
-          float w=q*q*(3.0-2.0*q)*clamp(uScruffCarry,0.0,1.0);
-          p.x*=1.0-${SCRUFF_3D.width.toFixed(6)}*w;
-          p.z=p.z*(1.0-${SCRUFF_3D.depth.toFixed(6)}*w)-${SCRUFF_3D.back.toFixed(6)}*w;
-          p.y-=${SCRUFF_3D.drop.toFixed(6)}*w;
-        }
         return p;
       }
       #endif
