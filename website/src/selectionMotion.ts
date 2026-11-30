@@ -1,5 +1,5 @@
 /**
- * 只負責呈現互斥選擇的滑塊。既有 active／ARIA 與實際功能仍由原控制器管理。
+ * 只負責呈現互斥選擇的滑塊。既有 active / ARIA 與實際功能仍由原控制器管理。
  * 動態測量按鈕而非寫死寬度，支援中文字數、字型載入、響應式版面與鍵盤操作。
  */
 export function initSelectionMotion(): void {
@@ -31,7 +31,7 @@ export function initSelectionMotion(): void {
     // 初次載入直接定位，避免滑塊從左上角或零尺寸飛入。
     sync();
     requestAnimationFrame(() => { group.dataset.selectionMotion = 'true'; });
-    // 同一輪 class／ARIA 更新只執行一次，程式自動切換與鍵盤操作也同步。
+    // 同一輪 class / ARIA 更新只執行一次，程式自動切換與鍵盤操作也同步。
     const changes = new MutationObserver(sync);
     buttons.forEach(button => changes.observe(button, { attributes: true, attributeFilter: ['class'] }));
     const resize = new ResizeObserver(sync);

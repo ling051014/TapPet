@@ -18,7 +18,7 @@
 | --- | --- |
 | UserPromptSubmit | working |
 | PreToolUse | command |
-| PermissionRequest／支援的等待通知 | waiting（僅提醒，絕不批准） |
+| PermissionRequest / 支援的等待通知 | waiting（僅提醒，絕不批准） |
 | PostToolUse | 根據其他尚未結束工具回到 command 或 working |
 | PostToolUseFailure（Claude Code） | 單次工具失敗可恢復，不誤判整輪失敗 |
 | Stop | done，代表本輪回應結束而非證明所有任務成功 |
@@ -39,6 +39,6 @@ Relay 必須僅本機傳輸、不阻塞工具、無 stdout、正常退出，不�
 - Windows 優先驗收兩套工具本機真實會話；macOS/Linux 分別確認。
 - 實際收到事件才顯示已連線；寫入設定不等於接通。
 - 多會話分離，等待批准不得被另一會話完成覆蓋。
-- 2.5D／3D 顯示一致；保留鍵盤前貓咪，不啟動實驗漫遊角色。
-- 無網路外傳，無自動授權，停用／解除安裝後無殘留 TapPet hook。
+- 2.5D / 3D 顯示一致；保留鍵盤前貓咪，不啟動實驗漫遊角色。
+- 無網路外傳，無自動授權，停用 / 解除安裝後無殘留 TapPet hook。
 - 無真實事件、網路端或遠端工作區不宣稱可讀取本機 hook。

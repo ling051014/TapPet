@@ -295,7 +295,7 @@ def build_preview_sheet(win_icon: Image.Image, mac_icon: Image.Image, tray_icon:
     sheet = Image.new("RGBA", (w, h), (24, 26, 34, 255))
     draw = ImageDraw.Draw(sheet)
 
-    # 左半部：深色 Win11／macOS 桌布
+    # 左半部：深色 Win11 / macOS 桌布
     for y in range(h):
         t = y / h
         draw.line([(0, y), (w // 2, y)], fill=(int(22 + 10 * t), int(25 + 12 * t), int(36 + 18 * t), 255))
@@ -347,7 +347,7 @@ def main() -> None:
     os.makedirs(ICON_DIR, exist_ok=True)
     art = Image.open(SOURCE_ART).convert("RGBA")
 
-    # 1）Windows／跨平台高填滿比例圓角方形圖示（填滿 91%）
+    # 1）Windows / 跨平台高填滿比例圓角方形圖示（填滿 91%）
     win_master = render_squircle_icon(
         art,
         canvas_size=1024,
@@ -373,7 +373,7 @@ def main() -> None:
         border_width=5,
     )
 
-    # 3）放大而清楚的系統匣／選單列圖示（填滿 96%，放大貓臉以利 16～32px 閱讀）
+    # 3）放大而清楚的系統匣 / 選單列圖示（填滿 96%，放大貓臉以利 16～32px 閱讀）
     tray_master = render_squircle_icon(
         art,
         canvas_size=512,

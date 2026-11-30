@@ -151,7 +151,7 @@ try {
       if(walls.length!==keys.length||walls[0].level<=low)throw Error('2D RGB 未呼吸');
       shots['rgb-sidewall-2d-'+layout]=c.toDataURL('image/png');
       original.drawKeycapRgbSidewall=oldWall;
-      // 直接用正式鍵帽渲染器，比較有／無側壁燈的實際像素：頂面不變、側壁有變、外部底板不變。
+      // 直接用正式鍵帽渲染器，比較有 / 無側壁燈的實際像素：頂面不變、側壁有變、外部底板不變。
       const key=keys.find(k=>k.spec.id==='space').spec;
       const footprint=original.getKeyFootprint(key);
       const cap=original.getKeycapGeometry(footprint,0);
@@ -225,7 +225,7 @@ try {
       e.lifeMotion.seekIdleForPreview(5);
       for(let i=0;i<180;i++)e.update(1/60);
       if(e.sleepAmt<0.90)throw Error(id+': 未進入睡眠');
-      if(e.cattaFace.eyes.some(eye=>eye.rim.visible||eye.iris.visible||eye.pupil.visible||!eye.lid.visible))throw Error(id+': 熟睡仍有虹膜／瞳孔或眼皮未閉合');
+      if(e.cattaFace.eyes.some(eye=>eye.rim.visible||eye.iris.visible||eye.pupil.visible||!eye.lid.visible))throw Error(id+': 熟睡仍有虹膜 / 瞳孔或眼皮未閉合');
       for(const eye of e.cattaFace.eyes){const pos=eye.lid.geometry.attributes.position;let thick=0;for(let i=0;i<pos.count;i+=2){thick=Math.max(thick,Math.hypot(pos.getX(i)-pos.getX(i+1),pos.getY(i)-pos.getY(i+1),pos.getZ(i)-pos.getZ(i+1)));}if(pos.count!==66||thick>.020||thick<.002)throw Error(id+': 閉眼必須是曲面細線，不是虹膜橢圓色塊');}
       const root=e.tailCurve.points[0],expected=e.attachLocal(e.tailSleepPts[0],root.clone());
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');

@@ -1,5 +1,5 @@
 /**
- * Catta v1.1 cat3d.js 的 makeSausage／shapeSausage 連續管狀網格。
+ * Catta v1.1 cat3d.js 的 makeSausage / shapeSausage 連續管狀網格。
  * Copyright (c) 2026 heavenambulance123 (Catta), https://github.com/heavenambulance123/Catta
  * 適配 TW 的曲線取樣函式及 rest-space 毛色 shader；維持無骨骼即時變形。
  */

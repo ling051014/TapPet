@@ -753,7 +753,7 @@ fn win_rects_overlap(
 /// 參考 BongoCat ADR-0096：透過 Windows Z 順序判斷前景視窗是否
 /// 疊放在桌寵視窗上方；利用可提前結束的同步
 /// EnumWindows 檢查，涵蓋具有 WS_EX_TOPMOST 的全螢幕視窗，以及
-/// 任何螢幕上由 Shell 提升層級的無邊框／FSO 全螢幕視窗
+/// 任何螢幕上由 Shell 提升層級的無邊框 / FSO 全螢幕視窗
 #[cfg(windows)]
 fn win_window_is_above(
     candidate: windows_sys::Win32::Foundation::HWND,
@@ -1061,7 +1061,7 @@ pub fn configure_macos_fullscreen_overlay(win: &tauri::WebviewWindow, always_on_
 }
 
 fn is_over_interactive_silhouette(rx: f64, ry: f64, is_108: bool) -> (bool, bool) {
-    // 貓咪身體／頭部橢圓中心：筆電鍵盤與全108鍵各自對齊實際渲染
+    // 貓咪身體 / 頭部橢圓中心：筆電鍵盤與全108鍵各自對齊實際渲染
     let (cat_cx, cat_rx) = if is_108 { (0.51, 0.21) } else { (0.517, 0.25) };
     let dx_cat = (rx - cat_cx) / cat_rx;
     let dy_cat = (ry - 0.49) / 0.27;

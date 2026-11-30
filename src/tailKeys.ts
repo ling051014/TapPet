@@ -12,7 +12,7 @@ export function isTailEdgeKey(spec:KeySpec,layoutId:KeyboardLayoutId,orientation
 export function isTailKey(spec:KeySpec,mode:TailKeyMode,ids:ReadonlySet<string>,layoutId:KeyboardLayoutId,orientation:KeyboardOrientation):boolean{
  return mode!=='off'&&isTailEdgeKey(spec,layoutId,orientation)&&(mode!=='custom'||ids.has(spec.id));
 }
-/** 取目前配列與朝向真正可達的側邊鍵，不再使用固定 Enter／Space。 */
+/** 取目前配列與朝向真正可達的側邊鍵，不再使用固定 Enter / Space。 */
 export function tailDemoKey(layoutId:KeyboardLayoutId,orientation:KeyboardOrientation):KeySpec{
  const keys=getKeyboardLayout(layoutId).keys.filter(k=>isTailEdgeKey(k,layoutId,orientation));
  const preferred=orientation==='cat'?['caps','tab','lshift']:['np_6','np_add','np_ent','np_9','np_sub'];

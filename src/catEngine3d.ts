@@ -1803,7 +1803,7 @@ export class TapPetEngine3D {
     return this.captureStatePreview(skin,'idle','image/png');
   }
 
-  /** 真實 3D 頭像：沿用待機姿態與材質，依頭／耳的投影重新構圖成 192×192。 */
+  /** 真實 3D 頭像：沿用待機姿態與材質，依頭 / 耳的投影重新構圖成 192×192。 */
   public captureHeadAvatar(skin:CatSkinConfig):string{
     // 先建立確定的中性姿態及正常相機，避免前一款貓的動作或配件殘留。
     return this.withPreparedPreview(skin,'idle',()=>{
@@ -2467,7 +2467,7 @@ export class TapPetEngine3D {
   /**
    * 3D 中立視角對齊 2.5D 鍵盤前緣的實際像素寬、水平中心與底部。
    * 只校準相機投影，不縮放個別角色、鍵帽或肢體，不影響碰撞及實體按鍵落點。
-   * 環視沿用同一個縮放及平移，不因角度而突然變焦。只有尺寸／配列改變時重新校準。
+   * 環視沿用同一個縮放及平移，不因角度而突然變焦。只有尺寸 / 配列改變時重新校準。
    */
   private updateCameraFrame(az:number,el:number):void{
     const layout=this.desk.getLayoutId(),w=this.viewW,h=this.viewH;
@@ -2510,7 +2510,7 @@ export class TapPetEngine3D {
     if(!this.appearanceActor){this.updateCameraFrame(az,el);if(this.appearancePose.active||this.appearancePartner)this.syncAppearanceGround(this);if(this.appearancePartner)this.syncAppearanceGround(this.appearancePartner);}
     this.applyWalkingTorso();
 
-    // 2) 共用睡眠／情緒控制，只有活躍 renderer 推進。
+    // 2) 共用睡眠 / 情緒控制，只有活躍 renderer 推進。
     if(this.petting&&t>this.petUntil)this.petting=false;
     const wasAsleep=this.asleep,wasCross=this.isCross;
     this.lifePose=this.lifeMotion.step(dt,{privacy:this.privacyMode,held:this.keyHeld.size>0||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown,petting:this.petting,tailBusy:this.tailHeld.size>0||this.socialPose.alert>.1||this.socialPose.tailRetract>.1,keepAwake:this.appearancePose.active||this.musicMotion.sample().mode!=='off',blinkBlocked:this.idleMotion.active||this.socialMotion.active||this.elapsed<this.curiousUntil});

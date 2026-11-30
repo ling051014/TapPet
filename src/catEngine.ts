@@ -923,7 +923,7 @@ export class TapPetEngine {
 
   /**
    * 耳根與頭部外輪廓共用偏航縮放及平移值。
-   * 耳尖／內耳的原始形狀、花紋與獨立抖耳動畫均保持不變。
+   * 耳尖 / 內耳的原始形狀、花紋與獨立抖耳動畫均保持不變。
    */
   private getHeadEarAnchor(sideSign: -1 | 1): Vec2 {
     const p=this.appearancePose,angle=this.appearanceHeadAngle();
@@ -972,7 +972,7 @@ export class TapPetEngine {
   }
 
   private getLiveCurledPawPos(paw: PawState, breath: number): Vec2 {
-    // 彎曲前臂的手肘連接至下腹部附近蜷曲的貓爪（對照影片 8.3／10.6 秒）
+    // 彎曲前臂的手肘連接至下腹部附近蜷曲的貓爪（對照影片 8.3 / 10.6 秒）
     const sp = this.spinePoint(0.84, breath);
     const bob = Math.sin(this.elapsed * 12 + (paw.side === 'left' ? 0 : Math.PI)) * (1.5 + this.typingEnergy * 2.0);
     const xOff = paw.side === 'left' ? -24 : 24;
@@ -1598,7 +1598,7 @@ export class TapPetEngine {
    */
   /**
    * 連續姿勢共用解析式臨界阻尼：保留速度慣性，但不產生彈簧過衝，
-   * 避免快速敲鍵／滑鼠切換時前爪或後爪忽快忽慢、折返瞬移。
+   * 避免快速敲鍵 / 滑鼠切換時前爪或後爪忽快忽慢、折返瞬移。
    */
   private followPawSmoothly(pos: Vec2, target: Vec2, velocity: Vec2, dt: number, rate: number): void {
     const step = Math.min(0.08, Math.max(0, dt));
@@ -1823,7 +1823,7 @@ export class TapPetEngine {
     this.traceHindFootPath(ctx, root, toe);
     ctx.fill();
     // 後腳和腳掌共用同一條外緣，不對腳掌另外疊畫圓框。
-    // 黑貓維持原本無外框；其餘品種採用各自已配置的爪／身體輪廓色。
+    // 黑貓維持原本無外框；其餘品種採用各自已配置的爪 / 身體輪廓色。
     const outline = skin?.pawOutlineColor ?? skin?.outlineColor ??
       (isRagdoll ? '#5d5148' : null);
     if (outline) {
@@ -1909,7 +1909,7 @@ export class TapPetEngine {
     const purrShift = this.squintAmount > 0.4
       ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
     for (const slice of torso) {
-      // 入睡／醒來時活動後腳與尾巴的遮罩必須跟著實際變形的軀幹。
+      // 入睡 / 醒來時活動後腳與尾巴的遮罩必須跟著實際變形的軀幹。
       const sp = this.awakeSpinePoint(slice.t, breath);
       const hw = slice.hw * bellySwell + 1.5;
       left.push(this.blendSleepContour(slice.t, -1, { x: sp.x + purrShift - hw, y: sp.y }, breath));
@@ -2242,7 +2242,7 @@ export class TapPetEngine {
         const collar=this.collarColor;this.collarColor='none';
         try{this.drawCatBody(ctx,breath,0);}finally{this.collarColor=collar;}
       });
-      ctx.restore();return; // 拎起／放下期間不繪製任何鍵鼠、氣泡或一般四肢。
+      ctx.restore();return; // 拎起 / 放下期間不繪製任何鍵鼠、氣泡或一般四肢。
     }
     const actors=this.appearancePartner?[this,this.appearancePartner]:[this];
     for(const actor of actors)actor.paintAppearanceLayer(ctx,frame,cw,'tail');
@@ -2573,7 +2573,7 @@ export class TapPetEngine {
         topLeft.y - (crownY - topLeft.y) * 0.25,
         topLeft.x, topLeft.y,
       );
-      // 填色／裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
+      // 填色 / 裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
       if (includeCrown) ctx.closePath();
     };
 
@@ -2858,7 +2858,7 @@ export class TapPetEngine {
   }
 
   /**
-   * 固定在臉頰的六根鬍鬚，共用頭部偏航／俯仰投影。
+   * 固定在臉頰的六根鬍鬚，共用頭部偏航 / 俯仰投影。
    * 先依當前真實輪廓收束線段，再繪製完整漸層；不以硬裁切製造斷尾。
    * 根部不使用 faceTurnX，避免游標追視與身體傾斜重複推移鬍鬚。
    */
@@ -3482,7 +3482,7 @@ export class TapPetEngine {
     this.drawCachedChassis(ctx);
 
     // 遠排先畫、近排後畫，前排鍵帽自然遮住後排鍵帽的部分立面。
-    // 筆電鍵盤／全108鍵及兩個方向都保留各自實體鍵位與按壓事件。
+    // 筆電鍵盤 / 全108鍵及兩個方向都保留各自實體鍵位與按壓事件。
     this.refreshKeyLayoutCache();
     const orderedKeys=this.keyOrderCache;
     for (const key of orderedKeys) {
@@ -3605,7 +3605,7 @@ export class TapPetEngine {
       x: px + pawRx * Math.cos(angle),
       y: py + pawRy * Math.sin(angle),
     });
-    // 與後腳相同的弧線切線方向，避免手腕控制點過衝而形成尖角／鼓包。
+    // 與後腳相同的弧線切線方向，避免手腕控制點過衝而形成尖角 / 鼓包。
     const tangent = (angle: number): Vec2 => ({
       x: pawRx * Math.sin(angle),
       y: -pawRy * Math.cos(angle),
@@ -3613,7 +3613,7 @@ export class TapPetEngine {
     const entry = onPaw(entryAngle), exit = onPaw(exitAngle);
     const enterTangent = tangent(entryAngle);
     const leaveTangent = tangent(exitAngle);
-    // 保留鍵盤打字／滑鼠兩種既有手腕厚度，但不因此增加額外折點。
+    // 保留鍵盤打字 / 滑鼠兩種既有手腕厚度，但不因此增加額外折點。
     const joinHandle = Math.max(0.70, Math.min(1.05, 0.85 * rWrist / 9.4));
 
     ctx.beginPath();
@@ -3658,7 +3658,7 @@ export class TapPetEngine {
     const wy = sy + uy * wristDist;
 
     // 依 248px 貓咪身高設定的柔軟身體比例
-    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
+    // 打字 / 多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
     const rShoulder = withCrease ? 14.2 : 11.9;
     const rWrist = withCrease ? 9.4 : 11.9;
     const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;
@@ -4083,7 +4083,7 @@ export class TapPetEngine {
         topLeft.y - (crownY - topLeft.y) * 0.25,
         topLeft.x, topLeft.y,
       );
-      // 填色／裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
+      // 填色 / 裁切仍使用封閉身體形狀；描線只畫兩側而不封回頭頂。
       if (includeCrown) ctx.closePath();
     };
 
@@ -4471,7 +4471,7 @@ export class TapPetEngine {
       ctx.restore();
     }
 
-    // 鼻子、嘴巴與眼球／鬍鬚共用 2.5D 頭部投影。
+    // 鼻子、嘴巴與眼球 / 鬍鬚共用 2.5D 頭部投影。
     this.drawProjectedMuzzle(ctx, wShift, s.noseColor, s.mouthColor);
 
     // 各品種使用同一臉頰投影及輪廓限制，只保留自己的鬍鬚顏色、線寬。
@@ -4486,7 +4486,7 @@ export class TapPetEngine {
 
   /**
    * 參照 chanke17/KuroCat 的捕獵大圓眼高光：
-   * 正常眨眼／待機無亮點；捕獵強度 > 0.25 才每眼顯示一顆小白色反光。
+   * 正常眨眼 / 待機無亮點；捕獵強度 > 0.25 才每眼顯示一顆小白色反光。
    * 跟隨原有瞳孔中心與尺寸，不修改虹膜、視線或眼睛輪廓。
    */
   private drawAuthorHuntingGlint(
@@ -4620,7 +4620,7 @@ export class TapPetEngine {
     const wristDist = Math.max(6, len - 8);
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
-    // 打字／多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
+    // 打字 / 多鍵沿用原有粗細；滑鼠前臂改為整段與原中段等粗。
     const rShoulder = withCrease ? 14.2 : 11.9;
     const rWrist = withCrease ? 9.4 : 11.9;
     const midArmRadius = withCrease ? rShoulder * 0.84 : rShoulder;

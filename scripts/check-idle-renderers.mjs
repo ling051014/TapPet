@@ -71,15 +71,15 @@ try{
      const p2=engine.idleMotion.sample();
      const px=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
      let visible=0;for(let i=3;i<px.length;i+=4)if(px[i]>20)visible++;
-     if(visible<500||p2.id!==def.id)throw Error(def.id+' 2.5D 無有效畫面／姿態');
+     if(visible<500||p2.id!==def.id)throw Error(def.id+' 2.5D 無有效畫面 / 姿態');
      shots[def.id+'-2d']=canvas.toDataURL('image/png');canvas.remove();
      const source=three.captureStatePreview(skin,def.id,'image/png');const p3=three.idleMotion.sample();
      const image=new Image();image.src=source;await image.decode();
      const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
      const rgba=ctx.getImageData(0,0,read.width,read.height).data;
      let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
-     if(rendered<500||p3.id!==def.id)throw Error(def.id+' 3D 無有效畫面／姿態');
-     if(JSON.stringify(p2)!==JSON.stringify(p3))throw Error(def.id+' 共用相位／控制參數不一致');
+     if(rendered<500||p3.id!==def.id)throw Error(def.id+' 3D 無有效畫面 / 姿態');
+     if(JSON.stringify(p2)!==JSON.stringify(p3))throw Error(def.id+' 共用相位 / 控制參數不一致');
      shots[def.id+'-3d']=source;frames.push({id:def.id,progress:p2.progress,visible2d:visible,visible3d:rendered});
    }
    for(const def of LIFE_PREVIEWS){
@@ -127,7 +127,7 @@ try{
        const source=three.captureStatePreview(skin,def.id,'image/png'),b=three[controller].sample();
        const image=new Image();image.src=source;await image.decode();const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
        const rgba=ctx.getImageData(0,0,read.width,read.height).data;let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
-       if(rendered<500||JSON.stringify(a)!==JSON.stringify(b))throw Error(def.id+' 共用玩耍／訊號姿態不一致');
+       if(rendered<500||JSON.stringify(a)!==JSON.stringify(b))throw Error(def.id+' 共用玩耍 / 訊號姿態不一致');
        shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.playPhase??a.mode??a.id,visible2d:visible,visible3d:rendered});
      }
    }
@@ -141,7 +141,7 @@ try{
      const rgba=ctx.getImageData(0,0,read.width,read.height).data;let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
      if(rendered<500)throw Error(def.id+' 3D 空白');shots[def.id+'-3d']=source;frames.push({id:def.id,visible2d:visible,visible3d:rendered});
    }
-   // 任何未列入控制器分組的基本／空間情境亦必須通過兩模式非空檢查。
+   // 任何未列入控制器分組的基本 / 空間情境亦必須通過兩模式非空檢查。
    const covered=new Set(frames.map(f=>f.id));
    for(const def of PREVIEW_STATES.filter(d=>!covered.has(d.id))){
      const canvas=document.createElement('canvas');canvas.width=420;canvas.height=440;canvas.style.cssText='width:420px;height:440px';document.body.append(canvas);

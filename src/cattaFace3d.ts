@@ -99,7 +99,7 @@ export class CattaFace3D{
       if(st.mesh.visible)fillPatch(st.mesh,st.x*.8,clamp(P.eyeY+.3,.34,.5)-Math.abs(st.x)*.25,.04,.09,0,.006);
     }
   }
-  /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭／哈欠公式。 */
+  /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭 / 哈欠公式。 */
   update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number,anger=0,alert=0,mouthOpen=0,smile=0,blush=0){
     this.lid=stepEyeClosure(this.lid,close,dt,privateMode);
     if(!updateGeometry)return;

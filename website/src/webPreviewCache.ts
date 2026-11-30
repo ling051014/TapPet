@@ -45,7 +45,7 @@ export async function readPreview(key:string):Promise<string|null>{
     const store=await openDisk(),response=await store?.match(diskRequest(key));
     const data=await response?.text();
     if(data?.startsWith('data:image/'))return remember(key,data);
-  }catch{/* Safari 私密模式／儲存額度不足時仍可使用記憶體 */}
+  }catch{/* Safari 私密模式 / 儲存額度不足時仍可使用記憶體 */}
   return null;
 }
 export function savePreview(key:string,source:string):void{

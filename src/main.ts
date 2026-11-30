@@ -768,7 +768,7 @@ async function bootstrap(): Promise<void> {
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
     if(isSettingsWindow){
       const status=document.getElementById('ime-auto-status');
-      if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文／非注音':'尚未辨識目前輸入法';
+      if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文 / 非注音':'尚未辨識目前輸入法';
       if(status&&p.kind==='resetInputs')status.textContent='尚未偵測';
       return;
     }
@@ -776,14 +776,14 @@ async function bootstrap(): Promise<void> {
     if(p.kind==='mouseUp'&&p.button==='left'&&nativeDrag){finishDrag();return;}
     if(nativeDrag&&p.kind!=='resetInputs')return;
     if(!renderVisible&&p.kind!=='resetInputs')return;
-    // 環視的原生滑鼠移動／左鍵不再重複觸發桌寵操作。
+    // 環視的原生滑鼠移動 / 左鍵不再重複觸發桌寵操作。
     if(orbitPointer!==null&&(p.kind==='mouseMove'||((p.kind==='mouseDown'||p.kind==='mouseUp')&&p.button==='left')))return;
     switch (p.kind) {
       case 'keyDown':
         if (!p.repeat && settings.bubbleInputMode === 'auto' && !engine?.privacyMode) {
           const status = document.getElementById('ime-auto-status');
           const label = p.imeZhuyin === true ? '最近偵測：注音'
-            : p.imeZhuyin === false ? '最近偵測：英文／非注音'
+            : p.imeZhuyin === false ? '最近偵測：英文 / 非注音'
               : '最近偵測：未辨識（暫顯示英文）';
           if (status && status.textContent !== label) status.textContent = label;
         }
@@ -846,7 +846,7 @@ async function bootstrap(): Promise<void> {
     canvas.classList.add('pet-dragging');
     if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
     // startDragging 可能在 OS 接手時即返回，不能用 finally 提早放下貓咪。
-    // 真實 mouseUp／pointerup 或原生 resetInputs 才結束並保存位置。
+    // 真實 mouseUp / pointerup 或原生 resetInputs 才結束並保存位置。
     void invoke('set_dragging',{dragging:true}).then(()=>{
       if(nativeDrag&&epoch===dragEpoch)return getCurrentWindow().startDragging();
     }).catch(error=>{if(epoch===dragEpoch){console.warn('原生拖曳失敗',error);finishDrag();}});

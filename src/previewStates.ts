@@ -46,7 +46,7 @@ export const PREVIEW_STATES = [
 
 export type PreviewStateId = (typeof PREVIEW_STATES)[number]['id'];
 
-/** 舊型別／匯入名稱只保留同一份清單的別名，禁止分流。 */
+/** 舊型別 / 匯入名稱只保留同一份清單的別名，禁止分流。 */
 export const PREVIEW_STATES_3D=PREVIEW_STATES;
 export type PreviewState3DId=PreviewStateId;
 

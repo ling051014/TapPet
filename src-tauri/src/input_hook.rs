@@ -275,7 +275,7 @@ impl KeyDeduplicator {
     }
 }
 
-/// 將 USB HID 使用代碼（用途頁 0x07，鍵盤／數字鍵盤）轉成
+/// 將 USB HID 使用代碼（用途頁 0x07，鍵盤 / 數字鍵盤）轉成
 /// TapPet 前端鍵盤配置使用的 Windows 虛擬按鍵代碼
 #[allow(dead_code)]
 pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
@@ -286,7 +286,7 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x1E..=0x26 => 0x31 + (usage - 0x1E),
         0x27 => 0x30,
         // 控制與編輯按鍵
-        0x28 => 0x0D, // Return／Enter（確認鍵）
+        0x28 => 0x0D, // Return / Enter（確認鍵）
         0x29 => 0x1B, // Escape（退出鍵）
         0x2A => 0x08, // Backspace（退格鍵）
         0x2B => 0x09, // Tab（定位鍵）
@@ -318,7 +318,7 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x51 => 0x28, // 下方向鍵
         0x52 => 0x26, // 上方向鍵
         // 數字鍵盤
-        0x53 => 0x90,  // NumLock／Clear（數字鎖定／清除鍵）
+        0x53 => 0x90,  // NumLock / Clear（數字鎖定 / 清除鍵）
         0x54 => 0x6F,  // 數字鍵盤除號
         0x55 => 0x6A,  // 數字鍵盤乘號
         0x56 => 0x6D,  // 數字鍵盤減號
@@ -330,12 +330,12 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         // 修飾鍵
         0xE0 => 0xA2, // 左側 Ctrl
         0xE1 => 0xA0, // 左側 Shift
-        0xE2 => 0xA4, // 左側 Option／Alt
-        0xE3 => 0x5B, // 左側 Command／GUI
+        0xE2 => 0xA4, // 左側 Option / Alt
+        0xE3 => 0x5B, // 左側 Command / GUI
         0xE4 => 0xA3, // 右側 Ctrl
         0xE5 => 0xA1, // 右側 Shift
-        0xE6 => 0xA5, // 右側 Option／Alt
-        0xE7 => 0x5C, // 右側 Command／GUI
+        0xE6 => 0xA5, // 右側 Option / Alt
+        0xE7 => 0x5C, // 右側 Command / GUI
         _ => return None,
     };
     Some(vk)
@@ -1426,7 +1426,7 @@ pub mod macos_hook {
             0x75 => 0x2E,  // Delete（向前刪除）
             0x39 => 0x14,  // CapsLock（大寫鎖定鍵）
             // 數字鍵盤
-            0x47 => 0x90, // Clear／NumLock（清除／數字鎖定鍵）
+            0x47 => 0x90, // Clear / NumLock（清除 / 數字鎖定鍵）
             0x4B => 0x6F, // 數字鍵盤除號
             0x43 => 0x6A, // 數字鍵盤乘號
             0x4E => 0x6D, // 數字鍵盤減號
@@ -1447,10 +1447,10 @@ pub mod macos_hook {
             0x3C => 0xA1, // 右側 Shift
             0x3B => 0xA2, // 左側 Ctrl
             0x3E => 0xA3, // 右側 Ctrl
-            0x3A => 0xA4, // 左側 Option／Alt
-            0x3D => 0xA5, // 右側 Option／Alt
-            0x37 => 0x5B, // 左側 Command／Win
-            0x36 => 0x5C, // 右側 Command／Win
+            0x3A => 0xA4, // 左側 Option / Alt
+            0x3D => 0xA5, // 右側 Option / Alt
+            0x37 => 0x5B, // 左側 Command / Win
+            0x36 => 0x5C, // 右側 Command / Win
             // 方向鍵與導覽鍵
             0x7B => 0x25, // 左方向鍵
             0x7C => 0x27, // 右方向鍵

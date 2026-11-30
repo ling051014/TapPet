@@ -21,7 +21,7 @@ export function eyesFullyClosed(value:number):boolean{return value>=FULL_EYE_CLO
 export function eyeOpeningRatio(closure:number):number{
  return 1-smooth(clamp(closure/FULL_EYE_CLOSURE));
 }
-/** 眼瞼使用貼近臉部毛色的中性明暗差，不使用虹膜／高光色。 */
+/** 眼瞼使用貼近臉部毛色的中性明暗差，不使用虹膜 / 高光色。 */
 export function closedLidColor(fur:string):string{
  const m=fur.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
  if(!m)return '#625b59';

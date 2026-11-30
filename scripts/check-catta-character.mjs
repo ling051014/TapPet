@@ -161,7 +161,7 @@ try{
          e.sOrbitAz.set(az);e.sOrbitEl.set(el);e.orbitAzimuthTarget=az;e.orbitElevTarget=el;e.update(1/60,true);e.renderAppearanceFrame();
          const data=e.canvas.toDataURL('image/png');
          await connected(data,skin.id+'/'+az+'/'+el);
-         if(lastScene!==e.scene||deskVisible)throw Error('環視造成場景／鍵鼠錯誤');
+         if(lastScene!==e.scene||deskVisible)throw Error('環視造成場景 / 鍵鼠錯誤');
          if(skin.id==='black'||skin.id==='ragdoll')shots['scruff-3d-'+skin.id+'-'+az+'-'+el]=data;
        }
        e.resetOrbit();e.setDragging(false);e.advanceDemoReplay(1/60,0,true);

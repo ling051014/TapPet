@@ -46,7 +46,7 @@ const REFERENCES={laptop:logicalKeyboardReference('laptop'),'108':logicalKeyboar
 /**
  * width/height 與 pixelsPerCssPixel 必須使用相同單位。
  * Canvas 使用實際畫布像素；WebGL 相機使用 CSS 像素（比例為 1），不受 DPR 上限影響。
- * 完整保留原 2.5D 縮放曲線與桌面／嵌入定位。
+ * 完整保留原 2.5D 縮放曲線與桌面 / 嵌入定位。
  */
 export function sharedRenderFrame(layout:KeyboardLayoutId,width:number,height:number,embedded:boolean,requestedScale:number,pixelsPerCssPixel=1){
   const m=renderLayout(layout),scale=clampRenderScale(requestedScale);

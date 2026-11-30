@@ -405,7 +405,7 @@ jobs:
             frontContour.split('ctx.bezierCurveTo(').length===3 &&
             !frontContour.includes('upperWrist.x + (upperWrist.x - midUpper.x) * 0.35') &&
             !frontContour.includes('lowerWrist.x + (lowerWrist.x - midLower.x) * 0.35'),
-            '前腳與後腳應使用同樣的扁圓腳掌曲線，不得新增手腕過衝／鼓包');
+            '前腳與後腳應使用同樣的扁圓腳掌曲線，不得新增手腕過衝 / 鼓包');
 
           // 橘貓身體條紋：兩側各四條、長度與彎曲程度不一致，且不改其他品種。
           const orangeStripeChecks=await page.evaluate(async()=>{
@@ -522,10 +522,10 @@ jobs:
             }
             return results;
           });
-          if(zhuyinBubbleChecks.length!==16)throw Error('英／注音／自動切換情境不足');
-          console.log('英文／注音／自動按鍵氣泡：'+zhuyinBubbleChecks.length+' 情境通過');
+          if(zhuyinBubbleChecks.length!==16)throw Error('英 / 注音 / 自動切換情境不足');
+          console.log('英文 / 注音 / 自動按鍵氣泡：'+zhuyinBubbleChecks.length+' 情境通過');
 
-          // 八款 × 左右手 × 敲鍵／握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
+          // 八款 × 左右手 × 敲鍵 / 握鼠：真正繪製時前臂與腳掌僅有一條封閉路徑。
           const frontPawChecks=await page.evaluate(async()=>{
             const {TapPetEngine}=await import('/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
@@ -632,8 +632,8 @@ jobs:
           if(earFadeChecks.length!==12)throw Error('六款貓咪雙鍵盤耳根同色透明測試不足');
           console.log('彩色貓耳根同色透明漸層：'+earFadeChecks.join(', '));
 
-          // 八款 × 雙鍵盤 × 左／正／右視角：驗證加長後的端點及既有色彩與線條。
-          // 包含黑貓／布偶貓原生路徑，以及四種自訂品種路徑。
+          // 八款 × 雙鍵盤 × 左 / 正 / 右視角：驗證加長後的端點及既有色彩與線條。
+          // 包含黑貓 / 布偶貓原生路徑，以及四種自訂品種路徑。
           // 測試實際輪廓像素，而非只重複原始座標公式。
           // 8 品種 × 2 鍵盤 × 偏航俯仰、傾身打字、入睡姿態。
           const whiskerChecks=await page.evaluate(async()=>{
@@ -724,7 +724,7 @@ jobs:
                   throw Error(skin.id+' 頭部偏航後耳根定位無效');
                 }
                 engine.render();
-                // 離屏 Canvas 的實際渲染受 CSS intrinsic size／fit 影響。
+                // 離屏 Canvas 的實際渲染受 CSS intrinsic size / fit 影響。
                 // 全畫布檢查非透明像素，不能以固定畫面座標錯判為頭部缺失。
                 const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
                 let opaque=0;
@@ -740,7 +740,7 @@ jobs:
             const raw=item.url.split(',')[1];
             writeFileSync('interaction-preview/head-seam-'+item.id+'.png',Buffer.from(raw,'base64'));
           }
-          if(headStress.length!==8)throw Error('八款貓咪轉頭／抖耳輪廓壓力測試未完成');
+          if(headStress.length!==8)throw Error('八款貓咪轉頭 / 抖耳輪廓壓力測試未完成');
           console.log('頭部接縫壓力測試：八款外觀、每款三種轉向及耳朵微動均完成');
           const stage=page.locator('#canvas-viewport');
           await stage.screenshot({path:'interaction-preview/idle.png'});
@@ -767,7 +767,7 @@ jobs:
           await page.mouse.up();
           await page.keyboard.up('a');
           await page.keyboard.up('s');
-          // 八款外觀／兩種鍵盤／三鍵及鍵鼠並用：第三鍵必須由後腳處理，
+          // 八款外觀 / 兩種鍵盤 / 三鍵及鍵鼠並用：第三鍵必須由後腳處理，
           // 且前爪永遠只有左右兩隻，不可把後腳畫成從肩膀接出的第三前臂。
           const limbChecks=await page.evaluate(async()=>{
             const {TapPetEngine}=await import('/src/previewExport.ts');
@@ -931,7 +931,7 @@ jobs:
             return checked;
           });
           if(hindPawChecks.length!==64)throw Error('完整後腿與腳掌測試應涵蓋全部 64 組狀態');
-          console.log('後腿單一輪廓／無獨立腳掌／動作過渡：'+hindPawChecks.length+' 組通過');
+          console.log('後腿單一輪廓 / 無獨立腳掌 / 動作過渡：'+hindPawChecks.length+' 組通過');
 
 
           // 使用各款既有 armColor 直接畫活動前臂，根部回到原有肩膀，
@@ -1068,7 +1068,7 @@ jobs:
             return result;
           });
           if(idlePoseChecks.length!==80)throw Error('靜態四肢與遮擋驗收需涵蓋 80 種情境');
-          console.log('待機／撫摸／隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
+          console.log('待機 / 撫摸 / 隱私保留原四肢，伏睡收爪與喚醒：'+idlePoseChecks.length+' 種情境通過');
           // 八款貓咪 × 雙鍵盤，驗證原胸前弧線未動、出口兩端與外伸臂直接銜接。
           const forelegChecks=await page.evaluate(async()=>{
             const {TapPetEngine}=await import('/src/previewExport.ts');
@@ -1127,7 +1127,7 @@ jobs:
           if(forelegChecks.length!==16)throw Error('原前腿曲率與外伸粗細回歸需涵蓋 16 個場景');
           console.log('原版前腿弧度與外伸接縫：'+forelegChecks.length+' 組通過');
 
-          // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移／振盪。
+          // 解析式臨界阻尼可保留速度連續性，不能換鍵後直接瞬移 / 振盪。
           const dampingChecks=await page.evaluate(async()=>{
             const {TapPetEngine}=await import('/src/previewExport.ts');
             const canvas=document.createElement('canvas');
@@ -1246,7 +1246,7 @@ jobs:
             }
             return {laptop:laptop.keys.length,full:full.keys.length};
           });
-          console.log('筆電鍵盤／全108鍵驗收：'+JSON.stringify(laptopChecks));
+          console.log('筆電鍵盤 / 全108鍵驗收：'+JSON.stringify(laptopChecks));
 
           // 回歸測試：新鍵帽氣泡的 X 必須與鍵位投影一致，之後按鍵不能推走舊氣泡。
           const bubbleResults=await page.evaluate(async()=>{
@@ -1365,7 +1365,7 @@ jobs:
           }
           console.log('單一尾巴及連續睡眠影格：'+sleepingTailChecks.cases.length+' 組通過');
 
-          // 2D 尾巴按鍵應獨立於前／後腳分工，放開後收回。
+          // 2D 尾巴按鍵應獨立於前 / 後腳分工，放開後收回。
           const tail=await page.evaluate(async()=>{
             const {TapPetEngine}=await import('/src/previewExport.ts');
             const c=document.createElement('canvas');c.width=540;c.height=456;

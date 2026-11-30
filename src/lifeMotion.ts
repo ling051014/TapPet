@@ -44,7 +44,7 @@ export class LifeMotionController {
   private dragging=false;private dragWeight=0;private cometPhase=0;private cometStrength=0;private cometEnabled=false;private cometEngaged=false;
   setDragging(active:boolean){this.dragging=active;if(active)this.activity('move');}
   setCometEnabled(enabled:boolean){this.cometEnabled=enabled;if(!enabled){this.cometStrength=0;this.cometEngaged=false;}}
-  /** 系統休眠／重新取得輸入時，清除短期刺激而不重播舊事件。 */
+  /** 系統休眠 / 重新取得輸入時，清除短期刺激而不重播舊事件。 */
   clearTransient(){this.stamps=[];this.typing=0;this.dragging=false;this.dragWeight=0;this.cometStrength=0;this.cometEngaged=false;this.clearEmotion();}
   private blinkWait=2.8;
   private blinkElapsed=-1;
@@ -144,7 +144,7 @@ export class LifeMotionController {
   sample():LifePose{const u=this.wakeElapsed<0?1:this.wakeElapsed/.72;const startleWake=this.wakeElapsed<0?0:smooth(u/.23)*(1-smooth((u-.23)/.77));const blink=this.blinkElapsed<0?0:blinkEnvelope(this.blinkElapsed/.20);return {drag:this.dragWeight,dragging:this.dragging,cometPhase:this.cometPhase,cometStrength:this.cometStrength,breath:Math.sin(this.breathPhase)*(1-this.sleep+this.sleep*(this.phase==='deep-sleep'?.48:.75)),blink,blinkActive:this.phase==='awake'&&(this.blinkElapsed>=0||this.blinkWait<=.12),startleWake,phase:this.phase,idleSeconds:this.idle,sleep:this.sleep,drowsy:this.drowsy,cps:this.stamps.length,typing:this.typing,annoyance:this.annoyance,angry:this.angry,anger:this.anger,wakeGrump:this.time<this.grumpUntil,thumpLift:this.lift,thumpLash:this.lash,impact:this.impact,slamSerial:this.serial,dreamTwitch:this.dreamTwitch};}
   /** 僅供離屏圖鑑：自然眨眼起始相位。 */
   seekBlinkForPreview():void{this.blinkElapsed=0;this.blinkWait=0;}
-  /** 僅供離屏圖鑑／測試：以相同狀態機走過安靜等待，不另寫動畫。 */
+  /** 僅供離屏圖鑑 / 測試：以相同狀態機走過安靜等待，不另寫動畫。 */
   seekIdleForPreview(secondsAfterDelay=0):void{this.reset();if(!Number.isFinite(this.delay))this.delay=28;this.idle=this.delay+secondsAfterDelay;}
 }
 export const LIFE_PREVIEWS=[
@@ -165,7 +165,7 @@ export const LIFE_PREVIEWS=[
   {id:'annoyed',name:'不耐煩',detail:'生氣門檻之前的微幅壓耳與甩尾'},
   {id:'airplane-ears',name:'飛機耳',detail:'情緒升高後雙耳壓低，沿共用強度變化'},
   {id:'tail-lash',name:'甩尾',detail:'煩躁時尾巴連續擺動，尾巴按鍵優先'},
-  {id:'angry',name:'生氣／飛機耳',detail:'煩躁跨過門檻後壓低耳朵與瞇眼'},
+  {id:'angry',name:'生氣 / 飛機耳',detail:'煩躁跨過門檻後壓低耳朵與瞇眼'},
   {id:'desk-thump',name:'尾巴捶桌',detail:'三拍抬尾、落下、回彈與休止'},
   {id:'thump-fx',name:'捶桌震動與煙塵',detail:'尾巴落桌時星芒及煙塵依共用衝擊強度淡出'},
   {id:'calm-down',name:'消氣',detail:'摸頭或冷卻後情緒逐漸恢復'},

@@ -127,7 +127,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
     }else if(!active&&timer!==null){window.clearInterval(timer);timer=null;}
   };
   if(options?.website){
-    // 預設靜態展示。只有真正看得到且選取／聚焦／懸停呼吸燈才啟動計時器。
+    // 預設靜態展示。只有真正看得到且選取 / 聚焦 / 懸停呼吸燈才啟動計時器。
     new IntersectionObserver(entries=>{rgbVisible=entries[0]?.isIntersecting??false;syncRgb();}).observe(rgbCard);
     rgbCard.addEventListener('pointerenter',()=>{rgbHovered=true;syncRgb();});
     rgbCard.addEventListener('pointerleave',()=>{rgbHovered=false;syncRgb();});

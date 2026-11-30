@@ -189,7 +189,7 @@ for(const def of LIFE_PREVIEWS){
   const n=prepareLifePreview(a,def.id);assert.equal(prepareLifePreview(b,def.id),n);
   assert.deepEqual(advanceLife(a,n),advanceLife(b,n));
 }
-console.log('生命週期／情緒圖鑑、熟睡與喚醒、重複鍵過濾、安撫、尾巴占用與隱私通過');
+console.log('生命週期 / 情緒圖鑑、熟睡與喚醒、重複鍵過濾、安撫、尾巴占用與隱私通過');
 
 const socialGate={privacy:false,held:false,sleeping:false};
 const tickSocial=(c,n,g=socialGate)=>{for(let i=0;i<n;i++)c.step(1/60,g);return c.sample();};
@@ -212,7 +212,7 @@ social.reset();social.observe(.51,.4,'body',1000,true);social.press(1001);
 for(let i=0;i<20;i++){social.observe(i%2?.47:.51,.4,'body',1050+i*50,true);tickSocial(social,3);}assert(!social.active,'拖曳不可觸發踩奶');social.finishPointer();
 social.play('fright');tickSocial(social,45);social.step(1/60,{...socialGate,privacy:true});assert.equal(social.sample().puff,0);
 for(const def of SOCIAL_PREVIEWS){assert(ids.includes(def.id));const a=new SocialMotionController(),b=new SocialMotionController();const n=prepareSocialPreview(a,def.id);assert.equal(n,prepareSocialPreview(b,def.id));const x=tickSocial(a,n),y=tickSocial(b,n);assert.deepEqual(x,y);assert.equal(x.phase,def.id);}
-console.log('八項受驚與親密互動、共用相位、短按／拖曳辨識、中斷與隱私通過');
+console.log('八項受驚與親密互動、共用相位、短按 / 拖曳辨識、中斷與隱私通過');
 
 const playPhases=['watch','aim','wiggle','pounce','hit','miss'];
 for(const [i,def] of PLAY_PREVIEWS.entries()){
@@ -308,7 +308,7 @@ for(const [id,target] of [['gift','gift'],['pet-note','note'],['water-reminder',
   const ordinary=new IdleMotionController(()=>.999);
   for(let i=0;i<3600;i++){ordinary.step(1/60,false);assert.notEqual(ordinary.sample().id,id,'手動陪伴不得隨機觸發');}
 }
-console.log('禮物、便條、飲水與咖啡的共用持物／中斷／模式切換及手動限定通過');
+console.log('禮物、便條、飲水與咖啡的共用持物 / 中斷 / 模式切換及手動限定通過');
 
 assert.equal(MANUAL_PET_ACTIONS.length,11);for(const action of MANUAL_PET_ACTIONS){assert(ids.includes(action.id));assert(isManualPetAction(action.id));}assert(!isManualPetAction('unknown-action'));assert(!isManualPetAction(null));
 

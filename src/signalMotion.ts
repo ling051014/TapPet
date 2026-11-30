@@ -1,9 +1,9 @@
 /** 鍵盤快捷鍵回饋及手動模擬音樂：共用時計，不讀剪貼簿、不擷取畫面或音訊。 */
 export const KEY_REACTION_PREVIEWS=[
   {id:'backspace-sweat',name:'連按退格冒汗',detail:'短時間多次退格後冒汗、短暫瞇眼'},
-  {id:'shortcut-save',name:'儲存反應',detail:'Ctrl／Cmd+S 後點頭及打勾'},
-  {id:'shortcut-copy',name:'複製反應',detail:'Ctrl／Cmd+C 後虛擬雙張紙片升起'},
-  {id:'shortcut-paste',name:'貼上反應',detail:'Ctrl／Cmd+V 後虛擬紙片落下'},
+  {id:'shortcut-save',name:'儲存反應',detail:'Ctrl / Cmd+S 後點頭及打勾'},
+  {id:'shortcut-copy',name:'複製反應',detail:'Ctrl / Cmd+C 後虛擬雙張紙片升起'},
+  {id:'shortcut-paste',name:'貼上反應',detail:'Ctrl / Cmd+V 後虛擬紙片落下'},
   {id:'shortcut-screenshot',name:'截圖反應',detail:'截圖快捷鍵後相機圖示與短暫閉眼'},
 ] as const;
 export type KeyReactionId=typeof KEY_REACTION_PREVIEWS[number]['id'];
@@ -74,7 +74,7 @@ export const MUSIC_PREVIEWS=[
   {id:'music-dance',name:'音樂舞蹈（模擬）',detail:'節拍帶動頭、身體及雙爪'},
   {id:'music-fallback',name:'模擬節奏（無音訊）',detail:'無真實節拍來源時明確手動啟用固定 120 BPM'},
   {id:'music-bounce',name:'節拍彈跳（模擬）',detail:'舞步中的重拍彈動及抬爪'},
-  {id:'music-detect',name:'音樂播放情境（訊號示範）',detail:'由外部 playing／energy／beat 量值帶動'},
+  {id:'music-detect',name:'音樂播放情境（訊號示範）',detail:'由外部 playing / energy / beat 量值帶動'},
   {id:'music-spectrum',name:'頻譜燈牆（訊號示範）',detail:'8 個真實來源頻帶或明示示範訊號'},
   {id:'meeting',name:'會議耳麥（訊號示範）',detail:'會議狀態優先，安靜陪伴'},
   {id:'meeting-shush',name:'會議噓聲（訊號示範）',detail:'連續高打字率時短暫提示，不攔截鍵鼠'},

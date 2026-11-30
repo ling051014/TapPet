@@ -48,7 +48,7 @@ export function scruffTorsoPoint3D(t,nx,nz){
 export function scruffJointLocal3D(width,center,depth,y,side,front){
  return [side*width*(front?.43:.48),y,center+depth*(front?.43:-.25)];
 }
-/** 肩／髖根相對座標：前腳輕彎貼胸向內，後腿有大腿、膝與跗關節的轉折。
+/** 肩 / 髖根相對座標：前腳輕彎貼胸向內，後腿有大腿、膝與跗關節的轉折。
  * end 為同一個連續管狀網格的腳掌中心，並非另一顆腳掌。
  */
 export function scruffLimbOffsets3D(front,side){

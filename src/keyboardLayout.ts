@@ -7,7 +7,7 @@ export function normalizeKeyboardLayoutId(raw: unknown): KeyboardLayoutId {
 export type BubbleInputMode = 'auto' | 'english' | 'zhuyin';
 
 // 台灣標準大千式注音鍵位；僅影響氣泡文字，不影響實體鍵帽或動畫。
-// 數字鍵盤的 VK_NUMPAD0～9 不在此表中，因此不會誤轉成聲母／韻母。
+// 數字鍵盤的 VK_NUMPAD0～9 不在此表中，因此不會誤轉成聲母 / 韻母。
 export const ZHUYIN_STANDARD_KEYS: Readonly<Record<number, string>> = Object.freeze({
   0x31: 'ㄅ', 0x32: 'ㄉ', 0x33: 'ˇ', 0x34: 'ˋ', 0x35: 'ㄓ',
   0x36: 'ˊ', 0x37: '˙', 0x38: 'ㄚ', 0x39: 'ㄞ', 0x30: 'ㄢ', 0xbd: 'ㄦ',
@@ -45,7 +45,7 @@ const NAV_X = 15.35;
 const NUM_X = 18.7;
 
 export const KEYBOARD_KEYS_108: KeySpec[] = [
-  // 第 0 列（rowY=0）：Esc、F1～F12、列印畫面／捲動鎖定／暫停，以及數字鍵盤上方 4 顆多媒體／功能鍵（20 鍵）
+  // 第 0 列（rowY=0）：Esc、F1～F12、列印畫面 / 捲動鎖定 / 暫停，以及數字鍵盤上方 4 顆多媒體 / 功能鍵（20 鍵）
   { id: 'esc', label: 'Esc', bubble: 'Esc', row: 0, rowY: 0, uStart: 0, uWidth: 1, vkCodes: [0x1b] },
   { id: 'f1', label: 'F1', bubble: 'F1', row: 0, rowY: 0, uStart: 2, uWidth: 1, vkCodes: [0x70] },
   { id: 'f2', label: 'F2', bubble: 'F2', row: 0, rowY: 0, uStart: 3, uWidth: 1, vkCodes: [0x71] },

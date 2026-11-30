@@ -124,7 +124,7 @@ jobs:
 
           免安裝版：下載 $appAsset，解壓後執行 TapPet.exe。
           安裝版：下載 $installerAsset，解壓後執行安裝程式。
-          需要 Windows 10／11 x64 和 Microsoft Edge WebView2 Runtime。
+          需要 Windows 10 / 11 x64 和 Microsoft Edge WebView2 Runtime。
           "@
           gh release view windows-dev --repo $env:GITHUB_REPOSITORY --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {

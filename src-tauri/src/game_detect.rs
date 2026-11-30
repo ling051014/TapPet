@@ -423,7 +423,7 @@ pub fn start_game_detection_watcher(
         loop {
             std::thread::sleep(Duration::from_millis(1800));
 
-            // 診斷與遊戲權限提示不受選擇的 FPS／耳機模式影響。
+            // 診斷與遊戲權限提示不受選擇的 FPS / 耳機模式影響。
             let auto_enabled = !paused_guard.load(Ordering::Relaxed);
 
             if !auto_enabled {

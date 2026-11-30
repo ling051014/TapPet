@@ -167,7 +167,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .skin-btn.active,.state-filter.active {
   background-color: var(--control-skin); color: var(--control-skin-ink); border-color: var(--control-skin-border);
 }
-/* 功能開關和互斥選項使用不同的視覺語意，關閉時回到中性白／深灰。 */
+/* 功能開關和互斥選項使用不同的視覺語意，關閉時回到中性白 / 深灰。 */
 .chip-btn[aria-pressed="true"] {
   background-color: var(--control-on); color: var(--control-on-ink); border-color: var(--control-on-border);
 }
@@ -492,7 +492,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 /* 全狀態圖鑑只布局接近畫面的品種列；一般篩選不建立未選中的卡片。 */
 @supports(content-visibility:auto){.show-all-states .state-skin-row{content-visibility:auto;contain-intrinsic-size:auto 1600px}}
 
-/* 手機 Safari 的黏性導覽列不再對持續變動的畫布／捲動內容取樣模糊。保留原色票與尺寸。 */
+/* 手機 Safari 的黏性導覽列不再對持續變動的畫布 / 捲動內容取樣模糊。保留原色票與尺寸。 */
 @media(max-width:768px),(pointer:coarse){.global-nav{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
 /* 互動設定按功能分類，而不是把所有按鈕與標籤塞入同一個 flex wrap。 */

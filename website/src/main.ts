@@ -45,7 +45,7 @@ function initPlayground(): void {
   let currentSkinId = 'black';
   let handoverPreviewActive=false;
   let webScale=1;
-  // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英／注音。
+  // 瀏覽器無法確知其他視窗的輸入法狀態，試玩只提供手動英 / 注音。
   engine.bubbleInputMode = 'english';
   let autoDemoRunning = true;
   let autoDemoTimer: number | null = null;
@@ -227,7 +227,7 @@ function initPlayground(): void {
     });
   }
 
-  // 桌布預覽背景切換（深色／淺色）
+  // 桌布預覽背景切換（深色 / 淺色）
   document.querySelectorAll('[data-backdrop]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = (btn as HTMLElement).dataset.backdrop === 'light' ? 'light' : 'dark';
@@ -693,7 +693,7 @@ function initPlayground(): void {
     }
   });
 
-  // 舞台上的滑鼠移動、撫摸、視線追蹤與左／右／中鍵點擊
+  // 舞台上的滑鼠移動、撫摸、視線追蹤與左 / 右 / 中鍵點擊
   let orbitPointer:number|null=null,orbitGesture:OrbitPointerState|null=null,orbitStarted=0;
   const realMouseButtons=new Set<number>();
   document.getElementById('web-reset-orbit')?.addEventListener('click',()=>engine.resetOrbit());
