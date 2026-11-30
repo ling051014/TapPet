@@ -244,6 +244,25 @@ try {
       for(let row=0;row<=44;row++)if(normalGap(row*57,row*57+56)>1e-6)throw Error(id+': 睡姿網格 UV 接縫法線不連續');
       for(let col=1;col<=56;col++)if(normalGap(0,col)>1e-6)throw Error(id+': 睡姿臀端極點法線不一致');
       shots[id+'-sleep']=render(1);
+      if(id==='orange-tabby'){
+        // 逐一實際渲染七種睡姿，檢查正式軀幹網格的連續支撐區域，而非僅尾端。
+        const {SLEEP_POSTURES}=await import('/src/sleepPosture.js');
+        for(const posture of SLEEP_POSTURES){
+          e.lifeMotion.seekSleepPostureForPreview(posture);
+          for(let i=0;i<45;i++)e.update(1/60);
+          if(e.sleepRigWeight<.98)throw Error(posture+': 睡眠權重不足，無法驗收接觸');
+          shots['grounded-'+posture]=render(1);
+          const pos=e.bodyGeo.attributes.position;
+          let minGap=Infinity,longest=0,run=0;
+          for(let row=0;row<=44;row++){
+            let gap=Infinity;
+            for(let col=0;col<=56;col++)gap=Math.min(gap,pos.getY(row*57+col)*e.catRoot.scale.y+e.catRoot.position.y-e.homePos.y);
+            minGap=Math.min(minGap,gap);
+            if(gap<=.020)longest=Math.max(longest,++run);else run=0;
+          }
+          if(minGap<-.005||minGap>.012||longest<10)throw Error(posture+': 軀幹懸空或穿桌 '+minGap+' / '+longest);
+        }
+      }
       host.onKeyDown(65,false,true);
       for(let i=0;i<10;i++)e.update(1/60);
       if(e.sleepAmt>=0.90||e.sleepAmt<=0.02||e.keyHeld.size!==1)throw Error(id+': 喚醒不連續或吞鍵');

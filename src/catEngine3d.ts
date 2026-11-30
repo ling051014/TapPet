@@ -1590,7 +1590,19 @@ export class TapPetEngine3D {
   /** Same Catta vertex topology, independent standing cross-sections. Keep rest
    * attributes/UVs for coat patterns; use CPU normals only during the handover. */
   private updateHandoverTorso(updateGeometry:boolean):void{
-    const p=this.appearancePose,w=p.stand;
+    const p=this.appearancePose,w=p.stand,sw=this.restRigWeight,shadow=this.catShadow;
+    // 接觸陰影隨睡姿轉向與長度改變，不能繼續停在原本坐姿的中心。
+    const shadowWeight=w<=0&&this.scruffAmount===0&&this.stretchRigWeight===0?sw:0;
+    shadow.position.set(this.homePos.x,this.homePos.y+.0027,this.homePos.z+.018);
+    shadow.rotation.set(-Math.PI/2,0,0,'YXZ');shadow.scale.setScalar(.90);
+    if(shadowWeight>0){
+      const shape=this.restRigShape,f=sleepFrame(shape,.43),scale=this.catRoot.scale.x;
+      shadow.position.x+=f.center[0]*scale*shadowWeight;
+      shadow.position.z=mix(shadow.position.z,this.homePos.z+f.center[2]*scale,shadowWeight);
+      shadow.rotation.y=shape.yaw*shadowWeight;
+      shadow.scale.x=mix(.90,(2*f.width*scale+.55)/2.15,shadowWeight);
+      shadow.scale.y=mix(.90,(shape.length*scale+.70)/1.75,shadowWeight);
+    }
     if(w<=0&&this.scruffAmount>0){
       // 原 56×44 網格只上傳一次固定的拎起 morph target，GPU 沿正常坐姿平滑混合；
       // 每個環仍為封閉橢圓且高度單調，後頸是真正有厚度的背側收束。
@@ -1608,7 +1620,6 @@ export class TapPetEngine3D {
       this.furSystem.uniforms.uHandoverCpu.value=this.scruffAmount;return;
     }
     this.scruffCpuTorso=false;
-    const sw=this.restRigWeight;
     if(w<=0&&sw>0){
       // 原身體網格、拓撲與 rest-space 花紋保持不變；使用當下睡姿截面作連續形變。
       const posture=this.restRigShape;

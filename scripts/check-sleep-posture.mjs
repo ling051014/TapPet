@@ -12,7 +12,11 @@ function check(p,adjust=0,canvas=true){
  for(let j=1;j<=80;j++){const f=sleepFrame(p,j/80);vol+=Math.PI*f.width*f.height*dist(f.center,previous.center);previous=f;}
  minBodyVolume=Math.min(minBodyVolume,vol);maxBodyVolume=Math.max(maxBodyVolume,vol);
  assert(vol>=1.06&&vol<=1.48,'睡姿軀幹體積失衡');
- for(let k=0;k<=22;k++)for(let j=0;j<24;j++){const a=j*Math.PI/12,q=sleepTorsoPoint(p,k/22,Math.cos(a),Math.sin(a));minY=Math.min(minY,q[1]);assert(q.every(Number.isFinite)&&q[1]>.035,'軀幹不可穿桌');vertices++;}
+ for(let k=0;k<=22;k++)for(let j=0;j<24;j++){const a=j*Math.PI/12,q=sleepTorsoPoint(p,k/22,Math.cos(a),Math.sin(a));minY=Math.min(minY,q[1]);assert(q.every(Number.isFinite)&&q[1]>=.004-1e-8,'軀幹不可穿桌');vertices++;}
+ // 真正的承重區必須跨越連續縱向環，不得只測試沒有穿透桌面。
+ let consecutive=0,longest=0,minGap=Infinity;
+ for(let i=0;i<=44;i++){const f=sleepFrame(p,i/44),gap=f.center[1]-Math.hypot(f.width*f.right[1],f.height*f.up[1]);minGap=Math.min(minGap,gap);if(gap<=.018){longest=Math.max(longest,++consecutive);}else consecutive=0;}
+ assert(minGap<.009&&longest>=10,'睡眠軀幹懸空，無連續支撐區域');
  for(let i=0;i<4;i++){
   const c=sleepLeg(p,i,adjust),f=sleepFrame(p,i<2?.60:.244);
   const d=c[0].map((v,k)=>v-f.center[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);

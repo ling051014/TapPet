@@ -74,12 +74,15 @@ export function sleepFrame(p,t){
  const curve=-smoothMax(-p.curve,-maxCurve,.015),x=curve*Math.sin(Math.PI*u),dx=curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
  const forward=unit([co*dx+si*dz,0,-si*dx+co*dz]),lateral=[forward[2],0,-forward[0]],cr=Math.cos(p.roll),sr=Math.sin(p.roll);
  const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.64*p.width*sr,.57*p.thickness*cr);
- const baseY=mix(maxHeight+.055,p.headY-.015,phase(u,.69,1));
+ const baseY=mix(maxHeight+.008,p.headY-.015,phase(u,.69,1));
  // 腰背與臀部真正抬高，肩胸降低。
  const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
- const [r,d]=section(u),floor=Math.hypot(r*p.width*sr,d*p.thickness*cr)+.055;
- // 翻身時依旋轉後截面的實際高度維持桌面接觸，而不是把軀幹壓扁。
- const center=[co*x+si*z,smoothMax(floor,mix(baseY,bowY,p.arch||0)),-si*x+co*z-.10];
+ const [r,d]=section(u),radiusY=Math.hypot(r*p.width*sr,d*p.thickness*cr),floor=radiusY+.005;
+ // 沿實際旋轉截面的底面建立連續承重區，不能用尾巴或懸起的腳掌代替胸腹承重。
+ // 平滑權重保留肩頸、臀端與脊背的連續曲線；只調整截面中心高度，不縮放身體。
+ const contact=Math.sin(Math.PI*u)**4;
+ const supportedY=mix(baseY,floor+.001,contact);
+ const center=[co*x+si*z,p.arch?smoothMax(radiusY+.055,bowY):smoothMax(floor,supportedY,.008),-si*x+co*z-.10];
  return {center,forward,lateral,right,up,width:r*p.width,height:d*p.thickness};
 }
 export function sleepTorsoPoint(p,t,nx,nz){const f=sleepFrame(p,t);return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
