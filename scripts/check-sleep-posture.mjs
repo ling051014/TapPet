@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHead,sleepLegStation,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
+import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHeadSupport,sleepHead,sleepLegStation,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0;
 function check(p,adjust=0,canvas=true){
  const head=sleepHead(p),neck=sleepFrame(p,1);
  assert(dist(head.center,neck.center)<.26,'頭頸必須重疊');
- assert(head.center[1]>=.48-1e-8);
+ assert(head.center[1]>=sleepHeadSupport(p)+.004-1e-8,'頭部穿桌');
  // 原 Catta 坐姿軀幹截面積分約 1.548（包括埋進頭部的上頸）。
  // 整段睡姿與翻身應保留足夠的胸腹體積，不可再縮到原本的三成。
  let vol=0,previous=sleepFrame(p,0);
@@ -17,6 +17,15 @@ function check(p,adjust=0,canvas=true){
  let consecutive=0,longest=0,minGap=Infinity;
  for(let i=0;i<=44;i++){const f=sleepFrame(p,i/44),gap=f.center[1]-Math.hypot(f.width*f.right[1],f.height*f.up[1]);minGap=Math.min(minGap,gap);if(gap<=.018){longest=Math.max(longest,++consecutive);}else consecutive=0;}
  assert(minGap<.009&&longest>=10,'睡眠軀幹懸空，無連續支撐區域');
+ if(p.headGround>=.98){
+  const headGap=head.center[1]-sleepHeadSupport(p);
+  assert(headGap>=.004&&headGap<.027,'躺姿頭部離開桌面');
+  assert(longest>=23,'躺姿只靠腹部中央支撐，未完整落定');
+  for(const station of [.22,.45,.70]){
+   const f=sleepFrame(p,station),gap=f.center[1]-Math.hypot(f.width*f.right[1],f.height*f.up[1]);
+   assert(gap>=.004&&gap<.035,'骨盆或肩胸仍懸空');
+  }
+ }
  for(let i=0;i<4;i++){
   const c=sleepLeg(p,i,adjust),f=sleepFrame(p,sleepLegStation(p,i));
   const d=c[0].map((v,k)=>v-f.center[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
@@ -152,3 +161,13 @@ const x1=cy*faceVector[0]-sy*faceVector[2],y1=faceVector[1],z1=sy*faceVector[0]+
 const faceContact=Math.hypot((cz*x1+sz*y2)/headR[0],(-sz*x1+cz*y2)/headR[1],z2/headR[2]);
 assert(faceContact>.88&&faceContact<1.18,'遮臉睡的前掌藏進頭部或沒有靠近臉頰');
 console.log(JSON.stringify({postureSpans:Object.fromEntries(SLEEP_POSTURES.map(id=>[id,postureFeatures[id].span])),faceContact,stretchToSide:E.span/S.span}));
+
+// 六個躺姿需讓頭和身體共同支撐；香箱睡仍可抬頭，不強制所有睡姿一樣。
+const groundReport={};
+for(const id of SLEEP_POSTURES){
+ const shape=SLEEP_SHAPES[id],head=sleepHead(shape),gap=head.center[1]-sleepHeadSupport(shape);
+ let nearRings=0;for(let row=0;row<=44;row++){const f=sleepFrame(shape,row/44);if(f.center[1]-Math.hypot(f.width*f.right[1],f.height*f.up[1])<=.018)nearRings++;}
+ assert(id==='loaf'?gap>.25:gap<.015&&nearRings>=23,id+': 頭身未落定');
+ groundReport[id]={headGap:gap,nearRings};
+}
+console.log(JSON.stringify({groundReport}));

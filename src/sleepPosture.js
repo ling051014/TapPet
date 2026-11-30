@@ -14,8 +14,8 @@ const DEFINITIONS={
  stretch: [2.38,.81,.83,.025,-1.12,1.57,.51,.02,1.44,-1.10,.82,.72,.23,0,.04,.08,1,0],
  belly:   [1.80,1.03,1.01,.07,-.96,3.04,.56,-.13,1.85,-1.45,-.04,-.04,.36,0,.34,.12,0,0]
 };
-const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach','reach','headTurn'];
-export const SLEEP_SHAPES=Object.freeze(Object.fromEntries(SLEEP_POSTURES.map(id=>[id,Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,DEFINITIONS[id][i]])))])));
+const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach','reach','headTurn','headGround'];
+export const SLEEP_SHAPES=Object.freeze(Object.fromEntries(SLEEP_POSTURES.map(id=>[id,Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,k==='headGround'?(id==='loaf'?0:1):DEFINITIONS[id][i]])))])));
 /** 清醒伸懶腰：雙前爪前伸、肩胸伏低、後腿承重、脊背與臀部拱起。 */
 export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.75,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,reach:0,headTurn:0,ventral:.25,face:0,wrap:.20,headReach:.12});
 export const SLEEP_NEIGHBORS=Object.freeze({loaf:['prone','curl'],prone:['loaf','curl','side','stretch'],curl:['loaf','prone','side','face'],side:['prone','curl','face','stretch','belly'],face:['curl','side','prone'],stretch:['prone','side','belly'],belly:['side','stretch']});
@@ -68,6 +68,14 @@ function section(t){
  return [k*(1.1264*a+1.4388*b+.5653*c+.15*d),k*(1.2349*a+1.1229*b+.5159*c+.16*d)];
 }
 const smoothMax=(a,b,band=.025)=>{const d=Math.abs(a-b),h=Math.max(0,band-d);return Math.max(a,b)+h*h/(4*band);};
+// 對應 Catta 正式頭部橢球；YXZ 旋轉後求垂直支撐半徑，不縮放頭部。
+const HEAD_RADII=[.86*.72*.86*.94,.66*.72*.86*1.01,.70*.72*.86];
+export function sleepHeadSupport(p){
+ const cp=Math.cos(p.headPitch),sp=Math.sin(p.headPitch),cr=Math.cos(p.headRoll),sr=Math.sin(p.headRoll);
+ return Math.hypot(HEAD_RADII[0]*sr*cp,HEAD_RADII[1]*cr*cp,HEAD_RADII[2]*sp);
+}
+// 香箱睡頭部可抬起；其餘六種躺姿依頭頰、下巴或後腦的實際接觸半徑落定。
+function headRestY(p){return p.arch?p.headY:mix(p.headY,sleepHeadSupport(p)+.010,p.headGround||0);}
 export function sleepFrame(p,t){
  const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length;
  // 截面內側不可越過曲率中心；以最大有效半徑限制蜷縮，翻身時平滑接近上限。
@@ -81,14 +89,17 @@ export function sleepFrame(p,t){
  const load=p.arch?0:.055*envelope*Math.cos(2*p.roll);
  const rib=p.arch?0:.060*clamp(p.breath||0,-1,1)*envelope*envelope;
  const widthScale=(1+load)*(1+rib),depthScale=(1+rib)/(1+load);
- const baseY=mix(Math.hypot(.64*p.width*widthScale*sr,.57*p.thickness*depthScale*cr)+.008,p.headY-.015,phase(u,.69,1));
+ const baseY=mix(Math.hypot(.64*p.width*widthScale*sr,.57*p.thickness*depthScale*cr)+.008,headRestY(p)-.015,phase(u,.69,1));
  // 腰背與臀部真正抬高，肩胸降低。
  const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
  const [r,d]=section(u),width=r*p.width*widthScale,height=d*p.thickness*depthScale,radiusY=Math.hypot(width*sr,height*cr),floor=radiusY+.005;
  // 沿實際旋轉截面的底面建立連續承重區，不能用尾巴或懸起的腳掌代替胸腹承重。
  // 平滑權重保留肩頸、臀端與脊背的連續曲線；只調整截面中心高度，不縮放身體。
- const contact=Math.sin(Math.PI*u)**4;
- const supportedY=mix(baseY,floor+.001,contact);
+ // 躺姿肩胸和骨盆都須落低，不能只用腹部中間一小段接觸。
+ const lying=p.arch?0:p.headGround||0,originalContact=Math.sin(Math.PI*u)**4;
+ const contact=mix(originalContact,phase(u,0,.27)*(1-phase(u,.72,1)),lying);
+ const endY=baseY-.10*lying*(1-phase(u,0,.27));
+ const supportedY=mix(endY,floor+.001,contact);
  const center=[co*x+si*z,p.arch?smoothMax(radiusY+.055,bowY):smoothMax(floor,supportedY,.008),-si*x+co*z-.10];
  return {center,forward,lateral,right,up,width,height};
 }
@@ -99,7 +110,7 @@ export function sleepBreathingShape(p,breath){
 }
 export function sleepRingPoint(f,nx,nz){return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
 export function sleepTorsoPoint(p,t,nx,nz){return sleepRingPoint(sleepFrame(p,t),nx,nz);}
-export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2])+(p.headTurn||0),roll:p.headRoll,canvasTilt:p.canvasTilt};}
+export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=headRestY(p);return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2])+(p.headTurn||0),roll:p.headRoll,canvasTilt:p.canvasTilt};}
 /** 伸展睡與遮臉睡的肩胛 / 骨盆站位須隨姿態移動，而非單純拉長四肢。 */
 export function sleepLegStation(p,index){
  return index<2?.60+.13*(p.reach||0)+.13*(index===1?p.face:0):.244-.075*(p.reach||0);

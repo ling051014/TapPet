@@ -274,6 +274,24 @@ try {
             if(gap<=.020)longest=Math.max(longest,++run);else run=0;
           }
           if(minGap<-.005||minGap>.012||longest<10)throw Error(posture+': 軀幹懸空或穿桌 '+minGap+' / '+longest);
+          // 必須檢查最終渲染的頭部、耳廓、肩胸與骨盆，不以 CPU 曲線或名稱代替。
+          const meshMinY=(mesh,start=0,end=mesh.geometry.attributes.position.count)=>{
+            mesh.updateWorldMatrix(true,false);
+            const a=mesh.geometry.attributes.position,m=mesh.matrixWorld.elements;
+            let y=Infinity;for(let i=start;i<end;i++)y=Math.min(y,m[1]*a.getX(i)+m[5]*a.getY(i)+m[9]*a.getZ(i)+m[13]-e.homePos.y);
+            return y;
+          };
+          const headGap=meshMinY(e.headMesh);
+          if(posture==='loaf'){
+            if(headGap<.18)throw Error('香箱睡頭部被強制壓低');
+          }else{
+            if(headGap<-.004||headGap>.025||longest<23)throw Error(posture+': 頭身未共同落定 '+headGap+' / '+longest);
+            for(const row of [10,20,31]){
+              const gap=meshMinY(e.bodyMesh,row*57,row*57+57);
+              if(gap<-.004||gap>.034)throw Error(posture+': 骨盆或肩胸仍懸空 '+gap);
+            }
+            for(const ear of e.ears)if(meshMinY(ear.mesh)<-.006)throw Error(posture+': 耳廓穿桌');
+          }
           // 正式 WebGL 軀幹必須隨生命週期呼吸，不能被固定睡姿 morph 凍結。
           const ribTop=()=>{let y=-Infinity;for(let j=0;j<=56;j++)y=Math.max(y,e.bodyGeo.attributes.position.getY(22*57+j));return y;};
           const fixedHead=e.headMount.position.clone();

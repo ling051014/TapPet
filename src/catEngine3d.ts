@@ -2768,6 +2768,19 @@ export class TapPetEngine3D {
       e.group.rotation.x=-.06-cross*.14+curious*.10-this.socialPose.alert*.15-fold*.46;
       e.group.rotation.y=e.s*fold*.32;
       e.group.position.set(e.s*(.46*CATTA_SHAPE.earSpread*CATTA_HEAD_SCALE.x+cross*.035+fold*.045),.3*CATTA_HEAD_SCALE.y-cross*.035-fold*.085,-.04*CATTA_HEAD_SCALE.z-fold*.035);
+      // 側躺 / 仰躺時耳根仍位於頭皮內。若下側耳廓先碰桌，只收回耳廓所需的最小距離，
+      // 不抬起整個頭，也不縮小耳朵或硬性切掉網格。使用正式耳朵頂點的世界座標。
+      if(this.sleepRigWeight>.5&&this.restRigShape.headGround>0){
+        e.mesh.updateWorldMatrix(true,false);
+        const attr=e.mesh.geometry.attributes.position,m=e.mesh.matrixWorld.elements;
+        let minY=Infinity;
+        for(let j=0;j<attr.count;j++)minY=Math.min(minY,m[1]*attr.getX(j)+m[5]*attr.getY(j)+m[9]*attr.getZ(j)+m[13]);
+        const lift=Math.max(0,this.homePos.y+.004-minY);
+        if(lift>0){
+          const up=new THREE.Vector3(0,1,0).applyQuaternion(this.headMount.getWorldQuaternion(new THREE.Quaternion()).invert());
+          e.group.position.addScaledVector(up,lift/this.catRoot.scale.y);
+        }
+      }
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs
