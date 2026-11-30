@@ -117,28 +117,39 @@ export function traceHandoverHead2D(ctx,g){
  ctx.quadraticCurveTo(g.head.x,Math.max(right[1],left[1],g.head.y+53),...left);
  ctx.closePath();
 }
-export function handoverFootHome2D(p,i){
+export function handoverFootHome2D(p,i,drop=19){
  const yaw=p.facing*Math.PI/2,d=Math.sin(yaw),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;
  const width=(front?24:39)+stance*11,long=front?51:-69;
  const x=d*(long+(front?1:-1)*stance*9-(front?0:HIND_OFFSET))+s*width*c;
- return [x/306,(5+(long*c-s*width*d)*.23)/306];
+ const w=clamp(p.stand);return [mix(s*(front?24:50),x,w)/306,mix(front?drop:1,5+(long*c-s*width*d)*.23,w)/306];
 }
 export function handoverLegShape2D(p,i,step,drop,points){
  const w=clamp(p.stand),yaw=p.facing*Math.PI/2,d=Math.sin(yaw),a=Math.abs(d),c=Math.cos(yaw),s=i%2===0?-1:1,front=i<2,stance=p.stance||0;
- const home=handoverFootHome2D(p,i),planned=Number.isFinite(step.targetX)&&Number.isFinite(step.targetZ);
+ const home=handoverFootHome2D(p,i,drop),planned=Number.isFinite(step.targetX)&&Number.isFinite(step.targetZ);
  const groundY=(planned?step.targetZ:home[1])*306,depth=clamp(.5+(home[1]*306-5)/(.23*70));
  let rx=mix(s*(front?24:43),d*(front?31:-64-HIND_OFFSET)+s*(front?22:36)*c,w),ry=mix(front?-70:-38,front?-90:-94,w)+p.headDip*w*(front?8:0)-p.arch*w*(front?4:12)+(p.crouch||0)*19*w;
  const hit=[];for(let j=0;j<points.length;j++){const A=points[j],B=points[(j+1)%points.length];if((A[1]<=ry&&B[1]>ry)||(B[1]<=ry&&A[1]>ry))hit.push(A[0]+(B[0]-A[0])*(ry-A[1])/(B[1]-A[1]));}hit.sort((a,b)=>a-b);
  let upper=mix(front?13:15,front?17:24,w);if(hit.length>=2){const lo=hit[0],hi=hit.at(-1);upper=Math.max(4,Math.min(upper,(hi-lo)/2-4));rx=clamp(rx,lo+upper+4,hi-upper-4);}
- const fx=mix(s*(front?24:50),(planned?step.targetX:home[0]+(step.x||0))*306,w),fy=mix(front?drop:1,groundY,w)-step.lift*19*w;
+ const fx=(planned?step.targetX:home[0]+(step.x||0)*w)*306,fy=groundY-step.lift*19*w;
  const turnLift=planned?0:Math.max(0,Math.sin(p.turnStep*Math.PI*2+i*Math.PI*.5))*p.turnStep*6;
  const footY=fy-turnLift,bend=felineLegBend(front,step.lift),span=front?85:92;
- const kx=mix(rx,fx,mix(.47,bend.joint,w))+d*bend.jointOffset*span*w,ky=mix(ry,footY,mix(front?.56:.42,bend.joint,w));
- const ax=fx+d*bend.distalOffset*span*w,ay=footY-(front?13:19)*w;
+ // 前腿承重時肩、肘、腕、掌沿同一條中心線；抬腳才有關節屈曲。
+ const joint=front?1/3:mix(.47,bend.joint,w);
+ const kx=mix(rx,fx,joint)+d*bend.jointOffset*span*w,ky=mix(ry,footY,joint);
+ const ay=front?mix(ry,footY,2/3):footY-19*w,ax=front?mix(rx,fx,2/3)+d*bend.distalOffset*span*w:fx+d*bend.distalOffset*span*w;
  return {rx,ry,fx,fy:footY,kx,ky,ax,ay,u:upper,l:mix(12,front?12:14,w),t:mix(front?13.5:14,13,w),depth:mix(front?1:0,depth,w),index:i};
 }
 export function traceHandoverLegShape2D(ctx,g){
  const {rx,ry,fx,fy,kx,ky,ax,ay,u,l,t}=g;
+ if(g.index<2){
+  // 前腳一直使用同一條漸細連續曲線，落地時變直、抬腳時彎曲，不切換形狀。
+  const dx=fx-rx,dy=fy-ry,len=Math.max(1,Math.hypot(dx,dy)),nx=dy/len,ny=-dx/len;
+  ctx.moveTo(rx+nx*u,ry+ny*u);
+  ctx.bezierCurveTo(kx+nx*l,ky+ny*l,ax+nx*t,ay+ny*t,fx+nx*t,fy+ny*t);
+  ctx.bezierCurveTo(fx+nx*t+dx/len*t*.65,fy+ny*t+dy/len*t*.65,fx-nx*t+dx/len*t*.65,fy-ny*t+dy/len*t*.65,fx-nx*t,fy-ny*t);
+  ctx.bezierCurveTo(ax-nx*t,ay-ny*t,kx-nx*l,ky-ny*l,rx-nx*u,ry-ny*u);
+  ctx.quadraticCurveTo(rx-dx/len*u*.7,ry-dy/len*u*.7,rx+nx*u,ry+ny*u);ctx.closePath();return;
+ }
  ctx.moveTo(rx+u,ry);ctx.bezierCurveTo(rx+u,mix(ry,ky,.28),kx+l,ky-8,kx+l,ky);ctx.quadraticCurveTo(ax+t,ay,fx+t,fy-4);
  ctx.bezierCurveTo(fx+t+2,fy+6,fx+7,fy+9,fx,fy+9);ctx.bezierCurveTo(fx-8,fy+9,fx-t-2,fy+6,fx-t,fy-3);
  ctx.quadraticCurveTo(ax-t,ay,kx-l,ky);ctx.bezierCurveTo(kx-l,ky-8,rx-u,mix(ry,ky,.28),rx-u,ry);

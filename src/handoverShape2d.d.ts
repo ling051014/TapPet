@@ -20,4 +20,4 @@ export function handoverEyeWidth2D(p:Readonly<AppearancePose>,side:number):numbe
 export function traceHandoverHead2D(ctx:CanvasRenderingContext2D|Path2D,g:HandoverOutline2D):void;
 
 
-export function handoverFootHome2D(p:Readonly<AppearancePose>,i:number):[number,number];
+export function handoverFootHome2D(p:Readonly<AppearancePose>,i:number,drop?:number):[number,number];

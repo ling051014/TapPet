@@ -1,3 +1,4 @@
+import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
@@ -567,7 +568,7 @@ export class TapPetEngine3D {
     for(const key of ['squintAmt','sleepAmt','excite','tailPhase','thumpLift','thumpLash','stretchWeight','lastCursorRelX','lastCursorRelY'] as const)this[key]=incoming[key];
     this.cursorNdc.copy(incoming.cursorNdc);
     for(const key of ['L','R'] as const){const a=this.paws[key],b=incoming.paws[key];a.pos.copy(b.pos);a.last.copy(b.last);a.from.copy(b.from);a.spring.x.copy(b.spring.x);a.spring.v.copy(b.spring.v);a.tuckWeight=b.tuckWeight;a.supportWeight=b.supportWeight;}
-    this.appearanceGroundX=incoming.appearanceGroundX;this.appearanceGroundUnit=incoming.appearanceGroundUnit;
+    this.appearanceGroundX=incoming.appearanceGroundX;this.appearanceGroundZ=incoming.appearanceGroundZ;this.appearanceRearLane=incoming.appearanceRearLane;this.appearanceGroundUnit=incoming.appearanceGroundUnit;
     this.appearanceForward.copy(incoming.appearanceForward);this.appearanceRight.copy(incoming.appearanceRight);
     this.catRoot.rotation.copy(incoming.catRoot.rotation);this.catRoot.position.copy(incoming.catRoot.position);
     this.setCatSkin(skin);this.endAppearanceHandover();this.setAppearancePose(p);
@@ -583,6 +584,8 @@ export class TapPetEngine3D {
   private readonly appearanceHindHome:THREE.Vector3[]=[];
   private readonly walkingHind:SimpleLimb3D[]=[];
   private appearanceGroundX=0;
+  private appearanceGroundZ=0;
+  private appearanceRearLane=0;
   private appearanceGroundLeft=1.6;
   private appearanceGroundRight=1.6;
   private appearanceGaitPlan:FelineGaitPlan|null=null;
@@ -714,26 +717,23 @@ export class TapPetEngine3D {
     this.tailCurve.getPoint(u,out);
     return out.addScaledVector(this.tailKinkNormal,this.tailKinkAmplitude*tailLightningOffset(u));
   }
-  // Sleek graceful KuroCat tail curving smoothly out to the right & gently curling up at tip
-  // Catta 原始尾巴曲線；仍使用真正 3D 尾巴，保留 TW 的尾巴按鍵能力。
+  // 所有尾部姿勢共享同一個位於臀部正後方中軸的根，第一段向後離開身體。
+  private readonly tailRoot=(()=>{
+    const y=.36*CATTA_UNIT,s=torsoSection(y);
+    return new THREE.Vector3(0,y,s.center-s.depth*.55);
+  })();
   private readonly tailRestPts=[
-    [.3,.36,-.75],[.84,.2,-.64],[1.25,.3,-.5],[1.48,.58,-.42],[1.72,.8,-.37],[1.94,.92,-.35]
-  ].map(([x,y,z])=>new THREE.Vector3(x,y,z).multiplyScalar(CATTA_UNIT));
-  private readonly tailSleepPts = [
-    new THREE.Vector3(.3,.36,-.75).multiplyScalar(CATTA_UNIT),
-    new THREE.Vector3(0.72, 0.18, -0.12),
-    new THREE.Vector3(0.88, 0.15, 0.06),
-    new THREE.Vector3(0.83, 0.13, 0.30),
-    new THREE.Vector3(0.66, 0.10, 0.45),
-    new THREE.Vector3(0.45, 0.10, 0.51),
+    this.tailRoot.clone(),this.tailRoot.clone().add(new THREE.Vector3(0,.035,-.25)),
+    new THREE.Vector3(.43,.28,-.79),new THREE.Vector3(1.48,.58,-.42).multiplyScalar(CATTA_UNIT),
+    new THREE.Vector3(1.72,.8,-.37).multiplyScalar(CATTA_UNIT),new THREE.Vector3(1.94,.92,-.35).multiplyScalar(CATTA_UNIT)
   ];
-  private readonly tailThumpPts = [
-    new THREE.Vector3(.3,.36,-.75).multiplyScalar(CATTA_UNIT),
-    new THREE.Vector3(0.84, 0.12, -0.12),
-    new THREE.Vector3(1.08, 0.06, -0.02),
-    new THREE.Vector3(1.26, 0.05, 0.10),
-    new THREE.Vector3(1.42, 0.05, 0.18),
-    new THREE.Vector3(1.56, 0.06, 0.22),
+  private readonly tailSleepPts=[
+    this.tailRoot.clone(),this.tailRoot.clone().add(new THREE.Vector3(0,-.075,-.24)),
+    new THREE.Vector3(.72,.15,-.35),new THREE.Vector3(.83,.13,.03),new THREE.Vector3(.66,.10,.37),new THREE.Vector3(.45,.10,.51)
+  ];
+  private readonly tailThumpPts=[
+    this.tailRoot.clone(),this.tailRoot.clone().add(new THREE.Vector3(0,-.10,-.24)),
+    new THREE.Vector3(.94,.06,-.32),new THREE.Vector3(1.20,.05,.01),new THREE.Vector3(1.42,.05,.18),new THREE.Vector3(1.56,.06,.22)
   ];
 
   private readonly angerSprite: THREE.Sprite;
@@ -1498,24 +1498,24 @@ export class TapPetEngine3D {
   /** Convert the shared path to a ground-plane distance; do not unproject a
    * floating screen-space translation, which makes the paws hover under orbit. */
   private syncAppearanceGround(actor:TapPetEngine3D):void{
-    const p=actor.appearancePose;
-    const right=actor.appearanceRight.setFromMatrixColumn(this.camera.matrixWorld,0);right.y=0;right.normalize();
-    const anchor=this.appearanceWorld.copy(actor.homePos);anchor.y=0;
-    const q=this.appearanceProjection.copy(anchor).project(this.camera);
-    const probe=this.appearanceGroundProbe.copy(anchor).add(right).project(this.camera);
-    const pxPerWorld=Math.max(1,Math.abs(probe.x-q.x)*this.viewW*.5);
-    // A pair's clearance is a character-space distance, not the number of keys.
-    // Keep the two heads apart across camera zoom and keyboard layouts.
-    actor.appearanceGroundUnit=3.18;
-    const baseWidth=Math.max(1,pxPerWorld*actor.appearanceGroundUnit);
-    const left=(q.x+1)*this.viewW*.5/baseWidth+.85,rightSpan=(1-q.x)*this.viewW*.5/baseWidth+.85;
-    actor.appearanceGroundLeft=left;actor.appearanceGroundRight=rightSpan;
-    actor.appearanceGroundX=appearanceGroundPosition(p,left,rightSpan);
+    const p=actor.appearancePose,bounds=this.desk.getHandoverDeskBounds();
+    // 固定桌面 X 軸，不能以目前相機的 right vector 當走路方向。
+    actor.appearanceRight.set(1,0,0);
+    const unit=actor.appearanceGroundUnit=3.18;
+    const frame=sharedRenderFrame(this.desk.getLayoutId(),this.viewW,this.viewH,this.embedded,this.renderScale);
+    const worldPerPixel=this.desk.getBoardWidth()/Math.max(1,frame.keyboardWidth),boardCenter=this.desk.boardGroup.position.x;
+    const min=boardCenter-frame.keyboardCenterX*worldPerPixel,max=boardCenter+(this.viewW-frame.keyboardCenterX)*worldPerPixel;
+    const limits=handoverTravelBounds(actor.homePos.x,min,max,bounds.left,bounds.right,1.65,unit);
+    actor.appearanceGroundLeft=limits.left;actor.appearanceGroundRight=limits.right;
+    // 四足站姿前向包絡；一般坐姿仍回到原位。
+    actor.appearanceRearLane=handoverRearLane(bounds.rear,actor.homePos.z,1.42*actor.catRoot.scale.x,.055);
+    const [x,z]=handoverGround2D(p,limits.left,limits.right,actor.appearanceRearLane,unit);
+    actor.appearanceGroundX=x;actor.appearanceGroundZ=z;
   }
   private placeAppearanceActor(actor:TapPetEngine3D):void{
     const p=actor.appearancePose,g=actor.appearanceGroup;g.visible=!p.hidden;
     this.syncAppearanceGround(actor);
-    g.position.copy(actor.appearanceRight).multiplyScalar(actor.appearanceGroundX*actor.appearanceGroundUnit);
+    g.position.set(actor.appearanceGroundX*actor.appearanceGroundUnit,0,actor.appearanceGroundZ*actor.appearanceGroundUnit);
   }
   /** Articulate the actual torso from sit to stand. The head remains upright,
    * and both front/hind feet use ground targets independent of the torso lift. */
@@ -1523,8 +1523,7 @@ export class TapPetEngine3D {
     const p=this.appearancePose,w=p.stand;
     if(w<=0&&!this.appearanceWasStanding)return;
     this.appearanceWasStanding=w>0;
-    const direction=p.facing<0?-1:1;
-    const yaw=Math.atan2(this.appearanceRight.x*direction,this.appearanceRight.z*direction)*Math.abs(p.facing);
+    const yaw=p.facing*Math.PI/2;
     this.appearanceForward.set(Math.sin(yaw),0,Math.cos(yaw));
     // Yaw changes heading only. The torso changes shape, never falls forward.
     this.catRoot.rotation.set(0,yaw,0,'YXZ');
@@ -1553,27 +1552,32 @@ export class TapPetEngine3D {
     return out;
   }
   private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
-    const p=this.appearancePose,w=p.stand,right=this.appearanceRight,unit=this.appearanceGroundUnit,scale=this.catRoot.scale.x;
+    const p=this.appearancePose,w=p.stand,unit=this.appearanceGroundUnit,scale=this.catRoot.scale.x,lane=this.appearanceRearLane;
+    const sec=torsoSection(RIG_SHOULDER_Y),frontZ=Math.max(sec.front,torsoSection(.40).front)+.085;
     const home=(pose:Readonly<AppearancePose>,i:number):[number,number]=>{
-      const [x,,z]=handoverFoot3D(i,pose),sign=pose.facing<0?-1:1;
-      const yaw=Math.atan2(right.x*sign,right.z*sign)*Math.abs(pose.facing);
-      const wx=scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),wz=scale*(-x*Math.sin(yaw)+z*Math.cos(yaw));
-      return [(wx*right.x+wz*right.z)/unit,(-wx*right.z+wz*right.x)/unit];
+      const [x,,z]=handoverFoot3D(i,pose),yaw=pose.facing*Math.PI/2,side=i%2===0?-1:1;
+      const sx=i<2?side*sec.width*.50:this.appearanceHindHome[i-2].x,sz=i<2?frontZ:this.appearanceHindHome[i-2].z;
+      const lx=mix(sx,x,pose.stand),lz=mix(sz,z,pose.stand);
+      return [scale*(lx*Math.cos(yaw)+lz*Math.sin(yaw))/unit,
+        (scale*(-lx*Math.sin(yaw)+lz*Math.cos(yaw))+(i<2?.09*CATTA_SHAPE.footSize*CATTA_UNIT*(1-pose.stand):0))/unit];
     };
-    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,home,[right.x,right.z,scale,unit].join(','));
-    const planned=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX)[index];
+    const ground=(pose:Readonly<AppearancePose>)=>handoverGround2D(pose,this.appearanceGroundLeft,this.appearanceGroundRight,lane,unit);
+    const key=[this.desk.getLayoutId(),scale,unit,lane].join(',');
+    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,home,key,ground);
+    const planned=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX,this.appearanceGroundZ)[index];
     const [x,y,z]=handoverFoot3D(index,p);
+    const contactY=this.homePos.y+.004+cattaWalkingPawRadius(1)*.68-.12*CATTA_SHAPE.footSize*CATTA_UNIT;
     if(planned){
-      const a=planned.targetX*unit,b=planned.targetZ*unit;
-      out.set(this.homePos.x+right.x*a-right.z*b,this.homePos.y+y*scale+planned.lift*.19,this.homePos.z+right.z*a+right.x*b);
+      // 絕對落腳點扣除雙軸根位移，不再乘 stand 混合一次造成支撐腳滑動。
       this.appearanceFootLift[index]=planned.lift;
+      out.set(this.homePos.x+planned.targetX*unit,mix(rest.y,contactY,w)+planned.lift*.19*w,this.homePos.z+planned.targetZ*unit);
     }else{
       const step=appearanceGroundFoot(p,index,this.appearanceGroundX);
       out.set(x,y,z).applyMatrix4(this.catRoot.matrixWorld);
-      out.addScaledVector(right,step.x*unit);
-      out.y+=step.lift*.19;this.appearanceFootLift[index]=step.lift;
+      out.addScaledVector(this.appearanceRight,step.x*unit);out.y=contactY+step.lift*.19;
+      out.lerp(rest,1-w);this.appearanceFootLift[index]=step.lift;
     }
-    return out.lerp(rest,1-w);
+    return out;
   }
   /** Same Catta vertex topology, independent standing cross-sections. Keep rest
    * attributes/UVs for coat patterns; use CPU normals only during the handover. */
@@ -2746,7 +2750,7 @@ export class TapPetEngine3D {
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
       if(carry>0&&i===0){
         const y=.43,section=torsoSection(y);
-        const root=new THREE.Vector3(section.width*.20,y,section.center-section.depth*.64);
+        const root=new THREE.Vector3(0,y,section.center-section.depth*.64);
         pt.lerp(root,carry);
       }
       this.attachLocal(pt, attached);
@@ -2761,8 +2765,8 @@ export class TapPetEngine3D {
         .add(new THREE.Vector3(0, this.tailTap.hover + 0.045, 0));
       const root = this.tailCurve.points[0],outer=Math.max(root.x+.40,tipWorld.x+.34);
       const path = [
-        new THREE.Vector3(root.x + 0.36, 0.28, root.z + 0.22),
-        new THREE.Vector3(outer, 0.30, mix(root.z, tipWorld.z, 0.52)),
+        new THREE.Vector3(root.x, root.y+.02, root.z-.24),
+        new THREE.Vector3(outer, 0.30, root.z-.14),
         new THREE.Vector3(outer, 0.32, tipWorld.z - 0.06),
         new THREE.Vector3(tipWorld.x + 0.12, mix(0.32, tipWorld.y + 0.02, 0.5), tipWorld.z + 0.02),
         tipWorld,
@@ -2814,7 +2818,8 @@ export class TapPetEngine3D {
       const supported=!scruff.active&&!this.appearancePose.active&&!activeForMouse&&!activeForKey&&!activeForLick&&!typingActive&&!mousing&&!tap;
       const flex=Math.max(this.sleepAmt,stretch,reach,dance,Math.abs(pose.tuck),knead);
       const wantSupport=supported?1-smoothstep(.01,.35,flex):0;
-      if(!supported)paw.supportWeight=0;
+      if(this.appearancePose.active&&!scruff.active)paw.supportWeight=1-this.appearancePose.stand;
+      else if(!supported)paw.supportWeight=0;
       else{
         paw.supportWeight+=(wantSupport-paw.supportWeight)*approach(14,dt);
         if(Math.abs(wantSupport-paw.supportWeight)<.002)paw.supportWeight=wantSupport;
@@ -2826,7 +2831,7 @@ export class TapPetEngine3D {
         this.tmpV3,
       );
 
-      if(this.appearancePose.stand>0){const rest=tuckHome.clone();this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
+      if(this.appearancePose.active&&!scruff.active){const rest=this.seatedFrontFoot(paw.side,new THREE.Vector3());this.walkingFoot(isLeft?0:1,rest,paw.pos);paw.spring.x.copy(paw.pos);paw.spring.v.set(0,0,0);paw.last.copy(paw.pos);return;}
       if(carry>0){
         const section=torsoSection(RIG_SHOULDER_Y);
         const root=this.attachLocal(new THREE.Vector3(...scruffJointLocal3D(section.width,section.center,section.depth,RIG_SHOULDER_Y,paw.side,true)),new THREE.Vector3());
@@ -2930,11 +2935,11 @@ export class TapPetEngine3D {
           paw.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);
         }
         const end=this.pawCapCenter(toe,new THREE.Vector3()).lerp(toe,1-growth);
-        const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3())).lerp(toe,1-growth);
+        const root=this.handoverJoint(i+2,this.attachLocal(this.tmpV3.set(side*.34,.43,-.34),new THREE.Vector3()));
         const bend=felineLegBend(false,this.appearanceFootLift[i+2]),span=.62*growth;
         const knee=new THREE.Vector3().lerpVectors(root,end,bend.joint).addScaledVector(this.appearanceForward,bend.jointOffset*span);
         const ankle=new THREE.Vector3().lerpVectors(root,end,bend.distal).addScaledVector(this.appearanceForward,bend.distalOffset*span);
-        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>cattaWalkingPawRadius(u)*growth);
+        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(root).multiplyScalar(v*v*v).addScaledVector(knee,3*v*v*u).addScaledVector(ankle,3*v*u*u).addScaledVector(end,u*u*u);},u=>cattaWalkingPawRadius(u)*growth,{y:this.homePos.y+.004+this.appearanceFootLift[i+2]*.19*w,weight:growth*(1-smoothstep(0,.25,this.appearanceFootLift[i+2]))});
       }
     }else if(carry>0){
       // 延用原本四足走路的連續圓頭後腿；根在實際臀部截面內部，
@@ -2991,12 +2996,11 @@ export class TapPetEngine3D {
       arm.c2.copy(arm.c1).lerp(tip,.75);
       if(this.appearancePose.stand>0){
         const w=this.appearancePose.stand,bend=felineLegBend(true,this.appearanceFootLift[arm.s<0?0:1]),span=.62;
-        const c1=new THREE.Vector3().lerpVectors(arm.shoulder,arm.c1,2/3);
-        const c2=new THREE.Vector3().lerpVectors(tip,arm.c1,2/3);
-        const elbow=new THREE.Vector3().lerpVectors(arm.shoulder,tip,bend.joint).addScaledVector(this.appearanceForward,bend.jointOffset*span);
-        const wrist=new THREE.Vector3().lerpVectors(arm.shoulder,tip,bend.distal).addScaledVector(this.appearanceForward,bend.distalOffset*span);
-        arm.c1.copy(c1.lerp(elbow,w));arm.c2.copy(c2.lerp(wrist,w));
-        if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius);
+        // 起身、承重、入座與待機共用直線前腿；只有抬腳時屈肘。
+        const lift=this.appearanceFootLift[arm.s<0?0:1];
+        arm.c1.lerpVectors(arm.shoulder,tip,1/3).addScaledVector(this.appearanceForward,bend.jointOffset*span*w);
+        arm.c2.lerpVectors(arm.shoulder,tip,2/3).addScaledVector(this.appearanceForward,bend.distalOffset*span*w);
+        if(updateGeometry)arm.limb.update((u,out)=>{const v=1-u;out.copy(arm.shoulder).multiplyScalar(v*v*v).addScaledVector(arm.c1,3*v*v*u).addScaledVector(arm.c2,3*v*u*u).addScaledVector(tip,u*u*u);},cattaWalkingPawRadius,{y:this.homePos.y+.004+lift*.19*w,weight:1-smoothstep(0,.25,lift)});
       }else if(carry>0&&updateGeometry){
         // 前腳的起點永遠是原肩根。原曲線平滑過渡到放鬆的肘、腕，
         // 同一段圓頭網格負責整隻前腳，沒有附加掌塊。

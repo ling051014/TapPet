@@ -86,8 +86,10 @@ export function handoverTorso3D(p,t,angle){
 }
 export function handoverHead3D(p){return [0,1.06-p.headDip*.23-(p.crouch||0)*.24+p.bob*.026,.82+p.headReach*.13];}
 export function handoverJoint3D(p,index){
- const front=index<2,side=index%2===0?-1:1;
- return [side*(front?.24:.26),(front?.76:.72)+p.arch*(front?.09:.13)-(p.crouch||0)*.17+p.bob*.026,front?.40:-.51];
+ const front=index<2,side=index%2===0?-1:1,t=front?.73:.26;
+ // 從站姿實際截面求根，整圈前腿根部需埋入胸腔。
+ const a=handoverTorso3D(p,t,0),b=handoverTorso3D(p,t,Math.PI);
+ return [side*(a[0]-b[0])*.16,(a[1]+b[1])*.5-.025,(a[2]+b[2])*.5];
 }
 export function handoverFoot3D(index,p){
  const side=index%2===0?-1:1,stance=p?.stance||0;

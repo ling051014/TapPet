@@ -866,6 +866,15 @@ export class KeyboardAndMouse3D {
   }
 
   public getBoardWidth(): number { return this.boardWidth; }
+  /** 真實鍵盤底座與滑鼠移動包絡（不包含裝飾陰影），世界 X/Z 座標。 */
+  public getHandoverDeskBounds(){
+    this.boardGroup.updateWorldMatrix(true,false);
+    const halfW=this.boardWidth*.53,halfD=this.boardDepth*.53;
+    const corners=[-1,1].flatMap(x=>[-1,1].flatMap(z=>[0,this.boardH+this.capH].map(y=>new THREE.Vector3(x*halfW,y,z*halfD).applyMatrix4(this.boardGroup.matrixWorld))));
+    const mouse=this.mouseHome.clone();this.deskGroup.updateWorldMatrix(true,false);mouse.applyMatrix4(this.deskGroup.matrixWorld);
+    return {left:Math.min(mouse.x-.31,...corners.map(v=>v.x)),right:Math.max(mouse.x+.31,...corners.map(v=>v.x)),
+      rear:Math.min(mouse.z-.32,...corners.map(v=>v.z)),front:Math.max(mouse.z+.32,...corners.map(v=>v.z))};
+  }
 
   public getBoardFrontReference(){
     this.boardGroup.updateMatrix();

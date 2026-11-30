@@ -1,3 +1,4 @@
+import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
@@ -252,6 +253,8 @@ export class TapPetEngine {
 
   private appearancePose:Readonly<AppearancePose>=APPEARANCE_REST;
   private appearanceGroundX=0;
+  private appearanceGroundY=0;
+  private appearanceRearLane=0;
   private appearanceGroundLeft=1.6;
   private appearanceGroundRight=1.6;
   private appearanceGaitPlan:FelineGaitPlan|null=null;
@@ -282,7 +285,7 @@ export class TapPetEngine {
     for(const key of ['eyeLookX','eyeLookY','faceTurnX','headTilt','headYaw','headPitch','spineLean','typingHunch','typingSway','typingSwayVel','strikeRock','strikeRockVel','bodyBob','huntIntensity','sleepiness','sleepPose','squintAmount','earTwitchLeft','earTwitchRight','petEnergy','petHeadEnergy','petBodyEnergy','typingEnergy','cursorRelX','cursorRelY'] as const)this[key]=incoming[key];
     this.leftPaw={...incoming.leftPaw,pos:{...incoming.leftPaw.pos},vel:{...incoming.leftPaw.vel},target:{...incoming.leftPaw.target},smears:[]};
     this.rightPaw={...incoming.rightPaw,pos:{...incoming.rightPaw.pos},vel:{...incoming.rightPaw.vel},target:{...incoming.rightPaw.target},smears:[]};
-    this.appearanceGroundX=incoming.appearanceGroundX;
+    this.appearanceGroundX=incoming.appearanceGroundX;this.appearanceGroundY=incoming.appearanceGroundY;this.appearanceRearLane=incoming.appearanceRearLane;
     this.setCatAppearance(skin.id,skin);this.endAppearanceHandover();this.setAppearancePose(p);
   }
   public endAppearanceHandover():void{this.appearancePartner?.stop();this.appearancePartner=null;}
@@ -2081,8 +2084,11 @@ export class TapPetEngine {
     const seated=seatedBodyCubics(leftPts.map(local),rightPts.map(local),crown,local({x:base.x+purrShift,y:base.y}),this.headTilt);
     const face=this.spinePoint(.24,breath);
     const outline=blendHandoverOutline2D(seated,p,this.headTilt,local({x:face.x+purrShift,y:face.y}));
-    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,handoverFootHome2D);
-    const feet=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX);
+    const drop=this.keyboardLayout==='108'?23:19;
+    const home=(pose:Readonly<AppearancePose>,i:number)=>handoverFootHome2D(pose,i,drop);
+    const ground=(pose:Readonly<AppearancePose>)=>handoverGround2D(pose,this.appearanceGroundLeft,this.appearanceGroundRight,this.appearanceRearLane,306);
+    this.appearanceGaitPlan=felineGaitPlan(this.appearanceGaitPlan,p,this.appearanceGroundLeft,this.appearanceGroundRight,home,[this.keyboardLayout,drop,this.appearanceRearLane].join(':'),ground);
+    const feet=sampleFelineFeet(this.appearanceGaitPlan,p,this.appearanceGroundX,this.appearanceGroundY);
     const legs=[0,1,2,3].map(i=>handoverLegShape2D(p,i,feet[i]??appearanceGroundFoot(p,i,this.appearanceGroundX),this.keyboardLayout==='108'?23:19,outline.points));
     return {outline,legs};
   }
@@ -2187,10 +2193,19 @@ export class TapPetEngine {
     ctx.save();
     try{
       if(p.active||p.shift!==0||p.travel!==0){
-        const left=(this.catCenterX+frame.offsetX/frame.scale+this.logicalW*.48)/306,right=((cw-frame.offsetX)/frame.scale-this.catCenterX+this.logicalW*.48)/306;
-        this.appearanceGroundLeft=left;this.appearanceGroundRight=right;
-        this.appearanceGroundX=appearanceGroundPosition(p,left,right);
-        ctx.translate(this.appearanceGroundX*306,0);
+        // 使用正式鍵盤底面投影與滑鼠的最大移動包絡，而非固定畫布距離。
+        const camera=this.getDeskCamera(),board=this.keyboardRectangle(0,0,0);
+        const boardLeft=this.kbCenterX+Math.min(board.tl.x,board.bl.x),boardRight=this.kbCenterX+Math.max(board.tr.x,board.br.x);
+        const rear=this.kbCenterY+board.tl.y;
+        const floorY=this.mouseBaseY-16+5-this.kbCenterY-camera.originY;
+        const mouseDepth=floorY*camera.focal/(camera.focal*camera.sin+floorY*camera.cos);
+        const mouseRear=this.kbCenterY+this.projectDeskPoint(0,mouseDepth-45,0,camera).y;
+        const limits=handoverTravelBounds(this.catCenterX,-frame.offsetX/frame.scale,(cw-frame.offsetX)/frame.scale,Math.min(boardLeft,this.mouseBaseX-40),Math.max(boardRight,this.mouseBaseX+40),155,306);
+        this.appearanceGroundLeft=limits.left;this.appearanceGroundRight=limits.right;
+        this.appearanceRearLane=handoverRearLane(Math.min(rear,mouseRear),this.catBaseY,43,4);
+        const [x,y]=handoverGround2D(p,limits.left,limits.right,this.appearanceRearLane,306);
+        this.appearanceGroundX=x;this.appearanceGroundY=y;
+        ctx.translate(x*306,y*306);
       }
       if(layer==='tail'){this.drawTail(ctx);return;}
       if(layer==='body'){
