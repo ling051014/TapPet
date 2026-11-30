@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
 import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepTorsoPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity;
+let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0;
 function check(p,adjust=0,canvas=true){
  const head=sleepHead(p),neck=sleepFrame(p,1);
  assert(dist(head.center,neck.center)<.26,'頭頸必須重疊');
  assert(head.center[1]>=.48-1e-8);
+ // 原 Catta 坐姿軀幹截面積分約 1.548（包括埋進頭部的上頸）。
+ // 整段睡姿與翻身應保留足夠的胸腹體積，不可再縮到原本的三成。
+ let vol=0,previous=sleepFrame(p,0);
+ for(let j=1;j<=80;j++){const f=sleepFrame(p,j/80);vol+=Math.PI*f.width*f.height*dist(f.center,previous.center);previous=f;}
+ minBodyVolume=Math.min(minBodyVolume,vol);maxBodyVolume=Math.max(maxBodyVolume,vol);
+ assert(vol>=1.06&&vol<=1.48,'睡姿軀幹體積失衡');
  for(let k=0;k<=22;k++)for(let j=0;j<24;j++){const a=j*Math.PI/12,q=sleepTorsoPoint(p,k/22,Math.cos(a),Math.sin(a));minY=Math.min(minY,q[1]);assert(q.every(Number.isFinite)&&q[1]>.035,'軀幹不可穿桌');vertices++;}
  for(let i=0;i<4;i++){
   const c=sleepLeg(p,i,adjust),f=sleepFrame(p,i<2?.60:.244);
-  assert(dist(c[0],f.center)<.18,'腳根未嵌入軀幹');
+  const d=c[0].map((v,k)=>v-f.center[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
+  const a=dot(d,f.right)/f.width,b=dot(d,f.up)/f.height;
+  assert(a*a+b*b<.13&&Math.min(f.width,f.height)-dist(c[0],f.center)>.14,'腿根的整圈需埋入胸腹，而不僅是中心點相接');
   assert(dist(c[0],c[3])<.90,'肢體過度伸長');
   for(let u=0;u<=20;u++){const q=sleepCubic(c,u/20);assert(q.every(Number.isFinite)&&q[1]>.08,'腳掌穿桌');}
   rootChecks++;
@@ -32,7 +40,7 @@ const c=new SleepPostureController(r);
 for(let i=0;i<120000;i++){const q=c.step(1/60,true,1);seen.add(q.id);if(q.transitioning)assert.notEqual(q.id,q.target);}
 assert(seen.size===7,'長時間睡姿未自動輪替');
 for(const id of SLEEP_POSTURES){c.seek(id);c.request(SLEEP_NEIGHBORS[id][0]);for(let i=0;i<55;i++)c.step(1/60,true,1);const a=c.sample(),copy=new SleepPostureController(()=>0);copy.adopt(c);assert.deepEqual(copy.sample(),a,'模式切換重設睡姿');c.step(1/60,false,.92);assert(dist(sleepHead(c.sample().shape).center,sleepHead(a.shape).center)<.1,'喚醒瞬移');c.step(1/60,false,0);assert.equal(c.sample().id,'loaf');}
-console.log(JSON.stringify({poses,vertices,rootChecks,transitions,minY,autoPostures:[...seen]}));
+console.log(JSON.stringify({poses,vertices,rootChecks,transitions,minY,minBodyVolume,maxBodyVolume,autoPostures:[...seen]}));
 
 const p=STRETCH_SHAPE,h=sleepHead(p),back=[];
 for(let i=0;i<=100;i++){const t=i/100;for(let j=0;j<56;j++){const a=j*Math.PI/28;const q=sleepTorsoPoint(p,t,Math.cos(a),Math.sin(a));assert(q[1]>.035);if(t>=.12&&t<=.55)back.push(q[1]);}}
@@ -41,3 +49,9 @@ assert(crest-headTop>.22,'伸懶腰背部必須高過頭頂');
 for(let i=0;i<4;i++){const q=sleepLeg(p,i),f=sleepFrame(p,i<2?.60:.244),d=q[3].map((v,j)=>v-q[0][j]);assert(Math.abs(q[3][1]-.13)<.025,'伸懶腰腳掌須落地');if(i<2)assert(d.reduce((s,v,j)=>s+v*f.forward[j],0)>.48,'前腿沒有前伸');assert(dist(q[0],q[3])<1.03);}
 const layout=sleepCanvasLayout(p);assert.equal(layout.segments.length,25);assert(Math.min(...layout.outline.map(q=>q[1]))<layout.head[1]-56,'2.5D 弓背投影不明顯');
 console.log(JSON.stringify({stretchCrest:crest,headTop,backAboveHead:crest-headTop,forelegs:[sleepLeg(p,0)[3],sleepLeg(p,1)[3]],hindlegs:[sleepLeg(p,2)[3],sleepLeg(p,3)[3]]}));
+
+for(const id of SLEEP_POSTURES){
+ const shape=SLEEP_SHAPES[id],layout=sleepCanvasLayout(shape);
+ const w=Math.max(...layout.outline.map(q=>q[0]))-Math.min(...layout.outline.map(q=>q[0]));
+ assert(w>(id==='loaf'?165:215),'2.5D 軀幹投影過短，造成大頭小身');
+}

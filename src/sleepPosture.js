@@ -5,18 +5,18 @@ export const SLEEP_POSTURES=Object.freeze(['loaf','prone','curl','side','face','
 export const SLEEP_NAMES=Object.freeze({loaf:'香箱睡',prone:'趴睡',curl:'蜷縮睡',side:'側睡',face:'遮臉睡',stretch:'伸展睡',belly:'仰睡'});
 // length, width, thickness, curve, yaw, roll, headY, headPitch, headRoll, canvasTilt, fore, hind, ventral, face, wrap, headReach
 const DEFINITIONS={
- loaf:    [1.02,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
- prone:   [1.29,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
- curl:    [1.07,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
- side:    [1.48,1.00,.91,.10,-1.14,1.38,.52,.07,1.13,-.88,.29,.15,.53,0,.23,.13],
- face:    [1.30,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
- stretch: [1.61,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
- belly:   [1.35,1.03,1.01,.07,-.96,2.64,.62,-.13,1.63,-1.33,.14,.18,.46,0,.34,.12]
+ loaf:    [1.48,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
+ prone:   [1.78,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
+ curl:    [1.48,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
+ side:    [1.94,1.00,.91,.10,-1.14,1.38,.52,.07,1.13,-.88,.29,.15,.53,0,.23,.13],
+ face:    [1.79,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
+ stretch: [2.08,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
+ belly:   [1.80,1.03,1.01,.07,-.96,2.64,.62,-.13,1.63,-1.33,.14,.18,.46,0,.34,.12]
 };
 const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach'];
 export const SLEEP_SHAPES=Object.freeze(Object.fromEntries(SLEEP_POSTURES.map(id=>[id,Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,DEFINITIONS[id][i]])))])));
 /** 清醒伸懶腰：雙前爪前伸、肩胸伏低、後腿承重、脊背與臀部拱起。 */
-export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.40,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,ventral:.25,face:0,wrap:.20,headReach:.12});
+export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.75,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,ventral:.25,face:0,wrap:.20,headReach:.12});
 export const SLEEP_NEIGHBORS=Object.freeze({loaf:['prone','curl'],prone:['loaf','curl','side','stretch'],curl:['loaf','prone','side','face'],side:['prone','curl','face','stretch','belly'],face:['curl','side','prone'],stretch:['prone','side','belly'],belly:['side','stretch']});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
 const smooth=x=>{const t=clamp(x);return t*t*t*(10+t*(-15+6*t));};
@@ -57,25 +57,34 @@ export class SleepPostureController{
  }
  sample(){return {id:this.current,target:this.target,transitioning:this.duration>0&&!this.waking,progress:this.duration>0?clamp(this.elapsed/this.duration):1,adjust:this.adjust,shape:this.frame};}
 }
-const PROFILE=[[0,0,0],[.08,.23,.23],[.20,.40,.33],[.37,.47,.37],[.53,.48,.38],[.68,.39,.33],[.84,.28,.27],[.95,.21,.21],[1,.15,.16]];
+// 從原 Catta 軀幹半寬約 .64、半深約 .69 校正睡姿體積。
+// 胸腹及臀部在躺下時仍保有原本體格，頭部網格、耳朵及五官完全不縮放。
+// 頭頸內的末端截面維持原值；不要透過增加頸部厚度來填補體積。
+const PROFILE=[[0,0,0],[.08,.32,.33],[.20,.55,.51],[.37,.64,.57],[.53,.63,.55],[.68,.53,.45],[.84,.34,.32],[.95,.22,.22],[1,.15,.16]];
 function section(t){const u=clamp(t);let i=1;while(i<PROFILE.length-1&&PROFILE[i][0]<u)i++;const a=PROFILE[i-1],b=PROFILE[i],f=smooth((u-a[0])/(b[0]-a[0]));return [mix(a[1],b[1],f),mix(a[2],b[2],f)];}
 export function sleepFrame(p,t){
  const u=clamp(t),co=Math.cos(p.yaw),si=Math.sin(p.yaw),z=(u-.5)*p.length,x=p.curve*Math.sin(Math.PI*u),dx=p.curve*Math.PI*Math.cos(Math.PI*u),dz=p.length;
  const forward=unit([co*dx+si*dz,0,-si*dx+co*dz]),lateral=[forward[2],0,-forward[0]],cr=Math.cos(p.roll),sr=Math.sin(p.roll);
- const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.48*p.width*sr,.38*p.thickness*cr);
+ const right=add(mul(lateral,cr),[0,sr,0]),up=add(mul(lateral,-sr),[0,cr,0]),maxHeight=Math.hypot(.64*p.width*sr,.57*p.thickness*cr);
  const baseY=mix(maxHeight+.055,p.headY-.015,phase(u,.69,1));
  // 腰背與臀部真正抬高，肩胸降低。
  const raisedRump=.73+.19*Math.exp(-(((u-.30)/.26)**2)),bowY=mix(raisedRump,p.headY-.015,phase(u,.34,.93));
- const center=[co*x+si*z,mix(baseY,bowY,p.arch||0),-si*x+co*z-.10],[r,d]=section(u);
+ const [r,d]=section(u),floor=Math.hypot(r*p.width*sr,d*p.thickness*cr)+.055;
+ // 翻身時依旋轉後截面的實際高度維持桌面接觸，而不是把軀幹壓扁。
+ const center=[co*x+si*z,Math.max(floor,mix(baseY,bowY,p.arch||0)),-si*x+co*z-.10];
  return {center,forward,lateral,right,up,width:r*p.width,height:d*p.thickness};
 }
 export function sleepTorsoPoint(p,t,nx,nz){const f=sleepFrame(p,t);return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
 export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2]),roll:p.headRoll,canvasTilt:p.canvasTilt};}
 export function sleepLeg(p,index,adjust=0){
- const front=index<2,side=index%2===0?-1:1,t=front?.60:.244,f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.30,front?.25:.12);
+ const front=index<2,side=index%2===0?-1:1,t=front?.60:.244,f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.23,front?.18:.10);
  const extension=front?p.fore:-p.hind;
  let foot=add(f.center,add(mul(f.forward,extension),add(mul(f.right,side*.19),mul(f.up,-p.ventral))));
- foot[1]=Math.max(.115,foot[1]);
+ foot[1]=Math.max(.13,foot[1]);
+ // 朝下的腳留在桌面，上側的腳隨側身放鬆；翻至仰睡時逐步抬離桌面。
+ // 連續權重避免跨角度時腳掌突然落地或抬起。
+ const groundWeight=side<0?1-phase(p.roll,1.55,2.30):1-phase(p.roll,.18,1.12);
+ foot[1]=mix(foot[1],.13,groundWeight);
  if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.40),add(mul(f.lateral,.16),[0,.02,0])));foot=lerp(foot,face,p.face);}
  if(p.arch){foot=add(f.center,add(mul(f.forward,front?p.fore:-.10),mul(f.lateral,side*(front?.23:.28))));foot[1]=.13;}
  const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81;
