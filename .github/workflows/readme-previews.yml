@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/generate-readme-previews.mjs'
+      - 'src/scruffPose.js'
+      - 'src/scruffView2d.ts'
+      - 'src/scruffView3d.ts'
       - '.github/workflows/readme-previews.yml'
 permissions:
   contents: write

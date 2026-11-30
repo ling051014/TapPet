@@ -53,6 +53,8 @@ function initPlayground(): void {
   let pendingAppearance:(()=>void)|null=null;
   let pendingManual:(()=>void)|null=null;
   const manualTimers=new Set<number>();
+  let manualScruff=false;
+  const scruffButton=document.getElementById('btn-scruff-demo') as HTMLButtonElement|null;
   const workspace=document.getElementById('trial-controls')!;
   const nav=document.querySelector<HTMLElement>('.global-nav');
   const updateNavHeight=()=>workspace.style.setProperty('--trial-nav-height',Math.ceil(nav?.getBoundingClientRect().height??0)+'px');
@@ -435,7 +437,7 @@ function initPlayground(): void {
     if(autoDemoTimer!==null)window.clearTimeout(autoDemoTimer);autoDemoTimer=null;
     finishDemoScene();
   };
-  const clearManualTimers=()=>{for(const timer of manualTimers)window.clearTimeout(timer);manualTimers.clear();};
+  const clearManualTimers=()=>{for(const timer of manualTimers)window.clearTimeout(timer);manualTimers.clear();if(manualScruff){manualScruff=false;engine.setDragging(false);scruffButton?.setAttribute('aria-pressed','false');}};
   const manualTimeout=(action:()=>void,ms:number)=>{
     const timer=window.setTimeout(()=>{manualTimers.delete(timer);if(stageRunning&&isStageVisible())action();},ms);
     manualTimers.add(timer);
@@ -634,6 +636,15 @@ function initPlayground(): void {
     });
   }
 
+  scruffButton?.addEventListener('click',()=>{
+    if(manualScruff){clearManualTimers();return;}
+    runManual(()=>{
+      if(engine.privacyMode)return;
+      manualScruff=true;scruffButton.setAttribute('aria-pressed','true');engine.setDragging(true);
+      demoCaption.textContent='拎起移動';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='手動互動 · 拎起移動';
+      manualTimeout(()=>{manualScruff=false;scruffButton.setAttribute('aria-pressed','false');engine.setDragging(false);demoCaption.textContent='放下';demoStatus.textContent='手動互動 · 放下';manualTimeout(()=>{demoCaption.textContent='待機';demoStatus.textContent='手動互動 · 待機';},650);},1250);
+    });
+  });
   const btnMouseDemo = document.getElementById('btn-click-demo');
   if (btnMouseDemo) {
     btnMouseDemo.addEventListener('click', () => {

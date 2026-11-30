@@ -1,4 +1,6 @@
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION} from './orbitGesture.js';
+import {sampleScruffPose} from './scruffPose.js';
+import {ScruffView3D} from './scruffView3d';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset} from './tailMotion.js';
@@ -1577,6 +1579,12 @@ export class TapPetEngine3D {
   }
   public renderAppearanceTerminal():void{this.update(0,true);this.renderAppearanceFrame();}
   private renderAppearanceFrame():void{
+    const scruff=sampleScruffPose(this.lifePose.drag,this.lifePose.dragging,this.elapsed,this.kinkTail);
+    this.canvas.dataset.scruffPhase=scruff.phase;
+    if(scruff.active&&!this.appearancePose.active&&!this.appearancePartner){
+      this.scruffView??=new ScruffView3D(this.headMount,this.furSystem);
+      this.scruffView.render(this.renderer,this.camera,scruff,this.homePos,this.collarId);return;
+    }
     const partner=this.appearancePartner,actors=partner?[this,partner]:[this];
     if(!partner&&!this.appearancePose.active){this.renderer.render(this.scene,this.camera);return;}
     try{
@@ -1616,7 +1624,7 @@ export class TapPetEngine3D {
       this.renderAppearanceFrame();
 
       // Smart 25fps idle throttle when calm > 3s so desktop 3D stays icy cool (~1-2% CPU/GPU)
-      const busy = this.appearancePose.active ||
+      const busy = this.lifePose.dragging || this.lifePose.drag>.015 || this.appearancePose.active ||
         this.elapsed - this.lastInput < 3.0 ||
         this.elapsed - this.cursorActiveAt < 2.4 ||
         this.lifePose.anger>.01 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' ||
@@ -1677,6 +1685,7 @@ export class TapPetEngine3D {
     // Shared texture caches may still be used by another preview renderer. Losing only
     // this context releases its GPU allocations without invalidating those other renderers.
     this.spatialView?.dispose();this.spatialView=null;
+    this.scruffView?.dispose();this.scruffView=null;
     this.furSystem.dispose();
     if(!this.appearanceActor){this.desk.dispose();this.renderer.dispose();this.renderer.forceContextLoss();}
     this.scene.clear();
@@ -1764,12 +1773,13 @@ export class TapPetEngine3D {
   }
 
   private spatialView:SpatialView3D|null=null;
+  private scruffView:ScruffView3D|null=null;
   public renderSpatialDemo(sample:SpatialSample):void{
     const skin=this.currentSkin??DEFAULT_BUILTIN_CATS[0];this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,sample,[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);
   }
   public captureStatePreview(skin:CatSkinConfig,state:PreviewState3DId,mime='image/webp'):string{
     if(isSpatialId(state)){this.spatialView??=new SpatialView3D();this.spatialView.render(this.renderer,spatialPreview(state),[skin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==skin.id)!]);return this.canvas.toDataURL(mime,.86);}
-    return this.withPreparedPreview(skin,state,()=>{this.renderer.render(this.scene,this.camera);return this.canvas.toDataURL(mime,.86);});
+    return this.withPreparedPreview(skin,state,()=>{this.renderAppearanceFrame();return this.canvas.toDataURL(mime,.86);});
   }
 
   private withPreparedPreview<T>(skin:CatSkinConfig,state:PreviewState3DId,capture:()=>T):T{
@@ -2467,7 +2477,7 @@ export class TapPetEngine3D {
 
     // 自主動作的時間軸與姿態權重由兩種模式共用；真實輸入優先。
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.lastCursorRelX<.5?-1:1);
-    const idleBlocked=this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
+    const idleBlocked=this.lifePose.dragging||this.lifePose.drag>.015||this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.socialMotion.active||this.lifePose.phase!=='awake'||this.privacyMode||petActive||this.lifePose.anger>.12||curiousNow||
       this.keyHeld.size>0||this.isMousing()||t-this.lastKey<.65||this.tailHeld.size>0;
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);

@@ -102,7 +102,7 @@ export const DEMO_SCENES:readonly DemoScene[]=[
   scene('pet-head',2450,stroke(.30)),scene('pet-back',2450,stroke(.61)),
   social('happy',.48,.30),social('chin-scratch',.5,.44),social('nose-boop',.5,.37),...actions('sneeze'),
   social('tail-poke',.75,.59),
-  scene('scruff-reaction',2100,[event(0,{kind:'drag',active:true}),move(0,.48,.26,600,false,true),event(1100,{kind:'drag',active:false})]),
+  scene('scruff-reaction',2500,[move(0,.51,.20,180,false,true),event(180,{kind:'drag',active:true}),event(1550,{kind:'drag',active:false})]),
   ...actions('purr'),social('knead',.48,.35),...actions('slow-blink'),social('blink-reply',.48,.30),
   ...actions('rub-cursor','seek-petting','lick','groom-face','groom-body','fur-shake','slack-off'),
  ]),

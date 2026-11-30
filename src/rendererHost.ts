@@ -122,7 +122,11 @@ export class RendererHost {
   reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
   clearAi():void{this.idleMotion.clearAi();}
   setKeyboardComet(active:boolean){this.current.setKeyboardComet(active);}
-  setDragging(active:boolean){if(active){this.clearHeldInputs();this.idleMotion.interrupt(true);}this.current.setDragging(active);}
+  setDragging(active:boolean){
+    if(active){if(this.appearanceChanging)this.finishAppearanceNow();this.clearHeldInputs();this.idleMotion.interrupt(true);this.socialMotion.interrupt();}
+    else if(this.lifeMotion.sample().dragging){this.clearHeldInputs();this.lifeMotion.activity('move');}
+    this.current.setDragging(active);this.current.syncLifePose();
+  }
   resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.socialMotion.reset();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
   configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
@@ -267,7 +271,7 @@ export class RendererHost {
     this.canvas.dataset.appearanceTravel=String(p.travel);
   }
   private canAnimateAppearance():boolean{
-    return this.running&&!this._privacy&&!document.hidden&&!this.reducedAppearance.matches;
+    return this.running&&!this._privacy&&!document.hidden&&!this.reducedAppearance.matches&&!this.lifeMotion.sample().dragging&&this.lifeMotion.sample().drag<=.015;
   }
   private prepareAppearance():void{
     // Keep physical held-input ownership in the host; release the outgoing pet's paws.
@@ -452,14 +456,15 @@ export class RendererHost {
   private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {
+    if(this.lifeMotion.sample().dragging)return;
     if(!this._privacy&&resolveKeyByVk(vk,this.layout)){this.heldInputs.keyDown(vk);if(!repeat)this.idleMotion.noteActivity();}
     if(this.appearanceChanging)return;
     this.socialMotion.cancelTap();this.socialMotion.cancelHeadTap();this.current.onKeyDown(vk,repeat,imeZhuyin);
   }
   onKeyUp(vk:number):void {this.heldInputs.keyUp(vk);if(!this.appearanceChanging)this.current.onKeyUp(vk);}
-  onGlobalMouseMove(x:number,y:number):void {if(this.appearanceChanging)return;this.socialMotion.rawMove(x,y);this.current.onGlobalMouseMove(x,y);}
+  onGlobalMouseMove(x:number,y:number):void {if(this.appearanceChanging||this.lifeMotion.sample().dragging)return;this.socialMotion.rawMove(x,y);this.current.onGlobalMouseMove(x,y);}
   onWindowCursor(x:number,y:number,over:boolean,allowTouch=true):void {
-    if(this.appearanceChanging)return;
+    if(this.appearanceChanging||this.lifeMotion.sample().dragging)return;
     const allowed=allowTouch&&!this._privacy&&this.current.canSocialReact();
     const region=allowed?this.current.getSocialTarget(x,y,over):null;
     this.socialMotion.observe(x,y,region,this.demoReplayClock??performance.now(),allowed);
@@ -468,8 +473,8 @@ export class RendererHost {
   /** 網頁 3D 左鍵環視的短按：不改變原本拖曳操作。 */
   onLocalPetTap():void {if(this.appearanceChanging)return;this.socialMotion.tap(!this._privacy&&this.current.canSocialReact());}
   cancelPetTap():void {this.socialMotion.finishPointer();}
-  onMouseDown(button:string):void {if(!this._privacy)this.idleMotion.noteActivity();this.heldInputs.mouseDown(button);if(this.appearanceChanging)return;if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(this.demoReplayClock??performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
-  onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);if(this.appearanceChanging)return;this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(this.demoReplayClock??performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
-  onMouseWheel():void {if(!this.appearanceChanging)this.current.onMouseWheel();}
+  onMouseDown(button:string):void {if(this.lifeMotion.sample().dragging)return;if(!this._privacy)this.idleMotion.noteActivity();this.heldInputs.mouseDown(button);if(this.appearanceChanging)return;if(button==='left'&&!this._privacy&&this.current.canSocialReact())this.socialMotion.press(this.demoReplayClock??performance.now());else this.socialMotion.cancelTap();this.current.onMouseDown(button);}
+  onMouseUp(button:string,allowPetTap=true):void {this.heldInputs.mouseUp(button);if(this.appearanceChanging||this.lifeMotion.sample().dragging)return;this.current.onMouseUp(button);if(button==='left'){if(allowPetTap)this.socialMotion.release(this.demoReplayClock??performance.now(),!this._privacy&&this.current.canSocialReact());else this.socialMotion.finishPointer();}}
+  onMouseWheel():void {if(!this.appearanceChanging&&!this.lifeMotion.sample().dragging)this.current.onMouseWheel();}
   onPrivacyTyping():void {this.current.onPrivacyTyping();}
 }

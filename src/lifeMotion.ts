@@ -86,7 +86,7 @@ export class LifeMotionController {
   }
   step(dt:number,gate:LifeGate=OPEN):LifePose{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
-    if(gate.privacy){const phase=this.breathPhase;this.reset();this.breathPhase=(phase+2.1*d)%(Math.PI*2);return this.sample();}
+    if(gate.privacy){const phase=this.breathPhase,dragging=this.dragging,weight=this.dragWeight;this.reset();this.breathPhase=(phase+2.1*d)%(Math.PI*2);this.dragging=dragging;this.dragWeight=approach(weight,Number(dragging),dragging?10:8,d);return this.sample();}
     if(gate.held||gate.petting||gate.keepAwake||this.dragging)this.idle=0;else this.idle+=d;
     this.dragWeight=approach(this.dragWeight,Number(this.dragging),this.dragging?10:8,d);
     const cometTarget=this.cometEnabled&&this.cometEngaged&&this.idle<1.8?clamp((1-this.idle/1.8)*(.35+this.typing*.65)):0;
@@ -149,7 +149,7 @@ export class LifeMotionController {
 }
 export const LIFE_PREVIEWS=[
   {id:'keyboard-comet',name:'鍵盤追光',detail:'獨立於鍵帽按下色的活動追光'},
-  {id:'scruff-reaction',name:'拖曳提起反應',detail:'拖曳開始、垂爪與放開回穩'},
+  {id:'scruff-reaction',name:'拎起移動',detail:'獨立懸空姿態、四腳及尾巴垂下，放開坐定後恢復鍵鼠'},
   {id:'breathing',name:'自然呼吸',detail:'清醒至深睡沿用同一呼吸相位，連續調整振幅'},
   {id:'blink',name:'自然眨眼',detail:'清醒時共用的快速閉眼再睜開'},
   {id:'doze',name:'犯睏',detail:'眼皮逐漸下垂、準備睡眠'},

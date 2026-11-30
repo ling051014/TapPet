@@ -1,3 +1,4 @@
+import {startsScruffDrag} from './scruffPose.js';
 import brandLogo from '../website/public/assets/tappet-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
 import {mountKeyboardColorControls} from './keyboardColorControls';
@@ -754,6 +755,14 @@ async function bootstrap(): Promise<void> {
   if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
   syncPowerPolling();
   let orbitPointer:number|null=null,orbitX=0,orbitY=0;
+  let dragPress:{id:number;x:number;y:number}|null=null,nativeDrag=false,dragEpoch=0;
+  const finishDrag=()=>{
+    const active=nativeDrag;const pointer=dragPress?.id;dragPress=null;nativeDrag=false;++dragEpoch;
+    if(pointer!==undefined&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+    if(!active)return;
+    canvas.classList.remove('pet-dragging');engine?.setDragging(false);engine?.onMouseUp('left',false);
+    void invoke('set_dragging',{dragging:false}).then(()=>invoke('save_window_pos')).catch(err=>console.warn('儲存桌寵位置失敗',err));
+  };
   await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
@@ -763,6 +772,9 @@ async function bootstrap(): Promise<void> {
       if(status&&p.kind==='resetInputs')status.textContent='尚未偵測';
       return;
     }
+    if(p.kind==='resetInputs')finishDrag();
+    if(p.kind==='mouseUp'&&p.button==='left'&&nativeDrag){finishDrag();return;}
+    if(nativeDrag&&p.kind!=='resetInputs')return;
     if(!renderVisible&&p.kind!=='resetInputs')return;
     // 環視的原生滑鼠移動／左鍵不再重複觸發桌寵操作。
     if(orbitPointer!==null&&(p.kind==='mouseMove'||((p.kind==='mouseDown'||p.kind==='mouseUp')&&p.button==='left')))return;
@@ -807,7 +819,7 @@ async function bootstrap(): Promise<void> {
     const c = ev.payload;
     altOverride = Boolean(c.altOverride);
     const interactive = !settings.clickThroughLocked || altOverride;
-    if(orbitPointer!==null)return;
+    if(orbitPointer!==null||nativeDrag)return;
     engine?.onWindowCursor(c.relX, c.relY, c.overCat,interactive);
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });
@@ -818,23 +830,31 @@ async function bootstrap(): Promise<void> {
   const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left',false);}};
   canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',stopOrbit);
   document.getElementById('reset-orbit')?.addEventListener('click',()=>{engine?.resetOrbit();closeContextMenu();});
-  canvas.addEventListener('mousedown', async (e) => {
-    if (e.button === 0) {
-      if(orbitPointer!==null||(e.shiftKey&&engine?.renderMode==='3d'))return;
-      closeContextMenu();
-      if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
-      canvas.classList.add('pet-dragging');engine?.setDragging(true);
-      void invoke('set_dragging', { dragging: true });
-      try {
-        await getCurrentWindow().startDragging();
-      } finally {
-        canvas.classList.remove('pet-dragging');engine?.setDragging(false);
-        engine?.onMouseUp('left',false);
-        void invoke('set_dragging', { dragging: false });
-        void invoke('save_window_pos');
-      }
-    }
+  // 不在按下瞬間拎起；超過移動門檻才接管原生拖曳。
+  canvas.addEventListener('pointerdown',e=>{
+    if(!engine||e.button!==0||nativeDrag||dragPress||orbitPointer!==null||(e.shiftKey&&engine.renderMode==='3d'))return;
+    closeContextMenu();if(settings.clickThroughLocked&&!altOverride&&!e.altKey)return;
+    dragPress={id:e.pointerId,x:e.screenX,y:e.screenY};
+    canvas.setPointerCapture(e.pointerId);
   });
+  canvas.addEventListener('pointermove',e=>{
+    if(!dragPress||dragPress.id!==e.pointerId)return;
+    if((e.buttons&1)===0){finishDrag();return;}
+    if(nativeDrag||!startsScruffDrag(e.screenX-dragPress.x,e.screenY-dragPress.y))return;
+    nativeDrag=true;const epoch=++dragEpoch;
+    engine?.cancelPetTap();engine?.onMouseUp('left',false);engine?.setDragging(true);
+    canvas.classList.add('pet-dragging');
+    if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+    // startDragging 可能在 OS 接手時即返回，不能用 finally 提早放下貓咪。
+    // 真實 mouseUp／pointerup 或原生 resetInputs 才結束並保存位置。
+    void invoke('set_dragging',{dragging:true}).then(()=>{
+      if(nativeDrag&&epoch===dragEpoch)return getCurrentWindow().startDragging();
+    }).catch(error=>{if(epoch===dragEpoch){console.warn('原生拖曳失敗',error);finishDrag();}});
+  });
+  window.addEventListener('pointerup',e=>{if(dragPress?.id===e.pointerId)finishDrag();});
+  canvas.addEventListener('pointercancel',e=>{if(!nativeDrag&&dragPress?.id===e.pointerId)finishDrag();});
+  canvas.addEventListener('lostpointercapture',e=>{if(!nativeDrag&&dragPress?.id===e.pointerId)finishDrag();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)finishDrag();});
 
   // 按下滑鼠右鍵，開啟深色玻璃質感設定選單
   canvas.addEventListener('contextmenu', (e) => {

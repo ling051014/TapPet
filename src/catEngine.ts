@@ -1,4 +1,6 @@
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
+import {sampleScruffPose} from './scruffPose.js';
+import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
 import {emotionalTailControls,tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
@@ -597,7 +599,7 @@ export class TapPetEngine {
     for (let i = 0; i < count; i++) this.update(dt / count, now - dt * 1000 * (count - i - 1) / count);
     if(this.appearancePartner){const partner=this.appearancePartner;if(partner.keyboardLayout!==this.keyboardLayout||partner.keyboardOrientation!==this.keyboardOrientation)partner.setKeyboardConfig(this.keyboardLayout,this.keyboardOrientation);for(let i=0;i<count;i++)partner.update(dt/count,now-dt*1000*(count-i-1)/count);}
     this.render();
-    const busy = this.appearancePose.active || this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
+    const busy = this.lifePose.dragging || this.lifePose.drag>.015 || this.appearancePose.active || this.interaction.snapshot().pressedKeys > 0 || this.mouseLeftDown || this.mouseRightDown ||
       this.mouseMiddleDown || this.bubbles.length > 0 ||
       this.idleMotion.active || this.socialMotion.active || this.keyReaction.active || (this.musicPose.weight>.01&&this.sleepPose<.98) || Math.abs(this.lifePose.dreamTwitch)>.01 || this.lifePose.anger>.01 || this.lifePose.blinkActive || this.lifePose.startleWake>.001 || this.lifePose.phase==='wake' || this.lifePose.phase==='doze' || this.petSparkles.length > 0 || this.huntIntensity > 0.03 || this.petEnergy > 0.04 ||
       (this.sleepPose > 0.001 && this.sleepPose < 0.999);
@@ -1512,7 +1514,7 @@ export class TapPetEngine {
     this.sleepiness=behavior.sleepiness;this.sleepPose=this.lifePose.sleep*(1-this.appearancePose.stand);
     const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.cursorRelX<.5?-1:1);
-    const idleBlocked=this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1;
+    const idleBlocked=this.lifePose.dragging||this.lifePose.drag>.015||this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1;
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
     this.idleMotion.observeAi(idleBlocked||this.gameActive,this.privacyMode);
     this.idleMotion.observeEnvironment(idleBlocked||this.gameActive,this.privacyMode,this.lifePose.idleSeconds);
@@ -2210,6 +2212,22 @@ export class TapPetEngine {
     const ctx=this.ctx,cw=this.canvas.width,ch=this.canvas.height;
     ctx.clearRect(0,0,cw,ch);ctx.save();
     const frame=this.getRenderFrame();ctx.translate(frame.offsetX,frame.offsetY);ctx.scale(frame.scale,frame.scale);
+    const scruff=sampleScruffPose(this.lifePose.drag,this.lifePose.dragging,this.elapsed,this.kinkTail);
+    this.canvas.dataset.scruffPhase=scruff.phase;
+    if(scruff.active&&!this.appearancePose.active&&!this.appearancePartner){
+      const breath=this.lifePose.breath,head=this.spinePoint(.24,breath);
+      ctx.translate(this.catCenterX,this.catTopY+12);
+      drawScruff2D(ctx,scruff,this.spatialSkin,this.collarColor,()=>{
+        // 正式頭部的五官、毛色及耳朵不重畫；圓弧遮罩只取頭部，避免坐姿胸腹殘留。
+        ctx.beginPath();ctx.moveTo(-92,-96);ctx.lineTo(92,-96);ctx.lineTo(92,9);
+        ctx.bezierCurveTo(65,10,58,26,38,36);ctx.quadraticCurveTo(0,55,-38,36);
+        ctx.bezierCurveTo(-58,26,-65,10,-92,9);ctx.closePath();ctx.clip();
+        ctx.rotate(-this.headTilt);ctx.translate(-head.x,-head.y);
+        const collar=this.collarColor;this.collarColor='none';
+        try{this.drawCatBody(ctx,breath,0);}finally{this.collarColor=collar;}
+      });
+      ctx.restore();return; // 拎起／放下期間不繪製任何鍵鼠、氣泡或一般四肢。
+    }
     const actors=this.appearancePartner?[this,this.appearancePartner]:[this];
     for(const actor of actors)actor.paintAppearanceLayer(ctx,frame,cw,'tail');
     this.drawMiniMouse(ctx);
