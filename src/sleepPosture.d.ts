@@ -2,7 +2,7 @@ export type SleepPostureId='loaf'|'prone'|'curl'|'side'|'face'|'stretch'|'belly'
 export type SleepVec3=[number,number,number];
 export type SleepVec2=[number,number];
 export type SleepCurve=[SleepVec3,SleepVec3,SleepVec3,SleepVec3];
-export interface SleepShape{arch?:number;breath?:number;length:number;width:number;thickness:number;curve:number;yaw:number;roll:number;headY:number;headPitch:number;headRoll:number;canvasTilt:number;fore:number;hind:number;ventral:number;face:number;wrap:number;headReach:number;}
+export interface SleepShape{arch?:number;breath?:number;length:number;width:number;thickness:number;curve:number;yaw:number;roll:number;headY:number;headPitch:number;headRoll:number;canvasTilt:number;fore:number;hind:number;ventral:number;face:number;wrap:number;headReach:number;reach:number;headTurn:number;}
 export interface SleepPostureSample{id:SleepPostureId;target:SleepPostureId;transitioning:boolean;progress:number;adjust:number;shape:Readonly<SleepShape>;}
 export const SLEEP_POSTURES:readonly SleepPostureId[];
 export const SLEEP_NAMES:Readonly<Record<SleepPostureId,string>>;
@@ -17,6 +17,7 @@ export function sleepBreathingShape(p:Readonly<SleepShape>,breath:number):Readon
 export function sleepRingPoint(f:ReturnType<typeof sleepFrame>,nx:number,nz:number):SleepVec3;
 export function sleepTorsoPoint(p:Readonly<SleepShape>,t:number,nx:number,nz:number):SleepVec3;
 export function sleepHead(p:Readonly<SleepShape>):{center:SleepVec3;pitch:number;yaw:number;roll:number;canvasTilt:number};
+export function sleepLegStation(p:Readonly<SleepShape>,index:number):number;
 export function sleepLeg(p:Readonly<SleepShape>,index:number,adjust?:number):SleepCurve;
 export function sleepTail(p:Readonly<SleepShape>):SleepCurve;
 export function sleepCubic(c:ReadonlyArray<SleepVec3>,t:number):SleepVec3;

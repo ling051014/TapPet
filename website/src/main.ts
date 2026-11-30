@@ -408,12 +408,18 @@ function initPlayground(): void {
   renderProgress(timeline.entries[demoIndex].start+(pendingSeek??0));demoCaption.textContent='準備展示';demoCaption.hidden=!captionToggle.checked;
   const showDemoCaption=(index:number)=>{
     if(!activeScene)return;
-    const mark=activeScene.marks[index],caption=DEMO_STATE_NAMES.get(mark.id)??mark.id;
+    const mark=activeScene.marks[index];let actualId=mark.id;
+    // 時間軸與渲染幀率不同時，姿勢名稱只顯示真實控制器的狀態。
+    if(/^sleep-(loaf|prone|curl|side|face|stretch|belly|turn)$/.test(mark.id)){
+      const life=engine.getLifePose(),posture=life.sleepPosture;
+      actualId=life.sleep<.98?'sleep-enter':posture.transitioning?'sleep-turn':('sleep-'+posture.id) as typeof mark.id;
+    }
+    const caption=DEMO_STATE_NAMES.get(actualId)??actualId;
     const count=demoScenes.slice(0,demoIndex).reduce((n,s)=>n+s.marks.length,0)+index+1,total=demoScenes.reduce((n,s)=>n+s.marks.length,0);
     demoCaption.textContent=caption;demoCaption.hidden=!captionToggle.checked;
     demoProgress.setAttribute('aria-valuetext',caption+'，'+clockLabel(timeline.entries[demoIndex].start+elapsed));
     demoStatus.textContent=count+' / '+total+' · '+activeScene.chapter+' · '+caption;
-    viewport.dataset.demoState=caption;viewport.dataset.demoStateId=mark.id;viewport.dataset.demoProgress=String(count);
+    viewport.dataset.demoState=caption;viewport.dataset.demoStateId=actualId;viewport.dataset.demoProgress=String(count);
   };
   const moveDemoCursor=(point:DemoPoint,pet=false,visualOnly=false)=>{
     demoPoint=point;
@@ -535,6 +541,7 @@ function initPlayground(): void {
     const now=performance.now(),dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
     processEventsTo(elapsed);
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
+    if(/^sleep-(loaf|prone|curl|side|face|stretch|belly|turn)$/.test(activeScene.marks[Math.max(0,markIndex)].id))showDemoCaption(Math.max(0,markIndex));
     renderProgress(timeline.entries[demoIndex].start+elapsed);rememberDemoPosition();
     if(elapsed>=sceneDuration){finishDemoScene(false);demoIndex=(demoIndex+1)%demoScenes.length;rememberDemoPosition(true);scheduleDemo(33);return;}
     scheduleDemo();

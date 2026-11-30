@@ -3,20 +3,21 @@
  */
 export const SLEEP_POSTURES=Object.freeze(['loaf','prone','curl','side','face','stretch','belly']);
 export const SLEEP_NAMES=Object.freeze({loaf:'香箱睡',prone:'趴睡',curl:'蜷縮睡',side:'側睡',face:'遮臉睡',stretch:'伸展睡',belly:'仰睡'});
-// length, width, thickness, curve, yaw, roll, headY, headPitch, headRoll, canvasTilt, fore, hind, ventral, face, wrap, headReach
+// length, width, thickness, curve, yaw, roll, headY, headPitch, headRoll, canvasTilt, fore, hind, ventral, face, wrap, headReach, reach, headTurn
+// reach：前後腿伸展權重，沿軀幹站位移動腿根。headTurn：蜷縮時向胸腹內側回頭。
 const DEFINITIONS={
- loaf:    [1.48,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09],
- prone:   [1.78,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.43,.10,.29,0,.68,.14],
- curl:    [1.53,1.08,.97,.32,-1.03,.42,.50,.32,.38,.44,.12,.29,.20,0,1,.03],
- side:    [1.94,1.00,.91,.10,-1.14,1.57,.51,.07,1.44,-1.10,.29,.15,.53,0,.23,.13],
- face:    [1.79,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.21,.36,1,.75,.08],
- stretch: [2.08,.95,.87,.04,-1.12,1.46,.48,.05,1.05,-.82,.56,.42,.56,0,.12,.20],
- belly:   [1.80,1.03,1.01,.07,-.96,2.64,.62,-.13,1.63,-1.33,.14,.18,.46,0,.34,.12]
+ loaf:    [1.48,1.03,1.04,.04,-.40,0,.77,.15,0,.04,.12,.14,.22,0,.82,.09,0,0],
+ prone:   [1.78,1.00,.92,.06,-.96,0,.49,.23,-.10,-.17,.53,.10,.29,0,.68,.14,.30,0],
+ curl:    [1.62,1.08,.97,.32,-1.03,.42,.50,.39,.38,.44,-.05,-.12,.20,0,1,-.045,0,.80],
+ side:    [1.94,1.00,.91,.10,-1.14,1.57,.51,.07,1.44,-1.10,.14,.04,.40,0,.23,.13,0,0],
+ face:    [1.79,1.03,.94,.18,-1.02,1.09,.53,.16,.69,-.57,.15,.11,.36,1,.75,.08,0,0],
+ stretch: [2.38,.81,.83,.025,-1.12,1.57,.51,.02,1.44,-1.10,.82,.72,.23,0,.04,.08,1,0],
+ belly:   [1.80,1.03,1.01,.07,-.96,3.04,.56,-.13,1.85,-1.45,-.04,-.04,.36,0,.34,.12,0,0]
 };
-const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach'];
+const FIELDS=['length','width','thickness','curve','yaw','roll','headY','headPitch','headRoll','canvasTilt','fore','hind','ventral','face','wrap','headReach','reach','headTurn'];
 export const SLEEP_SHAPES=Object.freeze(Object.fromEntries(SLEEP_POSTURES.map(id=>[id,Object.freeze(Object.fromEntries(FIELDS.map((k,i)=>[k,DEFINITIONS[id][i]])))])));
 /** 清醒伸懶腰：雙前爪前伸、肩胸伏低、後腿承重、脊背與臀部拱起。 */
-export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.75,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,ventral:.25,face:0,wrap:.20,headReach:.12});
+export const STRETCH_SHAPE=Object.freeze({...SLEEP_SHAPES.prone,arch:1,length:1.75,width:.99,thickness:1,curve:.055,yaw:-1.18,roll:0,headY:.51,headPitch:.29,headRoll:-.04,canvasTilt:-.23,fore:.64,hind:.12,reach:0,headTurn:0,ventral:.25,face:0,wrap:.20,headReach:.12});
 export const SLEEP_NEIGHBORS=Object.freeze({loaf:['prone','curl'],prone:['loaf','curl','side','stretch'],curl:['loaf','prone','side','face'],side:['prone','curl','face','stretch','belly'],face:['curl','side','prone'],stretch:['prone','side','belly'],belly:['side','stretch']});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
 const smooth=x=>{const t=clamp(x);return t*t*t*(10+t*(-15+6*t));};
@@ -24,7 +25,7 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=
 const norm=a=>Math.hypot(...a),unit=a=>mul(a,1/Math.max(1e-8,norm(a))),phase=(t,a,b)=>smooth((t-a)/(b-a));
 export function sleepTransition(from,to,t){
  const u=clamp(t),roll=phase(u,.12,.85),body=phase(u,.10,.88),head=phase(u,.20,.96),legs=phase(u,.02,.97),tail=phase(u,.27,1),p={};
- for(const k of FIELDS){const q=k==='roll'||k==='yaw'?roll:k.startsWith('head')||k==='canvasTilt'?head:k==='fore'||k==='hind'||k==='ventral'||k==='face'?legs:k==='wrap'?tail:body;p[k]=mix(from[k],to[k],q);}
+ for(const k of FIELDS){const q=k==='roll'||k==='yaw'?roll:k.startsWith('head')||k==='canvasTilt'?head:k==='fore'||k==='hind'||k==='ventral'||k==='face'||k==='reach'?legs:k==='wrap'?tail:body;p[k]=mix(from[k],to[k],q);}
  const lift=Math.sin(Math.PI*body)**2;p.headY+=.035*lift;
  return {shape:p,adjust:lift};
 }
@@ -98,9 +99,13 @@ export function sleepBreathingShape(p,breath){
 }
 export function sleepRingPoint(f,nx,nz){return add(f.center,add(mul(f.right,f.width*nx),mul(f.up,-f.height*nz)));}
 export function sleepTorsoPoint(p,t,nx,nz){return sleepRingPoint(sleepFrame(p,t),nx,nz);}
-export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2]),roll:p.headRoll,canvasTilt:p.canvasTilt};}
+export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=p.headY;return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2])+(p.headTurn||0),roll:p.headRoll,canvasTilt:p.canvasTilt};}
+/** 伸展睡與遮臉睡的肩胛 / 骨盆站位須隨姿態移動，而非單純拉長四肢。 */
+export function sleepLegStation(p,index){
+ return index<2?.60+.13*(p.reach||0)+.13*(index===1?p.face:0):.244-.075*(p.reach||0);
+}
 export function sleepLeg(p,index,adjust=0){
- const front=index<2,side=index%2===0?-1:1,t=front?.60:.244,f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.23,front?.18:.10);
+ const front=index<2,side=index%2===0?-1:1,t=sleepLegStation(p,index),f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.23,front?.18:.10);
  const extension=front?p.fore:-p.hind;
  // 腿根可隨胸腹起伏，腳掌目標仍取未呼吸的承重截面。
  const support=p.breath?sleepFrame({...p,breath:0},t):f;
@@ -114,13 +119,19 @@ export function sleepLeg(p,index,adjust=0){
  // 翻回腹面朝上時，才逐步恢復仰睡的抬腳姿態。
  const sideRest=phase(p.roll,.20,1.20)*(1-phase(p.roll,1.57,2.64));
  if(side>0&&!p.arch){
-  const relax=sideRest*(1-(front?.85:0)*p.face);
+  const relax=sideRest*(1-(front?.85:0)*p.face)*(1-.82*(p.reach||0));
   foot=add(foot,mul(f.forward,(front?.14:-.16)*relax));
   foot[1]=mix(foot[1],front?.35:.34,relax);
  }
- if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.40),add(mul(f.lateral,.16),[0,.02,0])));foot=lerp(foot,face,p.face);}
+ // 伸展睡的腳掌沿脊柱兩端延伸；側睡則維持屈肢。
+ if(p.reach&&!p.arch){
+  const w=p.reach,extension=front?p.fore:-p.hind;
+  const base=add(support.center,add(mul(f.forward,extension+(side>0?(front?.11:-.09):0)),mul(f.lateral,.27+(side>0?.12:0))));
+  base[1]=side>0?.24:.13;foot=lerp(foot,base,w);
+ }
+ if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.34),add(mul(f.lateral,.37),[0,.08,0])));foot=lerp(foot,face,p.face);}
  if(p.arch){foot=add(f.center,add(mul(f.forward,front?p.fore:-.10),mul(f.lateral,side*(front?.23:.28))));foot[1]=.13;}
- const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81;
+ const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81+.075*(p.reach||0)+.060*p.face;
  if(dist>limit)foot=add(root,mul(delta,limit/dist));
  foot[1]+=adjust*(index%2===0?.065:.035)*(1-p.face*.4);
  const joint=add(lerp(root,foot,.36),add(mul(f.forward,front?-.055:.075),mul(f.right,side*.045)));joint[1]=Math.max(.12,joint[1]);

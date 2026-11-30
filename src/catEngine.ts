@@ -1519,7 +1519,8 @@ export class TapPetEngine {
     this.headYaw = this.privacyMode?-.82:Math.max(-1,Math.min(1,behavior.headYaw+this.idlePose.headYaw/.50+this.socialPose.tailRetract*.36+this.appearancePose.look*.8));
     this.headPitch = Math.max(-1,Math.min(1,behavior.headPitch+this.idlePose.headPitch/.36-this.socialPose.chin*.48-this.socialPose.nose*.30+(this.keyReactionPose.pitch+this.musicPose.nod-.19*this.lifePose.startleWake)/.36));
     const awakeTilt=desiredHeadTilt+this.idlePose.headRoll+this.socialPose.nose*.16+this.socialPose.tailRetract*.12+this.musicPose.roll;
-    const sleepTilt=this.restRigShape.canvasTilt;
+    const restShape=this.restRigShape,sleepTilt=restShape.canvasTilt;
+    this.headYaw+=(Math.max(-1,Math.min(1,restShape.headTurn/.9))-this.headYaw)*this.restRigWeight;
     this.headTilt += (awakeTilt+(sleepTilt-awakeTilt)*this.restRigWeight-this.headTilt) * (1 - Math.exp(-12 * dt));
     this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
     const tailKey=[...this.tailHeld.values()].pop();

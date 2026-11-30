@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
+import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHead,sleepLegStation,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0;
 function check(p,adjust=0,canvas=true){
@@ -18,7 +18,7 @@ function check(p,adjust=0,canvas=true){
  for(let i=0;i<=44;i++){const f=sleepFrame(p,i/44),gap=f.center[1]-Math.hypot(f.width*f.right[1],f.height*f.up[1]);minGap=Math.min(minGap,gap);if(gap<=.018){longest=Math.max(longest,++consecutive);}else consecutive=0;}
  assert(minGap<.009&&longest>=10,'睡眠軀幹懸空，無連續支撐區域');
  for(let i=0;i<4;i++){
-  const c=sleepLeg(p,i,adjust),f=sleepFrame(p,i<2?.60:.244);
+  const c=sleepLeg(p,i,adjust),f=sleepFrame(p,sleepLegStation(p,i));
   const d=c[0].map((v,k)=>v-f.center[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
   const a=dot(d,f.right)/f.width,b=dot(d,f.up)/f.height;
   assert(a*a+b*b<.13&&Math.min(f.width,f.height)-dist(c[0],f.center)>.14,'腿根的整圈需埋入胸腹，而不僅是中心點相接');
@@ -129,3 +129,26 @@ for(const id of SLEEP_POSTURES){
 }
 assert(sleepBreathingShape(STRETCH_SHAPE,.75)===STRETCH_SHAPE,'熟睡呼吸不可覆寫清醒伸懶腰');
 console.log(JSON.stringify({minRise,minProjected,maxPawDrift,posesIncludingBreath:poses,maxNormalStep}));
+
+// 沿自身脊柱比較四腳跨度，不靠旋轉相機或改變名稱假裝是不同睡姿。
+function features(p){
+ const f=sleepFrame(p,.5),h=sleepHead(p),feet=[0,1,2,3].map(i=>sleepLeg(p,i));
+ const axial=feet.map(q=>dot3(sub3(q[3],f.center),f.forward));
+ const extensions=feet.map(q=>dot3(sub3(q[3],q[0]),f.forward));
+ return {span:Math.max(...axial)-Math.min(...axial),extensions,feet,head:h};
+}
+const postureFeatures=Object.fromEntries(SLEEP_POSTURES.map(id=>[id,features(SLEEP_SHAPES[id])]));
+const L=postureFeatures.loaf,P=postureFeatures.prone,C=postureFeatures.curl,S=postureFeatures.side,F=postureFeatures.face,E=postureFeatures.stretch,B=postureFeatures.belly;
+assert(L.span<.90&&L.head.center[1]>.70&&L.feet.every(q=>q[3][1]<.16),'香箱睡沒有收爪');
+assert(P.extensions[0]>.48&&P.extensions[1]>.48&&P.feet[0][3][1]<.17,'趴睡前掌未伸出');
+assert(C.span<.70&&C.extensions[0]<0&&C.extensions[2]>0&&SLEEP_SHAPES.curl.headTurn>.7,'蜷縮沒有向內收腿與回頭');
+assert(S.span<1.50&&S.extensions[0]<.30&&S.extensions[1]<.40,'側睡沒有屈肢');
+assert(E.span>S.span*2&&E.extensions[0]>.72&&E.extensions[1]>.72&&E.extensions[2]<-.65&&E.extensions[3]<-.65,'伸展睡仍與側睡相似');
+assert(E.feet.every(q=>q[3][1]<.33)&&SLEEP_SHAPES.stretch.length>SLEEP_SHAPES.side.length*1.20,'伸展睡不夠舒展或腳掌懸空');
+assert(SLEEP_SHAPES.belly.roll>2.95&&B.feet.every(q=>q[3][1]>.65)&&B.span<.85,'仰睡腹面沒有翻正或四肢未收');
+const faceVector=sub3(F.feet[1][3],F.head.center);
+const sy=Math.sin(F.head.yaw),cy=Math.cos(F.head.yaw),sx=Math.sin(F.head.pitch),cx=Math.cos(F.head.pitch),sz=Math.sin(F.head.roll),cz=Math.cos(F.head.roll);
+const x1=cy*faceVector[0]-sy*faceVector[2],y1=faceVector[1],z1=sy*faceVector[0]+cy*faceVector[2],y2=cx*y1+sx*z1,z2=-sx*y1+cx*z1;
+const faceContact=Math.hypot((cz*x1+sz*y2)/headR[0],(-sz*x1+cz*y2)/headR[1],z2/headR[2]);
+assert(faceContact>.88&&faceContact<1.18,'遮臉睡的前掌藏進頭部或沒有靠近臉頰');
+console.log(JSON.stringify({postureSpans:Object.fromEntries(SLEEP_POSTURES.map(id=>[id,postureFeatures[id].span])),faceContact,stretchToSide:E.span/S.span}));

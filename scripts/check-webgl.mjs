@@ -246,12 +246,25 @@ try {
       shots[id+'-sleep']=render(1);
       if(id==='orange-tabby'){
         // 逐一實際渲染七種睡姿，檢查正式軀幹網格的連續支撐區域，而非僅尾端。
-        const {SLEEP_POSTURES}=await import('/src/sleepPosture.js');
+        const {SLEEP_POSTURES,sleepFrame}=await import('/src/sleepPosture.js');
+        const renderedSpans={};
         for(const posture of SLEEP_POSTURES){
           e.lifeMotion.seekSleepPostureForPreview(posture);
           for(let i=0;i<45;i++)e.update(1/60);
           if(e.sleepRigWeight<.98)throw Error(posture+': 睡眠權重不足，無法驗收接觸');
           shots['grounded-'+posture]=render(1);
+          const localAxis=sleepFrame(e.lifePose.sleepPosture.shape,.5).forward;
+          const axis=e.headMount.position.clone().set(...localAxis).transformDirection(e.catRoot.matrixWorld);
+          const meshes=[...e.arms.map(a=>a.limb.fill.mesh),...e.walkingHind.map(a=>a.fill.mesh)];
+          let lowAx=Infinity,highAx=-Infinity;
+          for(const mesh of meshes){
+            const attr=mesh.geometry.attributes.position;
+            for(let i=Math.floor(attr.count*.80);i<attr.count;i++){
+              const v=e.headMount.position.clone().set(attr.getX(i),attr.getY(i),attr.getZ(i)).applyMatrix4(mesh.matrixWorld).dot(axis);
+              lowAx=Math.min(lowAx,v);highAx=Math.max(highAx,v);
+            }
+          }
+          renderedSpans[posture]=highAx-lowAx;
           const pos=e.bodyGeo.attributes.position;
           let minGap=Infinity,longest=0,run=0;
           for(let row=0;row<=44;row++){
@@ -272,6 +285,7 @@ try {
           if(high-low<.035)throw Error(posture+': 正式睡眠網格沒有胸腹呼吸');
           if(e.headMount.position.distanceTo(fixedHead)>.025)throw Error(posture+': 呼吸造成頭部整體漂移');
         }
+        if(!(renderedSpans.stretch>renderedSpans.side*1.75&&renderedSpans.curl<renderedSpans.side*.80))throw Error('正式 3D 睡姿仍過於相似 '+JSON.stringify(renderedSpans));
       }
       host.onKeyDown(65,false,true);
       for(let i=0;i<10;i++)e.update(1/60);
