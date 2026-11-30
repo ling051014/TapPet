@@ -51,6 +51,23 @@ try{
        const paw=i===0?e.paws.L:e.paws.R,pos=arm.limb.fill.mesh.geometry.attributes.position;
        if(paw.supportWeight!==1)throw Error('待機未完成承重姿態');
        const center=row=>{let x=0,y=0,z=0;for(let j=0;j<14;j++){const k=row*14+j;x+=pos.getX(k);y+=pos.getY(k);z+=pos.getZ(k);}return [x/14,y/14,z/14];};
+       // 單查肩根中心是否落在軀幹內不足以驗證接合。
+       // 在當前變形後的真實 CPU 軀幹代理上，對前腿第一圈全部 14 個頂點
+       // 進行雙面射線奇偶檢查。任一頂點外露，即存在切斷的肩根邊界。
+       e.refreshBodyHitMesh();e.bodyHitMesh.updateWorldMatrix(true,false);
+       const material=e.bodyHitMesh.material,oldSide=material.side;
+       const ray=new e.raycaster.constructor(),direction=arm.shoulder.clone().set(1,.013,.021).normalize();
+       material.side=2; // THREE.DoubleSide：從內側射線可穿出軀幹。
+       try{
+         for(let j=0;j<14;j++){
+           const point=arm.shoulder.clone().set(pos.getX(j),pos.getY(j),pos.getZ(j));
+           arm.limb.fill.mesh.localToWorld(point);
+           ray.set(point,direction);
+           const hits=ray.intersectObject(e.bodyHitMesh,false).map(h=>h.distance).filter(d=>d>1e-6).sort((a,b)=>a-b);
+           const distinct=hits.filter((d,i)=>!i||d-hits[i-1]>1e-5);
+           if(distinct.length%2!==1||distinct[0]<.015)throw Error('3D 待機前腳根部外露或接合太淺：'+i+'/'+j);
+         }
+       }finally{material.side=oldSide;}
        const a=center(0),b=center(46),d=b.map((v,k)=>v-a[k]),length=Math.hypot(...d);
        if(d[1]>=-.60||Math.abs(d[0])>.10||Math.abs(d[2])>Math.abs(d[1])*.55)throw Error('前腳不是朝桌面自然直立：'+JSON.stringify(d));
        for(let row=1;row<46;row++){

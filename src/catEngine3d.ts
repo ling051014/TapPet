@@ -2960,10 +2960,12 @@ export class TapPetEngine3D {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
       const section=torsoSection(arm.shoulderLocal.y);
       const support=pawTrack.supportWeight;
-      // 只有承重坐姿將肩根移到胸前的實際接合處，仍深入軀幹截面，
-      // 手臂不會從腹部橫向伸出；鍵鼠、交班及懸空使用原肩根。
-      arm.shoulderLocal.x=arm.s*section.width*mix(.43,.50,support);
-      arm.shoulderLocal.z=section.center+section.depth*mix(.43,.80,support);
+      // 肩根必須讓整個管狀網格的第一圈深入胸口，而不是只有中心點在軀幹內。
+      // 原 .50/.80 使肩根逼近橢圓表面，圓截面外緣露出，轉視角會看見開口。
+      // 固定左右肩根於原本 .43 寬度位置；承重時稍往胸口內側埋入，
+      // 仍沿原直線落向固定腳掌。鍵鼠、睡眠、交班及拎起使用原 .43 深度。
+      arm.shoulderLocal.x=arm.s*section.width*.43;
+      arm.shoulderLocal.z=section.center+section.depth*mix(.43,.34,support);
       this.attachLocal(arm.shoulderLocal, arm.shoulder);
       if(this.appearancePose.stand>0)this.handoverJoint(arm.s<0?0:1,arm.shoulder);
       arm.hand.copy(pawTrack.pos);
