@@ -78,11 +78,46 @@ try{
        shots['scruff-2d-'+skin.id]=two.canvas.toDataURL('image/png');
        two.setDragging(false);let now=performance.now();two.advanceDemoReplay(1/60,now+=1000/60,true);if(two.canvas.dataset.scruffPhase!=='landing'||calls!==0)throw Error('2.5D 放下過早顯示鍵鼠：'+skin.id);for(let i=0;i<45;i++)two.advanceDemoReplay(1/60,now+=1000/60,true);if(two.canvas.dataset.scruffPhase!=='idle'||calls<2)throw Error('2.5D 放下未恢復鍵鼠：'+skin.id);
      }finally{two.drawCachedKeyboard=desk;two.drawMiniMouse=mouse;}
-     let lastScene=null;const render=e.renderer.render.bind(e.renderer);e.renderer.render=(scene,camera)=>{lastScene=scene;return render(scene,camera);};
+     // 不以正面截圖當驗收：原場景、原頭身與原肢體必須跨視角保持一致。
+     const body=e.bodyMesh,head=e.headMesh,front=e.arms.map(a=>a.limb.fill.mesh),tail=e.tailLimb.fill.mesh;
+     const originalBody=Array.from(e.bodyRestPos),originalHead=Array.from(head.geometry.attributes.position.array);
+     let lastScene=null,deskVisible=false;const render=e.renderer.render.bind(e.renderer);
+     e.renderer.render=(scene,camera)=>{lastScene=scene;deskVisible=e.desk.deskGroup.visible;return render(scene,camera);};
+     const connected=async(data,label)=>{
+       const image=new Image();image.src=data;await image.decode();
+       const cv=document.createElement('canvas');cv.width=image.width;cv.height=image.height;const cx=cv.getContext('2d');cx.drawImage(image,0,0);
+       const w=cv.width,h=cv.height,pixels=cx.getImageData(0,0,w,h).data,seen=new Uint8Array(w*h),stack=new Int32Array(w*h);let largest=0,second=0,total=0;
+       for(let k=0;k<w*h;k++){
+         if(seen[k]||pixels[k*4+3]<64)continue;
+         let n=0,top=0;seen[k]=1;stack[top++]=k;
+         while(top){const i=stack[--top],x=i%w,y=Math.floor(i/w);n++;
+           for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+             if(!dx&&!dy||x+dx<0||x+dx>=w||y+dy<0||y+dy>=h)continue;
+             const j=i+dy*w+dx;if(!seen[j]&&pixels[j*4+3]>=64){seen[j]=1;stack[top++]=j;}
+           }
+         }
+         total+=n;if(n>largest){second=largest;largest=n;}else if(n>second)second=n;
+       }
+       if(largest<1000||second>Math.max(65,largest*.022)||largest<total*.96)throw Error('3D 拎起輪廓斷裂或空白：'+label+' '+JSON.stringify({largest,second,total}));
+     };
      try{
        shots['scruff-3d-'+skin.id]=e.captureStatePreview(skin,'scruff-reaction','image/png');
-       if(e.canvas.dataset.scruffPhase!=='held'||!e.scruffView||lastScene===e.scene)throw Error('3D 懸空未使用獨立無鍵鼠場景：'+skin.id);
-       e.setDragging(false);e.advanceDemoReplay(1/60,0,true);if(e.canvas.dataset.scruffPhase!=='landing'||lastScene===e.scene)throw Error('3D 放下過早顯示鍵鼠：'+skin.id);for(let i=0;i<45;i++)e.advanceDemoReplay(1/60,0,true);if(e.canvas.dataset.scruffPhase!=='idle'||lastScene!==e.scene)throw Error('3D 放下未恢復原場景：'+skin.id);
+       if(e.canvas.dataset.scruffPhase!=='held'||lastScene!==e.scene||deskVisible)throw Error('3D 拎起未沿用原場景或仍顯示鍵鼠：'+skin.id);
+       if(e.bodyMesh!==body||e.headMesh!==head||e.tailLimb.fill.mesh!==tail||e.arms.some((a,i)=>a.limb.fill.mesh!==front[i]))throw Error('拎起時替換原有網格');
+       if(e.walkingHind.length!==2||e.walkingHind.some(a=>!a.fill.mesh.visible)||e.appearanceHind.some(p=>p.visible))throw Error('拎起未使用四個連續肢體或仍疊坐姿腳掌');
+       if(originalHead.some((v,i)=>v!==head.geometry.attributes.position.array[i])||originalBody.some((v,i)=>v!==e.bodyGeo.attributes.position.array[i]))throw Error('拎起改寫原始頭身拓撲');
+       for(const [az,el] of [[0,24.5],[45,24.5],[90,24.5],[135,24.5],[180,24.5],[225,24.5],[270,24.5],[315,24.5],[0,65],[180,65],[90,6]]){
+         e.sOrbitAz.set(az);e.sOrbitEl.set(el);e.orbitAzimuthTarget=az;e.orbitElevTarget=el;e.update(1/60,true);e.renderAppearanceFrame();
+         const data=e.canvas.toDataURL('image/png');
+         await connected(data,skin.id+'/'+az+'/'+el);
+         if(lastScene!==e.scene||deskVisible)throw Error('環視造成場景／鍵鼠錯誤');
+         if(skin.id==='black'||skin.id==='ragdoll')shots['scruff-3d-'+skin.id+'-'+az+'-'+el]=data;
+       }
+       e.resetOrbit();e.setDragging(false);e.advanceDemoReplay(1/60,0,true);
+       if(e.canvas.dataset.scruffPhase!=='landing'||deskVisible||lastScene!==e.scene)throw Error('3D 放下過早顯示鍵鼠：'+skin.id);
+       for(let i=0;i<45;i++)e.advanceDemoReplay(1/60,0,true);
+       if(e.canvas.dataset.scruffPhase!=='idle'||lastScene!==e.scene||!deskVisible||e.furSystem.uniforms.uScruffCarry.value!==0)throw Error('3D 放下未恢復原場景：'+skin.id);
+       if(e.walkingHind.some(a=>a.fill.mesh.visible))throw Error('放下後仍顯示懸空後腳');
      }finally{e.renderer.render=render;}
    }
    return shots;
