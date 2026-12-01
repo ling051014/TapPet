@@ -708,7 +708,7 @@ export class TapPetEngine {
     switch (state) {
       case 'idle':break;
       case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
-        frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
+        frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
       case 'keyboard-comet':case 'scruff-reaction':case 'breathing':case 'blink':case 'sleep':case 'doze':case 'sleep-enter':case 'sleep-loaf':case 'sleep-prone':case 'sleep-curl':case 'sleep-side':case 'sleep-face':case 'sleep-stretch':case 'sleep-belly':case 'sleep-turn':case 'deep-sleep':case 'sleep-twitch':case 'wake':case 'startle-wake':case 'wake-grump':
       case 'typing-annoy':case 'annoyed':case 'airplane-ears':case 'tail-lash':case 'angry':case 'desk-thump':case 'thump-fx':case 'calm-down':case 'typing-fast':case 'typing-mash':
         frames=prepareLifePreview(this.lifeMotion,state);this.syncLifePose();
@@ -724,7 +724,7 @@ export class TapPetEngine {
         press(0x4b, 0x55); // K、U
         break;
       case 'two-keys':press(0x41,0x4c);break;
-      case 'four-keys':{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
+      case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
       case 'key-hold':press(0x41);frames=120;break;
       case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
       case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
@@ -733,7 +733,7 @@ export class TapPetEngine {
         // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
         press(0x4c, 0x44, 0x41);
         break;
-      case 'tail-key':{const key=tailDemoKey(this.keyboardLayout,this.keyboardOrientation);this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
+      case 'tail-key':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
       case 'combo':
         // 左前爪握滑鼠、右前爪按 D、右後腳按 A（各有獨立鍵位）。
         press(0x41, 0x44);
@@ -2336,8 +2336,11 @@ export class TapPetEngine {
     }
   }
 
+  public getTailDemoKey():KeySpec{return tailDemoKey(this.keyboardLayout,this.keyboardOrientation,key=>this.canReachTailKey(key));}
+  public tailDemoUsesTail():boolean{return this.canReachTailKey(this.getTailDemoKey());}
   private canReachTailKey(spec:KeySpec):boolean{
     const hip=this.awakeSpinePoint(.84,0),target=this.getKeyWorldCenter(spec);
+    // 只判定固定弧長是否可解；真正繪製時才建立完整曲線。
     return !!tailTapControls([hip.x+43,hip.y-2],[target.x,target.y],TAIL_SCREEN_LENGTH,[1,-.4]);
   }
   private getTailPose() {

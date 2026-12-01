@@ -84,7 +84,7 @@ export function tailCurveLength(c,steps=32){
 export function fitTailLength(c,length,horizontal=false,onlyLimit=false){
  const root=c[0],len=tailCurveLength(c);
  if(!Number.isFinite(len)||len<1e-6||length<=0)return c.map(p=>p.slice());
- if(onlyLimit&&len<=length)return c.map(p=>p.slice());
+ if((onlyLimit&&len<=length)||Math.abs(len-length)<length*.00025)return c.map(p=>p.slice());
  if(!horizontal)return c.map(p=>p.map((v,k)=>root[k]+(v-root[k])*length/len));
  // 預先計算每個線段的水平 / 垂直分量，二分過程不再重複建立點陣列。
  const chords=[];let prev=root;
@@ -117,9 +117,12 @@ export function tailTapControls(root,tip,length,preferred){
  const n=lateral.map(v=>v/m);
  const make=height=>[root.slice(),root.map((v,i)=>v+delta[i]/3+n[i]*height),
   root.map((v,i)=>v+delta[i]*2/3+n[i]*height),tip.slice()];
+ // 這條弧線沿弦方向等速前進，法向位移為 3h*t*(1-t)。
+ // 使用弧長積分閉式解，二分時不再反覆配置 32 組曲線點。
+ const arc=h=>{const k=3*h;return k<1e-8?d:.5*(Math.hypot(d,k)+d*d/k*Math.asinh(k/d));};
  let lo=0,hi=length*.65;
- if(tailCurveLength(make(hi))<length)return null;
- for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(tailCurveLength(make(mid))<length)lo=mid;else hi=mid;}
+ if(arc(hi)<length)return null;
+ for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(arc(mid)<length)lo=mid;else hi=mid;}
  return make((lo+hi)/2);
 }
 export function tailPoseControls(p){return [[p.startX,p.startY],[p.cp1X,p.cp1Y],[p.cp2X,p.cp2Y],[p.endX,p.endY]];}

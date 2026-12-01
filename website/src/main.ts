@@ -5,7 +5,6 @@ import {setupEnvironmentDemo} from './environmentDemo';
 import {createWebAvatarGrid} from './webAvatars';
 import {mountKeyboardColorControls} from '../../src/keyboardColorControls';
 import {TapPetEngine,type KeyboardOrientation} from '../../src/catEngine';
-import {tailDemoKey} from '../../src/tailKeys';
 import { RendererHost } from '../../src/rendererHost';
 import {MANUAL_PET_ACTIONS} from '../../src/manualPetActions';
 import {normalizeCompanionCommand} from '../../src/companionSession';
@@ -414,7 +413,8 @@ function initPlayground(): void {
       const life=engine.getLifePose(),posture=life.sleepPosture;
       actualId=life.sleep<.98?'sleep-enter':posture.transitioning?'sleep-turn':('sleep-'+posture.id) as typeof mark.id;
     }
-    const caption=DEMO_STATE_NAMES.get(actualId)??actualId;
+    const fallbackTail=/^(tail-key|enter-tail|four-keys)$/.test(actualId)&&!engine.tailDemoUsesTail();
+    const caption=fallbackTail?(actualId==='four-keys'?'多鍵操作（尾巴超距，腳掌接手）':'外緣按鍵（腳掌接手）'):(DEMO_STATE_NAMES.get(actualId)??actualId);
     const count=demoScenes.slice(0,demoIndex).reduce((n,s)=>n+s.marks.length,0)+index+1,total=demoScenes.reduce((n,s)=>n+s.marks.length,0);
     demoCaption.textContent=caption;demoCaption.hidden=!captionToggle.checked;
     demoProgress.setAttribute('aria-valuetext',caption+'，'+clockLabel(timeline.entries[demoIndex].start+elapsed));
@@ -480,7 +480,7 @@ function initPlayground(): void {
         if(command.active){demoPrivacy=true;engine.setPrivacyMode(true);engine.onPrivacyTyping();}
         else if(demoPrivacy){demoPrivacy=false;if(!manualPrivacyPinned&&!pwdInputFocused)engine.setPrivacyMode(false);}
         break;
-      case 'tail':{const k=tailDemoKey(currentLayout,currentOrient);demoTailVk=command.active?k.vkCodes[0]:null;engine.setTailKeyConfig(command.active?'custom':'off',command.active?[k.id]:[]);break;}
+      case 'tail':{const k=engine.getTailDemoKey();demoTailVk=command.active?k.vkCodes[0]:null;engine.setTailKeyConfig(command.active?'custom':'off',command.active?[k.id]:[]);break;}
       case 'tail-key':if(demoTailVk!==null){if(command.down)engine.onKeyDown(demoTailVk,false);else engine.onKeyUp(demoTailVk);}break;
       case 'game':engine.setGameActive(command.active);engine.setHeadphones(command.active);break;
       case 'drag':engine.setDragging(command.active);break;

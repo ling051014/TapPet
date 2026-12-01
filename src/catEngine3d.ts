@@ -1954,17 +1954,17 @@ export class TapPetEngine3D {
       switch(state){
         case 'idle':frames=1;break;
         case 'typing-alternate':case 'key-impact':case 'typing-flow':case 'enter-tail':case 'mouse-follow':case 'mouse-grip':case 'key-gaze':case 'curious':case 'game':
-          frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
+          frames=prepareInputPreview({advance,down:vk=>this.onKeyDown(vk,false,false),up:vk=>this.onKeyUp(vk),move,mouseDown:b=>this.onMouseDown(b),mouseUp:b=>this.onMouseUp(b),tailEnter:()=>{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);return key.vkCodes[0];},game:()=>{this.setGameActive(true);this.musicMotion.setHeadphones(true);}},state);break;
         case 'look-up':this.onWindowCursor(.16,.16,false);break;
         case 'look-down':this.onWindowCursor(.85,.80,false);break;
         case 'typing':press(0x4b,0x55);break;
         case 'two-keys':press(0x41,0x4c);break;
-        case 'four-keys':{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
+        case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
         case 'key-hold':press(0x41);frames=120;break;
         case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
         case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
         case 'three-keys':press(0x4c,0x44,0x41);break;
-        case 'tail-key':{const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation());this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
+        case 'tail-key':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
         case 'combo':press(0x41,0x44);this.onMouseDown('left');break;
         case 'hunt':move(.13,.32);advance(2);move(.88,.24);this.triggerCuriousDemo(3.6);break;
         case 'mouse-left':move(.40,.53);this.onMouseDown('left');break;
@@ -2191,7 +2191,7 @@ export class TapPetEngine3D {
   public triggerTailPatDemo(): void {
     this.wake();
     this.isCross = false;
-    const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation()),targetId=key.id;
+    const key=this.getTailDemoKey(),targetId=key.id;
     if(!this.canReachTailKey(targetId)){
       const vk=key.vkCodes[0];this.onKeyDown(vk,false);
       window.setTimeout(()=>this.onKeyUp(vk),180);return;
@@ -2439,6 +2439,8 @@ export class TapPetEngine3D {
   private tailTapPath(root:THREE.Vector3,tip:THREE.Vector3){
     return tailTapControls(root.toArray(),tip.toArray(),TAIL_MODEL_LENGTH*this.catRoot.scale.x,[1,.6,-.4]);
   }
+  public getTailDemoKey():KeySpec{return tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation(),key=>this.canReachTailKey(key.id));}
+  public tailDemoUsesTail():boolean{return this.canReachTailKey(this.getTailDemoKey().id);}
   private canReachTailKey(keyId:string):boolean{
     const root=this.attachLocal(this.tailRoot,new THREE.Vector3()),tip=this.desk.keyTopWorld(keyId,new THREE.Vector3());
     tip.y+=.085;
@@ -2855,8 +2857,8 @@ export class TapPetEngine3D {
     for(const [vk,id] of this.tailHeld){
       if(this.canReachTailKey(id))continue;
       this.tailHeld.delete(vk);const key=this.desk.getKeyById(id);
-      if(key)this.behavior.keyDown(vk,key.spec,this.elapsed*1000,clamp(key.x/3+.5,0,1),.8);
-      if(this.tailTap.keyId===id)this.tailTap.down=false;
+      if(key){this.behavior.keyDown(vk,key.spec,this.elapsed*1000,clamp(key.x/3+.5,0,1),.8);this.syncKeyAssignments();}
+      if(this.tailTap.keyId===id){this.tailTap.down=false;this.tailTap.landAt=-100;}
     }
     if(!this.tailTap.down&&this.tailHeld.size){
       this.tailTap.keyId=[...this.tailHeld.values()].pop()!;this.tailTap.down=true;
@@ -2864,6 +2866,7 @@ export class TapPetEngine3D {
 
     const tailActive = this.tailTap.down || t - this.tailTap.landAt < 0.28;
     this.tailTap.reach += ((tailActive ? 1 : 0) - this.tailTap.reach) * approach(tailActive ? 24 : 9, dt);
+    if(!tailActive&&this.tailTap.reach<.001){this.tailTap.reach=0;this.tailTap.keyId=null;}
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 

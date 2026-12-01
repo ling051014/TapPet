@@ -74,10 +74,17 @@ jobs:
           assert(engine.includes('x: base.x - 50, y: base.y + 1, rx: 14.5, ry: 11.5') &&
             engine.includes('x: rearRight.x, y: rearRight.y, rx: 15.0, ry: 11.5'),
             '後腳保持原版短圓腳掌大小，兩側必須清楚露出，不能新造長後腿');
-          const restLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'resting')");
-          const keyboardLayer=engine.indexOf('this.drawCachedKeyboard(ctx);', restLayer);
-          const activeLayer=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", keyboardLayer);
-          assert(restLayer>=0 && keyboardLayer>restLayer && activeLayer>keyboardLayer,
+          // 共用角色圖層之內檢查腳掌，再核對正式 render 的圖層呼叫順序。
+          const layerBody=engine.slice(engine.indexOf('private paintAppearanceLayerRaw('),engine.indexOf('private render(): void'));
+          const renderBody=engine.slice(engine.indexOf('private render(): void'),engine.indexOf('private getPlayPoint('));
+          const compact=s=>s.replace(/\s+/g,'');
+          const restLayer=compact(layerBody).indexOf("this.drawPaw(ctx,this.leftPaw,breath,'resting')");
+          const activeLayer=compact(layerBody).indexOf("this.drawPaw(ctx,this.leftPaw,breath,'active')");
+          const sequence=compact(renderBody);
+          const bodyCall=sequence.indexOf("actor.paintAppearanceLayer(ctx,frame,cw,'body')");
+          const frontCall=sequence.indexOf("actor.paintAppearanceLayer(ctx,frame,cw,'front')");
+          const keyboardLayer=sequence.indexOf('this.drawCachedKeyboard(ctx);');
+          assert(restLayer>=0&&activeLayer>restLayer&&bodyCall>=0&&keyboardLayer>bodyCall&&frontCall>keyboardLayer,
             '靜止前腳應在鍵盤後方，實際伸爪敲擊時才覆蓋鍵帽');
           assert(engine.includes('private getClosedEyeColor('), '閉眼配色需由同一入口取得');
           // 頭部左右兩套畫法都必須保持連續的頭頂輪廓，不可恢復硬直線收邊。
@@ -209,12 +216,8 @@ jobs:
             '後腳伸出應由原後腳根部以單一輪廓連續連到鍵帽');
           assert(!engine.includes('getCustomArmGradient('),
             '各貓咪已配置的前臂毛色不得再被自行拼出新漸層');
-          const body=engine.indexOf('this.drawCatBody(ctx, breath, purrShift)');
-          const keyboard=engine.indexOf('this.drawCachedKeyboard(ctx)', body);
-          const fullHind=engine.indexOf('this.drawHindFoot(ctx, breath);', keyboard);
-          const activePaws=engine.indexOf("this.drawPaw(ctx, this.leftPaw, breath, 'active')", fullHind);
-          assert(body>=0 && keyboard>body && fullHind>keyboard && activePaws>fullHind &&
-            engine.split('this.drawHindFoot(ctx, breath);').length===2 &&
+          const fullHind=compact(layerBody).indexOf('this.drawHindFoot(ctx,breath);');
+          assert(fullHind>=0&&activeLayer>fullHind&&compact(engine).split('this.drawHindFoot(ctx,breath);').length===2&&
             !engine.includes("this.drawHindFoot(ctx, breath, 'rear-leg')") &&
             !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
             '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
@@ -1154,7 +1157,7 @@ jobs:
           if(await rows.count()!==8) throw Error('應有八款貓咪外觀');
           // 官網現在使用原生下拉選單，完整狀態仍在共用清單中。
           const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
-          if(stateCount!==153)throw Error('一般圖鑑應為153種，空間原型另列');
+          if(stateCount!==161)throw Error('一般圖鑑應為161種，空間原型另列');
           if(stateCount<1) throw Error('沒有可預覽的互動狀態');
           const cats=[
             ['black','black'],
@@ -1371,8 +1374,10 @@ jobs:
             const c=document.createElement('canvas');c.width=540;c.height=456;
             const e=new TapPetEngine(c,{embedded:true,snapshot:true});
             e.renderStatePreview('tail-key');
-            if(e.tailPressWeight<0.8 || e.tailHeld.size!==1 || e.heldKeys.left || e.heldKeys.right || e.heldKeys.hind)throw Error('尾巴鍵位錯誤');
-            e.onKeyUp(0x0d);for(let i=0;i<90;i++)e.update(1/60,performance.now()+i*1000/60);
+            const held=[...e.tailHeld.keys()],reachable=e.tailDemoUsesTail();
+            if(reachable&&(e.tailPressWeight<.8||held.length!==1||e.heldKeys.left||e.heldKeys.right||e.heldKeys.hind))throw Error('可達尾巴鍵位分工錯誤');
+            if(!reachable&&(held.length||(!e.heldKeys.left&&!e.heldKeys.right&&!e.heldKeys.hind)))throw Error('不可達尾巴鍵未交還腳掌');
+            e.onKeyUp(e.getTailDemoKey().vkCodes[0]);for(let i=0;i<90;i++)e.update(1/60,performance.now()+i*1000/60);
             if(e.tailHeld.size||e.tailPressWeight>0.01)throw Error('尾巴未放開');
             return true;
           });

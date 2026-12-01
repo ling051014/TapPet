@@ -13,8 +13,10 @@ export function isTailKey(spec:KeySpec,mode:TailKeyMode,ids:ReadonlySet<string>,
  return mode!=='off'&&isTailEdgeKey(spec,layoutId,orientation)&&(mode!=='custom'||ids.has(spec.id));
 }
 /** 取目前配列與朝向真正可達的側邊鍵，不再使用固定 Enter / Space。 */
-export function tailDemoKey(layoutId:KeyboardLayoutId,orientation:KeyboardOrientation):KeySpec{
+export function tailDemoKey(layoutId:KeyboardLayoutId,orientation:KeyboardOrientation,reachable?:(key:KeySpec)=>boolean):KeySpec{
  const keys=getKeyboardLayout(layoutId).keys.filter(k=>isTailEdgeKey(k,layoutId,orientation));
+ const possible=reachable?keys.filter(reachable):keys;
+ const choices=possible.length?possible:keys;
  const preferred=orientation==='cat'?['caps','tab','lshift']:['np_6','np_add','np_ent','np_9','np_sub'];
- return preferred.map(id=>keys.find(k=>k.id===id)).find((k):k is KeySpec=>!!k)??keys[0]!;
+ return preferred.map(id=>choices.find(k=>k.id===id)).find((k):k is KeySpec=>!!k)??choices[0]!;
 }

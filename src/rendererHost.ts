@@ -86,6 +86,8 @@ export class RendererHost {
   /** 不含鍵碼或輸入文字，供雙模式驗收確認動作時間軸。 */
   getIdleMotionPose(){return this.idleMotion.sample();}
   getLifePose(){return this.lifeMotion.sample();}
+  getTailDemoKey(){return this.current.getTailDemoKey();}
+  tailDemoUsesTail(){return this.current.tailDemoUsesTail();}
   getSocialPose(){return this.socialMotion.sample();}
   getMusicPose(){return this.musicMotion.sample();}
   getKeyReactionPose(){return this.keyReaction.sample();}
