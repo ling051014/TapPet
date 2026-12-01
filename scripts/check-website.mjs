@@ -155,6 +155,8 @@ try {
     for(const id of ['demo-prev','demo-next','demo-show-cursor','demo-show-caption'])assert.equal(await page.locator('#'+id).count(),1);
     assert.equal(await viewport.getAttribute('data-frame-rate-limit'),'30','自動展示最多 30 FPS');
     await page.locator('#web-demo-chapter').evaluate(el=>{el.selectedIndex=0;el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await page.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.appearanceChanging==='false',null,{timeout:60000});
+    assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換班後不得停止自動展示');
     await page.waitForFunction(()=>!document.getElementById('demo-cursor').hidden,null,{timeout:12000}).catch(async error=>{const info=await page.evaluate(()=>({playback:document.getElementById('canvas-viewport').dataset.playback,state:document.getElementById('canvas-viewport').dataset.demoState,progress:document.getElementById('demo-progress').value,auto:document.getElementById('btn-auto-demo').getAttribute('aria-pressed'),cursor:document.getElementById('demo-show-cursor').checked,chapter:document.getElementById('web-demo-chapter').value,hidden:document.hidden,appearanceChanging:document.getElementById('tappet-canvas').dataset.appearanceChanging,appearancePhase:document.getElementById('tappet-canvas').dataset.appearancePhase}));throw Error('模擬鼠標未出現：'+JSON.stringify({info,errors}),{cause:error});});
     const cursorBefore=await page.locator('#demo-cursor').getAttribute('style');
     await page.waitForFunction(before=>document.getElementById('demo-cursor').getAttribute('style')!==before,cursorBefore,{timeout:8000});

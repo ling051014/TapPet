@@ -363,14 +363,17 @@ try {
     const verifyFourPaws=actor=>{
       if(actor.appearanceHind.some(p=>p.visible)||actor.arms.some(a=>a.paw.visible)||actor.hindPaw.visible)throw Error('行走時仍疊有獨立腳掌球體');
       const front=actor.arms.map(a=>a.limb.fill.mesh),rear=actor.walkingHind.map(l=>l.fill.mesh);
+      // 地面接觸只壓平 Y；XZ 投影的最大奇異值保留圓截面真實半徑。
       const radius=(mesh,ring)=>{
-        const p=mesh.geometry.attributes.position,center=[0,0,0];
-        for(let j=0;j<14;j++){const i=ring*14+j;center[0]+=p.getX(i)/14;center[1]+=p.getY(i)/14;center[2]+=p.getZ(i)/14;}
-        let r=0;for(let j=0;j<14;j++){const i=ring*14+j;r+=Math.hypot(p.getX(i)-center[0],p.getY(i)-center[1],p.getZ(i)-center[2])/14;}return r;
+        const p=mesh.geometry.attributes.position;let ax=0,az=0,bx=0,bz=0;
+        for(let j=0;j<14;j++){const i=ring*14+j,a=j/14*Math.PI*2,c=Math.cos(a)*2/14,s=Math.sin(a)*2/14;ax+=p.getX(i)*c;az+=p.getZ(i)*c;bx+=p.getX(i)*s;bz+=p.getZ(i)*s;}
+        const aa=ax*ax+az*az,bb=bx*bx+bz*bz,ab=ax*bx+az*bz;
+        return Math.sqrt(Math.max(0,(aa+bb+Math.hypot(aa-bb,2*ab))/2));
       };
       for(const mesh of [...front,...rear]){
         if(!mesh.visible||mesh.geometry.attributes.position.count!==front[0].geometry.attributes.position.count)throw Error('四肢未使用同一連續圓頭網格');
-        for(const ring of [0,24,36,42,48,49,51,53])if(Math.abs(radius(mesh,ring)-radius(front[0],ring))>1e-5)throw Error('前後腳掌粗細或圓頭半徑不一致');
+        for(const ring of [0,24,36,42,48,49,51,53]){const actual=radius(mesh,ring),expected=radius(front[0],ring);if(Math.abs(actual-expected)>1e-5)throw Error('前後腳掌粗細或圓頭半徑不一致 '+JSON.stringify({ring,actual,expected}));}
+        const index=[...front,...rear].indexOf(mesh);if(actor.appearanceFootLift[index]<1e-6){const pos=mesh.geometry.attributes.position;let min=Infinity;for(let j=0;j<pos.count;j++)min=Math.min(min,pos.getY(j));if(min<actor.homePos.y+.004-2e-5)throw Error('承重腳掌穿過地面');}
       }
     };
     verifyFourPaws(live);verifyFourPaws(partner);

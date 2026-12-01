@@ -223,7 +223,8 @@ jobs:
             !engine.includes("this.drawHindFoot(ctx, breath, 'key-contact')"),
             '整條後腳連同腳掌只能一次畫在鍵盤上方、兩隻活動前腳下方');
           assert(engine.includes('const traceArmPath = () =>\n      this.traceConnectedFrontPawPath(') &&
-            engine.includes('coat.addColorStop(0, s.armColor);') &&
+            engine.includes("coat.addColorStop(0, 'rgba(0,0,0,0)');") &&
+            engine.includes('coat.addColorStop(Math.min(.18,Math.max(.10,14/len)),s.armColor);') &&
             engine.includes('coat.addColorStop(0.28, s.armColor);') &&
             engine.includes('coat.addColorStop(PAW_COAT_BLEND.start, s.armColor);') &&
             engine.includes('coat.addColorStop(PAW_COAT_BLEND.end, s.pawColor);') &&

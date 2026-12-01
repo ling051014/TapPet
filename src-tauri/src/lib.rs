@@ -212,9 +212,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch.keyboard_layout = normalize_keyboard_layout(&patch.keyboard_layout);
     patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
 
-    let (prev_autostart, prev_scale, prev_layout, prev_pin) = {
+    let (prev_autostart, prev_scale, prev_layout, prev_pin,prev_top) = {
         let s = state.settings.lock().unwrap();
-        (s.autostart, s.scale, s.keyboard_layout.clone(),s.display_pin.clone())
+        (s.autostart, s.scale, s.keyboard_layout.clone(),s.display_pin.clone(),s.always_on_top)
     };
     if patch.autostart != prev_autostart {
         if let Err(error)=set_windows_autostart(patch.autostart){startup_note(&format!("autostart-failed: {error}"));patch.autostart=prev_autostart;}
@@ -224,9 +224,11 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
 
     let size_changed = (patch.scale - prev_scale).abs() > 0.005 || patch.keyboard_layout != prev_layout;
     if let Some(win) = app.get_webview_window("main") {
-        let _ = win.set_always_on_top(patch.always_on_top);
-        #[cfg(target_os = "macos")]
-        configure_macos_fullscreen_overlay(&win, patch.always_on_top);
+        if patch.always_on_top!=prev_top{
+            let _ = win.set_always_on_top(patch.always_on_top);
+            #[cfg(target_os = "macos")]
+            configure_macos_fullscreen_overlay(&win, patch.always_on_top);
+        }
         if size_changed {
             if let Some((nx, ny)) =
                 resize_window_anchored_bottom_right(&win, &patch.keyboard_layout, patch.scale)
@@ -1323,21 +1325,44 @@ fn start_hit_test_loop(
     });
 }
 
+/// 只整理本程序，不觸碰遊戲或其他程序的工作集。
+fn trim_own_idle_memory(){
+    #[cfg(windows)]
+    unsafe{
+        #[link(name="psapi")]
+        extern "system"{fn EmptyWorkingSet(process:windows_sys::Win32::Foundation::HANDLE)->i32;}
+        let _=EmptyWorkingSet(windows_sys::Win32::System::Threading::GetCurrentProcess());
+    }
+    #[cfg(all(target_os="linux",target_env="gnu"))]
+    unsafe{extern "C"{fn malloc_trim(pad:usize)->i32;}let _=malloc_trim(0);}
+    #[cfg(target_os="macos")]
+    unsafe{extern "C"{fn malloc_zone_pressure_relief(zone:*mut std::ffi::c_void,goal:usize)->usize;}let _=malloc_zone_pressure_relief(std::ptr::null_mut(),0);}
+}
+
 /// Retire an unused settings WebView only after it has stayed hidden for 30 seconds.
 fn start_settings_idle_reaper(app:AppHandle){
     std::thread::spawn(move||{
         let mut hidden_since:Option<Instant>=None;
+        let mut idle_since:Option<Instant>=None;let mut trimmed=false;
         let mut last_poll=SystemTime::now();
         loop{
             std::thread::sleep(Duration::from_secs(5));
             let now=SystemTime::now();let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(12));last_poll=now;
             let Ok(_guard)=SETTINGS_OPEN_LOCK.lock()else{continue;};
-            let Some(win)=app.get_webview_window("settings")else{hidden_since=None;continue;};
-            if win.is_visible().unwrap_or(true){hidden_since=None;continue;}
-            let since=*hidden_since.get_or_insert_with(Instant::now);
-            if resumed||since.elapsed()>=Duration::from_secs(30){
-                let _=win.destroy();hidden_since=None;
-            }
+            if let Some(win)=app.get_webview_window("settings"){
+                if win.is_visible().unwrap_or(true){hidden_since=None;}else{
+                    let since=*hidden_since.get_or_insert_with(Instant::now);
+                    if resumed||since.elapsed()>=Duration::from_secs(30){let _=win.destroy();hidden_since=None;}
+                }
+            }else{hidden_since=None;}
+            let state=app.state::<AppState>();
+            let paused=state.paused_guard.load(Ordering::Relaxed)||input_hook::system_locked();
+            let obs_active=state.settings.lock().map(|s|s.obs_enabled).unwrap_or(true);
+            let settings_visible=app.get_webview_window("settings").is_some_and(|w|w.is_visible().unwrap_or(true));
+            if paused&&!settings_visible&&!obs_active&&!game_detect::is_game_active(){
+                let since=*idle_since.get_or_insert_with(Instant::now);
+                if !trimmed&&since.elapsed()>=Duration::from_secs(60){trimmed=true;drop(_guard);trim_own_idle_memory();}
+            }else{idle_since=None;trimmed=false;}
         }
     });
 }

@@ -7,6 +7,8 @@ on:
       - 'vite.web.config.ts'
       - 'package*.json'
       - 'scripts/check-website.mjs'
+      - 'scripts/check-appearance-controls.mjs'
+      - 'src/appearanceColorControls.*'
       - '.github/workflows/website-check.yml'
   workflow_dispatch:
 permissions:
@@ -34,6 +36,7 @@ jobs:
             if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:5173/kurocat/ >/dev/null; then break; fi
             sleep 1
           done
+          node scripts/check-appearance-controls.mjs
           node scripts/check-website.mjs
       - uses: actions/upload-artifact@v4
         if: always()

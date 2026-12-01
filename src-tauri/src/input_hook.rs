@@ -1726,7 +1726,9 @@ pub mod macos_hook {
         }
         let d_kb = make_hid_matching_dict(K_HID_PAGE_GENERIC_DESKTOP, K_HID_USAGE_GD_KEYBOARD);
         let d_kp = make_hid_matching_dict(K_HID_PAGE_GENERIC_DESKTOP, K_HID_USAGE_GD_KEYPAD);
-        if !d_kb.is_null() && !d_kp.is_null() {
+        // 配對配置失敗時不得開啟未限制用途的 HID 管理器。
+        if d_kb.is_null()||d_kp.is_null(){if !d_kb.is_null(){CFRelease(d_kb);}if !d_kp.is_null(){CFRelease(d_kp);}CFRelease(mgr as *const c_void);return std::ptr::null_mut();}
+        {
             let dicts = [d_kb as *const c_void, d_kp as *const c_void];
             let arr = CFArrayCreate(
                 std::ptr::null(),
@@ -1734,10 +1736,9 @@ pub mod macos_hook {
                 2,
                 &kCFTypeArrayCallBacks as *const u8 as *const c_void,
             );
-            if !arr.is_null() {
-                IOHIDManagerSetDeviceMatchingMultiple(mgr, arr);
-                CFRelease(arr);
-            }
+            if arr.is_null(){CFRelease(d_kb);CFRelease(d_kp);CFRelease(mgr as *const c_void);return std::ptr::null_mut();}
+            IOHIDManagerSetDeviceMatchingMultiple(mgr, arr);
+            CFRelease(arr);
         }
         if !d_kb.is_null() {
             CFRelease(d_kb);
