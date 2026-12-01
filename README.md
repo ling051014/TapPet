@@ -49,7 +49,11 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 ### 貓咪換班動畫
 
-2.5D 與 3D 各一張循環 GIF，依序呈現五種交接反應。實際引擎預覽尚未產出；待 [換班動畫驗證](https://github.com/ling051014/TapPet/actions/workflows/readme-handover.yml) 成功後才嵌入圖片，不放空白或示意佔位圖。
+| 2.5D 手繪 | 3D 立體 |
+| :---: | :---: |
+| ![2.5D 五種雙貓交接動畫](assets/preview_handover_2d.gif) | ![3D 五種雙貓交接動畫](assets/preview_handover_3d.gif) |
+
+由實際雙模式引擎擷取的循環動畫，依序展示飛機耳、炸毛、回頭、甩尾及不情願五種交接；正式桌寵隨機洗牌，不固定此展示順序。並非原生桌面實機或四足步態的完整驗收。
 
 <!-- previews-handover:end -->
 
