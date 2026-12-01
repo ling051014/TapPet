@@ -100,3 +100,7 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 - 上述是消除已定位重複工作及像素上限的程式修正，不是實測 FPS、功耗或 CPU 使用率。高 DPR 行動裝置的即時畫布可能略少銳利；原始模型、動畫與預產圖片不降解析度。尚未取得實際部署及實機瀏覽器測量。
 
 - 自動展示加入一個只在播放時存在的 30Hz 模擬游標更新，沿用既有示範計時器與可視 / 捲動 / 防窺閘門；真實指標或按鍵操作立即停止，沒有額外常駐 rAF。捕獵與撫摸走實際鍵鼠事件。3D 鍵帽光影採共用 2.5D 頂面漸層與邊緣、原有側面 InstancedMesh shader，保留原批次數量，無新增實體燈光。待實際 WebGL 圖像及效能驗收。
+
+## 2026-12-02：既有功能收尾
+
+參考 [chanke17/KuroCat v1.7.1](https://github.com/chanke17/KuroCat/releases/tag/v1.7.1) 的靜音資源回收與 [qianyiai/KuroCat v5.1.8](https://github.com/qianyiai/KuroCat/releases/tag/v5.1.8) 的按需生命週期原則，沿用 TapPet 原 Web Audio 合成聲音。呼嚕靜音 1.5 秒後關閉 AudioContext，重新撫摸時按需建立。睡眠尾巴長度求解重用同一次取樣的線段分量。尚無實機 CPU / RAM 降幅。暫不加入新音效、真實音樂偵測、統計、手柄及其他裝置。

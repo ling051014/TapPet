@@ -6,6 +6,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync,copyFileSync,statSync} fro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 
 const repo=process.env.GITHUB_REPOSITORY,tag='windows-dev',metadataPath='website/src/windowsRelease.json';
 if(!repo||!process.env.GH_TOKEN||process.env.GITHUB_REF!=='refs/heads/main')throw Error('需在 main 的 Actions 執行');
@@ -30,8 +31,12 @@ try{
    if(!same(asset,existing)&&/-v\d/.test(name))throw Error('既有版本專屬別名內容不同：'+name);
    continue;
   }
-  gh('release','download',tag,'--repo',repo,'--pattern',asset.name,'--dir',dir);
   const from=join(dir,asset.name),to=join(dir,name);
+  // GitHub CDN 暫時性錯誤按單檔重試，不覆蓋已驗證資產。
+  for(let attempt=0;attempt<4;attempt++){
+   try{rmSync(from,{force:true});gh('release','download',tag,'--repo',repo,'--pattern',asset.name,'--dir',dir);break;}
+   catch(error){if(attempt===3)throw error;await delay(1000*2**attempt);}
+  }
   if(statSync(from).size!==asset.size||!asset.digest||hash(from)!==asset.digest)throw Error('舊 ZIP 雜湊不符或缺少校驗值：'+asset.name);
   copyFileSync(from,to);
   gh('release','upload',tag,to,'--repo',repo);

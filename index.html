@@ -30,7 +30,7 @@
         </div>
       </header>
       <div id="settings-startup-status" hidden role="status">正在讀取設定…</div>
-      <nav class="settings-tabs" aria-label="設定分類"><button class="active" type="button" data-settings-tab="appearance" aria-pressed="true">外觀</button><button type="button" data-settings-tab="interaction" aria-pressed="false">互動</button><button type="button" data-settings-tab="system" aria-pressed="false">系統</button></nav>
+      <nav class="settings-tabs" aria-label="設定分類"><button class="active" type="button" data-settings-tab="appearance" aria-pressed="true">外觀</button><button type="button" data-settings-tab="input" aria-pressed="false">鍵鼠</button><button type="button" data-settings-tab="behavior" aria-pressed="false">行為</button><button type="button" data-settings-tab="companion" aria-pressed="false">陪伴</button><button type="button" data-settings-tab="integrations" aria-pressed="false">整合</button><button type="button" data-settings-tab="system" aria-pressed="false">系統</button></nav>
       <section id="settings-appearance" class="settings-pane">
       <div class="menu-scale-row">
         <span class="menu-scale-label">貓咪外觀</span>
@@ -44,17 +44,6 @@
         <span class="menu-scale-label">渲染模式</span>
         <div class="kb-pills"><button class="kb-pill active" data-render-mode="2d" type="button">2.5D 手繪</button><button class="kb-pill" data-render-mode="3d" type="button">3D 立體</button></div>
         <small class="settings-note settings-status" id="render-mode-status" role="status"></small><small class="settings-note">3D：Shift＋左鍵拖曳旋轉，右鍵選單可重設視角。</small>
-      </div>
-      <div class="menu-scale-row">
-        <span class="menu-scale-label">鍵盤配列與方向</span>
-        <div class="kb-pills">
-          <button class="kb-pill active" data-kblayout="laptop">筆電鍵盤</button>
-          <button class="kb-pill" data-kblayout="108">全108鍵</button>
-        </div>
-        <div class="kb-pills">
-          <button class="kb-pill active" data-kborient="cat">面向貓咪</button>
-          <button class="kb-pill" data-kborient="viewer">面向觀眾</button>
-        </div>
       </div>
       <div class="menu-scale-row">
         <div class="scale-header">
@@ -78,31 +67,29 @@
           </div>
         </div>
       </div>
-      </section>
-      <section id="settings-interaction" class="settings-pane" hidden>
-      <div class="menu-scale-row">
-        <span class="menu-scale-label">互動與配件</span>
-        <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
-        <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
+      <div class="menu-scale-row"><span class="menu-scale-label">外觀配件</span>
         <div class="settings-field"><label for="collar-color">項圈</label><div class="settings-field-controls"><select id="collar-color"><option value="none">無</option><option value="red">紅</option><option value="blue">藍</option><option value="pink">粉</option><option value="green">綠</option><option value="custom">自訂顏色</option></select><input class="settings-color" type="color" id="collar-custom-color" value="#d9483b" aria-label="自訂項圈顏色" hidden></div></div>
         <label class="settings-field" for="kink-tail">麒麟尾 <input class="tail-switch-native" type="checkbox" id="kink-tail" role="switch"></label>
-        <small class="settings-note settings-status" id="game-detection-status" role="status">目前未辨識遊戲</small>
-        <div class="settings-inline-notice" id="game-admin-hint" hidden><small class="settings-note">目前遊戲以系統管理員身分執行。如果鍵鼠無法同步，可選擇提升桌寵權限。受保護的遊戲請使用暫停監聽。</small><div class="settings-action-group"><button class="kb-pill" type="button" id="game-admin-restart">以系統管理員身分重啟</button><button class="kb-pill" type="button" id="game-admin-dismiss">關閉提醒</button></div></div><small class="settings-note settings-status" id="input-detection-status" role="status">正在讀取輸入狀態</small>
-        <label>耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
-        <label>音樂節奏（模擬） <select id="music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></label>
-         <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴互動</span><div class="settings-action-group" role="group" aria-label="陪伴互動"><button class="kb-pill" type="button" id="pet-feed">投餵魚乾</button><button class="kb-pill" type="button" id="pet-cup">玩杯子</button><button class="kb-pill" type="button" id="pet-groom">洗臉</button><button class="kb-pill" type="button" id="pet-firefly">螢火蟲</button><button class="kb-pill" type="button" id="pet-fish">小魚</button><button class="kb-pill" type="button" id="pet-mouse">小老鼠</button><button class="kb-pill" type="button" id="pet-spider">小蜘蛛</button><button class="kb-pill" type="button" id="pet-gift">送禮物</button><button class="kb-pill" type="button" id="pet-note">留言</button><button class="kb-pill" type="button" id="pet-water">喝水提醒</button><button class="kb-pill" type="button" id="pet-coffee">端咖啡</button></div><small class="settings-note settings-status" id="pet-action-status" role="status">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
-         <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴計時（選配）</span><label class="settings-field">時長（分鐘） <input id="companion-minutes" type="number" min="1" max="120" step="1" value="25" style="width:84px"></label><div class="settings-companion-buttons" role="group" aria-label="陪伴計時"><button class="kb-pill" type="button" data-companion-mode="companion">啟動陪伴</button><button class="kb-pill" type="button" data-companion-mode="focus">開始專注</button><button class="kb-pill" type="button" data-companion-mode="off">結束計時</button></div><small class="settings-note">僅本次執行；重新啟動後關閉。專注時減少自主動作。</small><small class="settings-note settings-status" id="companion-status" role="status"></small></div>
-         <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧（限側邊）</option><option value="edge">側邊鍵帽</option><option value="custom">自訂（限側邊）</option></select></label>
-        <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="caps, np_6" title="僅允許尾巴所在側最外緣鍵帽，中央鍵位不會啟用" style="width:110px"></label>
       </div>
-      <div class="menu-sep"></div>
-      <div class="menu-scale-row settings-companion"><span class="menu-scale-label">日曆與環境（選配）</span><label class="settings-field">節日與每日陪伴 <input type="checkbox" id="calendar-enabled"></label><label class="settings-field">生日（月-日） <input type="text" id="calendar-birthday" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">相識日（月-日） <input type="text" id="calendar-anniversary" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">深夜提醒（小時） <input type="number" id="calendar-late-hour" min="0" max="23" value="23" style="width:72px"></label><label class="settings-field">久別短暫生悶氣 <input type="checkbox" id="calendar-sulk"></label><label class="settings-field">冬季縮姿與飄雪 <input type="checkbox" id="calendar-winter"></label><label class="settings-field">電源狀態反應 <input type="checkbox" id="power-reactions"></label><label class="settings-field">鍵盤追光 <input type="checkbox" id="keyboard-comet"></label><small class="settings-note">日曆開啟後只保留本機活動日與已播日期；關閉即清除。電源反應僅讀取可用電池狀態。</small></div>
-      <button class="menu-item" data-action="toggle-environment-signals" title="只接受本機 MCP 音樂量值與會議 / 攝影機旗標；不自行擷取音訊或畫面"><span>環境訊號（選配）</span><span class="menu-check" id="chk-environment-signals"></span></button>
-      <button class="menu-item" data-action="toggle-ai-activity" title="只接收本機 MCP 匿名狀態事件，不讀取提示詞、指令或檔案"><span>AI 工作狀態（選配）</span><span class="menu-check" id="chk-ai-activity"></span></button>
-      <button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
-        <span>輸密碼自動閉眼防偷窺</span>
-        <span class="menu-check" id="chk-privacy">✓</span>
-      </button>
+      </section>
+      <section id="settings-input" class="settings-pane" hidden>
+      <div class="menu-scale-row">
+        <span class="menu-scale-label">鍵盤配列與方向</span>
+        <div class="kb-pills">
+          <button class="kb-pill active" data-kblayout="laptop">筆電鍵盤</button>
+          <button class="kb-pill" data-kblayout="108">全108鍵</button>
+        </div>
+        <div class="kb-pills">
+          <button class="kb-pill active" data-kborient="cat">面向貓咪</button>
+          <button class="kb-pill" data-kborient="viewer">面向觀眾</button>
+        </div>
+      </div>
+
+      <div class="menu-scale-row"><span class="menu-scale-label">尾巴與鍵帽</span>
+         <label>尾巴按鍵 <select id="tail-key-mode"><option value="off">停用</option><option value="smart">智慧（可達側邊）</option><option value="edge">可達側邊鍵帽</option><option value="custom">自訂（可達側邊）</option></select></label>
+        <label>自訂鍵位 <input id="tail-key-ids" type="text" placeholder="caps, np_6" title="僅允許尾巴所在側最外緣鍵帽，超出正常尾巴長度時由腳掌接手" style="width:110px"></label>
+<label class="settings-field">鍵盤追光 <input type="checkbox" id="keyboard-comet"></label>
+      </div>
       <button class="menu-item" data-action="toggle-bubbles">
         <span>懸浮按鍵氣泡</span>
         <span class="menu-check" id="chk-bubbles">✓</span>
@@ -116,11 +103,51 @@
         </div>
         <small id="ime-auto-status" class="ime-auto-status">尚未偵測</small>
       </div>
+      <button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
+        <span>輸密碼自動閉眼防偷窺</span>
+        <span class="menu-check" id="chk-privacy">✓</span>
+      </button>
+      </section>
+      <section id="settings-behavior" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">休息與音效</span>
+        <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
       <button class="menu-item" data-action="toggle-sound">
         <span>摸頭呼嚕聲</span><span class="menu-check" id="chk-sound">✓</span>
       </button>
+      </div>
+<div class="menu-scale-row settings-companion"><span class="menu-scale-label">玩耍與清潔</span><div class="settings-action-group" role="group" aria-label="玩耍與清潔"><button class="kb-pill" type="button" id="pet-feed">投餵魚乾</button><button class="kb-pill" type="button" id="pet-cup">玩杯子</button><button class="kb-pill" type="button" id="pet-groom">洗臉</button><button class="kb-pill" type="button" id="pet-firefly">螢火蟲</button><button class="kb-pill" type="button" id="pet-fish">小魚</button><button class="kb-pill" type="button" id="pet-mouse">小老鼠</button><button class="kb-pill" type="button" id="pet-spider">小蜘蛛</button></div><small class="settings-note settings-status" id="pet-action-status" role="status">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
+      </section>
+      <section id="settings-companion" class="settings-pane" hidden>
+<div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴互動</span><div class="settings-action-group" role="group" aria-label="陪伴互動"><button class="kb-pill" type="button" id="pet-gift">送禮物</button><button class="kb-pill" type="button" id="pet-note">留言</button><button class="kb-pill" type="button" id="pet-water">喝水提醒</button><button class="kb-pill" type="button" id="pet-coffee">端咖啡</button></div><small class="settings-note">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
+         <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴計時（選配）</span><label class="settings-field">時長（分鐘） <input id="companion-minutes" type="number" min="1" max="120" step="1" value="25" style="width:84px"></label><div class="settings-companion-buttons" role="group" aria-label="陪伴計時"><button class="kb-pill" type="button" data-companion-mode="companion">啟動陪伴</button><button class="kb-pill" type="button" data-companion-mode="focus">開始專注</button><button class="kb-pill" type="button" data-companion-mode="off">結束計時</button></div><small class="settings-note">僅本次執行；重新啟動後關閉。專注時減少自主動作。</small><small class="settings-note settings-status" id="companion-status" role="status"></small></div>
+      <div class="menu-scale-row settings-companion"><span class="menu-scale-label">日曆事件（選配）</span><label class="settings-field">節日與每日陪伴 <input type="checkbox" id="calendar-enabled"></label><label class="settings-field">生日（月-日） <input type="text" id="calendar-birthday" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">相識紀念日（月-日） <input type="text" id="calendar-anniversary" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">深夜提醒（小時） <input type="number" id="calendar-late-hour" min="0" max="23" value="23" style="width:72px"></label><label class="settings-field">久別短暫生悶氣 <input type="checkbox" id="calendar-sulk"></label><label class="settings-field">冬季縮姿與飄雪 <input type="checkbox" id="calendar-winter"></label><small class="settings-note">日曆開啟後只保留本機活動日與已播日期；關閉即清除。</small></div>
+      </section>
+      <section id="settings-integrations" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">音樂與耳機</span>
+        <label>耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
+        <label>音樂節奏（模擬） <select id="music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></label>
+      </div>
+      <button class="menu-item" data-action="toggle-environment-signals" title="只接受本機 MCP 音樂量值與會議 / 攝影機旗標；不自行擷取音訊或畫面"><span>環境訊號（選配）</span><span class="menu-check" id="chk-environment-signals"></span></button>
+      <button class="menu-item" data-action="toggle-ai-activity" title="只接收本機 MCP 匿名狀態事件，不讀取提示詞、指令或檔案"><span>AI 工作狀態（選配）</span><span class="menu-check" id="chk-ai-activity"></span></button>
+      <button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
+      <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
+      <button class="menu-item" data-action="toggle-mcp">
+        <span>開啟 MCP 擴充功能</span>
+        <span class="menu-check" id="chk-mcp">✓</span>
+      </button>
+      <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
+        <span>複製 MCP 設定</span>
+        <span class="menu-hint" id="mcp-copy-hint">AI 捏貓</span>
+      </button>
       </section>
       <section id="settings-system" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">效能與偵測</span>
+        <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
+        <small class="settings-note settings-status" id="game-detection-status" role="status">目前未辨識遊戲</small>
+        <div class="settings-inline-notice" id="game-admin-hint" hidden><small class="settings-note">目前遊戲以系統管理員身分執行。如果鍵鼠無法同步，可選擇提升桌寵權限。受保護的遊戲請使用暫停監聽。</small><div class="settings-action-group"><button class="kb-pill" type="button" id="game-admin-restart">以系統管理員身分重啟</button><button class="kb-pill" type="button" id="game-admin-dismiss">關閉提醒</button></div></div><small class="settings-note settings-status" id="input-detection-status" role="status">正在讀取輸入狀態</small>
+<label class="settings-field">電源狀態反應 <input type="checkbox" id="power-reactions"></label>
+<small class="settings-note">電源反應僅讀取可用電池狀態。</small>
+      </div>
       <div class="menu-scale-row"><span class="menu-scale-label">桌面與啟動</span><label>固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label></div>
       <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖">
         <span>鎖定滑鼠穿透（Alt 解鎖）</span>
@@ -135,19 +162,7 @@
         <span class="menu-check" id="chk-autostart"></span>
       </button>
       <div class="menu-sep"></div>
-      <button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
-      <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
-      <button class="menu-item" data-action="toggle-mcp">
-        <span>開啟 MCP 擴充功能</span>
-        <span class="menu-check" id="chk-mcp">✓</span>
-      </button>
-      <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
-        <span>複製 MCP 設定</span>
-        <span class="menu-hint" id="mcp-copy-hint">AI 捏貓</span>
-      </button>
-      <div class="menu-sep"></div>
-      <div class="menu-sep"></div>
-      <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
+<button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
         <span>建立桌面圖示</span>
         <span class="menu-hint" id="shortcut-hint">TapPet</span>
       </button>

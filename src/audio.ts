@@ -5,6 +5,7 @@ class CatAudio {
   private masterGain: GainNode | null = null;
   private currentIntensity = 0;
   private recoveryTimer:number|null=null;
+  private idleReleaseTimer:number|null=null;
   private recoveryBound=false;
   private resumePending=false;
 
@@ -12,13 +13,25 @@ class CatAudio {
     if(this.recoveryBound)return;this.recoveryBound=true;
     navigator.mediaDevices?.addEventListener?.('devicechange',()=>this.scheduleRecovery());
   }
+  private cancelIdleRelease():void{
+    if(this.idleReleaseTimer!==null){window.clearTimeout(this.idleReleaseTimer);this.idleReleaseTimer=null;}
+  }
+  private releaseGraph():void{
+    this.cancelIdleRelease();const old=this.ctx;
+    this.ctx=null;this.graphReady=false;this.masterGain=null;this.resumePending=false;
+    if(old){old.onstatechange=null;if(old.state!=='closed')void old.close().catch(()=>{});}
+  }
+  private scheduleIdleRelease():void{
+    if(!this.ctx||this.idleReleaseTimer!==null)return;
+    this.idleReleaseTimer=window.setTimeout(()=>{
+      this.idleReleaseTimer=null;if(this.currentIntensity<=.01)this.releaseGraph();
+    },1500);
+  }
   private scheduleRecovery():void{
     if(this.recoveryTimer!==null)return;
     this.recoveryTimer=window.setTimeout(()=>{
       this.recoveryTimer=null;
-      const intensity=this.currentIntensity,old=this.ctx;
-      this.ctx=null;this.graphReady=false;this.masterGain=null;this.currentIntensity=0;this.resumePending=false;
-      if(old){old.onstatechange=null;if(old.state!=='closed')void old.close().catch(()=>{});}
+      const intensity=this.currentIntensity;this.releaseGraph();this.currentIntensity=0;
       if(this.enabled&&intensity>.01)this.setPurrIntensity(intensity);
     },350);
   }
@@ -137,8 +150,10 @@ class CatAudio {
    */
   public setPurrIntensity(intensity: number): void {
     const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
-    if (target <= 0.01 && !this.graphReady) return;
-    if(this.ctx?.state==='closed'){this.currentIntensity=target;if(target>.01)this.scheduleRecovery();return;}
+    if(target>.01)this.cancelIdleRelease();
+    else this.scheduleIdleRelease();
+    if (target <= 0.01 && !this.graphReady) {this.currentIntensity=0;return;}
+    if(this.ctx?.state==='closed'){this.currentIntensity=target;if(target>.01)this.scheduleRecovery();else this.releaseGraph();return;}
     if (Math.abs(target - this.currentIntensity) < 0.005&&this.graphReady) {if(target>.01)this.resumeContext();return;}
     this.currentIntensity = target;
 
