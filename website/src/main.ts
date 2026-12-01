@@ -407,8 +407,10 @@ function initPlayground(): void {
   handoverPlay?.addEventListener('click',()=>requestAppearance(()=>{void runHandoverPreview();}));
   const clockLabel=(ms:number)=>{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const renderProgress=(time:number)=>{
-    const t=Math.max(0,Math.min(timeline.total,time));demoProgress.max=String(timeline.total);demoProgress.value=String(t);
-    demoProgress.style.setProperty('--demo-fill',(100*t/Math.max(1,timeline.total))+'%');demoTime.textContent=clockLabel(t)+' / '+clockLabel(timeline.total);
+    const t=Math.max(0,Math.min(timeline.total,time)),max=String(timeline.total),value=String(t),maxChanged=demoProgress.max!==max;
+    if(maxChanged)demoProgress.max=max;
+    if(maxChanged||demoProgress.value!==value){demoProgress.value=value;demoProgress.style.setProperty('--demo-fill',(100*t/Math.max(1,timeline.total))+'%');}
+    const label=clockLabel(t)+' / '+clockLabel(timeline.total);if(demoTime.textContent!==label)demoTime.textContent=label;
   };
   renderProgress(timeline.entries[demoIndex].start+(pendingSeek??0));demoCaption.textContent='準備展示';demoCaption.hidden=!captionToggle.checked;
   const showDemoCaption=(index:number)=>{
@@ -544,7 +546,8 @@ function initPlayground(): void {
     if((engine.privacyMode&&!demoPrivacy)||manualPrivacyPinned||pwdInputFocused){stopAutoDemo();return;}
     if(!activeScene&&!enterDemoScene(performance.now())){stopAutoDemo();return;}
     if(!activeScene)return;
-    const now=performance.now(),dt=Math.min(65,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
+    // 渲染主執行緒偶發延遲時追上有限時計（與物理 200ms 上限一致），不讓展示無限慢速；離屏仍停表。
+    const now=performance.now(),dt=Math.min(200,Math.max(0,now-lastTick));lastTick=now;elapsed=Math.min(sceneDuration,elapsed+dt);
     processEventsTo(elapsed);
     while(markIndex+1<activeScene.marks.length&&activeScene.marks[markIndex+1].at<=elapsed){markIndex++;showDemoCaption(markIndex);}
     if(/^sleep-(loaf|prone|curl|side|face|stretch|belly|turn)$/.test(activeScene.marks[Math.max(0,markIndex)].id))showDemoCaption(Math.max(0,markIndex));
@@ -585,7 +588,7 @@ function initPlayground(): void {
   };
   document.getElementById('demo-prev')?.addEventListener('click',()=>jumpDemo(-1));
   document.getElementById('demo-next')?.addEventListener('click',()=>jumpDemo(1));
-  demoChapter.addEventListener('change',()=>{clearDemoTimers();pendingSeek=null;demoScenes=demoScenesFor(demoChapter.value);timeline=buildDemoTimeline(demoScenes);demoIndex=0;renderProgress(0);startAutoDemo();ensurePreviewVisible();});
+  demoChapter.addEventListener('change',()=>{clearDemoTimers();pendingSeek=null;demoScenes=demoScenesFor(demoChapter.value);timeline=buildDemoTimeline(demoScenes);demoIndex=0;renderProgress(0);startAutoDemo();ensurePreviewVisible();syncStage();scheduleDemo();});
   const commitScrub=()=>{
     if(!scrubChanged){scrubbing=false;return;}
     const target=locateDemoTime(timeline,Number(demoProgress.value));scrubbing=false;scrubChanged=false;

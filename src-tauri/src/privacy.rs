@@ -95,7 +95,7 @@ mod win_impl {
     const ES_PASSWORD: isize = 0x0020;
 
     pub struct UiaDetector {
-        uia: IUIAutomation,
+        uia: Option<IUIAutomation>,
         com_inited: bool,
     }
 
@@ -106,7 +106,7 @@ mod win_impl {
                 let com_inited = hr.is_ok();
                 let automation: windows::core::Result<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER);
                 match automation {
-                    Ok(uia)=>Some(Self{uia,com_inited}),
+                    Ok(uia)=>Some(Self{uia:Some(uia),com_inited}),
                     Err(_)=>{if com_inited{CoUninitialize();}None}
                 }
             }
@@ -114,7 +114,8 @@ mod win_impl {
 
         pub fn focused_is_password(&self) -> bool {
             unsafe {
-                let Ok(el) = self.uia.GetFocusedElement() else {
+                let Some(uia)=self.uia.as_ref() else{return false;};
+                let Ok(el) = uia.GetFocusedElement() else {
                     return false;
                 };
                 match el.CurrentIsPassword() {
@@ -127,6 +128,8 @@ mod win_impl {
 
     impl Drop for UiaDetector {
         fn drop(&mut self) {
+            // 先釋放 UI Automation 的 COM 介面，再解除執行緒 COM 初始化。
+            drop(self.uia.take());
             if self.com_inited {
                 unsafe {
                     CoUninitialize();

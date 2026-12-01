@@ -35,6 +35,7 @@ export class RendererHost {
   private loading: Promise<TapPetEngine3D> | null = null;
   private generation = 0;
   private releaseTimer:number|null=null;
+  private release2DTimer:number|null=null;
   private desired: RenderMode = '2d';
   private active: RenderMode = '2d';
   private running = false;
@@ -79,7 +80,7 @@ export class RendererHost {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
     this.pixelRatioLimit=options?.pixelRatioLimit;
-    this.original = new TapPetEngine(canvas, {...options,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
+    this.original = new TapPetEngine(canvas, {...options,managedResize:true,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
     canvas.dataset.renderMode = '2d';canvas.dataset.appearancePhase='idle';canvas.dataset.appearanceSkin=this.skin.id;canvas.dataset.appearanceChanging='false';canvas.dataset.appearanceBoth='false';canvas.dataset.appearanceActors='1';
     this.reducedAppearance.addEventListener('change',()=>{if(this.reducedAppearance.matches&&this.appearanceChanging)this.finishAppearanceNow();});
     window.addEventListener('resize', () => this.resize());
@@ -163,6 +164,16 @@ export class RendererHost {
   resize(): void { this.original.resize(); this.three?.resize(); }
   getLogicalSize(): {w:number;h:number} { return this.original.getLogicalSize(); }
 
+  private cancel2DRelease():void{
+    if(this.release2DTimer!==null){window.clearTimeout(this.release2DTimer);this.release2DTimer=null;}
+  }
+  private schedule2DRelease():void{
+    this.cancel2DRelease();
+    this.release2DTimer=window.setTimeout(()=>{
+      this.release2DTimer=null;
+      if(this.active==='3d'&&this.desired==='3d'&&this.three)this.original.setParked(true);
+    },8000);
+  }
   private cancel3DRelease():void{
     if(this.releaseTimer!==null){window.clearTimeout(this.releaseTimer);this.releaseTimer=null;}
   }
@@ -208,7 +219,7 @@ export class RendererHost {
   }
 
   private async switchRenderModeNow(mode: RenderMode): Promise<RenderMode> {
-    if(mode==='3d')this.cancel3DRelease();
+    if(mode==='3d')this.cancel3DRelease();else this.cancel2DRelease();
     if (mode === this.desired && mode === this.active) return this.active;
     this.desired = mode;
     const version = ++this.generation;
@@ -244,6 +255,7 @@ export class RendererHost {
         if(this.surface) this.surface.style.visibility = 'visible';
         this.canvas.dataset.renderMode = '3d';
         if (this.running) engine.start();
+        this.schedule2DRelease();
         return this.active;
       } catch (error) {
         if (version !== this.generation) return this.active;
@@ -255,6 +267,7 @@ export class RendererHost {
     this.clearRendererInputs();
     this.three?.stop();
     if (this.surface) this.surface.style.visibility = 'hidden';
+    this.cancel2DRelease();this.original.setParked(false);this.original.resize();
     this.canvas.style.opacity = '';
     this.canvas.dataset.renderMode = '2d';
     this.active = '2d';

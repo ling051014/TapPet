@@ -372,6 +372,7 @@ pub fn start_global_hooks(app: AppHandle) {
         let mut last_mouse_xy: Option<(i32, i32)> = None;
         let mut pending_mouse:Option<(i32,i32)>=None;
         let mut last_reconcile = Instant::now();
+        let mut last_statistics_flush = Instant::now() - Duration::from_secs(1);
         let mut last_private_pulse = Instant::now() - Duration::from_secs(1);
         let mut was_private = false;
         let mut was_paused = false;
@@ -400,7 +401,8 @@ pub fn start_global_hooks(app: AppHandle) {
                 was_private = private;
                 was_paused = paused;
             }
-            crate::input_statistics::flush_due();
+            // 持續高頻輸入也只需定期檢查統計落盤，不必每個硬體事件競爭 Mutex。
+            if last_statistics_flush.elapsed()>=Duration::from_millis(250){crate::input_statistics::flush_due();last_statistics_flush=Instant::now();}
             if paused { continue; }
             if let Some(msg) = msg {
                 match msg {
@@ -781,7 +783,7 @@ fn flush_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND,tx:&mpsc::Sender<Ra
     unsafe{
         let mut point:POINT=std::mem::zeroed();
         if GetCursorPos(&mut point)==0{return;}
-        let (x,y)=RAW_CURSOR.with(|slot|{
+        let (x,y,changed)=RAW_CURSOR.with(|slot|{
             let (mut x,mut y)=(point.x,point.y);
             if relative{
                 if let Some((last_x,last_y,vx,vy))=slot.get(){
@@ -795,10 +797,11 @@ fn flush_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND,tx:&mpsc::Sender<Ra
                     }
                 }
             }
-            slot.set(Some((point.x,point.y,x,y)));(x,y)
+            let changed=slot.get().map_or(true,|(_,_,vx,vy)|vx!=x||vy!=y);
+            slot.set(Some((point.x,point.y,x,y)));(x,y,changed)
         });
         RAW_MOUSE_EMIT.with(|p|p.set(Some(Instant::now())));
-        let _=tx.send(RawHookMsg::MouseMove{x,y});
+        if changed{let _=tx.send(RawHookMsg::MouseMove{x,y});}
     }
 }
 

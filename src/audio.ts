@@ -8,6 +8,8 @@ class CatAudio {
   private idleReleaseTimer:number|null=null;
   private recoveryBound=false;
   private resumePending=false;
+  private recoveryDelay=350;
+  private nextResumeAt=0;
 
   private bindRecovery():void{
     if(this.recoveryBound)return;this.recoveryBound=true;
@@ -18,7 +20,7 @@ class CatAudio {
   }
   private releaseGraph():void{
     this.cancelIdleRelease();const old=this.ctx;
-    this.ctx=null;this.graphReady=false;this.masterGain=null;this.resumePending=false;
+    this.ctx=null;this.graphReady=false;this.masterGain=null;this.resumePending=false;this.nextResumeAt=0;
     if(old){old.onstatechange=null;if(old.state!=='closed')void old.close().catch(()=>{});}
   }
   private scheduleIdleRelease():void{
@@ -28,22 +30,24 @@ class CatAudio {
     },1500);
   }
   private scheduleRecovery():void{
-    if(this.recoveryTimer!==null)return;
+    if(this.recoveryTimer!==null||(!this.ctx&&this.currentIntensity<=.01))return;
+    const delay=this.recoveryDelay;this.recoveryDelay=Math.min(8000,delay*2);
     this.recoveryTimer=window.setTimeout(()=>{
       this.recoveryTimer=null;
       const intensity=this.currentIntensity;this.releaseGraph();this.currentIntensity=0;
       if(this.enabled&&intensity>.01)this.setPurrIntensity(intensity);
-    },350);
+    },delay);
   }
   private resumeContext():void{
-    const ctx=this.ctx;if(!ctx||this.resumePending||ctx.state==='running'||ctx.state==='closed')return;
+    const ctx=this.ctx;if(!ctx||this.resumePending||ctx.state==='running'||ctx.state==='closed'||performance.now()<this.nextResumeAt)return;
     this.resumePending=true;
-    void ctx.resume().catch(()=>{}).finally(()=>{if(this.ctx===ctx)this.resumePending=false;});
+    void ctx.resume().then(()=>{if(this.ctx===ctx&&ctx.state==='running'){this.recoveryDelay=350;this.nextResumeAt=0;}}).catch(()=>{if(this.ctx===ctx)this.nextResumeAt=performance.now()+1000;}).finally(()=>{if(this.ctx===ctx)this.resumePending=false;});
   }
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
+      if(this.recoveryTimer!==null){window.clearTimeout(this.recoveryTimer);this.recoveryTimer=null;}this.recoveryDelay=350;
       this.setPurrIntensity(0);
     }
   }
@@ -57,7 +61,7 @@ class CatAudio {
       if (!AC) return false;
       this.ctx = new AC();
       this.bindRecovery();
-      this.ctx.onstatechange=()=>{const state=String(this.ctx?.state);if(state==='closed'||state==='interrupted')this.scheduleRecovery();};
+      this.ctx.onstatechange=()=>{const state=String(this.ctx?.state);if(state==='running')this.recoveryDelay=350;else if(state==='closed'||state==='interrupted')this.scheduleRecovery();};
     }
     this.resumeContext();
     if (this.graphReady) return true;
@@ -154,10 +158,14 @@ class CatAudio {
     else this.scheduleIdleRelease();
     if (target <= 0.01 && !this.graphReady) {this.currentIntensity=0;return;}
     if(this.ctx?.state==='closed'){this.currentIntensity=target;if(target>.01)this.scheduleRecovery();else this.releaseGraph();return;}
-    if (Math.abs(target - this.currentIntensity) < 0.005&&this.graphReady) {if(target>.01)this.resumeContext();return;}
+    if ((target>.01)===(this.currentIntensity>.01)&&Math.abs(target - this.currentIntensity) < 0.005&&this.graphReady) {if(target>.01)this.resumeContext();return;}
     this.currentIntensity = target;
 
-    if (target > 0.01 && !this.ensurePurrGraph()) return;
+    if(target>.01){
+      if(!this.graphReady&&this.recoveryTimer!==null)return;
+      try{if(!this.ensurePurrGraph()){this.scheduleRecovery();return;}}
+      catch{this.releaseGraph();this.scheduleRecovery();return;}
+    }
     if (!this.ctx || !this.masterGain) return;
 
     if (target > 0.01) this.resumeContext();

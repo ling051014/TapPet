@@ -1918,7 +1918,7 @@ export class TapPetEngine3D {
 
   private withPreparedPreview<T>(skin:CatSkinConfig,state:Exclude<PreviewState3DId,import('./spatialMotion.js').SpatialId>,capture:()=>T):T{
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
-    this.snapshotCapturing=true;
+    this.snapshotCapturing=true;this.lifeMotion.setSnapshotRandom(true);
     try{
       this.setGameActive(false);this.lifeMotion.setCometEnabled(false);this.setKeyboardConfig('laptop','cat');
       if(this.currentSkin!==skin)this.setCatSkin(skin);
@@ -2003,7 +2003,7 @@ export class TapPetEngine3D {
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
       }
       advance(frames);return capture();
-    }finally{this.snapshotCapturing=false;}
+    }finally{this.snapshotCapturing=false;this.lifeMotion.setSnapshotRandom(false);}
   }
 
   public setRenderStyle(style: RenderStyle3D): void {

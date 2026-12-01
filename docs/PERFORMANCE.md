@@ -104,3 +104,17 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 ## 2026-12-02：既有功能收尾
 
 參考 [chanke17/KuroCat v1.7.1](https://github.com/chanke17/KuroCat/releases/tag/v1.7.1) 的靜音資源回收與 [qianyiai/KuroCat v5.1.8](https://github.com/qianyiai/KuroCat/releases/tag/v5.1.8) 的按需生命週期原則，沿用 TapPet 原 Web Audio 合成聲音。呼嚕靜音 1.5 秒後關閉 AudioContext，重新撫摸時按需建立。睡眠尾巴長度求解重用同一次取樣的線段分量。尚無實機 CPU / RAM 降幅。暫不加入新音效、真實音樂偵測、統計、手柄及其他裝置。
+
+
+## v0.2.x 底層效能與回歸修正（2026-12-02）
+
+參考 [qianyiai/KuroCat v5.1.8](https://github.com/qianyiai/KuroCat/releases/tag/v5.1.8) 的按需資源回收、被動輸入與 UIA 生命週期，以及 [chanke17/KuroCat v1.7.1](https://github.com/chanke17/KuroCat/releases/tag/v1.7.1) 的音訊退避重連。依 TapPet 現有架構重新實作，未複製上游程式碼。
+
+- 3D 使用超過 8 秒回收隱藏 2.5D Canvas 像素緩衝與鍵盤、漸層、睡姿快取，保留共用控制器與設定；切回或 WebGL 失效前同步重建。不再重複註冊 2.5D resize 監聽。此為資源按需重建，尚非 2.5D 模組完全延遲載入。
+- 滑鼠閒置超過十秒仍過濾微震，累積真實位移才喚醒；鍵盤查詢不再配置臨時陣列，生命週期時戳移除過期前綴。Windows Raw Input 不重送相同座標；統計落盤檢查限制每 250ms，不改變原始按壓或隱私閘門。
+- UIA 先釋放介面再解除 COM 初始化；保留原防窺檢查頻率。CAD / 繪圖 / 截圖程式全螢幕不誤判為遊戲。
+- Web Audio 建立異常及裝置中斷採退避重連（350ms 至 8 秒），防止每幀重試；靜音跨越門檻仍會回收音訊圖。
+- 圖鑑生命週期採相同相對時計及固定快照亂數，正常遊玩仍維持自然隨機。官網自動展示有限時計追趕與重複 DOM 更新去重；離屏仍暫停，原驗收門檻不變。README JPG 與 GIF 發布分離衝突檢查。
+- 回歸檢查涵蓋長時間閒置微震、不同歷史時間的快照一致性、隱藏 2.5D 緩衝回收與回切、CAD / 擷取工具誤判；瀏覽器測試保留原時限，失敗會記錄具體狀態。
+
+仍需完成實際 CI、Windows / macOS / Linux 實機效能與隱私壓力測試。完整 2.5D 模組懶載入、UIA 呼叫逾時、HID 多裝置識別、全螢幕退讓擴充與跨平台低階工作集整理尚待驗證後接入，不能將上游記憶體數字當作 TapPet 的實測。

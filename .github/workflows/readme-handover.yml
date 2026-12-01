@@ -69,7 +69,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3; do
             git fetch origin main
-            if ! git diff --quiet "$GITHUB_SHA" origin/main -- src website/src/builtinCats.ts website/src/previewExport.ts package.json package-lock.json scripts/generate-readme-handover.mjs .github/workflows/readme-handover.yml; then
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- src website/src/builtinCats.ts website/src/previewExport.ts package.json package-lock.json scripts/generate-readme-handover.mjs .github/workflows/readme-handover.yml assets/preview_handover_2d.gif assets/preview_handover_3d.gif; then
               echo "Render inputs changed; refusing to publish stale GIFs."
               exit 1
             fi

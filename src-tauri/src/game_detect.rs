@@ -105,6 +105,10 @@ const EXCLUDED_EXES: &[&str] = &[
     "wemeetapp.exe",
     "obs64.exe",
     "obs32.exe",
+    // CAD、3D、繪圖與擷取工具即使使用全螢幕 GPU 也不是遊戲。
+    "acad.exe", "acadlt.exe", "inventor.exe", "revit.exe", "sldworks.exe",
+    "fusion360.exe", "blender.exe", "photoshop.exe", "clipstudiopaint.exe",
+    "snippingtool.exe", "sharex.exe", "screenclippinghost.exe",
     "mstsc.exe",
     "mstscax.exe",
     "windowsterminal.exe",
@@ -649,6 +653,9 @@ mod tests {
         assert!(classify_windows_foreground(r"C:\Program Files (x86)\Steam\steam.exe", "Steam", false).is_none());
         assert!(classify_windows_foreground(r"D:\SteamLibrary\steamapps\common\SomeGame\CrashReporter.exe", "Crash Reporter", false).is_none());
         assert!(classify_windows_foreground(r"C:\Program Files\Java\bin\javaw.exe", "IntelliJ Helper", false).is_none());
+        for exe in ["acad.exe","blender.exe","clipstudiopaint.exe","snippingtool.exe","sharex.exe"] {
+            assert!(classify_windows_foreground(exe,"全螢幕工作",true).is_none());
+        }
         assert!(classify_macos_foreground("com.google.Chrome", "Google Chrome").is_none());
         assert!(classify_macos_foreground("com.riotgames.LeagueOfLegends", "League of Legends").is_some());
     }

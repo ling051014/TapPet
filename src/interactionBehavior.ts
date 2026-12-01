@@ -32,6 +32,7 @@ export class InteractionBehavior {
   private lastMouseX = 0.5;
   private lastMouseY = 0.5;
   private lastMouseTime = -100000;
+  private hasMouseSample = false;
   private lastKeyTime = -100000;
   private lastPetTime = -100000;
   private velocity = 0;
@@ -66,7 +67,7 @@ export class InteractionBehavior {
   }
 
   hasHeldKey(vk:number):boolean{return this.held.has(vk);}
-  hasHeldSpec(id:string):boolean{return [...this.held.values()].some(k=>k.spec.id===id);}
+  hasHeldSpec(id:string):boolean{for(const k of this.held.values())if(k.spec.id===id)return true;return false;}
 
   keyUp(vk: number): void {
     this.held.delete(vk);
@@ -75,8 +76,10 @@ export class InteractionBehavior {
   mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): boolean {
     const distance = Math.hypot((nx - this.lastMouseX) * logicalW, (ny - this.lastMouseY) * logicalH);
     const threshold = this.sleepiness > 0.35 ? 2.6 : 1.0;
-    if (now-this.lastMouseTime<10000 && distance < threshold) return false;
-    if (now-this.lastMouseTime<10000) {
+    // 閒置再久也不可將微震視為新活動；忽略樣本時保留座標基準，讓慢速位移能累積。
+    if (!Number.isFinite(nx)||!Number.isFinite(ny)||!Number.isFinite(distance)||!Number.isFinite(now)) return false;
+    if (this.hasMouseSample && distance < threshold) return false;
+    if (this.hasMouseSample && now>=this.lastMouseTime && now-this.lastMouseTime<10000) {
       const dt = Math.max(0.008, (now - this.lastMouseTime) / 1000);
       if (dt < 0.45) {
         const dx = (nx - this.lastMouseX) * logicalW;
@@ -90,6 +93,7 @@ export class InteractionBehavior {
         }
       }
     }
+    this.hasMouseSample = true;
     this.lastMouseX = nx;
     this.lastMouseY = ny;
     this.lastMouseTime = now;
@@ -123,15 +127,16 @@ export class InteractionBehavior {
   /** 展示跳轉時重新建立匿名輸入時鐘，保留使用者的睡眠設定。 */
   resetTimeline(now:number):void{
     this.reset();this.nextOrder=0;this.lastActivity=now;this.lastMouseMove=this.lastMouseTime=this.lastKeyTime=this.lastPetTime=this.huntUntil=now-100000;
-    this.lastMouseX=this.lastMouseY=.5;this.velocity=this.sleepiness=this.yaw=this.pitch=this.yawSpeed=this.pitchSpeed=this.eyeAlert=0;this.lastKeyPoint={x:.5,y:.7};
+    this.hasMouseSample=false;this.lastMouseX=this.lastMouseY=.5;this.velocity=this.sleepiness=this.yaw=this.pitch=this.yawSpeed=this.pitchSpeed=this.eyeAlert=0;this.lastKeyPoint={x:.5,y:.7};
   }
 
-  chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId, excludedIds: ReadonlySet<string> = new Set()): InteractionKeys {
+  chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId, excludedIds?: ReadonlySet<string>): InteractionKeys {
+    if(this.held.size===0)return {left:null,right:null,hind:null};
     const recent = [...this.held.values()].sort((a, b) => b.order - a.order);
     const unique: KeySpec[] = [];
     const ids = new Set<string>();
     for (const item of recent) {
-      if (!ids.has(item.spec.id) && !excludedIds.has(item.spec.id)) {
+      if (!ids.has(item.spec.id) && !excludedIds?.has(item.spec.id)) {
         unique.push(item.spec);
         ids.add(item.spec.id);
       }

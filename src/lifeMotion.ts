@@ -52,7 +52,13 @@ export class LifeMotionController {
   private blinkElapsed=-1;
   private wakeElapsed=-1;
   private readonly sleepPosture:SleepPostureController;
-  constructor(private readonly random:()=>number=Math.random){this.sleepPosture=new SleepPostureController(random);}
+  private snapshotRandom=false;
+  constructor(private readonly random:()=>number=Math.random){this.sleepPosture=new SleepPostureController(()=>this.nextRandom());}
+  private nextRandom():number{return this.snapshotRandom ? .5 : this.random();}
+  /** 圖鑑使用共同亂數基準；正常播放仍維持自然隨機眨眼與睡姿。 */
+  setSnapshotRandom(active:boolean):void{this.snapshotRandom=active;}
+  /** 預覽刺激從同一相對時鐘開始，避免不同歷史時間影響敲鍵邊界。 */
+  resetForPreview():void{this.time=0;this.reset();}
   setSleepDelay(seconds:number):void{
     this.delay=seconds===0?Infinity:Math.max(10,Math.min(600,Number.isFinite(seconds)?seconds:28));
   }
@@ -87,7 +93,7 @@ export class LifeMotionController {
   keyStroke(repeat=false):void{
     this.activity('key');if(repeat)return;
     this.stamps.push(this.time);if(this.stamps.length>32)this.stamps.shift();
-    if(this.stamps.filter(t=>this.time-t<=.18).length>=4){this.annoyance=clamp(this.annoyance+.32);this.lastPoke=this.time;}
+    if(this.stamps.length>=4&&this.time-this.stamps[this.stamps.length-4]<=.18){this.annoyance=clamp(this.annoyance+.32);this.lastPoke=this.time;}
   }
   step(dt:number,gate:LifeGate=OPEN):LifePose{
     const d=Math.max(0,Math.min(.2,Number.isFinite(dt)?dt:0));this.time+=d;
@@ -110,7 +116,7 @@ export class LifeMotionController {
     // 保留單一睡眠生命週期；換姿不重設 idle、deepTime、呼吸或睡夢。
     this.sleepPosture.step(d,wantsSleep,this.sleep);
     if(this.phase==='deep-sleep'){
-      if(this.deepTime>=this.nextDream&&this.dreamElapsed<0){this.dreamElapsed=0;this.nextDream=this.deepTime+9+clamp(this.random())*5;}
+      if(this.deepTime>=this.nextDream&&this.dreamElapsed<0){this.dreamElapsed=0;this.nextDream=this.deepTime+9+clamp(this.nextRandom())*5;}
       if(this.dreamElapsed>=0){this.dreamElapsed+=d;const u=this.dreamElapsed/.75;this.dreamTwitch=u>=1?0:Math.sin(u*Math.PI)*Math.sin(this.dreamElapsed*24);if(u>=1)this.dreamElapsed=-1;}
     }else{this.dreamElapsed=-1;this.dreamTwitch=0;this.nextDream=9;}
     // 自然眨眼共用同一時計；其他需要閉眼的動作接管眼皮。
@@ -118,13 +124,15 @@ export class LifeMotionController {
       this.blinkElapsed=-1;this.blinkWait=Math.max(.55,this.blinkWait);
     }else if(this.blinkElapsed>=0){
       this.blinkElapsed+=d;
-      if(this.blinkElapsed>=.20){this.blinkElapsed=-1;this.blinkWait=2.8+clamp(this.random())*3.6;}
+      if(this.blinkElapsed>=.20){this.blinkElapsed=-1;this.blinkWait=2.8+clamp(this.nextRandom())*3.6;}
     }else{
       this.blinkWait-=d;
       if(this.blinkWait<=0){this.blinkElapsed=0;this.blinkWait=0;}
     }
     this.breathPhase=(this.breathPhase+(2.1-.85*this.sleep)*d)%(Math.PI*2);
-    this.stamps=this.stamps.filter(t=>this.time-t<1);
+    // 時戳依時間排序，移除過期前綴而不在每幀配置新陣列。
+    let expired=0;while(expired<this.stamps.length&&this.time-this.stamps[expired]>=1)expired++;
+    if(expired)this.stamps.splice(0,expired);
     const cps=this.stamps.length;this.typing=approach(this.typing,clamp(cps/7.5),9,d);
     if(wantsSleep){this.clearEmotion();}
     else {
@@ -190,7 +198,7 @@ export const LIFE_PREVIEWS=[
 export type LifePreviewId=typeof LIFE_PREVIEWS[number]['id'];
 /** 回傳圖鑑取樣前須由渲染器執行的真實幀數；兩模式採相同刺激與取樣。 */
 export function prepareLifePreview(c:LifeMotionController,id:LifePreviewId|'sleep'):number{
-  c.reset();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
+  c.resetForPreview();const advance=(n:number,gate:LifeGate=OPEN)=>{for(let i=0;i<n;i++)c.step(1/60,gate);};
   if(id==='keyboard-comet'){c.setCometEnabled(true);c.keyStroke();return 18;}
   if(id==='scruff-reaction'){c.setDragging(true);return 35;}
   if(id==='breathing')return 45;

@@ -505,7 +505,7 @@ export class TapPetEngine {
   private bubbles: KeyBubble[] = [];
   private nextBubbleId = 1;
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; snapshot?: boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
+  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; snapshot?: boolean; managedResize?:boolean; pixelRatioLimit?:number; idleMotion?:IdleMotionController;lifeMotion?:LifeMotionController;socialMotion?:SocialMotionController;keyReaction?:KeyReactionController;musicMotion?:MusicMotionController }) {
     this.canvas = canvas;
     this.idleMotion=options?.idleMotion??new IdleMotionController();
     this.lifeMotion=options?.lifeMotion??new LifeMotionController();this.lifePose=this.lifeMotion.sample();
@@ -562,12 +562,26 @@ export class TapPetEngine {
 
     this.resize();
     if (!options?.snapshot) {
-      window.addEventListener('resize', () => this.resize());
+      if(!options?.managedResize)window.addEventListener('resize', () => this.resize());
       document.fonts?.ready.then(()=>{this.legendMetrics.clear();this.idleKeyboardCache=null;});
     }
   }
 
+  private parked=false;
+  /** 3D 使用中回收隱藏 Canvas 的像素緩衝與可重建快取，保留狀態控制器及事件介面。 */
+  public setParked(parked:boolean):void{
+    if(this.parked===parked)return;
+    this.parked=parked;this.canvas.dataset.renderer2dParked=String(parked);
+    if(!parked){this.resize();return;}
+    this.stop();this.endAppearanceHandover();
+    if(this.idleKeyboardCache){this.idleKeyboardCache.canvas.width=1;this.idleKeyboardCache.canvas.height=1;}
+    if(this.chassisCache){this.chassisCache.canvas.width=1;this.chassisCache.canvas.height=1;}
+    this.idleKeyboardCache=null;this.chassisCache=null;this.gradientCache=new WeakMap();this.rgbSidePaths=new WeakMap();
+    this.keyLayoutCacheKey='';this.keyFootprints.clear();this.keyOrderCache=[];this.idleCapGeometries.clear();this.legendMetrics.clear();this.sleepLayoutShape=null;this.sleepLayoutCache=null;
+    this.canvas.width=1;this.canvas.height=1;
+  }
   public resize(): void {
+    if(this.parked)return;
     const dpr = Math.min(this.pixelRatioLimit,Math.max(window.devicePixelRatio || 1,1));
     const {w:cssW,h:cssH}=renderViewport(this.canvas,this.embedded);
     const w=Math.round(cssW*dpr),h=Math.round(cssH*dpr);
@@ -644,6 +658,7 @@ export class TapPetEngine {
   }
   public start(): void {
     if (this.running) return;
+    this.setParked(false);
     this.running = true;
     this.lastTime=performance.now();
     this.framePacer.reset();
@@ -670,7 +685,7 @@ export class TapPetEngine {
   }
   public renderStatePreview(state: PreviewStateId): void {
     if(isSpatialId(state)){this.ctx.save();this.ctx.setTransform(1,0,0,1,0,0);drawSpatial2d(this.ctx,spatialPreview(state),[this.spatialSkin,DEFAULT_BUILTIN_CATS.find(s=>s.id!==this.spatialSkin.id)!]);this.ctx.restore();return;}
-    const now = performance.now();this.previewNow=now;
+    const now = performance.now();this.previewNow=now;this.lifeMotion.setSnapshotRandom(true);
     try{
     this.setGameActive(false);this.lifeMotion.setCometEnabled(false);
     const statesWithBubbles: PreviewStateId[] = [
@@ -794,7 +809,7 @@ export class TapPetEngine {
     }
 
     advance(frames);this.render();
-    }finally{this.previewNow=null;}
+    }finally{this.previewNow=null;this.lifeMotion.setSnapshotRandom(false);}
   }
 
   // ---- 可彎曲脊椎座標系統（對照原始影片 0.3～2.2 秒的剪切變形）----

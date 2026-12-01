@@ -21,12 +21,15 @@ try{
    const before=host.getIdleMotionPose();if(before.id!=='stretch'||before.weight<.65)throw Error('2.5D 未進入伸展');
    if(await host.setRenderMode('3d')!=='3d')throw Error('WebGL 初始化失敗');
    const same=()=>JSON.stringify(host.getIdleMotionPose());
+   // 隱藏 2.5D 的像素資源可回收，resize 不應偷偷重建；回切仍使用同一生命時計。
+   two.setParked(true);host.resize();if(two.canvas.width!==1||two.canvas.height!==1)throw Error('3D 使用中重建了隱藏 2.5D 畫布');
    if(same()!==JSON.stringify(before))throw Error('切換至 3D 重設了共用動作');
    const three=host.three;three.update(1/60);
    const after=host.getIdleMotionPose();
    if(after.id!=='stretch'||after.exiting||after.progress<=before.progress)throw Error('3D 未續播共用動作');
    await host.setRenderMode('2d');
    if(same()!==JSON.stringify(after))throw Error('切回 2.5D 重設了共用動作');
+   if(two.canvas.width<=1||two.canvas.height<=1)throw Error('切回 2.5D 未重建畫布');
    // 真實按鍵優先；保護模式立即取消動作。
    host.onKeyDown(65,false,false);two.update(1/60,performance.now());
    if(!host.getIdleMotionPose().exiting||two.interaction.snapshot().pressedKeys!==1)throw Error('伸展未讓出真實鍵盤');
@@ -119,7 +122,7 @@ try{
      const source=three.captureStatePreview(skin,def.id,'image/png'),b=three.lifeMotion.sample();
      const image=new Image();image.src=source;await image.decode();const read=document.createElement('canvas');read.width=image.width;read.height=image.height;const ctx=read.getContext('2d');ctx.drawImage(image,0,0);
      const rgba=ctx.getImageData(0,0,read.width,read.height).data;let rendered=0;for(let i=3;i<rgba.length;i+=4)if(rgba[i]>20)rendered++;
-     if(rendered<500||a.phase!==b.phase||a.angry!==b.angry||a.wakeGrump!==b.wakeGrump||Math.abs(a.sleep-b.sleep)>.002||Math.abs(a.anger-b.anger)>.002||Math.abs(a.blink-b.blink)>.002||Math.abs(a.startleWake-b.startleWake)>.002||Math.abs(a.impact-b.impact)>.002)throw Error(def.id+' 生命狀態不一致');
+     if(rendered<500||a.phase!==b.phase||a.angry!==b.angry||a.wakeGrump!==b.wakeGrump||Math.abs(a.sleep-b.sleep)>.002||Math.abs(a.anger-b.anger)>.002||Math.abs(a.blink-b.blink)>.002||Math.abs(a.startleWake-b.startleWake)>.002||Math.abs(a.impact-b.impact)>.002)throw Error(def.id+' 生命狀態不一致 '+JSON.stringify({a:{phase:a.phase,angry:a.angry,wakeGrump:a.wakeGrump,sleep:a.sleep,anger:a.anger,blink:a.blink,startleWake:a.startleWake,impact:a.impact},b:{phase:b.phase,angry:b.angry,wakeGrump:b.wakeGrump,sleep:b.sleep,anger:b.anger,blink:b.blink,startleWake:b.startleWake,impact:b.impact},rendered}));
      shots[def.id+'-3d']=source;frames.push({id:def.id,phase:a.phase,visible2d:visible,visible3d:rendered});
    }
    host.socialMotion.play('fright');
