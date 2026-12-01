@@ -1,8 +1,8 @@
 {
-  "version": "0.1.0",
-  "commit": "d6724a253391865eff70050c42baedd5a44ff243",
-  "publishedAt": "2026-11-26T19:10:48Z",
-  "app": "KuroCat-TW-windows-x64-app-v0.1.0-d6724a2.zip",
-  "installer": "KuroCat-TW-windows-x64-installer-v0.1.0-d6724a2.zip",
-  "binaryName": "KuroCat-TW.exe"
+  "version": "0.1.2",
+  "commit": "ffd04f4fe9024a2cbcbdc2604f8220c66df2adc5",
+  "publishedAt": "2026-12-01T20:38:44Z",
+  "app": "TapPet-windows-x64-app-v0.1.2-ffd04f4.zip",
+  "installer": "TapPet-windows-x64-installer-v0.1.2-ffd04f4.zip",
+  "binaryName": "TapPet.exe"
 }
