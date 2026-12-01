@@ -1,0 +1,40 @@
+/* 只作用於共用配色元件，不改動原有全域 hover、選單與項圈樣式。 */
+.appearance-color-controls{
+ --ac-ink:var(--ink,var(--text,#302e2b));--ac-line:var(--line,var(--border,#e5e0d8));
+ --ac-paper:var(--paper,var(--surface,#fff));--ac-muted:var(--muted,#827a73);--ac-accent:var(--accent,#9078bc);
+ display:flex;flex-direction:column;gap:12px;min-width:0;color:var(--ac-ink)
+}
+.appearance-color-controls [hidden]{display:none!important}
+.appearance-color-controls .appearance-color-group{display:flex;flex-direction:column;gap:6px;min-width:0}
+.appearance-color-controls .appearance-color-group+.appearance-color-group{border-top:1px solid var(--ac-line);padding-top:12px}
+.appearance-color-controls .appearance-color-group-header,.appearance-color-controls .appearance-color-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;min-height:34px}
+.appearance-color-controls .appearance-color-heading{font-size:13px;font-weight:650;line-height:1.4;margin:0;color:var(--ac-ink)}
+.appearance-color-controls .appearance-color-label{font-size:12px;font-weight:500;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+.appearance-color-controls .appearance-color-toggle{display:inline-flex;align-items:center;gap:8px;color:var(--ac-muted);cursor:pointer;flex:none;min-height:32px}
+.appearance-color-controls .appearance-color-switch{appearance:none;-webkit-appearance:none;position:relative;width:36px;height:21px;flex:none;margin:0;border:1px solid var(--ac-line);border-radius:99px;background:var(--ac-line);cursor:pointer}
+.appearance-color-controls .appearance-color-switch::before{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0002;transition:transform .16s}
+.appearance-color-controls .appearance-color-switch:checked{background:var(--ac-accent);border-color:var(--ac-accent)}
+.appearance-color-controls .appearance-color-switch:checked::before{transform:translateX(15px)}
+.appearance-color-controls .appearance-color-picker{display:grid;gap:6px;min-width:0}
+.appearance-color-controls .appearance-color-trigger{box-sizing:border-box;display:flex;align-items:center;gap:7px;justify-content:flex-start;flex:0 1 132px;min-width:110px;max-width:100%;min-height:36px;padding:5px 8px;border:1px solid var(--ac-line);border-radius:8px;background:var(--ac-paper);color:var(--ac-ink);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.appearance-color-controls .appearance-color-chip{display:block;width:21px;height:21px;flex:none;border:1px solid #8884;border-radius:5px;background:var(--swatch);box-sizing:border-box}
+.appearance-color-controls .appearance-color-value{flex:1;text-align:left;font-variant-numeric:tabular-nums}
+.appearance-color-controls .appearance-color-chevron{flex:none;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);color:var(--ac-muted);margin:0 3px 0 2px}
+.appearance-color-controls .appearance-color-trigger[aria-expanded=true]{border-color:var(--ac-accent)}
+.appearance-color-controls .appearance-color-trigger[aria-expanded=true] .appearance-color-chevron{transform:rotate(225deg) translateY(-2px)}
+.appearance-color-controls .appearance-color-panel{min-width:0;display:grid;gap:7px;padding:11px;border:1px solid var(--ac-line);background:var(--ac-paper);border-radius:9px}
+.appearance-color-controls .appearance-color-subtitle{font-size:12px;color:var(--ac-muted);font-weight:500}
+.appearance-color-controls .appearance-color-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(32px,1fr));gap:4px;min-width:0}
+.appearance-color-controls .appearance-color-swatch{display:grid;place-items:center;min-width:0;height:36px;padding:3px;box-sizing:border-box;border:1px solid transparent;border-radius:7px;background:transparent;cursor:pointer}
+.appearance-color-controls .appearance-color-dot{width:23px;height:23px;box-sizing:border-box;border:1px solid #8885;border-radius:50%;background:var(--swatch)}
+.appearance-color-controls .appearance-color-swatch[aria-pressed=true]{border-color:var(--ac-accent)}
+.appearance-color-controls .appearance-color-swatch[aria-pressed=true] .appearance-color-dot{box-shadow:0 0 0 2px var(--ac-paper),0 0 0 3px var(--ac-accent)}
+.appearance-color-controls .appearance-color-custom{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--ac-line)}
+.appearance-color-controls .appearance-color-custom-value{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.appearance-color-controls .appearance-color-custom-value .appearance-color-hex{box-sizing:border-box;width:90px;max-width:100%;min-height:34px;padding:5px 7px;border:1px solid var(--ac-line);border-radius:7px;background:var(--ac-paper);color:var(--ac-ink);font:inherit;font-size:12px;letter-spacing:.02em;font-variant-numeric:tabular-nums;user-select:text}
+.appearance-color-controls .appearance-color-custom-value input[type=color]{width:34px;height:34px;flex:none;margin:0}
+.appearance-color-controls .appearance-color-footer{display:flex;justify-content:flex-start;min-width:0}
+.appearance-color-controls .appearance-color-reset{border:0;background:transparent;color:var(--ac-muted);font:inherit;font-size:12px;text-align:left;min-height:30px;padding:3px 0;cursor:pointer}
+.appearance-color-controls .appearance-color-reset:disabled{opacity:.45;cursor:default}
+.appearance-color-controls :is(button,input):focus-visible{outline:2px solid var(--ac-accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.appearance-color-controls .appearance-color-switch::before{transition:none}}

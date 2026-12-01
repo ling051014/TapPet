@@ -11,10 +11,13 @@ function remember(key:string,source:string):string{
   if(cache.size>=128)cache.delete(cache.keys().next().value!);
   cache.set(key,source);return source;
 }
+let avatarRenderer2d:TapPetEngine|null=null,release2dTimer:number|null=null;
 function avatar2d(skin:CatSkinConfig):string{
   const key=keyFor(skin,'2d'),cached=cache.get(key);if(cached)return cached;
-  const engine=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
-  engine.setCatAppearance(skin.id,skin);return remember(key,engine.captureHeadAvatar());
+  const engine=avatarRenderer2d??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
+  if(release2dTimer!==null)window.clearTimeout(release2dTimer);
+  try{engine.setCatAppearance(skin.id,skin);return remember(key,engine.captureHeadAvatar());}
+  finally{release2dTimer=window.setTimeout(()=>{release2dTimer=null;avatarRenderer2d?.setParked(true);avatarRenderer2d=null;},1500);}
 }
 let renderer:TapPetEngine3D|null=null;
 let loading:Promise<TapPetEngine3D>|null=null;

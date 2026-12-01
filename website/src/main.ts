@@ -133,7 +133,7 @@ function initPlayground(): void {
   updateStatusPill();
 
   const avatars=createWebAvatarGrid();avatars.setEyeColors(prefs);
-  appearanceControls=mountAppearanceColorControls(document.getElementById('web-appearance-color-controls')!,patch=>{savePrefs(patch);const s=BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!;engine.setCatAppearance(s.id,withEyeColors(s,prefs));avatars.setEyeColors(prefs);syncAppearanceColors();});syncAppearanceColors();
+  appearanceControls=mountAppearanceColorControls(document.getElementById('web-appearance-color-controls')!,patch=>{savePrefs(patch);if('heterochromia' in patch||'eyeColorLeft' in patch||'eyeColorRight' in patch){const s=BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!;engine.setCatAppearance(s.id,withEyeColors(s,prefs));avatars.setEyeColors(prefs);}syncAppearanceColors();});syncAppearanceColors();
   let renderRequest=0;
   const syncRenderMode=()=>{
     const actual=engine.renderMode;

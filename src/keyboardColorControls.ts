@@ -5,12 +5,17 @@ import {
 import { TapPetEngine } from './catEngine';
 
 const thumbnails=new Map<string,string>();
-let snapshot:TapPetEngine|undefined;
+let snapshot:TapPetEngine|undefined,snapshotTimer:number|null=null;
+function getSnapshot():TapPetEngine{
+  snapshot??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
+  if(snapshotTimer!==null)window.clearTimeout(snapshotTimer);
+  snapshotTimer=window.setTimeout(()=>{snapshotTimer=null;snapshot?.setParked(true);snapshot=undefined;},3000);
+  return snapshot;
+}
 function preview(colors:KeyboardColors):string{
   const key=JSON.stringify(colors),cached=thumbnails.get(key);
   if(cached)return cached;
-  snapshot??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});
-  const src=snapshot.captureKeyboardPreview(colors);
+  const src=getSnapshot().captureKeyboardPreview(colors);
   if(thumbnails.size>=32)thumbnails.delete(thumbnails.keys().next().value!);
   thumbnails.set(key,src);
   return src;
@@ -55,11 +60,10 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   const image=document.createElement('img');
   image.alt='自訂鍵鼠配色預覽';image.className='keyboard-custom-preview';
   image.width=320;image.height=96;
+  let previewFrame:number|null=null;
   const refreshPreview=()=>{
-    if(panel.hidden)return;
-    const colors=read();
-    image.src=preview(colors);
-    image.classList.toggle('is-breathing',isKeyboardBreathing(colors));
+    if(panel.hidden||previewFrame!==null)return;
+    previewFrame=requestAnimationFrame(()=>{previewFrame=null;if(panel.hidden||document.hidden||!root.isConnected)return;const colors=read();image.src=preview(colors);image.classList.toggle('is-breathing',isKeyboardBreathing(colors));});
   };
   for(const [key,label] of KEYBOARD_COLOR_FIELDS){
     const row=document.createElement('label');row.className='keyboard-color-field';
@@ -103,17 +107,17 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
   let frame=0;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const frameCount=options?.website?28:56;
-  let rgbVisible=!options?.website,rgbHovered=false,rgbFocused=false,timer:number|null=null;
+  let rgbVisible=false,rgbHovered=false,rgbFocused=false,timer:number|null=null;
   const animate=()=>{
     frame=(frame+1)%frameCount;
     let src=frames.get(frame);
-    if(!src){snapshot??=new TapPetEngine(document.createElement('canvas'),{embedded:true,snapshot:true});src=snapshot.captureKeyboardPreview(rgb.colors,frame*8.4/frameCount);frames.set(frame,src);}
+    if(!src){src=getSnapshot().captureKeyboardPreview(rgb.colors,frame*8.4/frameCount);frames.set(frame,src);}
     rgbImage.src=src;
     if(!panel.hidden&&image.classList.contains('is-breathing'))image.src=src;
   };
   const syncRgb=()=>{
-    const active=root.isConnected&&!document.hidden&&!reduced.matches&&rgbVisible&&
-      (!options?.website||rgbHovered||rgbFocused||isKeyboardBreathing(current));
+    const active=root.isConnected&&!document.hidden&&!reduced.matches&&rgbVisible&&rgbCard.getClientRects().length>0&&
+      (rgbHovered||rgbFocused||isKeyboardBreathing(current));
     root.dataset.rgbPreview=active?'running':'paused';
     if(active&&timer===null){
       timer=window.setInterval(()=>{
@@ -126,13 +130,13 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
       },options?.website?300:150);
     }else if(!active&&timer!==null){window.clearInterval(timer);timer=null;}
   };
+  // 官網和桌面僅在可見且選取 / 懸停 / 聚焦呼吸燈時運算縮圖。
+  new IntersectionObserver(entries=>{rgbVisible=entries[0]?.isIntersecting??false;syncRgb();}).observe(rgbCard);
+  rgbCard.addEventListener('pointerenter',()=>{rgbHovered=true;syncRgb();});
+  rgbCard.addEventListener('pointerleave',()=>{rgbHovered=false;syncRgb();});
+  rgbCard.addEventListener('focus',()=>{rgbFocused=true;syncRgb();});
+  rgbCard.addEventListener('blur',()=>{rgbFocused=false;syncRgb();});
   if(options?.website){
-    // 預設靜態展示。只有真正看得到且選取 / 聚焦 / 懸停呼吸燈才啟動計時器。
-    new IntersectionObserver(entries=>{rgbVisible=entries[0]?.isIntersecting??false;syncRgb();}).observe(rgbCard);
-    rgbCard.addEventListener('pointerenter',()=>{rgbHovered=true;syncRgb();});
-    rgbCard.addEventListener('pointerleave',()=>{rgbHovered=false;syncRgb();});
-    rgbCard.addEventListener('focus',()=>{rgbFocused=true;syncRgb();});
-    rgbCard.addEventListener('blur',()=>{rgbFocused=false;syncRgb();});
     // 每張預設縮圖只生成一次，先顯示控制項，再逐張讓出主執行緒。
     const queue:HTMLImageElement[]=[];let pumping=false;
     const observer=new IntersectionObserver(entries=>{
@@ -163,7 +167,7 @@ export function mountKeyboardColorControls(root:HTMLElement,onApply:(colors:Keyb
     panel.hidden=!open;
     custom.setAttribute('aria-expanded',String(open));
     custom.classList.toggle('is-editing',open);
-    if(open)refreshPreview();
+    if(open)refreshPreview();else if(previewFrame!==null){cancelAnimationFrame(previewFrame);previewFrame=null;}
   }
   const sync=(value?:Partial<KeyboardColors>|null,force=false)=>{
     const next=normalizeKeyboardColors(value);
