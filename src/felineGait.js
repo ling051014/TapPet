@@ -86,6 +86,6 @@ export function sampleFelineFeet(plan,p,position,depth=0){
 export function felineLegBend(front,lift){
  const flex=clamp(lift);
  // 承重前腿的中心線為直線；只有實際抬腳才向後彎肘與腕。
- return front?{joint:1/3,jointOffset:-.19*flex,distal:2/3,distalOffset:-.13*flex}:
+ return front?{joint:1/3,jointOffset:flex===0?0:-.19*flex,distal:2/3,distalOffset:flex===0?0:-.13*flex}:
  {joint:.42,jointOffset:.15+.13*flex,distal:.75,distalOffset:-.13-.13*flex};
 }

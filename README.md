@@ -5,7 +5,7 @@ TapPet 是獨立的互動式桌寵專案。
 
 由 [L1nG](https://github.com/ling051014) 維護的繁體中文桌面應用程式，為台灣鍵盤與輸入習慣設計。貓咪會跟著鍵盤、滑鼠和游標活動，也會回應撫摸，在沒有操作時休息。
 
-[開發進度](docs/DEVELOPMENT_STATUS.md) · [回報問題](https://github.com/ling051014/KuroCat-TW/issues) · [版本與下載](https://github.com/ling051014/KuroCat-TW/releases) · [授權](LICENSE)
+[開發進度](docs/DEVELOPMENT_STATUS.md) · [回報問題](https://github.com/ling051014/TapPet/issues) · [版本與下載](https://github.com/ling051014/TapPet/releases) · [授權](LICENSE)
 
 ## 開發狀態
 
@@ -49,7 +49,7 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 ### 貓咪換班動畫
 
-2.5D 與 3D 各一張循環 GIF，依序呈現五種交接反應。實際引擎預覽尚未產出；待 [換班動畫驗證](https://github.com/ling051014/KuroCat-TW/actions/workflows/readme-handover.yml) 成功後才嵌入圖片，不放空白或示意佔位圖。
+2.5D 與 3D 各一張循環 GIF，依序呈現五種交接反應。實際引擎預覽尚未產出；待 [換班動畫驗證](https://github.com/ling051014/TapPet/actions/workflows/readme-handover.yml) 成功後才嵌入圖片，不放空白或示意佔位圖。
 
 <!-- previews-handover:end -->
 
@@ -101,16 +101,16 @@ Linux 尚未完成可靠密碼欄位辨識；預設不派送全域鍵盤事件�
 
 ## 取得與執行
 
-正式版本發布後會集中在本專案的 [Releases](https://github.com/ling051014/KuroCat-TW/releases)。
+正式版本發布後會集中在本專案的 [Releases](https://github.com/ling051014/TapPet/releases)。
 
 **Windows x64 開發版（供實機測試，非正式發布）**
 
-成功打包後由 GitHub Release 提供固定下載網址，具備儲存庫存取權限即可下載，無須進入 Actions：
+最近一次成功打包的版本由 GitHub Release 提供下載，具備儲存庫存取權限即可下載，無須進入 Actions。新版建置失敗時保留舊版：
 
-- 免安裝版：建置驗證成功後於 [Windows 開發版](https://github.com/ling051014/KuroCat-TW/releases/tag/windows-dev) 提供 `TapPet-windows-x64-app.zip`，解壓縮後執行 `TapPet.exe`。
-- 安裝版：同頁提供 `TapPet-windows-x64-installer.zip`，解壓縮後執行安裝程式。
+- 免安裝版：[Windows 開發版](https://github.com/ling051014/TapPet/releases/tag/windows-dev) 提供 `TapPet-windows-x64-app` 系列 ZIP；解壓縮後執行內附 EXE（改名前版本仍為 KuroCat-TW.exe）。
+- 安裝版：同頁提供 `TapPet-windows-x64-installer` 系列 ZIP；解壓縮後執行安裝程式。歷史檔案保留原連結，並補上統一的新名稱。
 
-需 Windows 10 / 11 x64 及 Microsoft Edge WebView2 Runtime。目前儲存庫為私人，下載須具備存取權限。未成功發布 TapPet 建置前，不提供新版直連。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
+需 Windows 10 / 11 x64 及 Microsoft Edge WebView2 Runtime。目前儲存庫為私人，下載須具備存取權限。官網下載區僅指向已成功上傳且核對完整性的版本；不把改名前的舊執行檔標為新建置。開發測試版會隨桌面程式更新重新建置，並非正式穩定版。
 
 桌寵右鍵只保留「開啟設定視窗」與「結束桌面寵物」。外觀、互動、系統設定移至獨立小視窗，可即時調整貓咪、配色、3D 渲染及按鍵氣泡文字（自動 / 英文 / 注音）。
 
@@ -123,8 +123,8 @@ Windows 使用原生 Raw Input（背景鍵鼠裝置事件），不依賴桌寵�
 本機開發環境：Node.js 22、Rust 工具鏈、Windows 的 WebView2 與必要的 C++ 建置工具，或 macOS 的 Xcode Command Line Tools；Linux 建置使用 WebKitGTK 4.1、libayatana-appindicator3、librsvg2、OpenSSL 與 X11 / Xtst 開發套件（參見原生建置流程）。
 
 ```bash
-git clone https://github.com/ling051014/KuroCat-TW.git
-cd KuroCat-TW  # 儲存庫更名後改為 cd TapPet
+git clone https://github.com/ling051014/TapPet.git
+cd TapPet
 npm ci
 npm run tauri:dev
 ```
@@ -169,7 +169,7 @@ npm run tauri:build
 
 ## 開發與回報
 
-[開發與驗收進度](docs/DEVELOPMENT_STATUS.md) · [互動與動畫驗證](docs/INTERACTION_INTEGRATION.md) · [GitHub Actions](https://github.com/ling051014/KuroCat-TW/actions)
+[開發與驗收進度](docs/DEVELOPMENT_STATUS.md) · [互動與動畫驗證](docs/INTERACTION_INTEGRATION.md) · [GitHub Actions](https://github.com/ling051014/TapPet/actions)
 
 回報動作、鍵位或其他問題時，請附上作業系統、渲染模式、貓咪外觀、鍵盤配置及可重現步驟。
 

@@ -77,7 +77,7 @@ export type PlayPhase='watch'|'aim'|'wiggle'|'pounce'|'hit'|'miss'|'return'|null
 export type PlayTarget='firefly'|'light'|'fish'|'mouse'|'spider'|'treat'|'cup'|'gift'|'note'|'water'|'coffee'|'milk'|null;
 export function isHeldProp(kind:PlayTarget):boolean{return kind==='treat'||kind==='gift'||kind==='note'||kind==='water'||kind==='coffee'||kind==='milk';}
 export type PropPhase='feed-offer'|'feed-hold'|'feed-eat'|'feed-burp'|'feed-full'|'cup-watch'|'cup-test'|'object-push'|'caught'|'innocent'|'gift'|'pet-note'|'water-reminder'|'coffee'|'return'|null;
-export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi'|'cake'|'pumpkin'|'lantern'|'moon'|'battery'|'milk'|null;
+export type IdleGlyph='question'|'heart'|'sneeze'|'star'|'crumb'|'burp'|'crown'|'clock'|'note'|'break-note'|'ai-work'|'ai-command'|'ai-wait'|'ai-done'|'ai-error'|'ai-stop'|'ai-multi'|'cake'|'pumpkin'|'lantern'|'moon'|'battery'|'milk'|null;
 export type IdleMotionPose = {
   id:IdleMotionId|null; progress:number; exiting:boolean; weight:number;
   stretch:number; lickReach:number; lickCycle:number; yawn:number; blink:number;

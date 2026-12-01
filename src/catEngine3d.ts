@@ -1904,7 +1904,7 @@ export class TapPetEngine3D {
     return this.withPreparedPreview(skin,state,()=>{this.renderAppearanceFrame();return this.canvas.toDataURL(mime,.86);});
   }
 
-  private withPreparedPreview<T>(skin:CatSkinConfig,state:PreviewState3DId,capture:()=>T):T{
+  private withPreparedPreview<T>(skin:CatSkinConfig,state:Exclude<PreviewState3DId,import('./spatialMotion.js').SpatialId>,capture:()=>T):T{
     if(this.tickFrame)throw new Error('請使用獨立離屏引擎擷取縮圖');
     this.snapshotCapturing=true;
     try{

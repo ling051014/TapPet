@@ -43,9 +43,10 @@ export default defineConfig({
     transformIndexHtml(html) {
       const revision=process.env.CF_PAGES_COMMIT_SHA||process.env.GITHUB_SHA||'';
       if(/^[0-9a-f]{40}$/i.test(revision))html=html.replace('data-web-build="local" title="官網實際建置來源">網站建置：本機','data-web-build="'+revision+'" title="官網實際建置來源 '+revision+'">網站建置：'+revision.slice(0,7));
-      // No renamed release has been verified yet; keep both download controls disabled.
+      // 已成功發布的版本是持久資料。失敗的建置不能把下載區清空；
+      // 若資料意外遭清除，禁止部署取代仍可下載的上一版網站。
       if (!release.version || !release.commit || !release.publishedAt || !release.app || !release.installer) {
-        return html.replace('id="windows-published-version"></span>', 'id="windows-published-version" data-status="pending">TapPet 建置尚未發布</span>');
+        throw new Error('缺少最後一次成功發布的 Windows 版本資料，禁止清空下載區');
       }
       const date = new Date(release.publishedAt);
       if (!Number.isFinite(date.getTime()) || !/^[a-f0-9]{40}$/i.test(release.commit) || !/^\d+\.\d+\.\d+$/.test(release.version)) {
@@ -56,15 +57,16 @@ export default defineConfig({
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
       }).format(date);
       const version = release.version === '4.7.0' ? '舊版開發建置' : 'v' + release.version;
-      const label = version + ' · ' + time;
+      const legacy = ('binaryName' in release && release.binaryName === 'KuroCat-TW.exe') || release.app.startsWith('KuroCat-TW-');
+      const label = version + ' · ' + time + (legacy ? '（改名前建置）' : '');
       html = html.replace('id="windows-published-version"></span>',
         'id="windows-published-version" data-status="published" title="建置 ' + release.commit.slice(0, 7) + '">' + label + '</span>');
       for (const [kind, asset] of [['app', release.app], ['installer', release.installer]]) {
-        if (!/^TapPet-windows-x64-(app|installer)(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/.test(asset)) {
+        if (!/^(?:TapPet|KuroCat-TW)-windows-x64-(app|installer)-v\d+\.\d+\.\d+-[a-f0-9]{7,40}\.zip$/.test(asset) || !asset.includes('-'+kind+'-v'+release.version+'-') || !asset.endsWith('-'+release.commit.slice(0,7)+'.zip')) {
           throw new Error('Windows 下載檔名無效');
         }
         html = html.replace('data-download-kind="' + kind + '" aria-disabled="true"',
-          'href="https://github.com/ling051014/KuroCat-TW/releases/download/windows-dev/' + asset + '" download="' + asset + '"');
+          'href="https://github.com/ling051014/TapPet/releases/download/windows-dev/' + asset + '" download="' + asset + '"');
       }
       return html;
     },

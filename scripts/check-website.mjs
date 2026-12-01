@@ -1,7 +1,9 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync } from 'node:fs';
 
+const published=JSON.parse(readFileSync('website/src/windowsRelease.json','utf8'));
+assert(published.version&&published.commit&&published.app&&published.installer,'不得清空最後成功的發布資料');
 // A real static entry must exist; an SPA HTML fallback cannot satisfy this check.
 assert(existsSync('dist-web/index.html') && existsSync('dist-web/kurocat/index.html'),'預覽建置缺少首頁或 /kurocat/ 靜態入口');
 
@@ -13,7 +15,7 @@ try {
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     let releaseRequests=0;
-    await page.route('https://api.github.com/repos/ling051014/KuroCat-TW/releases/tags/windows-dev',route=>{releaseRequests++;return route.abort();});
+    await page.route(/^https:\/\/api\.github\.com\/repos\/ling051014\/(?:TapPet|KuroCat-TW)\/releases\/tags\/windows-dev$/,route=>{releaseRequests++;return route.abort();});
     const verifyBundles=async (entry,prefix)=>{
       const response=await page.goto(entry,{waitUntil:'domcontentloaded'});
       assert(response?.ok(),'無法開啟預覽網址：'+entry);
@@ -308,30 +310,23 @@ try {
     const devDownload=page.locator('#windows-dev-app');
     const versionLabel=page.locator('#windows-published-version');
     const releaseStatus=await versionLabel.getAttribute('data-status');
-    assert(['pending','published'].includes(releaseStatus),'下載發布狀態無效');
-    if(releaseStatus==='pending'){
-      assert.match(await versionLabel.innerText(),/尚未發布/);
-      for(const id of ['#windows-dev-app','#windows-dev-installer']){
-        assert.equal(await page.locator(id).getAttribute('aria-disabled'),'true');
-        assert.equal(await page.locator(id).getAttribute('href'),null);
-      }
-      assert.equal(releaseRequests,0);
-    }else{
+    assert.equal(releaseStatus,'published','已有成功發布的版本，不能顯示尚未建置');
     assert.match(await versionLabel.innerText(),/^(?:舊版開發建置|v\d+\.\d+\.\d+) · \d{4}/);
     assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
+    if(published.binaryName==='KuroCat-TW.exe')assert.match(await versionLabel.innerText(),/改名前建置/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
-    // 版本及直連必須已存在於 HTML，不依賴瀏覽器 JS。
     const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();
     assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
-    assert(source.includes(await devDownload.getAttribute('href')),'下載連結未寫入靜態 HTML');
-    assert.equal(await devDownload.getAttribute('aria-disabled'),null);
-    assert.equal(await page.locator('#windows-dev-installer').getAttribute('aria-disabled'),null);
-    assert.match(await devDownload.getAttribute('download'),/^TapPet-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
-    assert(await devDownload.isVisible());
-    assert.match(await devDownload.getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/TapPet-windows-x64-app(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
-    assert.match(await page.locator('#windows-dev-installer').getAttribute('href'),/^https:\/\/github\.com\/ling051014\/KuroCat-TW\/releases\/download\/windows-dev\/TapPet-windows-x64-installer(-v\d+\.\d+\.\d+)?(-[a-f0-9]{7,40})?\.zip$/);
-    assert.equal(await devDownload.getAttribute('target'),null);
+    for(const kind of ['app','installer']){
+      const link=page.locator('#windows-dev-'+kind),asset=published[kind];
+      const url='https://github.com/ling051014/TapPet/releases/download/windows-dev/'+asset;
+      assert.equal(await link.getAttribute('href'),url);
+      assert.equal(await link.getAttribute('download'),asset);
+      assert.equal(await link.getAttribute('aria-disabled'),null);
+      assert.equal(await link.getAttribute('target'),null);
+      assert(source.includes(url),'下載連結未寫入靜態 HTML');
     }
+    assert(await devDownload.isVisible());
     assert.equal(await page.locator('#panel-windows .dev-package').count(),2);
     // Desktop and mobile: three platform tabs must stay on one equal-width row, each with an icon.
     const platformLayout=await page.locator('.platform-tabs').evaluate(group=>{
