@@ -4,7 +4,7 @@ import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveM
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
-import {tailSegments2D,tailPoint2D,traceTail2D,tailPoseControls,tailControlsPose,fitTailLength,tailTapControls,TAIL_SCREEN_LENGTH} from './tailMotion.js';
+import {tailSegments2D,tailPoint2D,traceTail2D,tailPoseControls,tailControlsPose,fitTailLength,limitTailBend,tailTapControls,TAIL_SCREEN_LENGTH} from './tailMotion.js';
 import {handoverTailControls} from './handoverForm.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
@@ -38,7 +38,7 @@ import {drawMotionGlyph} from './motionGlyph';
 import {SocialMotionController,SOCIAL_REST,prepareSocialPreview,type SocialPose,type SocialTarget} from './socialMotion';
 import {clampRenderScale,renderLayout,renderViewport,deskProjection,projectDesk,sharedRenderFrame} from './renderFrame';
 import { isTailKey, tailDemoKey, type TailKeyMode } from './tailKeys';
-import {eyeClosureTarget,eyesFullyClosed,eyeOpeningRatio,closedLidColor} from './eyeClosure';
+import {expressionLidAmount,eyeClosureTarget,eyesFullyClosed,eyeOpeningRatio,closedLidColor} from './eyeClosure';
 import {normalizeCollarColor,resolveCollarColor,type CollarColorId} from './collarColors';
 
 export const LOGICAL_W = 420;
@@ -2372,12 +2372,12 @@ export class TapPetEngine {
     seated.cp2Y+=alarm*25;seated.endY+=alarm*30;
     // 一般尾巴維持單一向上柔弧；不以尾端折返製造情緒。
     if(thump<.01){seated.cp2Y-=32*(1-retract);seated.endY-=54*(1-retract);seated.cp2X-=10;seated.endX-=31;}
-    Object.assign(seated,tailControlsPose(fitTailLength(tailPoseControls(seated),TAIL_SCREEN_LENGTH,false,true)));
+    Object.assign(seated,tailControlsPose(fitTailLength(thump<.01?limitTailBend(tailPoseControls(seated)):tailPoseControls(seated),TAIL_SCREEN_LENGTH,false,true)));
     if(p.stand<=0){
       const a=this.restRigWeight;if(a<=0)return seated;
       const q=sleepTail(this.restRigShape).map(sleepProject),keys=['start','cp1','cp2','end'] as const;
       for(let i=0;i<4;i++){const x=keys[i]+'X' as keyof typeof seated,y=keys[i]+'Y' as keyof typeof seated;seated[x]+=(this.catCenterX+q[i][0]-seated[x])*a;seated[y]+=(this.catBaseY+q[i][1]-seated[y])*a;}
-      return seated;
+      return tailControlsPose(fitTailLength(tailPoseControls(seated),TAIL_SCREEN_LENGTH,false,true));
     }
     const rump=handoverRump2D(p),yaw=p.facing*Math.PI/2,co=Math.cos(yaw),si=Math.sin(yaw);
     const bx=this.catCenterX+rump.x,by=this.catBaseY+rump.y;
@@ -2385,10 +2385,10 @@ export class TapPetEngine {
     const project=(v:[number,number,number])=>({x:bx+110*(v[0]*co+v[2]*si),y:by+110*(-v[1]+.20*(v[2]*co-v[0]*si))});
     const q=controls.map(project);
     const walking={startX:q[0].x,startY:q[0].y,cp1X:q[1].x,cp1Y:q[1].y,cp2X:q[2].x,cp2Y:q[2].y,endX:q[3].x,endY:q[3].y};
-    return {startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
+    return tailControlsPose(fitTailLength(tailPoseControls({startX:seated.startX+(walking.startX-seated.startX)*p.stand,startY:seated.startY+(walking.startY-seated.startY)*p.stand,
       cp1X:seated.cp1X+(walking.cp1X-seated.cp1X)*p.stand,cp1Y:seated.cp1Y+(walking.cp1Y-seated.cp1Y)*p.stand,
       cp2X:seated.cp2X+(walking.cp2X-seated.cp2X)*p.stand,cp2Y:seated.cp2Y+(walking.cp2Y-seated.cp2Y)*p.stand,
-      endX:seated.endX+(walking.endX-seated.endX)*p.stand,endY:seated.endY+(walking.endY-seated.endY)*p.stand};
+      endX:seated.endX+(walking.endX-seated.endX)*p.stand,endY:seated.endY+(walking.endY-seated.endY)*p.stand}),TAIL_SCREEN_LENGTH,false,true));
   }
 
   private drawTail(ctx: CanvasRenderingContext2D, activeLayer = false): void {
@@ -3125,9 +3125,10 @@ export class TapPetEngine {
     const isRagdoll = this.catBreed === 'ragdoll';
     const closedEyeColor = this.getClosedEyeColor();
     const blinkVal = this.lifePose.blink;
+    const expressionLid=expressionLidAmount(this.idlePose.id,this.idlePose.blink,this.lifePose.annoyance,this.lifePose.anger)*(1-this.socialPose.alert);
     const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.appearancePose.blink, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, expressionLid>0&&this.idlePose.blink<.82?0:this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert)*(1-expressionLid), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
     ));
 
     // 依原始影片 0.3 與 10.6 秒畫面量測眼距與大小
@@ -3173,7 +3174,9 @@ export class TapPetEngine {
       const openRy = ry * eyeOpeningRatio(closedness);
       if(openRy<.95){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
-      ctx.rotate(curiousTilt);
+      ctx.rotate(curiousTilt*(1-expressionLid*.9));
+      // 眼皮遮住原本的虹膜、瞳孔、高光，保留下方半圓，不把整顆眼睛壓扁。
+      if(expressionLid>.001){ctx.beginPath();ctx.rect(-rx-4,-openRy*(1-expressionLid),2*rx+8,2*openRy+8);ctx.clip();}
 
       if (isRagdoll) {
         // 溫柔的天空藍布偶貓眼睛，參照實際布偶貓照片
@@ -4569,9 +4572,10 @@ export class TapPetEngine {
   private drawCustomEyes(ctx: CanvasRenderingContext2D, s: ResolvedSkin, cx: number, eyeY: number): void {
     const closedEyeColor = this.getClosedEyeColor(s);
     const blinkVal = this.lifePose.blink;
+    const expressionLid=expressionLidAmount(this.idlePose.id,this.idlePose.blink,this.lifePose.annoyance,this.lifePose.anger)*(1-this.socialPose.alert);
     const closedness = eyeClosureTarget(Math.max(
       blinkVal, this.appearancePose.blink, this.squintAmount * 0.85, this.petBodyEnergy * 0.6,
-      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
+      this.petHeadEnergy * 0.9, this.sleepPose * 1.12, this.privacyClose, expressionLid>0&&this.idlePose.blink<.82?0:this.idlePose.blink, this.socialPose.blink, this.keyReactionPose.blink, this.lifePose.drowsy*.70, this.lifePose.anger*.38*(1-this.socialPose.alert)*(1-expressionLid), this.socialPose.joy*.94, this.socialPose.chin*.96, this.socialPose.nose*.85,
     ));
     const eyeXs = [cx - 23.0, cx + 23.0];
     const rx = 14.8 + this.typingHunch * 1.0 + Math.max(this.huntIntensity,this.socialPose.alert) * 0.85;
@@ -4612,7 +4616,9 @@ export class TapPetEngine {
       const openRy = ry * eyeOpeningRatio(closedness);
       if(openRy<.95){this.drawClosedEyeLid(ctx,closedEyeColor,'relaxed');ctx.restore();continue;}
       const curiousTilt = (idx === 0 ? -0.1 : 0.1) * (0.25 + this.typingHunch * 0.75) + (idx===0?1:-1)*.32*this.lifePose.anger;
-      ctx.rotate(curiousTilt);
+      ctx.rotate(curiousTilt*(1-expressionLid*.9));
+      // 眼皮遮住原本的虹膜、瞳孔、高光，保留下方半圓，不把整顆眼睛壓扁。
+      if(expressionLid>.001){ctx.beginPath();ctx.rect(-rx-4,-openRy*(1-expressionLid),2*rx+8,2*openRy+8);ctx.clip();}
 
       const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
       irisGrad.addColorStop(0.0, s.eyeColorTop);

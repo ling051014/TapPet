@@ -49,6 +49,9 @@ jobs:
           await page.goto('http://127.0.0.1:5173/', {waitUntil:'networkidle'});
           await page.waitForSelector('#tappet-canvas');
           await page.evaluate(()=>document.fonts.ready);
+          await page.locator('[data-web-render-mode="3d"]').click();
+          await page.waitForFunction(()=>document.getElementById('tappet-canvas')?.dataset.renderMode==='3d');
+          await page.locator('#trial-tab-input').click();
           await page.waitForTimeout(2000);
           await page.locator('#canvas-viewport').screenshot({path:'keycap-preview/laptop-keycaps.png'});
           await page.locator('[data-layout="108"]').click();

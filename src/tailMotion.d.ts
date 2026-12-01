@@ -23,3 +23,5 @@ export function tailTapControls(root:TailPoint3D,tip:TailPoint3D,length:number,p
 export function tailTapControls(root:TailPoint2D,tip:TailPoint2D,length:number,preferred:TailPoint2D):TailCubic2D|null;
 export function tailPoseControls(p:TailPose2D):TailCubic2D;
 export function tailControlsPose(c:TailCubic2D):TailPose2D;
+
+export function limitTailBend<T extends TailPoint2D|TailPoint3D>(c:readonly T[]):[T,T,T,T];

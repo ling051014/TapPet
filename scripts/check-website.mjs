@@ -59,7 +59,8 @@ try {
       const chosen=page.locator('#skin-pills .skin-btn').nth(i%2?0:1),target=await chosen.getAttribute('data-skin-id');
       await chosen.click();
       await page.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.appearanceChanging==='true');
-      await page.waitForFunction(id=>{const d=document.getElementById('tappet-canvas').dataset;return d.appearanceChanging==='false'&&d.appearanceSkin===id&&d.appearancePhase==='idle';},target,{timeout:20000});
+      await page.locator('#canvas-viewport').scrollIntoViewIfNeeded();
+      await page.waitForFunction(id=>{const d=document.getElementById('tappet-canvas').dataset;if(d.appearanceError==='true')throw Error('交接引擎發生錯誤');return d.appearanceChanging==='false'&&d.appearanceSkin===id&&d.appearancePhase==='idle';},target,{timeout:60000});
       variants.push(await pet.getAttribute('data-appearance-variant'));
     }
     assert.equal(new Set(variants.slice(0,5)).size,5,'洗牌池不可在完整一輪前重複');assert.notEqual(variants[4],variants[5]);

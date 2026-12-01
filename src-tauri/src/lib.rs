@@ -3,6 +3,7 @@
 mod cats;
 mod config;
 mod input_hook;
+mod input_statistics;
 #[cfg(windows)]
 mod ime;
 mod mcp;
@@ -426,6 +427,7 @@ fn get_obs_source_url() -> Result<String,String> { obs::source_url() }
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
+    input_statistics::flush();
     app.exit(0);
 }
 
@@ -973,7 +975,7 @@ pub fn win_restart_as_admin(app:AppHandle){
                 CloseHandle(child);CloseHandle(event);
                 if !ready{return Err("管理員程序未完成交接".into());}
             }
-            input_hook::set_hooks_paused(true);app.exit(0);Ok(())
+            input_hook::set_hooks_paused(true);input_statistics::flush();app.exit(0);Ok(())
         })();
         if let Err(e)=outcome{
             startup_note(&format!("admin-restart-failed: {e}"));
@@ -1455,6 +1457,7 @@ pub fn run() {
             startup_note("tray-created");
             #[cfg(target_os="linux")]
             input_hook::set_linux_keyboard_guard(s.privacy_password_guard);
+            input_statistics::initialize();
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
@@ -1535,6 +1538,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            input_statistics::get_input_statistics,
+            input_statistics::set_input_statistics,
+            input_statistics::clear_input_statistics,
             get_pet_power,
             get_cats,
             get_mcp_config,

@@ -31,3 +31,10 @@ export function closedLidColor(fur:string):string{
  const target=l<96?[155,147,153]:[46,39,37],blend=l<96?.32:.64;
  return '#'+channels.map((v,i)=>Math.round(v+(target[i]-v)*blend).toString(16).padStart(2,'0')).join('');
 }
+
+/** 半圓厭世眼是獨立眼皮遮蔽參數，眨眼 / 睡眠 / 防窺仍優先完整閉合。 */
+export function expressionLidAmount(id:string|null,blink:number,annoyance:number,anger:number):number{
+ const peaks:Record<string,number>={'bored':.52,'slack-off':.38,'side-eye':.24,'smug':.46,'sulk':.45};
+ const peak=id?peaks[id]:undefined;
+ return clamp(Math.max(peak?blink/peak*(id==='side-eye'?.86:1):0,annoyance*.90,anger*.90));
+}

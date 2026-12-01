@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {tailCurveLength,tailTapControls,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,TAIL_MODEL_LENGTH,TAIL_SCREEN_LENGTH,tailSegments2D} from '../src/tailMotion.js';
+import {tailCurveLength,tailTapControls,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,TAIL_MODEL_LENGTH,TAIL_SCREEN_LENGTH,tailSegments2D,limitTailBend} from '../src/tailMotion.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 const root=[0,.26,-.66],base=seatedTailControls(root);
 assert(Math.abs(tailCurveLength(base)-TAIL_MODEL_LENGTH)<1e-8);
@@ -20,3 +20,9 @@ assert.equal(tailTapControls(root,[2,.1,1.5],TAIL_MODEL_LENGTH,[1,.6,-.4]),null)
 const p={startX:0,startY:0,cp1X:40,cp1Y:-20,cp2X:65,cp2Y:-80,endX:55,endY:-100};
 assert.equal(tailSegments2D(p,0).length,1);assert.equal(tailSegments2D(p,1).length,4);
 console.log(JSON.stringify({reachable,rejected,maxError}));
+
+for(const c of [[[0,0],[130,-20],[-40,-55],[55,-100]],[[0,0,0],[1.3,-.2,0],[-.4,1.2,-.1],[.55,1,0]]]){
+ const fitted=limitTailBend(c),axis=c[3].map((v,i)=>v-c[0][i]);let last=fitted[0];
+ for(let i=1;i<=100;i++){const p=tailCubicPoint(fitted,i/100);assert(p.reduce((s,v,k)=>s+(v-last[k])*axis[k],0)>=-1e-7,'普通尾巴不得折返');last=p;}
+ assert.deepEqual(fitted[0],c[0]);assert.deepEqual(fitted[3],c[3]);
+}

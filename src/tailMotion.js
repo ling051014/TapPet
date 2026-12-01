@@ -127,3 +127,16 @@ export function tailTapControls(root,tip,length,preferred){
 }
 export function tailPoseControls(p){return [[p.startX,p.startY],[p.cp1X,p.cp1Y],[p.cp2X,p.cp2Y],[p.endX,p.endY]];}
 export function tailControlsPose(c){return {startX:c[0][0],startY:c[0][1],cp1X:c[1][0],cp1Y:c[1][1],cp2X:c[2][0],cp2Y:c[2][1],endX:c[3][0],endY:c[3][1]};}
+
+/** 一般清醒尾巴沿根至尖的軸向單調前進，控制點不能反覆折返。
+ * 只在普通待機用；蜷縮、拍桌與麒麟尾保有專用形狀。 */
+export function limitTailBend(c){
+ const root=c[0],tip=c[3],d=tip.map((v,i)=>v-root[i]),length=Math.hypot(...d);if(length<1e-7)return c.map(v=>v.slice());
+ const axis=d.map(v=>v/length),result=[root.slice()];
+ let previous=0;
+ for(let i=1;i<3;i++){
+  const v=c[i].map((x,k)=>x-root[k]),dot=v.reduce((sum,x,k)=>sum+x*axis[k],0),along=clamp(dot,previous+(i===1?.05:.08)*length,(i===1?.70:.95)*length),side=v.map((x,k)=>x-axis[k]*dot),m=Math.hypot(...side),scale=Math.min(1,length*.45/Math.max(1e-7,m));
+  result.push(root.map((x,k)=>x+axis[k]*along+side[k]*scale));previous=along;
+ }
+ return [...result,tip.slice()];
+}

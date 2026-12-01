@@ -546,6 +546,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 }
                 "reset_pos" => reset_window_position(app),
                 "quit" => {
+                    crate::input_statistics::flush();
                     app.exit(0);
                 }
                 _ => {}

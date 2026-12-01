@@ -46,6 +46,18 @@ function fillPatch(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>
   pos.needsUpdate=true;
 }
 const LID_SEGMENTS=32;
+/** 在同一隻眼睛的切平面裁切原始橢圓；被眼皮遮住的頂點收斂到同一條邊界。 */
+function fillEyeAperture(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>,cx:number,cy:number,rx:number,ry:number,turn:number,lift:number,cut:number,dx=0,dy=0){
+  const values=[cx,cy,rx,ry,turn,lift,cut,dx,dy],prev=patchParameters.get(mesh.geometry);
+  if(prev&&prev.length===values.length&&values.every((v,i)=>v===prev[i]))return;
+  patchParameters.set(mesh.geometry,values);
+  const pos=mesh.geometry.attributes.position,cz=HEAD_R[2]*Math.sqrt(Math.max(.03,1-(cx/HEAD_R[0])**2-(cy/HEAD_R[1])**2));
+  const az=-(cx/HEAD_R[0]**2)/(cz/HEAD_R[2]**2),bz=-(cy/HEAD_R[1]**2)/(cz/HEAD_R[2]**2),al=Math.hypot(1,az),bl=Math.hypot(1,bz),co=Math.cos(turn),si=Math.sin(turn);
+  const point=(u:number,v:number,i:number)=>{v=Math.min(v,cut);const lx=u*co-v*si,ly=u*si+v*co;onHead(cx+lx/al,cy+ly/bl,cz+az*lx/al+bz*ly/bl,lift,pos,i);};
+  point(dx,dy,0);
+  for(let r=1;r<=PR;r++)for(let k=0;k<PS;k++)point(dx+PATCH_COS[k]*rx*r/PR,dy+PATCH_SIN[k]*ry*r/PR,1+(r-1)*PS+k);
+  pos.needsUpdate=true;
+}
 function makeLidStroke(mat:THREE.MeshBasicMaterial){
   const geo=new THREE.BufferGeometry(),indices:number[]=[];
   geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array((LID_SEGMENTS+1)*2*3),3));
@@ -100,23 +112,24 @@ export class CattaFace3D{
     }
   }
   /** 原始 Catta 的閉眼遮罩、橢球曲面瞳孔邊界及舌頭 / 哈欠公式。 */
-  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number,anger=0,alert=0,mouthOpen=0,smile=0,blush=0){
+  update(dt:number,gazeX:number,gazeY:number,close:number,pet:boolean,typing:boolean,lick:boolean,yawn:number,t:number,privateMode=false,updateGeometry=true,lickAmount=lick?1:0,sharedLickPhase?:number,anger=0,alert=0,mouthOpen=0,smile=0,blush=0,expressionLid=0){
     this.lid=stepEyeClosure(this.lid,close,dt,privateMode);
     if(!updateGeometry)return;
     const c=this.lid,dir=pet?-1:1,ex=.37*P.eyeSpread,ey=P.eyeY,er=.205*P.eyeSize,iry=er*.74*(1+.16*alert),widen=(typing?1.25:1)*(1+.62*alert);
     for(const e of this.eyes){
       const opening=eyeOpeningRatio(c),h=iry*opening,shut=eyesFullyClosed(c)||opening<.065;
-      const tilt=e.s*(P.eyeTilt+.32*anger);
+      const half=clamp(expressionLid,0,1)*(1-smooth(.30,.82,c));
+      const tilt=e.s*(P.eyeTilt+.32*anger)*(1-half*.9),cut=h*(1-half);
       const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
       e.rim.visible=this.eyeRim&&!shut;
-      if(e.rim.visible)fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006);
+      if(e.rim.visible){if(half>.001)fillEyeAperture(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006,cut);else fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006);}
       e.iris.material=this.M.eye;e.iris.visible=!shut;
-      if(e.iris.visible)fillPatch(e.iris,e.s*ex,eyc,er,h,tilt,.008);
+      if(e.iris.visible){if(half>.001)fillEyeAperture(e.iris,e.s*ex,eyc,er,h,tilt,.008,cut);else fillPatch(e.iris,e.s*ex,eyc,er,h,tilt,.008);}
       const prx=Math.min(er*.66,er*.3*widen)*(.65+.35*opening),bound=Math.max(0,er*.9-prx),dx=clamp(gazeX*er*.42,-bound,bound);
       const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx)/er)**2));
       const pry=Math.min(er*.62,room*.90),dy=clamp(gazeY*iry*.34,-Math.max(0,room-pry),Math.max(0,room-pry));
       e.pupil.visible=!shut&&!privateMode;e.lid.visible=shut;
-      if(e.pupil.visible)fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,tilt*.5,.013);
+      if(e.pupil.visible){if(half>.001)fillEyeAperture(e.pupil,e.s*ex,eyc,prx,pry,tilt,.013,cut,dx,dy);else fillPatch(e.pupil,e.s*ex+dx,eyc+dy,prx,pry,tilt*.5,.013);}
       if(shut)fillLidStroke(e.lid,e.s*ex,ey,er*.82,pet?.048:-.043,e.s*P.eyeTilt);
       const joy=Math.max(pet?smooth(.5,1,c):0,privateMode?0:blush);e.blush.visible=joy>.02;
       if(e.blush.visible)fillPatch(e.blush,e.s*ex*1.42,ey-er*1.3,er*.46*joy,er*.25*joy,0,.007);

@@ -390,6 +390,7 @@ pub fn start_global_hooks(app: AppHandle) {
             let paused = capture_paused();
             if private != was_private || paused != was_paused {
                 // 使用不含鍵碼的重設事件；不把密碼按鍵或暫停中的輸入傳給前端。
+                crate::input_statistics::interrupt();
                 pending_mouse=None;last_mouse_xy=None;
                 published.fill(false);
                 mouse_down.fill(false);
@@ -399,6 +400,7 @@ pub fn start_global_hooks(app: AppHandle) {
                 was_private = private;
                 was_paused = paused;
             }
+            crate::input_statistics::flush_due();
             if paused { continue; }
             if let Some(msg) = msg {
                 match msg {
@@ -428,7 +430,7 @@ pub fn start_global_hooks(app: AppHandle) {
                                 let ime_zhuyin = if repeat { None } else { detect_active_bopomofo_ime() };
                                 if keyboard_publication_blocked() { continue; }
                                 published[vk as usize] = true;
-                                if !repeat { KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed); }
+                                if !repeat { KEY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed); crate::input_statistics::key(vk); }
                                 emit(InputEvent::KeyDown { vk, scan, repeat, ime_zhuyin });
                             }
                         }
@@ -451,7 +453,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         }
                     }
                     RawHookMsg::MouseDown(btn) => {
-                        if let Some(i) = btn_index(btn) { mouse_down[i] = true; }
+                        if let Some(i) = btn_index(btn) { if !mouse_down[i] && !private && !keyboard_publication_blocked(){crate::input_statistics::click(i);} mouse_down[i] = true; }
                         emit(InputEvent::MouseDown { button: btn.to_string() });
                     }
                     RawHookMsg::MouseUp(btn) => {
@@ -460,7 +462,7 @@ pub fn start_global_hooks(app: AppHandle) {
                         if let Some(i) = btn_index(btn) { mouse_down[i] = false; }
                         emit(InputEvent::MouseUp { button: btn.to_string() });
                     }
-                    RawHookMsg::MouseWheel(delta) => emit(InputEvent::MouseWheel { delta }),
+                    RawHookMsg::MouseWheel(delta) => {if !private && !keyboard_publication_blocked(){crate::input_statistics::wheel(delta);} emit(InputEvent::MouseWheel { delta });},
                     RawHookMsg::MouseMove { x, y } => {
                         pending_mouse=Some((x,y));
                     }
@@ -470,6 +472,7 @@ pub fn start_global_hooks(app: AppHandle) {
             if last_mouse_emit.elapsed()>=Duration::from_millis(16){
                 if let Some((x,y))=pending_mouse.take(){
                     if !HOOKS_PAUSED.load(Ordering::SeqCst)&&last_mouse_xy.map_or(true,|(lx,ly)|x.abs_diff(lx)>1||y.abs_diff(ly)>1){
+                        if !private && !keyboard_publication_blocked(){if let Some((lx,ly))=last_mouse_xy{crate::input_statistics::motion((f64::from(x)-f64::from(lx)).hypot(f64::from(y)-f64::from(ly)));}}
                         last_mouse_emit=Instant::now();last_mouse_xy=Some((x,y));
                         let (nx,ny)=normalize_screen_point(x,y);
                         emit(InputEvent::MouseMove{x,y,nx,ny});

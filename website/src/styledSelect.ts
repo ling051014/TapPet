@@ -39,7 +39,9 @@ function mount(select:HTMLSelectElement){
   else trigger.setAttribute('aria-label',accessibleName);
   if(select.title)trigger.title=select.title;
   const value=document.createElement('span');value.className='styled-select-value';value.id=select.id+'-value';
-  trigger.append(value);select.before(wrapper);wrapper.append(trigger);
+  const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');arrow.classList.add('styled-select-chevron');arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','m4 6 4 4 4-4');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.5');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');arrow.append(path);
+  trigger.append(value,arrow);select.before(wrapper);wrapper.append(trigger);
   const popup=document.createElement('div');popup.className='styled-select-menu';popup.id=select.id+'-listbox';
   popup.setAttribute('role','listbox');popup.setAttribute('aria-label',accessibleName);popup.hidden=true;
   document.body.append(popup);
@@ -75,10 +77,10 @@ function mount(select:HTMLSelectElement){
     const right=left+(vv?.width??document.documentElement.clientWidth),bottom=top+(vv?.height??window.innerHeight);
     const nav=document.querySelector<HTMLElement>('.global-nav')?.getBoundingClientRect();
     const safeTop=nav&&nav.bottom>top&&nav.top<=top+1?Math.max(top+PAD,nav.bottom+PAD):top+PAD;
-    const pane=trigger.closest<HTMLElement>('.trial-settings-body')?.getBoundingClientRect();
+    const pane=trigger.closest<HTMLElement>('.trial-settings-body,.settings-content')?.getBoundingClientRect();
     if(!trigger.isConnected||!trigger.getClientRects().length||r.bottom<=top||r.top>=bottom||r.right<=left||r.left>=right||pane&&(r.bottom<=pane.top||r.top>=pane.bottom)){close();return;}
     const maxWidth=Math.max(1,right-left-PAD*2);
-    const width=Math.min(maxWidth,Math.max(r.width,select.options.length>16?220:160));
+    const width=Math.min(maxWidth,r.width);
     const x=Math.min(Math.max(r.left,left+PAD),right-PAD-width);
     const below=Math.max(0,bottom-PAD-r.bottom-GAP),above=Math.max(0,r.top-safeTop-GAP);
     const down=below>=Math.min(220,items.length*34+10)||below>=above;

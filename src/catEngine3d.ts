@@ -1,3 +1,4 @@
+import {expressionLidAmount} from './eyeClosure';
 import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepRingPoint,sleepHead,sleepLeg,sleepLegPoint,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from './orbitGesture.js';
@@ -5,7 +6,7 @@ import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
-import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,tailTapControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
+import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,limitTailBend,tailTapControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
@@ -629,7 +630,7 @@ export class TapPetEngine3D {
   private readonly collarMat: THREE.MeshBasicMaterial;
   private readonly bellGroup = new THREE.Group();
   private readonly collarY = 1.28;
-  private readonly collarR: number;
+  private readonly collarBand: SimpleLimb3D;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
   private readonly eyes: Array<{
@@ -983,35 +984,16 @@ export class TapPetEngine3D {
     for (const cap of this.hindLimb.caps) cap.visible = false;
 
     // 3) Optional 3D Collar + Swinging Gold Bell (off by default to stay 100% pure original KuroCat!)
-    this.collarR = torsoSection(this.collarY).width;
-    const COLLAR_LIFT = 0.055;
-    this.collarMat = withTowardEye(
-      new THREE.MeshBasicMaterial({ color: '#d9483b' }),
-      COLLAR_LIFT,
-    ) as THREE.MeshBasicMaterial;
-    const bellMat = withTowardEye(new THREE.MeshBasicMaterial({ color: '#edb938' }), COLLAR_LIFT);
-    const band = createCleanLimb(this.collarGroup, {
-      segments: 38,
-      radial: 8,
-      fill: this.collarMat,
-      order: 2,
+    this.collarMat = new THREE.MeshBasicMaterial({color:'#d9483b'});
+    const bellMat = new THREE.MeshBasicMaterial({color:'#edb938'});
+    this.collarBand = createCleanLimb(this.collarGroup, {
+      segments: 40, radial: 8, fill: this.collarMat, order: 2, capStart:false,capEnd:false,
     });
-    band.update(
-      (t, out) => {
-        const a = mix(-1.35, 1.35, t);
-        out.set(
-          Math.sin(a) * (this.collarR + 0.012),
-          0.012 * (1 - Math.cos(a)),
-          Math.cos(a) * (torsoSection(this.collarY).depth + 0.012),
-        );
-      },
-      (t) => 0.032 * (0.28 + 0.72 * smoothstep(0, 0.22, Math.min(t, 1 - t))),
-    );
     {
       const RB = 0.068;
       const ball = new THREE.Mesh(new THREE.SphereGeometry(RB, 20, 14), bellMat);
       const makeDecal = (color: string) =>
-        withTowardEye(new THREE.MeshBasicMaterial({ color, depthTest: false }), COLLAR_LIFT + 0.01);
+        new THREE.MeshBasicMaterial({color,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
       const slit = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.012), makeDecal('#1d1d1b'));
       slit.position.set(0, -0.020, Math.sqrt(RB * RB - 0.02 * 0.02) + 0.002);
       slit.rotation.x = -0.33;
@@ -1020,14 +1002,14 @@ export class TapPetEngine3D {
       glint.rotation.set(-0.35, -0.35, 0);
       const loop = new THREE.Mesh(
         new THREE.TorusGeometry(0.019, 0.006, 8, 16),
-        withTowardEye(new THREE.MeshBasicMaterial({ color: '#1d1d1b' }), COLLAR_LIFT),
+        new THREE.MeshBasicMaterial({ color: '#1d1d1b' }),
       );
       loop.position.y = RB + 0.009;
       const hang = new THREE.Group();
       hang.position.y = -(RB + 0.016);
       hang.add(ball, slit, glint, loop);
       this.bellGroup.add(hang);
-      this.bellGroup.position.set(0, -0.012, torsoSection(this.collarY).depth + 0.044);
+
     }
     this.collarGroup.add(this.bellGroup);
     this.collarGroup.visible = false;
@@ -1457,7 +1439,7 @@ export class TapPetEngine3D {
     this.bodyHitMesh.geometry.computeBoundingSphere();
   }
 
-  private placeHeadAndCollar(): void {
+  private placeHeadAndCollar(updateGeometry=true): void {
     const wHead = this.spineWeight(HEAD_CY);
     const sHead = this.sinkWeight(HEAD_CY);
     this.headMount.position.set(
@@ -1472,27 +1454,50 @@ export class TapPetEngine3D {
       this.headMount.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(SCRUFF_3D.headPitch,SCRUFF_3D.headYaw,SCRUFF_3D.headRoll,'YXZ')),this.scruffAmount);
     }
 
-    if (!this.collarGroup.visible) return;
-    const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
-    const section=torsoSection(y),rest=torsoSection(this.collarY);
-    this.collarGroup.scale.set(section.width/Math.max(.05,this.collarR),1,section.depth/Math.max(.05,rest.depth));
-    const w = this.spineWeight(y);
-    const dw = (this.spineWeight(y + 0.01) - this.spineWeight(y - 0.01)) / 0.02;
-    this.collarGroup.position.set(
-      this.bend.x * w,
-      y * (1 - this.bend.squash * this.sinkWeight(y)),
-      this.bend.z * w+section.center,
-    ).addScaledVector(this.reachOffset,chestInfluence(y/RIG_SHOULDER_Y));
-    if(this.scruffAmount>0){
-      const s=scruffTorsoSection3D(y/CAT_TORSO_TOP),target=new THREE.Vector3(0,s.y,s.center);
-      this.collarGroup.position.lerp(target,this.scruffAmount);
-      this.collarGroup.scale.x=mix(this.collarGroup.scale.x,s.width/Math.max(.05,this.collarR),this.scruffAmount);
-      this.collarGroup.scale.z=mix(this.collarGroup.scale.z,s.depth/Math.max(.05,rest.depth),this.scruffAmount);
+    if(updateGeometry&&this.collarGroup.visible)this.updateCollarSurface();
+  }
+
+  /** 與 furShader3d 的 twDeformTorso 相同座標系；用實際變形後的頸部取樣，而不是攝影機偏移或固定圓環。 */
+  private collarSeatedPoint(t:number,a:number,out:THREE.Vector3):THREE.Vector3{
+    const y=t*CAT_TORSO_TOP,s=torsoSection(y),headW=smoothstep(1.14,1.44,y),w=mix(this.spineWeight(y),this.spineWeight(HEAD_CY),headW);
+    const swell=1+this.bend.bellySwell*smoothstep(1.30,.65,y)*smoothstep(0,.25,y);
+    out.set(Math.cos(a)*s.width*swell,y,(s.center+Math.sin(a)*s.depth)*swell);
+    if(headW>.001){this.tmpEuler.set(this.headRot.pitch*headW,this.headRot.yaw*headW,this.headRot.roll*headW,'YXZ');out.y-=HEAD_CY;out.applyQuaternion(this.tmpQuat.setFromEuler(this.tmpEuler));out.y+=HEAD_CY;}
+    out.y=mix(out.y*(1-this.bend.squash*this.sinkWeight(y)),out.y-HEAD_CY+HEAD_CY*(1-this.bend.squash*this.sinkWeight(HEAD_CY)),headW);
+    out.x+=this.bend.x*w;out.z+=this.bend.z*w+CAT_HEAD_DEPTH_OFFSET*headW;
+    return out.addScaledVector(this.reachOffset,chestInfluence(y/RIG_SHOULDER_Y));
+  }
+  private collarSurfacePoint(t:number,a:number,out:THREE.Vector3):THREE.Vector3{
+    this.collarSeatedPoint(t,a,out);
+    const p=this.appearancePose;
+    if(p.stand>0)return out.lerp(new THREE.Vector3(...handoverTorso3D(p,t,a)),p.stand);
+    if(this.scruffAmount>0)return out.lerp(new THREE.Vector3(...scruffTorsoPoint3D(t,Math.cos(a),Math.sin(a))),this.scruffAmount);
+    if(this.restRigWeight>0)return out.lerp(new THREE.Vector3(...sleepTorsoPoint(this.restRigShape,t,Math.cos(a),Math.sin(a))),this.restRigWeight);
+    return out;
+  }
+  private updateCollarSurface():void{
+    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45),station=clamp(y/CAT_TORSO_TOP,.64,.90);
+    // 兩隻交接角色各自的頸部截面、姿勢混合量與毛色；項圈不再共享坐姿位置。
+    const p=new THREE.Vector3(),opposite=new THREE.Vector3(),normal=new THREE.Vector3();
+    const surface=(a:number,out:THREE.Vector3)=>{
+      this.collarSurfacePoint(station,a,out);this.collarSurfacePoint(station,a+Math.PI,opposite);
+      normal.copy(out).sub(opposite).normalize();return out.addScaledVector(normal,.031);
+    };
+    this.collarGroup.position.set(0,0,0);this.collarGroup.rotation.set(0,0,0);this.collarGroup.scale.setScalar(1);
+    this.collarBand.update((t,out)=>{surface(t*Math.PI*2,out);},()=>.022);
+    // 鈴鐺固定於同一條項圈的腹側掛點，不受項圈橢圓縮放。躺姿下方空間不足時向較高一側滑動。
+    let angle=Math.PI/2;
+    this.catRoot.updateWorldMatrix(true,false);
+    const gravity=new THREE.Vector3(0,-1,0).transformDirection(this.catRoot.matrixWorld.clone().invert());
+    const world=new THREE.Vector3();
+    if(this.restRigWeight>.01){
+      let best=-Infinity;
+      for(let i=-4;i<=4;i++){const a=Math.PI/2+i*.19;surface(a,p);world.copy(p).applyMatrix4(this.catRoot.matrixWorld);const clearance=world.y-this.homePos.y;const score=Math.min(clearance,.19)-Math.abs(i)*.006;if(score>best){best=score;angle=a;}}
     }
-    const tx = clamp(Math.atan(this.bend.z * dw) * 0.45, -0.16, 0.16);
-    const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
-    this.collarGroup.rotation.set(tx, 0, tz);
-    this.bellGroup.rotation.set(-tx, 0, -tz);
+    surface(angle,p);this.bellGroup.position.copy(p).addScaledVector(normal,.031);
+    const down=gravity.clone().addScaledVector(normal,Math.max(0,.22-gravity.dot(normal))).normalize();
+    // 鈴鐺朝下但不沿頸部內側穿入；顯示與遮擋由正常深度測試處理。
+    this.bellGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),down);
   }
 
   // ---- Public API ----
@@ -1643,13 +1648,6 @@ export class TapPetEngine3D {
       const h=sleepHead(posture);
       this.headMount.position.lerp(new THREE.Vector3(...h.center),sw);
       this.headMount.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.pitch,h.yaw,h.roll,'YXZ')),sw);
-      if(this.collarGroup.visible){
-        const f=sleepFrame(posture,.83),right=new THREE.Vector3(...f.right),forward=new THREE.Vector3(...f.forward),ventral=new THREE.Vector3(...f.up).negate();
-        const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,forward,ventral));
-        this.collarGroup.position.lerp(new THREE.Vector3(...f.center),sw);this.collarGroup.quaternion.slerp(q,sw);
-        this.collarGroup.scale.x=mix(this.collarGroup.scale.x,f.width/Math.max(.05,this.collarR),sw);
-        this.collarGroup.scale.z=mix(this.collarGroup.scale.z,f.height/Math.max(.05,torsoSection(this.collarY).depth),sw);
-      }
       return;
     }
     if(w<=0){
@@ -1677,10 +1675,6 @@ export class TapPetEngine3D {
     this.furSystem.uniforms.uHandoverCpu.value=w;
     const head=handoverHead3D(p);
     this.headMount.position.lerp(this.tmpV3.set(...head),w);
-    if(this.collarGroup.visible){
-      this.collarGroup.position.lerp(this.tmpV3.set(0,.88-p.headDip*.15,.59+p.headReach*.07),w);
-      this.collarGroup.rotation.x=mix(this.collarGroup.rotation.x,1.15,w);
-    }
   }
   private handoverJoint(index:number,rest:THREE.Vector3):THREE.Vector3{
     const target=new THREE.Vector3(...handoverJoint3D(this.appearancePose,index)).applyMatrix4(this.catRoot.matrixWorld);
@@ -2740,7 +2734,7 @@ export class TapPetEngine3D {
 
     // 先變形軀幹，再獨立轉動頭部及更新配件。
     this.deformCatBody();
-    this.placeHeadAndCollar();
+    this.placeHeadAndCollar(updateGeometry);
     this.updateHandoverTorso(updateGeometry);
     const sleepRig=this.restRigWeight,posture=this.lifePose.sleepPosture,restShape=this.restRigShape,adjust=this.stretchRigWeight>0?0:posture.adjust;
 
@@ -2804,11 +2798,12 @@ export class TapPetEngine3D {
     }
 
     // 7) Iconic KuroCat Eyes: open / curious / grumpy zero-seam / petting lazy slits / sleep arcs
-    const blinkClose=Math.max(this.lifePose.blink,pose.blink,this.keyReactionPose.blink);
+    const expressionLid=expressionLidAmount(pose.id,pose.blink,this.lifePose.annoyance,this.lifePose.anger)*(1-this.socialPose.alert);
+    const blinkClose=Math.max(this.lifePose.blink,expressionLid>0&&pose.blink<.82?0:pose.blink,this.keyReactionPose.blink);
 
     const sleepClose=smoothstep(.08,.92,this.sleepAmt);
-    const close=Math.max(this.appearancePose.blink,sleepClose,this.privacyClose,blinkClose,this.socialPose.blink,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38,this.socialPose.joy*.94,this.socialPose.chin*.96,this.socialPose.nose*.85);
-    this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking||pose.groomTongue>.02,yawn,t,this.privacyMode,updateGeometry,Math.max(lickReach,pose.groomTongue),pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush);
+    const close=Math.max(this.appearancePose.blink,sleepClose,this.privacyClose,blinkClose,this.socialPose.blink,petActive?(this.petHead?.92:.38)*(1-this.socialPose.alert):0,lickReach,yawn,this.lifePose.drowsy*.70,cross*.38*(1-expressionLid),this.socialPose.joy*.94,this.socialPose.chin*.96,this.socialPose.nose*.85);
+    this.cattaFace.update(dt,gazeX,gazeY,close,(petActive||this.socialPose.joy>.35)&&!this.privacyMode&&this.socialPose.alert<.1,typingActive,licking||pose.groomTongue>.02,yawn,t,this.privacyMode,updateGeometry,Math.max(lickReach,pose.groomTongue),pose.lickCycle,cross,this.socialPose.alert,pose.mouthOpen,pose.smile,pose.blush,expressionLid);
     if(!this.snapshotCapturing&&!this.appearanceActor)catAudio.setPurrIntensity(this.privacyMode?0:Math.max(petActive?.85:0,this.socialPose.joy*.85,pose.purr)*(1-this.socialPose.alert));
 
     // 8) Graceful 3D KuroCat Tail (sway, sleep curl, tail key patting, 3-beat grumpy desk-thump)
@@ -2881,7 +2876,7 @@ export class TapPetEngine3D {
     // 取回實際連續曲線；睡姿與站姿的四個控制點在同一空間內還原，不再多段樣條折返。
     const pts=this.tailCurve.points,root=pts[0],lengthLimit=TAIL_MODEL_LENGTH*this.catRoot.scale.x;
     let controls=tailCubicFromSamples(root.toArray(),pts[1].toArray(),pts[4].toArray(),pts[5].toArray());
-    if(carry<=.001)controls=fitTailLength(controls,lengthLimit,sleepRig>0||cross>.01);
+    if(carry<=.001){if(sleepRig<.01&&cross<.01&&this.appearancePose.stand<.01)controls=limitTailBend(controls);controls=fitTailLength(controls,lengthLimit,sleepRig>0||cross>.01);}
     if(this.tailTap.reach>.001&&this.tailTap.keyId&&carry<=.001){
       const tip=this.desk.keyTopWorld(this.tailTap.keyId,this.tailTap.tip);
       tip.y+=this.tailTap.hover+.085;

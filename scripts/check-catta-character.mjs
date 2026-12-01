@@ -97,14 +97,14 @@ try{
    if(headBefore.some((v,i)=>v!==h.array[i]))throw Error('頭部轉動牽扯網格');
    shots['catta-turn']=frame(1);
     const beforeOrbit=e.sOrbitAz.x;host.addOrbitDelta(400,0,360);if(Math.abs(e.orbitAzimuthTarget-beforeOrbit+400)>.001)throw Error('環視方向或完整旋轉角度錯誤');host.resetOrbit();
-   e.clearHeldInputs();e.wake();e.idleAct={kind:'lick',t0:e.elapsed,dur:3.2,side:1};shots['catta-lick']=frame(60);
+   e.clearHeldInputs();e.wake();e.idleMotion.play('lick');shots['catta-lick']=frame(60);
    if('lips' in e.cattaFace||'nose' in e.cattaFace)throw Error('不應建立靜態鼻口網格');
     if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
-   if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleAct!==null)throw Error('真實輸入未打斷舔爪');
+   if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleMotion.sample().id==='lick')throw Error('真實輸入未打斷舔爪');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
    host.onKeyUp(65);e.clearHeldInputs();e.wake();
-   e.idleAct={kind:'yawn',t0:e.elapsed,dur:1.9,side:1};shots['catta-yawn']=frame(48);
+   e.idleMotion.play('yawn');shots['catta-yawn']=frame(48);
    if(!e.cattaFace.mouth.visible)throw Error('哈欠未實際啟用');
    host.setPrivacyMode(true);frame(30);
    if(e.cattaFace.mouth.visible||e.cattaFace.eyes.some(x=>x.pupil.visible))throw Error('隱私模式五官未關閉');

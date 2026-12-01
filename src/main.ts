@@ -1,3 +1,5 @@
+import {initStyledSelects,syncStyledSelect} from '../website/src/styledSelect';
+import {mountInputStatistics} from './inputStatistics';
 import {startsScruffDrag} from './scruffPose.js';
 import brandLogo from '../website/public/assets/tappet-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
@@ -251,7 +253,7 @@ function syncMenuUI(): void {
     const el=document.getElementById('display-pin') as HTMLSelectElement|null;if(!el)return;
     const options=[new Option('自由擺放',''),...displays.map(d=>new Option(d.label,d.id))];
     if(settings.displayPin&&!displays.some(d=>d.id===settings.displayPin))options.push(new Option('原螢幕未連接（暫用主螢幕）',settings.displayPin));
-    el.replaceChildren(...options);el.value=settings.displayPin||'';
+    el.replaceChildren(...options);el.value=settings.displayPin||'';syncStyledSelect(el);
   }).catch(()=>{});
 
   if (!sliderDragging) {
@@ -314,6 +316,8 @@ function syncMenuUI(): void {
       el.classList.toggle('active',el.dataset.renderMode===actual);
       el.setAttribute('aria-pressed',String(el.dataset.renderMode===actual));
     }
+    const hint=document.getElementById('orbit-settings-hint');if(hint)hint.hidden=actual!=='3d';
+    const reset=document.getElementById('reset-orbit');if(reset)reset.hidden=actual!=='3d';
     if(status) status.textContent=actual===desired ? '' : '3D 未啟用，維持 2.5D';
   };
   if(isSettingsWindow)syncRender(desired);else void engine?.setRenderMode(desired).then(syncRender);
@@ -322,6 +326,7 @@ function syncMenuUI(): void {
     if(!el)continue;
     const v={ 'performance-mode':settings.performanceMode||'auto','sleep-delay':String(settings.sleepDelaySeconds??28),'collar-color':isCustomCollarColor(settings.collarColor)?'custom':normalizeCollarColor(settings.collarColor),'tail-key-mode':settings.tailKeyMode||'off','tail-key-ids':(settings.tailKeyIds||[...DEFAULT_TAIL_KEY_IDS]).join(', '),'headphones':settings.headphoneAuto?'auto':String(Boolean(settings.headphones)), 'music-mode':settings.musicMode??'off' }[id];
     if(v!==undefined&&document.activeElement!==el) el.value=v;
+    if(el instanceof HTMLSelectElement)syncStyledSelect(el);
   }
   const customCollar=document.getElementById('collar-custom-color') as HTMLInputElement|null;
   if(customCollar){
@@ -339,6 +344,7 @@ function closeContextMenu():void{
 }
 function openContextMenu(clientX:number,clientY:number):void{
   if(isSettingsWindow)return;
+  const reset=document.getElementById('reset-orbit');if(reset)reset.hidden=engine?.renderMode!=='3d';
   quickMenu.classList.remove('hidden');void invoke('set_menu_open',{open:true});
   const rect=quickMenu.getBoundingClientRect();
   quickMenu.style.left=Math.max(4,Math.min(clientX,window.innerWidth-rect.width-4))+'px';
@@ -563,6 +569,8 @@ async function triggerManualUpdateCheck(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   if(isSettingsWindow){
+    for(const el of menuEl.querySelectorAll<HTMLSelectElement>('select'))el.classList.add('control-select');
+    initStyledSelects(menuEl);mountInputStatistics();
     const w=getCurrentWindow();
     const buttons:[string,()=>Promise<void>][]=[
       ['settings-minimize',()=>w.minimize()],
@@ -829,7 +837,7 @@ async function bootstrap(): Promise<void> {
   canvas.addEventListener('pointermove',e=>{if(orbitPointer!==e.pointerId)return;engine?.addOrbitDelta(e.clientX-orbitX,e.clientY-orbitY,canvas.clientHeight);orbitX=e.clientX;orbitY=e.clientY;});
   const stopOrbit=(e:PointerEvent)=>{if(orbitPointer===e.pointerId){orbitPointer=null;engine?.onMouseUp('left',false);}};
   canvas.addEventListener('pointerup',stopOrbit);canvas.addEventListener('pointercancel',stopOrbit);canvas.addEventListener('lostpointercapture',stopOrbit);
-  document.getElementById('reset-orbit')?.addEventListener('click',()=>{engine?.resetOrbit();closeContextMenu();});
+  document.getElementById('reset-orbit')?.addEventListener('click',()=>{if(engine?.renderMode==='3d')engine.resetOrbit();closeContextMenu();});
   // 不在按下瞬間拎起；超過移動門檻才接管原生拖曳。
   canvas.addEventListener('pointerdown',e=>{
     if(!engine||e.button!==0||nativeDrag||dragPress||orbitPointer!==null||(e.shiftKey&&engine.renderMode==='3d'))return;

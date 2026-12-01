@@ -1,0 +1,32 @@
+import {invoke} from '@tauri-apps/api/core';
+import {getKeyboardLayout,type KeyboardLayoutId} from './keyboardLayout';
+type Bucket={keys:number;clicks:number[];wheel:number;pixels:number;activeMs:number;peakKps:number;peakKpm:number;keyCounts:Record<string,number>};
+type Snapshot={enabled:boolean;lifetime:Bucket;hours:Record<string,Bucket>;kps:number;kpm:number;error:string|null};
+const empty=():Bucket=>({keys:0,clicks:[0,0,0],wheel:0,pixels:0,activeMs:0,peakKps:0,peakKpm:0,keyCounts:{}});
+const sum=(items:Bucket[]):Bucket=>{const b=empty();for(const p of items){b.keys+=p.keys;b.wheel+=p.wheel;b.pixels+=p.pixels;b.activeMs+=p.activeMs;b.peakKps=Math.max(b.peakKps,p.peakKps);b.peakKpm=Math.max(b.peakKpm,p.peakKpm);p.clicks.forEach((n,i)=>b.clicks[i]+=n);for(const [k,n] of Object.entries(p.keyCounts))b.keyCounts[k]=(b.keyCounts[k]||0)+n;}return b;};
+const day=(d:Date)=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const fmt=(n:number)=>Math.round(n).toLocaleString('zh-TW');
+const clickTotal=(b:Bucket)=>b.clicks.reduce((a,b)=>a+b,0);
+export function mountInputStatistics(){
+ const panel=document.getElementById('settings-stats');if(!panel)return;
+ const enabled=document.getElementById('stats-enabled') as HTMLInputElement,period=document.getElementById('stats-period') as HTMLSelectElement,cards=document.getElementById('stats-cards')!,trend=document.getElementById('stats-trend')!,heat=document.getElementById('stats-heatmap')!,status=document.getElementById('stats-status')!;
+ let snapshot:Snapshot|null=null,busy=false,loading=false;
+ const render=()=>{if(!snapshot)return;const s=snapshot,now=new Date(),today=day(now),start=day(now);if(period.value==='week')start.setDate(start.getDate()-(start.getDay()+6)%7);if(period.value==='month')start.setDate(1);
+ const entries=Object.entries(s.hours).map(([h,b])=>({d:new Date(Number(h)*3600000),b}));
+ const b=period.value==='all'?s.lifetime:sum(entries.filter(x=>day(x.d)>=start&&day(x.d)<=today).map(x=>x.b));
+ enabled.checked=s.enabled;status.textContent=s.error||(!s.enabled?'統計已停用，保留既有資料。':'每 15 秒儲存；小時彙總保留近 366 天，累計不限期。');
+ const metrics=[['按鍵次數',fmt(b.keys)],['滑鼠點擊',fmt(clickTotal(b))],['左 / 右 / 中鍵',b.clicks.map(fmt).join(' / ')],['滾輪刻度',fmt(b.wheel)],['活躍時間',Math.floor(b.activeMs/3600000)+' 小時 '+Math.floor(b.activeMs/60000)%60+' 分'],['滑鼠移動',fmt(b.pixels)+' px'],['即時 KPS / KPM',s.kps+' / '+s.kpm],['最高 KPS / KPM',b.peakKps+' / '+b.peakKpm]];
+ cards.replaceChildren(...metrics.map(([k,v])=>{const el=document.createElement('div');el.className='stats-card';const l=document.createElement('small'),n=document.createElement('strong');l.textContent=k;n.textContent=v;el.append(l,n);return el;}));
+ const days=Array.from({length:7},(_,i)=>{const d=day(now);d.setDate(d.getDate()-6+i);const n=sum(entries.filter(x=>day(x.d).getTime()===d.getTime()).map(x=>x.b));return {d,n:n.keys+clickTotal(n)};});const max=Math.max(1,...days.map(x=>x.n));
+ trend.replaceChildren(...days.map(({d,n})=>{const el=document.createElement('div');el.className='stats-bar-row';const label=document.createElement('span'),bar=document.createElement('span'),fill=document.createElement('i'),val=document.createElement('span');label.textContent=(d.getMonth()+1)+'/'+d.getDate();bar.className='stats-bar';fill.style.width=(n/max*100)+'%';bar.append(fill);val.textContent=fmt(n);el.append(label,bar,val);return el;}));
+ const layoutId=(document.querySelector<HTMLButtonElement>('[data-kblayout].active')?.dataset.kblayout||'laptop') as KeyboardLayoutId,layout=getKeyboardLayout(layoutId);
+ const keys=layout.keys.map(k=>({k,n:[...new Set(k.vkCodes)].reduce((a,v)=>a+(b.keyCounts[v]||0),0)}));const peak=Math.max(1,...keys.map(x=>x.n));
+ heat.replaceChildren(...[...new Set(keys.map(x=>x.k.row))].map(row=>{const el=document.createElement('div');el.className='stats-key-row';for(const {k,n} of keys.filter(x=>x.k.row===row).sort((a,b)=>a.k.uStart-b.k.uStart)){const cell=document.createElement('span');cell.className='stats-key';cell.style.flex=k.uWidth+' 1 0';cell.style.backgroundColor='rgba(144,120,188,'+(.08+.76*n/peak)+')';cell.textContent=k.label;cell.title=k.label+'：'+fmt(n);el.append(cell);}return el;}));};
+ const refresh=async()=>{if(panel.hidden||document.hidden||loading||busy)return;loading=true;try{snapshot=await invoke<Snapshot>('get_input_statistics');render();}catch(e){status.textContent=String(e);}finally{loading=false;}};
+ const change=async(command:string,args?:Record<string,unknown>)=>{if(busy)return;busy=true;enabled.disabled=true;try{await invoke(command,args);}catch(e){status.textContent=String(e);}finally{busy=false;enabled.disabled=false;await refresh();}};
+ enabled.addEventListener('change',()=>void change('set_input_statistics',{enabled:enabled.checked}));period.addEventListener('change',render);
+ document.getElementById('stats-clear')?.addEventListener('click',()=>{if(confirm('確定永久清除所有輸入統計？'))void change('clear_input_statistics');});
+ document.getElementById('stats-export')?.addEventListener('click',()=>{if(!snapshot)return;const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='TapPet-input-statistics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+ let timer:number|undefined;const schedule=()=>{if(timer!==undefined)window.clearInterval(timer);timer=undefined;if(!panel.hidden&&!document.hidden){void refresh();timer=window.setInterval(()=>void refresh(),2000);}};
+ new MutationObserver(schedule).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',schedule);schedule();
+}

@@ -17,7 +17,7 @@
 
     <div id="quick-menu" class="quick-menu hidden" role="menu">
       <button type="button" id="open-settings" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.5-2 .9L5 5l-2 3.5 2 1.8v3.4l-2 1.8L5 19l2.4-1.4 2 .9L10 21h4l.6-2.5 2-.9L19 19l2-3.5-2-1.8v-3.4l2-1.8L19 5l-2.4 1.4-2-.9L14 3z"/></svg>開啟設定視窗</button>
-      <button type="button" id="reset-orbit" role="menuitem">重設 3D 視角</button>
+      <button type="button" id="reset-orbit" role="menuitem" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7"/><path d="M12 8v4l3 2"/></svg>重設 3D 視角</button>
       <button type="button" id="quick-quit" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v9M6 5a9 9 0 1 0 12 0"/></svg>結束桌面寵物</button>
     </div>
     <div id="context-menu" class="context-menu hidden">
@@ -30,7 +30,7 @@
         </div>
       </header>
       <div id="settings-startup-status" hidden role="status">正在讀取設定…</div>
-      <nav class="settings-tabs" aria-label="設定分類"><button class="active" type="button" data-settings-tab="appearance" aria-pressed="true">外觀</button><button type="button" data-settings-tab="input" aria-pressed="false">鍵鼠</button><button type="button" data-settings-tab="behavior" aria-pressed="false">行為</button><button type="button" data-settings-tab="companion" aria-pressed="false">陪伴</button><button type="button" data-settings-tab="integrations" aria-pressed="false">整合</button><button type="button" data-settings-tab="system" aria-pressed="false">系統</button></nav>
+      <nav class="settings-tabs" aria-label="設定分類"><button type="button" data-settings-tab="appearance" aria-pressed="true" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a1 1 0 0 1 0-2h3a6 6 0 0 0 0-12z"/></svg>外觀</button><button type="button" data-settings-tab="input" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z M6 9h2m3 0h2m3 0h2M6 13h2m3 0h2m3 0h2M8 16h8"/></svg>鍵鼠</button><button type="button" data-settings-tab="behavior" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 15c0-3 2-5 4-5s4 2 4 5c0 2-2 3-4 2-2 1-4 0-4-2z M6 6v3m4-6v4m4-4v4m4-1v3"/></svg>行為</button><button type="button" data-settings-tab="audio" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>音效</button><button type="button" data-settings-tab="stats" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4m0 16h16 M8 16v-5m5 5V7m5 9V4"/></svg>統計</button><button type="button" data-settings-tab="companion" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S3 14 3 8a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6-9 12-9 12z"/></svg>陪伴</button><button type="button" data-settings-tab="integrations" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v6m8-6v6M5 9h14v3a7 7 0 0 1-14 0zm7 10v3"/></svg>擴充功能</button><button type="button" data-settings-tab="system" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/></svg>系統</button></nav><div class="settings-content">
       <section id="settings-appearance" class="settings-pane">
       <div class="menu-scale-row">
         <span class="menu-scale-label">貓咪外觀</span>
@@ -38,12 +38,10 @@
           <!-- 由正式引擎產生貓咪頭像與品種 -->
         </div>
       </div>
-      <div class="menu-sep"></div>
-      <div class="menu-scale-row"><span class="menu-scale-label">鍵鼠配色</span><div id="keyboard-colors" class="keyboard-colors"></div></div>
       <div class="menu-scale-row">
         <span class="menu-scale-label">渲染模式</span>
         <div class="kb-pills"><button class="kb-pill active" data-render-mode="2d" type="button">2.5D 手繪</button><button class="kb-pill" data-render-mode="3d" type="button">3D 立體</button></div>
-        <small class="settings-note settings-status" id="render-mode-status" role="status"></small><small class="settings-note">3D：Shift＋左鍵拖曳旋轉，右鍵選單可重設視角。</small>
+        <small class="settings-note settings-status" id="render-mode-status" role="status"></small><small class="settings-note" id="orbit-settings-hint" hidden>3D：Shift＋左鍵拖曳旋轉，右鍵選單可重設視角。</small>
       </div>
       <div class="menu-scale-row">
         <div class="scale-header">
@@ -73,6 +71,8 @@
       </div>
       </section>
       <section id="settings-input" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">鍵鼠配色</span><div id="keyboard-colors" class="keyboard-colors"></div></div>
+
       <div class="menu-scale-row">
         <span class="menu-scale-label">鍵盤配列與方向</span>
         <div class="kb-pills">
@@ -103,35 +103,41 @@
         </div>
         <small id="ime-auto-status" class="ime-auto-status">尚未偵測</small>
       </div>
-      <button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
+      <div class="menu-scale-row"><span class="menu-scale-label">隱私</span><button class="menu-item" data-action="toggle-privacy" title="檢測到輸入密碼時貓咪自動閉眼，並隱藏全部按鍵">
         <span>輸密碼自動閉眼防偷窺</span>
         <span class="menu-check" id="chk-privacy">✓</span>
-      </button>
+      </button></div>
       </section>
       <section id="settings-behavior" class="settings-pane" hidden>
-      <div class="menu-scale-row"><span class="menu-scale-label">休息與音效</span>
+      <div class="menu-scale-row"><span class="menu-scale-label">睡眠</span>
         <label>入睡秒數（0 為停用） <input id="sleep-delay" type="number" min="0" max="600" value="28" style="width:64px"></label>
+      </div>
+<div class="menu-scale-row settings-companion"><span class="menu-scale-label">玩耍與清潔</span><div class="settings-action-group" role="group" aria-label="玩耍與清潔"><button class="kb-pill" type="button" id="pet-feed">投餵魚乾</button><button class="kb-pill" type="button" id="pet-cup">玩杯子</button><button class="kb-pill" type="button" id="pet-groom">洗臉</button><button class="kb-pill" type="button" id="pet-firefly">螢火蟲</button><button class="kb-pill" type="button" id="pet-fish">小魚</button><button class="kb-pill" type="button" id="pet-mouse">小老鼠</button><button class="kb-pill" type="button" id="pet-spider">小蜘蛛</button></div><small class="settings-note settings-status" id="pet-action-status" role="status">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
+      </section>
+      <section id="settings-audio" class="settings-pane" hidden>
+      <div class="menu-scale-row"><span class="menu-scale-label">呼嚕聲</span>
       <button class="menu-item" data-action="toggle-sound">
         <span>摸頭呼嚕聲</span><span class="menu-check" id="chk-sound">✓</span>
       </button>
       </div>
-<div class="menu-scale-row settings-companion"><span class="menu-scale-label">玩耍與清潔</span><div class="settings-action-group" role="group" aria-label="玩耍與清潔"><button class="kb-pill" type="button" id="pet-feed">投餵魚乾</button><button class="kb-pill" type="button" id="pet-cup">玩杯子</button><button class="kb-pill" type="button" id="pet-groom">洗臉</button><button class="kb-pill" type="button" id="pet-firefly">螢火蟲</button><button class="kb-pill" type="button" id="pet-fish">小魚</button><button class="kb-pill" type="button" id="pet-mouse">小老鼠</button><button class="kb-pill" type="button" id="pet-spider">小蜘蛛</button></div><small class="settings-note settings-status" id="pet-action-status" role="status">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
+      <div class="menu-scale-row"><span class="menu-scale-label">音樂與耳機</span>
+        <label>耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
+        <label>音樂節奏（模擬） <select id="music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></label>
+      </div>
       </section>
+      <section id="settings-stats" class="settings-pane" hidden><div class="menu-scale-row"><span class="menu-scale-label">輸入統計</span><label class="settings-field">啟用本機統計 <input id="stats-enabled" type="checkbox" role="switch"></label><small class="settings-note">僅記錄彙總次數；不保存文字、按鍵序列、視窗名稱或密碼。防窺、暫停監聽時停止計數。滑鼠距離為螢幕像素。</small><label class="settings-field">期間 <select id="stats-period"><option value="today">今日</option><option value="week">本週</option><option value="month">本月</option><option value="all">累計</option></select></label><div id="stats-cards" class="stats-cards"></div><small id="stats-status" class="settings-note" role="status"></small></div><div class="menu-scale-row"><span class="menu-scale-label">近七日輸入趨勢</span><div id="stats-trend" class="stats-trend"></div></div><div class="menu-scale-row"><span class="menu-scale-label">鍵盤熱力圖</span><small class="settings-note">依實體鍵位彙總，不是文字字數。</small><div id="stats-heatmap" class="stats-heatmap"></div></div><div class="menu-scale-row"><span class="menu-scale-label">資料管理</span><div class="settings-action-group"><button type="button" class="kb-pill" id="stats-export">匯出 JSON</button><button type="button" class="kb-pill" id="stats-clear">清除全部紀錄</button></div></div></section>
       <section id="settings-companion" class="settings-pane" hidden>
 <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴互動</span><div class="settings-action-group" role="group" aria-label="陪伴互動"><button class="kb-pill" type="button" id="pet-gift">送禮物</button><button class="kb-pill" type="button" id="pet-note">留言</button><button class="kb-pill" type="button" id="pet-water">喝水提醒</button><button class="kb-pill" type="button" id="pet-coffee">端咖啡</button></div><small class="settings-note">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
          <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴計時（選配）</span><label class="settings-field">時長（分鐘） <input id="companion-minutes" type="number" min="1" max="120" step="1" value="25" style="width:84px"></label><div class="settings-companion-buttons" role="group" aria-label="陪伴計時"><button class="kb-pill" type="button" data-companion-mode="companion">啟動陪伴</button><button class="kb-pill" type="button" data-companion-mode="focus">開始專注</button><button class="kb-pill" type="button" data-companion-mode="off">結束計時</button></div><small class="settings-note">僅本次執行；重新啟動後關閉。專注時減少自主動作。</small><small class="settings-note settings-status" id="companion-status" role="status"></small></div>
       <div class="menu-scale-row settings-companion"><span class="menu-scale-label">日曆事件（選配）</span><label class="settings-field">節日與每日陪伴 <input type="checkbox" id="calendar-enabled"></label><label class="settings-field">生日（月-日） <input type="text" id="calendar-birthday" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">相識紀念日（月-日） <input type="text" id="calendar-anniversary" maxlength="5" placeholder="MM-DD" style="width:92px"></label><label class="settings-field">深夜提醒（小時） <input type="number" id="calendar-late-hour" min="0" max="23" value="23" style="width:72px"></label><label class="settings-field">久別短暫生悶氣 <input type="checkbox" id="calendar-sulk"></label><label class="settings-field">冬季縮姿與飄雪 <input type="checkbox" id="calendar-winter"></label><small class="settings-note">日曆開啟後只保留本機活動日與已播日期；關閉即清除。</small></div>
       </section>
       <section id="settings-integrations" class="settings-pane" hidden>
-      <div class="menu-scale-row"><span class="menu-scale-label">音樂與耳機</span>
-        <label>耳機 <select id="headphones"><option value="false">關閉</option><option value="true">開啟</option><option value="auto">遊戲時自動</option></select></label>
-        <label>音樂節奏（模擬） <select id="music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></label>
-      </div>
+      <div class="menu-scale-row"><span class="menu-scale-label">外部程式與 AI</span>
       <button class="menu-item" data-action="toggle-environment-signals" title="只接受本機 MCP 音樂量值與會議 / 攝影機旗標；不自行擷取音訊或畫面"><span>環境訊號（選配）</span><span class="menu-check" id="chk-environment-signals"></span></button>
       <button class="menu-item" data-action="toggle-ai-activity" title="只接收本機 MCP 匿名狀態事件，不讀取提示詞、指令或檔案"><span>AI 工作狀態（選配）</span><span class="menu-check" id="chk-ai-activity"></span></button>
-      <button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
+      </div><div class="menu-scale-row"><span class="menu-scale-label">直播與錄影</span><button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
       <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
-      <button class="menu-item" data-action="toggle-mcp">
+      </div><div class="menu-scale-row"><span class="menu-scale-label">MCP 擴充</span><button class="menu-item" data-action="toggle-mcp">
         <span>開啟 MCP 擴充功能</span>
         <span class="menu-check" id="chk-mcp">✓</span>
       </button>
@@ -139,7 +145,7 @@
         <span>複製 MCP 設定</span>
         <span class="menu-hint" id="mcp-copy-hint">AI 捏貓</span>
       </button>
-      </section>
+      </div></section>
       <section id="settings-system" class="settings-pane" hidden>
       <div class="menu-scale-row"><span class="menu-scale-label">效能與偵測</span>
         <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
@@ -174,6 +180,7 @@
         <span class="menu-hint" id="update-hint">開發中</span>
       </button>
       </section>
+      </div>
     </div>
 
     <script>
