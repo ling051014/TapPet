@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {tailCurveLength,TAIL_MODEL_LENGTH} from '../src/tailMotion.js';
 import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHeadSupport,sleepHead,sleepLegStation,sleepLeg,SLEEP_LIMB_LENGTHS,sleepLegPoint,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0,maxBoneError=0,minLegArcRatio=1,maxJointStep=0;
@@ -43,6 +44,7 @@ function check(p,adjust=0,canvas=true){
   rootChecks++;
  }
  const t=sleepTail(p);assert(dist(t[0],sleepFrame(p,.147).center)<.22,'尾根離開臀部');
+ assert(Math.abs(tailCurveLength(t)-TAIL_MODEL_LENGTH)<.001,'睡姿尾巴長度改變');
  const tailTip=sleepCubic(t,1),tailLate=sleepCubic(t,.80),tailMid=sleepCubic(t,.65);
  assert(Math.abs(tailTip[1]-.10)<1e-8&&tailLate[1]<.12&&tailMid[1]<.16,'睡姿尾巴末段懸空');
  for(let u=0;u<=20;u++){const q=sleepCubic(t,u/20);assert(q.every(Number.isFinite)&&q[1]>=.10-1e-8,'尾巴穿桌');if(u>0)assert(q[1]<=sleepCubic(t,(u-1)/20)[1]+1e-8,'熟睡尾巴不應重新翹起');}

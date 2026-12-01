@@ -4,7 +4,7 @@ import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveM
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
-import {tailSegments2D,tailPoint2D,traceTail2D} from './tailMotion.js';
+import {tailSegments2D,tailPoint2D,traceTail2D,tailPoseControls,tailControlsPose,fitTailLength,tailTapControls,TAIL_SCREEN_LENGTH} from './tailMotion.js';
 import {handoverTailControls} from './handoverForm.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
@@ -998,7 +998,7 @@ export class TapPetEngine {
       anim.lastHitAt = now;
     }
 
-    if (isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)) {
+    if (isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)&&this.canReachTailKey(spec)) {
       this.tailHeld.set(vk,spec);
       if (!repeat && this.showKeyBubbles) {
         const label=formatBubbleForVk(vk,spec,this.bubbleInputMode==='zhuyin'||(this.bubbleInputMode==='auto'&&imeZhuyin===true));
@@ -1119,7 +1119,7 @@ export class TapPetEngine {
       const point=this.getKeyWorldCenter(spec);
       this.interaction.keyDown(vk,spec,now,point.x/this.logicalW,point.y/this.logicalH);
       const anim=this.keyAnims.get(spec.id);if(anim){anim.pressed=true;anim.pressAmount=1;anim.lastHitAt=now;}
-      if(isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation))this.tailHeld.set(vk,spec);
+      if(isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)&&this.canReachTailKey(spec))this.tailHeld.set(vk,spec);
     }
     this.lastAnyKeyAt=keys.length?now:-10000;
     this.lastMouseMoveAt=buttons.length?now:-10000;
@@ -1522,6 +1522,8 @@ export class TapPetEngine {
     const restShape=this.restRigShape,sleepTilt=restShape.canvasTilt;
     this.headYaw+=(Math.max(-1,Math.min(1,restShape.headTurn/.9))-this.headYaw)*this.restRigWeight;
     this.headTilt += (awakeTilt+(sleepTilt-awakeTilt)*this.restRigWeight-this.headTilt) * (1 - Math.exp(-12 * dt));
+    // 鍵盤移動或姿態改變後重新確認可達性；被排除的尾巴鍵仍在原始輸入清冊，直接交還腳掌。
+    for(const [vk,key] of this.tailHeld)if(!this.canReachTailKey(key))this.tailHeld.delete(vk);
     this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
     const tailKey=[...this.tailHeld.values()].pop();
     const tailActive=!!tailKey&&!this.privacyMode;
@@ -2334,6 +2336,10 @@ export class TapPetEngine {
     }
   }
 
+  private canReachTailKey(spec:KeySpec):boolean{
+    const hip=this.awakeSpinePoint(.84,0),target=this.getKeyWorldCenter(spec);
+    return !!tailTapControls([hip.x+43,hip.y-2],[target.x,target.y],TAIL_SCREEN_LENGTH,[1,-.4]);
+  }
   private getTailPose() {
     const speed = 0.9 + this.huntIntensity * 2.7 + this.typingEnergy * 0.65 - this.sleepiness * 0.45;
     const drift = Math.sin(this.elapsed * Math.max(0.35,speed)) * (1.4 + this.huntIntensity*2.5 + 7*this.idlePose.tailSway + 5*this.lifePose.typing);
@@ -2361,6 +2367,9 @@ export class TapPetEngine {
     const alarm=Math.max(this.huntIntensity*.70,retract*.80)*(1-w)*(1-thump);
     seated.cp2X-=joy*20;seated.cp2Y-=joy*43;seated.endX-=joy*35;seated.endY-=joy*75;
     seated.cp2Y+=alarm*25;seated.endY+=alarm*30;
+    // 一般尾巴維持單一向上柔弧；不以尾端折返製造情緒。
+    if(thump<.01){seated.cp2Y-=32*(1-retract);seated.endY-=54*(1-retract);seated.cp2X-=10;seated.endX-=31;}
+    Object.assign(seated,tailControlsPose(fitTailLength(tailPoseControls(seated),TAIL_SCREEN_LENGTH,false,true)));
     if(p.stand<=0){
       const a=this.restRigWeight;if(a<=0)return seated;
       const q=sleepTail(this.restRigShape).map(sleepProject),keys=['start','cp1','cp2','end'] as const;
@@ -2385,11 +2394,14 @@ export class TapPetEngine {
     let cp1X=initialCP1X,cp1Y=initialCP1Y,cp2X=initialCP2X,cp2Y=initialCP2Y,endX=initialEndX,endY=initialEndY;
     if(activeLayer){
       const a=this.tailPressWeight,lerp=(p:number,q:number)=>p+(q-p)*a;
-      const tx=this.tailPressPos.x,ty=this.tailPressPos.y;
-      const outer=Math.max(startX+30,tx+25);
-      cp1X=lerp(cp1X,outer); cp1Y=lerp(cp1Y,startY+18);
-      cp2X=lerp(cp2X,outer); cp2Y=lerp(cp2Y,ty-22);
-      endX=lerp(endX,tx);endY=lerp(endY,ty);
+      const target=tailTapControls([startX,startY],[this.tailPressPos.x,this.tailPressPos.y],TAIL_SCREEN_LENGTH,[1,-.4]);
+      if(target){
+        cp1X=lerp(cp1X,target[1][0]);cp1Y=lerp(cp1Y,target[1][1]);
+        cp2X=lerp(cp2X,target[2][0]);cp2Y=lerp(cp2Y,target[2][1]);
+        endX=lerp(endX,target[3][0]);endY=lerp(endY,target[3][1]);
+      }
+      const fitted=fitTailLength([[startX,startY],[cp1X,cp1Y],[cp2X,cp2Y],[endX,endY]],TAIL_SCREEN_LENGTH,false,true);
+      [cp1X,cp1Y]=fitted[1];[cp2X,cp2Y]=fitted[2];[endX,endY]=fitted[3];
     }
 
     const segments=tailSegments2D({startX,startY,cp1X,cp1Y,cp2X,cp2Y,endX,endY},this.kinkTail?1:0);

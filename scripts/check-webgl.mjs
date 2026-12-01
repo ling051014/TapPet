@@ -327,8 +327,9 @@ try {
     host.setTailKeyConfig('custom',['enter','space','a','np_add']);host.onKeyDown(13,false);host.onKeyDown(32,false);host.onKeyDown(65,false);
     if(e.tailHeld.size)throw Error('自訂鍵位不得突破尾巴側邊限制');
     host.onKeyUp(13);host.onKeyUp(32);host.onKeyUp(65);
+    const reachable=e.canReachTailKey('np_add');
     host.onKeyDown(0x6b,false);
-    if(!e.tailHeld.size||e.hindKey)throw Error('尾巴外緣按鍵未分配');
+    if(reachable?(!e.tailHeld.size||e.hindKey):e.tailHeld.size!==0||e.keyHeld.size!==1)throw Error('外緣鍵可達判斷或腳掌備援失敗');
     shots['tail-key']=render(20);
     host.onKeyUp(0x6b);
     if(e.tailHeld.size)throw Error('尾巴放開事件未清理');

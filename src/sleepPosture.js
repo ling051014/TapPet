@@ -1,3 +1,4 @@
+import {fitTailLength,TAIL_MODEL_LENGTH} from './tailMotion.js';
 /** 七種連續睡姿，與生命週期及呼吸共用時計。+Y 向上、+Z 向前。
  * 同一頭部、脊柱截面、四肢與尾根，翻身依序收爪、轉移重心、落定。
  */
@@ -202,7 +203,7 @@ export function sleepTail(p){
  const c2=add(root,add(mul(rear,mix(1.10,.26,wrap)),mul(side,mix(.16,1.06,wrap))));
  const end=add(root,add(mul(rear,mix(1.12,-.65,wrap)),mul(side,mix(.22,.85,wrap))));
  c1[1]=restY+.075;c2[1]=restY;end[1]=restY;
- return [root,c1,c2,end];
+ return fitTailLength([root,c1,c2,end],TAIL_MODEL_LENGTH,true);
 }
 export function sleepCubic(c,t){const u=clamp(t),v=1-u;return c[0].map((x,i)=>v*v*v*x+3*v*v*u*c[1][i]+3*v*u*u*c[2][i]+u*u*u*c[3][i]);}
 export function sleepProject(q){return [104*q[0],104*(-q[1]+.20*q[2])];}

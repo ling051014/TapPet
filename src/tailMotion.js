@@ -71,3 +71,56 @@ export function tailPoint2D(segments,t){
 export function traceTail2D(ctx,segments){
  ctx.beginPath();ctx.moveTo(...segments[0][0]);for(const c of segments)ctx.bezierCurveTo(...c[1],...c[2],...c[3]);
 }
+
+/** 共享尾巴尺寸。3D 使用實際模型單位，2.5D 使用原有外觀的投影長度上限。 */
+export const TAIL_MODEL_LENGTH=1.43;
+export const TAIL_SCREEN_LENGTH=128;
+export function tailCurveLength(c,steps=32){
+ let len=0,prev=c[0];
+ for(let i=1;i<=steps;i++){const q=tailCubicPoint(c,i/steps);len+=Math.hypot(...q.map((v,k)=>v-prev[k]));prev=q;}
+ return len;
+}
+/** 連續三次曲線，保持尾根不動。睡眠 / 拍桌的垂直位置維持原樣，僅調整水平尺度。 */
+export function fitTailLength(c,length,horizontal=false,onlyLimit=false){
+ const root=c[0],len=tailCurveLength(c);
+ if(!Number.isFinite(len)||len<1e-6||length<=0)return c.map(p=>p.slice());
+ if(onlyLimit&&len<=length)return c.map(p=>p.slice());
+ if(!horizontal)return c.map(p=>p.map((v,k)=>root[k]+(v-root[k])*length/len));
+ // 預先計算每個線段的水平 / 垂直分量，二分過程不再重複建立點陣列。
+ const chords=[];let prev=root;
+ for(let i=1;i<=32;i++){const q=tailCubicPoint(c,i/32);chords.push([Math.hypot(q[0]-prev[0],q[2]-prev[2]),q[1]-prev[1]]);prev=q;}
+ const arc=k=>chords.reduce((sum,[h,y])=>sum+Math.hypot(h*k,y),0);
+ if(arc(0)>=length)return c.map(p=>[root[0],p[1],root[2]]);
+ let lo=0,hi=Math.max(1,length/Math.max(.001,len))*3;
+ while(arc(hi)<length&&hi<16)hi*=2;
+ for(let i=0;i<15;i++){const m=(lo+hi)/2;if(arc(m)<length)lo=m;else hi=m;}
+ const k=(lo+hi)/2;return c.map(p=>[root[0]+(p[0]-root[0])*k,p[1],root[2]+(p[2]-root[2])*k]);
+}
+/** 從固定的 0 / .2 / .8 / 1 取樣還原單一三次曲線；不以多個 Catmull-Rom 段反覆折返。 */
+export function tailCubicFromSamples(root,a,b,tip){
+ const d=.384*.384-.096*.096;
+ const av=a.map((v,i)=>v-.512*root[i]-.008*tip[i]),bv=b.map((v,i)=>v-.008*root[i]-.512*tip[i]);
+ return [root.slice(),av.map((v,i)=>(.384*v-.096*bv[i])/d),bv.map((v,i)=>(.384*v-.096*av[i])/d),tip.slice()];
+}
+export function seatedTailControls(root){
+ return fitTailLength([root, [root[0],root[1]+.09,root[2]-.33],
+  [root[0]+.88,root[1]+.85,root[2]-.38],[root[0]+.76,root[1]+1.12,root[2]-.10]],TAIL_MODEL_LENGTH);
+}
+/** 可達按鍵：一條平順的單側弧線，尾端保持目標位置。
+ * 距離不足或彎曲空間不夠回傳 null，交還正常前後腳分工。 */
+export function tailTapControls(root,tip,length,preferred){
+ const delta=tip.map((v,i)=>v-root[i]),d=Math.hypot(...delta);
+ if(!Number.isFinite(d)||length<=0||d<length*.35||d>length*.94)return null;
+ const axis=delta.map(v=>v/d),dot=preferred.reduce((sum,v,i)=>sum+v*axis[i],0);
+ const lateral=preferred.map((v,i)=>v-dot*axis[i]),m=Math.hypot(...lateral);
+ if(m<1e-6)return null;
+ const n=lateral.map(v=>v/m);
+ const make=height=>[root.slice(),root.map((v,i)=>v+delta[i]/3+n[i]*height),
+  root.map((v,i)=>v+delta[i]*2/3+n[i]*height),tip.slice()];
+ let lo=0,hi=length*.65;
+ if(tailCurveLength(make(hi))<length)return null;
+ for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(tailCurveLength(make(mid))<length)lo=mid;else hi=mid;}
+ return make((lo+hi)/2);
+}
+export function tailPoseControls(p){return [[p.startX,p.startY],[p.cp1X,p.cp1Y],[p.cp2X,p.cp2Y],[p.endX,p.endY]];}
+export function tailControlsPose(c){return {startX:c[0][0],startY:c[0][1],cp1X:c[1][0],cp1Y:c[1][1],cp2X:c[2][0],cp2Y:c[2][1],endX:c[3][0],endY:c[3][1]};}

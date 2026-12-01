@@ -10,3 +10,16 @@ export function traceTail2D(ctx:CanvasRenderingContext2D,segments:TailCubic2D[])
 
 export const TAIL_KINK_BREAKS:readonly number[];
 export function tailLightningOffset(t:number):number;
+
+export const TAIL_MODEL_LENGTH:number;
+export const TAIL_SCREEN_LENGTH:number;
+export type TailCubic3D=[TailPoint3D,TailPoint3D,TailPoint3D,TailPoint3D];
+export function tailCurveLength(c:readonly (readonly number[])[],steps?:number):number;
+export function fitTailLength(c:TailCubic3D,length:number,horizontal?:boolean,onlyLimit?:boolean):TailCubic3D;
+export function fitTailLength(c:TailCubic2D,length:number,horizontal?:boolean,onlyLimit?:boolean):TailCubic2D;
+export function tailCubicFromSamples(root:TailPoint3D,a:TailPoint3D,b:TailPoint3D,tip:TailPoint3D):TailCubic3D;
+export function seatedTailControls(root:TailPoint3D):TailCubic3D;
+export function tailTapControls(root:TailPoint3D,tip:TailPoint3D,length:number,preferred:TailPoint3D):TailCubic3D|null;
+export function tailTapControls(root:TailPoint2D,tip:TailPoint2D,length:number,preferred:TailPoint2D):TailCubic2D|null;
+export function tailPoseControls(p:TailPose2D):TailCubic2D;
+export function tailControlsPose(c:TailCubic2D):TailPose2D;

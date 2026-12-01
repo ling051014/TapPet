@@ -5,7 +5,7 @@ import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
-import {tailLightningOffset} from './tailMotion.js';
+import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,tailTapControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
@@ -714,20 +714,24 @@ export class TapPetEngine3D {
   private readonly tailCurve: THREE.CatmullRomCurve3;
   private readonly tailKinkNormal=new THREE.Vector3();
   private tailKinkAmplitude=0;
+  private readonly tailRenderControls=Array.from({length:4},()=>new THREE.Vector3());
+  private normalTailPoint(u:number,out=new THREE.Vector3()):THREE.Vector3{
+    const [a,b,c,d]=this.tailRenderControls,v=1-u;
+    return out.copy(a).multiplyScalar(v*v*v).addScaledVector(b,3*v*v*u).addScaledVector(c,3*v*u*u).addScaledVector(d,u*u*u);
+  }
   private visibleTailPoint(u:number,out=new THREE.Vector3()):THREE.Vector3{
-    this.tailCurve.getPoint(u,out);
-    return out.addScaledVector(this.tailKinkNormal,this.tailKinkAmplitude*tailLightningOffset(u));
+    this.normalTailPoint(u,out);
+    return out.addScaledVector(this.tailKinkNormal,this.kinkTail?this.tailKinkAmplitude*tailLightningOffset(u):0);
   }
   // 所有尾部姿勢共享同一個位於臀部正後方中軸的根，第一段向後離開身體。
   private readonly tailRoot=(()=>{
     const y=.36*CATTA_UNIT,s=torsoSection(y);
     return new THREE.Vector3(0,y,s.center-s.depth*.55);
   })();
-  private readonly tailRestPts=[
-    this.tailRoot.clone(),this.tailRoot.clone().add(new THREE.Vector3(0,.035,-.25)),
-    new THREE.Vector3(.43,.28,-.79),new THREE.Vector3(1.48,.58,-.42).multiplyScalar(CATTA_UNIT),
-    new THREE.Vector3(1.72,.8,-.37).multiplyScalar(CATTA_UNIT),new THREE.Vector3(1.94,.92,-.35).multiplyScalar(CATTA_UNIT)
-  ];
+  private readonly tailRestPts=(()=>{
+    const controls=seatedTailControls(this.tailRoot.toArray());
+    return Array.from({length:6},(_,i)=>new THREE.Vector3(...tailCubicPoint(controls,i/5)));
+  })();
   private readonly tailSleepPts=[
     this.tailRoot.clone(),this.tailRoot.clone().add(new THREE.Vector3(0,-.075,-.24)),
     new THREE.Vector3(.72,.15,-.35),new THREE.Vector3(.83,.13,.03),new THREE.Vector3(.66,.10,.37),new THREE.Vector3(.45,.10,.51)
@@ -1070,6 +1074,8 @@ export class TapPetEngine3D {
       'catmullrom',
       0.5,
     );
+    const initial=seatedTailControls(this.tailRoot.toArray());
+    initial.forEach((q,i)=>this.tailRenderControls[i].set(...q).applyMatrix4(this.catRoot.matrixWorld));
     this.tailLimb=createCattaLimb(this.appearanceGroup,this.furSystem.createMaterial('TAIL'),1,true);
 
     // 10) Sleek Unified KuroCat Arms + Soft Sculpted Plush Paws (tuck neatly onto front belly when idle!)
@@ -2095,7 +2101,7 @@ export class TapPetEngine3D {
     for(const vk of keys){
       const k=this.desk.resolveKey(vk);if(!k)continue;
       this.keyHeld.set(vk,k.spec.id);this.desk.setKeyDown(k.spec.id,true);
-      if(isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation()))this.tailHeld.set(vk,k.spec.id);
+      if(isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation())&&this.canReachTailKey(k.spec.id))this.tailHeld.set(vk,k.spec.id);
       else this.behavior.keyDown(vk,k.spec,this.elapsed*1000,clamp(k.x/3+.5,0,1),.8);
     }
     const tail=[...this.tailHeld.values()].pop();
@@ -2186,6 +2192,10 @@ export class TapPetEngine3D {
     this.wake();
     this.isCross = false;
     const key=tailDemoKey(this.desk.getLayoutId(),this.desk.getOrientation()),targetId=key.id;
+    if(!this.canReachTailKey(targetId)){
+      const vk=key.vkCodes[0];this.onKeyDown(vk,false);
+      window.setTimeout(()=>this.onKeyUp(vk),180);return;
+    }
     this.triggerTailKey(targetId,key.label);
     window.setTimeout(() => {
       if (this.tailTap.keyId === targetId&&!this.tailHeld.size){this.tailTap.down=false;this.desk.setKeyDown(targetId,false);}
@@ -2225,7 +2235,7 @@ export class TapPetEngine3D {
     this.lastKey = this.elapsed;
     this.lifeMotion.keyStroke(repeat);this.keyReaction.keyDown(vk,repeat);
     const label = formatBubbleForVk(vk, k.spec, this.bubbleInputMode === 'zhuyin' || (this.bubbleInputMode === 'auto' && imeZhuyin === true));
-    const useTail = isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation());
+    const useTail = isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation())&&this.canReachTailKey(k.spec.id);
     this.desk.setKeyDown(k.spec.id, true);
     if (useTail) {
       this.tailHeld.set(vk, k.spec.id);
@@ -2426,8 +2436,16 @@ export class TapPetEngine3D {
     );
   }
 
+  private tailTapPath(root:THREE.Vector3,tip:THREE.Vector3){
+    return tailTapControls(root.toArray(),tip.toArray(),TAIL_MODEL_LENGTH*this.catRoot.scale.x,[1,.6,-.4]);
+  }
+  private canReachTailKey(keyId:string):boolean{
+    const root=this.attachLocal(this.tailRoot,new THREE.Vector3()),tip=this.desk.keyTopWorld(keyId,new THREE.Vector3());
+    tip.y+=.085;
+    return !!this.tailTapPath(root,tip);
+  }
   private triggerTailKey(keyId: string, bubbleLabel: string): void {
-    const key=this.desk.getKeyById(keyId);if(!key||!isTailEdgeKey(key.spec,this.desk.getLayoutId(),this.desk.getOrientation()))return;
+    const key=this.desk.getKeyById(keyId);if(!key||!isTailEdgeKey(key.spec,this.desk.getLayoutId(),this.desk.getOrientation())||!this.canReachTailKey(keyId))return;
     this.tailTap.keyId = keyId;
     this.tailTap.from = this.tailTap.reach;
     this.tailTap.t0 = this.elapsed;
@@ -2833,21 +2851,15 @@ export class TapPetEngine3D {
       pt.copy(attached);
     }
 
-    if (this.tailTap.reach > 0.01 && this.tailTap.keyId) {
-      const tipWorld = this.desk
-        .keyTopWorld(this.tailTap.keyId, this.tailTap.tip)
-        .add(new THREE.Vector3(0, this.tailTap.hover + 0.045, 0));
-      const root = this.tailCurve.points[0],outer=Math.max(root.x+.40,tipWorld.x+.34);
-      const path = [
-        new THREE.Vector3(root.x, root.y+.02, root.z-.24),
-        new THREE.Vector3(outer, 0.30, root.z-.14),
-        new THREE.Vector3(outer, 0.32, tipWorld.z - 0.06),
-        new THREE.Vector3(tipWorld.x + 0.12, mix(0.32, tipWorld.y + 0.02, 0.5), tipWorld.z + 0.02),
-        tipWorld,
-      ];
-      for (let i = 1; i < this.tailCurve.points.length; i++) {
-        this.tailCurve.points[i].lerp(path[i - 1], this.tailTap.reach);
-      }
+    // 不再強迫尾巴繞到鍵帽外側。不可達時取消尾巴分工，還給原本的腳掌。
+    for(const [vk,id] of this.tailHeld){
+      if(this.canReachTailKey(id))continue;
+      this.tailHeld.delete(vk);const key=this.desk.getKeyById(id);
+      if(key)this.behavior.keyDown(vk,key.spec,this.elapsed*1000,clamp(key.x/3+.5,0,1),.8);
+      if(this.tailTap.keyId===id)this.tailTap.down=false;
+    }
+    if(!this.tailTap.down&&this.tailHeld.size){
+      this.tailTap.keyId=[...this.tailHeld.values()].pop()!;this.tailTap.down=true;
     }
 
     const tailActive = this.tailTap.down || t - this.tailTap.landAt < 0.28;
@@ -2863,9 +2875,24 @@ export class TapPetEngine3D {
         this.tailCurve.points[i].lerp(root.clone().add(d),carry);
       }
     }
+    // 取回實際連續曲線；睡姿與站姿的四個控制點在同一空間內還原，不再多段樣條折返。
+    const pts=this.tailCurve.points,root=pts[0],lengthLimit=TAIL_MODEL_LENGTH*this.catRoot.scale.x;
+    let controls=tailCubicFromSamples(root.toArray(),pts[1].toArray(),pts[4].toArray(),pts[5].toArray());
+    if(carry<=.001)controls=fitTailLength(controls,lengthLimit,sleepRig>0||cross>.01);
+    if(this.tailTap.reach>.001&&this.tailTap.keyId&&carry<=.001){
+      const tip=this.desk.keyTopWorld(this.tailTap.keyId,this.tailTap.tip);
+      tip.y+=this.tailTap.hover+.085;
+      const target=this.tailTapPath(root,tip);
+      if(target){
+        controls.forEach((q,i)=>{for(let k=0;k<3;k++)q[k]=mix(q[k],target[i][k],this.tailTap.reach);});
+        controls=fitTailLength(controls,lengthLimit,false,true);
+      }
+    }
+    controls.forEach((q,i)=>this.tailRenderControls[i].set(...q));
+    for(let i=0;i<pts.length;i++)this.normalTailPoint(i/(pts.length-1),pts[i]);
     this.tailKinkAmplitude=0;
     if(this.kinkTail){
-      const root=this.tailCurve.getPoint(.80),tip=this.tailCurve.getPoint(1),delta=tip.clone().sub(root),length=delta.length(),dir=delta.normalize();
+      const root=this.normalTailPoint(.80),tip=this.normalTailPoint(1),delta=tip.clone().sub(root),length=delta.length(),dir=delta.normalize();
       this.tailKinkNormal.set(1,0,0).applyQuaternion(this.catRoot.quaternion);
       this.tailKinkNormal.addScaledVector(dir,-this.tailKinkNormal.dot(dir));
       if(this.tailKinkNormal.lengthSq()<1e-5)this.tailKinkNormal.set(0,0,1).addScaledVector(dir,-dir.z);
