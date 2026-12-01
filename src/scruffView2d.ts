@@ -1,3 +1,4 @@
+import {bellPalette} from './appearanceColors';
 import {resolveCustomSkin,type CatSkinConfig,type ResolvedSkin} from './catSkins';
 import {sampleScruffCurve,scruffRadius,type ScruffCurve,type ScruffPose} from './scruffPose.js';
 import {resolveCollarColor,type CollarColorId} from './collarColors';
@@ -35,7 +36,7 @@ function limb(ctx:CanvasRenderingContext2D,c:ScruffCurve,s:ResolvedSkin,tail=fal
 /** 頭、耳、眼睛、鬍鬚使用正式引擎的原始頭部繪製回呼；
  * 懸空軀幹及四足完全是獨立姿態，正常畫面不經過這個函式。
  */
-export function drawScruff2D(ctx:CanvasRenderingContext2D,p:ScruffPose,skin:CatSkinConfig,collar:CollarColorId,paintHead:()=>void){
+export function drawScruff2D(ctx:CanvasRenderingContext2D,p:ScruffPose,skin:CatSkinConfig,collar:CollarColorId,paintHead:()=>void,bellColor='#edb938',bellVisible=true){
  const s=resolveCustomSkin(skin.id==='ragdoll'&&skin.builtin?{...skin,flankColor:skin.flankColor??'#a99a89',tailColor:skin.tailColor??'#817367',tailFluffy:true}:skin);
  const ring=p.rings,body=closed([...ring.map(([x,y,w])=>[x-w,y] as Pt),...ring.slice().reverse().map(([x,y,w])=>[x+w,y] as Pt)]);
  ctx.save();ctx.rotate(p.swing);
@@ -51,7 +52,7 @@ export function drawScruff2D(ctx:CanvasRenderingContext2D,p:ScruffPose,skin:CatS
  ctx.restore();outline(ctx,body,s.outlineColor);
  limb(ctx,p.legs[3],s);
  const color=resolveCollarColor(collar);
- if(color){const r=ring[3],y=r[1]+10,x=r[0];ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-r[2]*.76,y-2);ctx.quadraticCurveTo(x,y+19,x+r[2]*.76,y-2);ctx.stroke();ctx.fillStyle='#edb938';ctx.beginPath();ctx.arc(x,y+13,5,0,Math.PI*2);ctx.fill();}
+ if(color){const r=ring[3],y=r[1]+10,x=r[0];ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-r[2]*.76,y-2);ctx.quadraticCurveTo(x,y+19,x+r[2]*.76,y-2);ctx.stroke();if(bellVisible){ctx.fillStyle=bellPalette(bellColor).base;ctx.beginPath();ctx.arc(x,y+13,5,0,Math.PI*2);ctx.fill();}}
  ctx.save();ctx.translate(p.head.x,p.head.y);ctx.rotate(p.head.roll);ctx.scale(p.head.scale,p.head.scale);paintHead();ctx.restore();
  ctx.restore();
 }

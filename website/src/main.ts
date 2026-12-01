@@ -1,3 +1,6 @@
+import {withEyeColors,normalizeAppearanceColors} from '../../src/appearanceColors';
+import {mountAppearanceColorControls} from '../../src/appearanceColorControls';
+import {installTooltips} from '../../src/tooltip';
 import {readPlaygroundSettings,writePlaygroundSettings,type PlaygroundSettings} from './playgroundSettings';
 import {orbitPointerStep,type OrbitPointerState} from '../../src/orbitGesture.js';
 import {initSpatialStage} from './spatialStage';
@@ -106,18 +109,20 @@ function initPlayground(): void {
     statusPill.textContent = `${layoutText} · ${orientText}`;
   };
 
-  engine.setCatAppearance(currentSkinId,BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!);
+  engine.setCatAppearance(currentSkinId,withEyeColors(BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!,prefs));
   engine.setKeyboardConfig(currentLayout, currentOrient);
   // 可視生命週期統一在下方初始化；下載頁深層連結不啟動動畫迴圈。
   const collarSelect=document.getElementById('web-collar-color') as HTMLSelectElement|null;
   const collarPicker=document.getElementById('web-collar-custom-color') as HTMLInputElement|null;
+  let appearanceControls:ReturnType<typeof mountAppearanceColorControls>|null=null;
+  const syncAppearanceColors=()=>{const p=normalizeAppearanceColors(prefs);appearanceControls?.sync(p,BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId),collarSelect?.value!=='none');engine.setBell(p.bellColor,p.bellVisible);};
   if(collarSelect&&Array.from(collarSelect.options).some(o=>o.value===prefs.collar))collarSelect.value=prefs.collar;
   if(collarPicker)collarPicker.value=prefs.collarCustom;
   const applyCollar=()=>{
     if(!collarSelect||!collarPicker)return;
     collarPicker.hidden=collarSelect.value!=='custom';
     engine.setCollar(normalizeCollarColor(collarSelect.value==='custom'?collarPicker.value:collarSelect.value));
-    savePrefs({collar:collarSelect.value,collarCustom:collarPicker.value});
+    savePrefs({collar:collarSelect.value,collarCustom:collarPicker.value});syncAppearanceColors();
   };
   collarSelect?.addEventListener('change',applyCollar);collarPicker?.addEventListener('input',applyCollar);applyCollar();
   const kinkTailButton=document.getElementById('web-kink-tail');
@@ -127,7 +132,8 @@ function initPlayground(): void {
   const paletteRoot=document.getElementById('web-keyboard-colors');if(paletteRoot){const controls=mountKeyboardColorControls(paletteRoot,colors=>{engine.setKeyboardColors(colors);savePrefs({colors});},{website:true});controls.sync(prefs.colors,true);engine.setKeyboardColors(prefs.colors);}
   updateStatusPill();
 
-  const avatars=createWebAvatarGrid();
+  const avatars=createWebAvatarGrid();avatars.setEyeColors(prefs);
+  appearanceControls=mountAppearanceColorControls(document.getElementById('web-appearance-color-controls')!,patch=>{savePrefs(patch);const s=BUILTIN_WEB_CATS.find(s=>s.id===currentSkinId)!;engine.setCatAppearance(s.id,withEyeColors(s,prefs));avatars.setEyeColors(prefs);syncAppearanceColors();});syncAppearanceColors();
   let renderRequest=0;
   const syncRenderMode=()=>{
     const actual=engine.renderMode;
@@ -165,7 +171,7 @@ function initPlayground(): void {
       btn.addEventListener('click', () => {
         if(handoverPreviewActive||currentSkinId===skin.id)return;
         currentSkinId = skin.id;savePrefs({skin:skin.id});
-        requestAppearance(()=>engine.setCatAppearance(skin.id,skin));
+        syncAppearanceColors();requestAppearance(()=>engine.setCatAppearance(skin.id,withEyeColors(skin,prefs)));
         skinHost.querySelectorAll('.skin-btn').forEach((el) => {
           const selected = (el as HTMLElement).dataset.skinId === skin.id;
           el.classList.toggle('active', selected);
@@ -366,7 +372,7 @@ function initPlayground(): void {
   const handoverStatus=document.getElementById('web-handover-status');
   if(handoverChoice){if(Array.from(handoverChoice.options).some(o=>o.value===prefs.handover))handoverChoice.value=prefs.handover;handoverChoice.addEventListener('change',()=>savePrefs({handover:handoverChoice.value}));}
   const syncHandoverSkinSelection=()=>{
-    currentSkinId=canvas.dataset.appearanceSkin??currentSkinId;savePrefs({skin:currentSkinId});
+    currentSkinId=canvas.dataset.appearanceSkin??currentSkinId;savePrefs({skin:currentSkinId});syncAppearanceColors();
     skinHost?.querySelectorAll<HTMLButtonElement>('.skin-btn').forEach(b=>{const active=b.dataset.skinId===currentSkinId;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   };
   async function runHandoverPreview(){
@@ -386,7 +392,7 @@ function initPlayground(): void {
         const active=canvas.dataset.appearanceSkin??currentSkinId;
         const i=BUILTIN_WEB_CATS.findIndex(s=>s.id===active),target=BUILTIN_WEB_CATS[(i+1)%BUILTIN_WEB_CATS.length];
         handoverStatus.textContent='試播 '+(finished.length+1)+' / '+sequence.length+' · '+APPEARANCE_NAMES[variant];
-        const ok=await engine.previewAppearance(target,variant);
+        const ok=await engine.previewAppearance(withEyeColors(target,prefs),variant);
         syncHandoverSkinSelection();
         if(!ok)break;
         finished.push(variant);
@@ -909,6 +915,6 @@ initHeroPreview();
 initPlayground();
 initStateGallery();
 initSpatialStage();
-initStyledSelects();
+initStyledSelects();installTooltips();
 initMcp();
 initSelectionMotion(); 

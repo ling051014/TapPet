@@ -44,6 +44,8 @@ export interface CatSkinConfig {
 
   eyeColorTop: string;
   eyeColorBottom?: string;
+  leftIrisColor?: string;
+  rightIrisColor?: string;
   pupilColor?: string;
   eyeCatchlight?: boolean;
   eyeRimColor?: string;

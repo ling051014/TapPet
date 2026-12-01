@@ -1,7 +1,8 @@
+import {normalizeAppearanceColors,type AppearanceColors} from '../../src/appearanceColors';
 import {normalizeKeyboardColors,type KeyboardColors} from '../../src/keyboardColors';
 import {ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from '../../src/orbitGesture.js';
 export const PLAYGROUND_KEY='tappet-playground-settings-v1';
-export interface PlaygroundSettings {
+export interface PlaygroundSettings extends AppearanceColors {
  mode:'2d'|'3d'; layout:'laptop'|'108'; orient:'cat'|'viewer'; skin:string; scale:number;
  collar:string; collarCustom:string; kinkTail:boolean; colors:KeyboardColors; backdrop:'light'|'dark';
  bubbleMode:'english'|'zhuyin'; bubbles:boolean; purr:boolean; cursor:boolean; caption:boolean;
@@ -14,7 +15,7 @@ const number=(v:unknown,def:number,min:number,max:number)=>typeof v==='number'&&
 const color=(v:unknown,def:string)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():def;
 export function normalizePlaygroundSettings(value:unknown):PlaygroundSettings{
  const p=object(value),orbit=object(p.orbit);
- return {mode:p.mode==='3d'?'3d':'2d',layout:p.layout==='108'?'108':'laptop',orient:p.orient==='viewer'?'viewer':'cat',skin:str(p.skin,'black'),
+ return {...normalizeAppearanceColors(p as Partial<AppearanceColors>),mode:p.mode==='3d'?'3d':'2d',layout:p.layout==='108'?'108':'laptop',orient:p.orient==='viewer'?'viewer':'cat',skin:str(p.skin,'black'),
  scale:Math.round(number(p.scale,100,20,150)),collar:str(p.collar,'none'),collarCustom:color(p.collarCustom,'#d9483b'),kinkTail:bool(p.kinkTail,false),
  colors:normalizeKeyboardColors(object(p.colors) as Partial<KeyboardColors>),backdrop:p.backdrop==='dark'?'dark':'light',
  bubbleMode:p.bubbleMode==='zhuyin'?'zhuyin':'english',bubbles:bool(p.bubbles,true),purr:bool(p.purr,true),

@@ -9,3 +9,5 @@ export function solveForelimb(shoulder:number[],target:number[],h:number,pole:nu
 export function sampleForelimb(shoulder:number[],elbow:number[],end:number[],t:number):number[];
 
 export function solveMousePosture(goals:readonly ReachGoal[],h:number,dimensions?:2|3):{chest:number[];seat:number[];angle:number};
+
+export function limitChestLean(offset:readonly number[],h:number,maxAngle?:number):number[];

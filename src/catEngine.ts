@@ -1,6 +1,7 @@
+import {bellPalette,hexColor} from './appearanceColors';
 import {STRETCH_SHAPE,sleepCanvasLayout,sleepLeg,sleepLegPoint,sleepTail,sleepCubic,sleepProject,sleepTorsoPoint,type SleepShape,type SleepCanvasLayout} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
-import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
+import {CAT_RIG,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
@@ -148,11 +149,13 @@ export class TapPetEngine {
   public keyboardOrientation: KeyboardOrientation = 'cat';
   private renderScale = 1.0;
   private collarColor:CollarColorId='none';
+  private bellColor='#edb938';private bellVisible=true;
+  public setBell(color:string,visible=true):void{const next=hexColor(color,'#edb938');if(next===this.bellColor&&visible===this.bellVisible)return;this.bellColor=next;this.bellVisible=visible;this.appearancePartner?.setBell(next,visible);this.wakeRender();}
   private kinkTail=false;
   public setKinkTail(active:boolean):void{const next=Boolean(active);if(next===this.kinkTail)return;this.kinkTail=next;this.appearancePartner?.setKinkTail(next);this.wakeRender();}
   public setCollar(color:CollarColorId):void{
     const next=normalizeCollarColor(color);if(next===this.collarColor)return;
-    this.collarColor=next;this.wakeRender();
+    this.collarColor=next;this.appearancePartner?.setCollar(next);this.wakeRender();
   }
   private embedded = false;
   private pixelRatioLimit=Infinity;
@@ -270,7 +273,7 @@ export class TapPetEngine {
     partner.appearanceActor=true;
     partner.idleMotion.reset(false);
     partner.setKeyboardConfig(this.keyboardLayout,this.keyboardOrientation);
-    partner.setCatAppearance(skin.id,skin);partner.setCollar(this.collarColor);partner.setKinkTail(this.kinkTail);
+    partner.setCatAppearance(skin.id,skin);partner.setCollar(this.collarColor);partner.setBell(this.bellColor,this.bellVisible);partner.setKinkTail(this.kinkTail);
     partner.setHeadphones(this.musicPose.headphones>.5);
     partner.appearancePose={...APPEARANCE_REST,active:true,hidden:true};
     partner.resetAppearanceInput();partner.syncLifePose();
@@ -802,9 +805,9 @@ export class TapPetEngine {
     const shearCurve = u * u * (3 - 2 * u); // 從臀部向頭部平滑過渡的 smoothstep 函式
     // 量測所得伸向滑鼠的頭部偏移（-46px），加上打字時軀幹與頭部的左右搖擺（約 ±25px）
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
-    const leanX = (this.appearancePose.lean*30+this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
-    const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
-    const hunchY = (this.typingHunch * 13 + this.bodyBob * 4.8 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
+    const leanX = (this.appearancePose.lean*30+this.spineLean * leanAmp + this.typingSway * 9 + this.strikeRock * 4 + 36*this.idlePose.lean+36*this.musicPose.lean) * shearCurve;
+    const swayDipY = Math.abs(this.typingSway) * 1.5 * shearCurve;
+    const hunchY = (this.typingHunch * 5 + this.bodyBob * 2 + breath + this.huntIntensity * 10.5 + this.sleepiness * 5 + this.idlePose.stretch * 9 - this.socialPose.startle*12 - this.socialPose.puff*9 + this.socialPose.nose*6 - 19*this.idlePose.lift-19*this.musicPose.bounce-23*this.lifePose.startleWake-14*this.lifePose.drag+10*this.appearancePose.hunch) * shearCurve + swayDipY;
     // 身體大幅靠向滑鼠時，頭部稍微往前下降
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
     const p=this.appearancePose,w=stand;
@@ -844,7 +847,7 @@ export class TapPetEngine {
   private getBodyContour(breath: number, purrShift: number, stand=this.appearancePose.stand,ignoreSleep=false): { leftPts: Vec2[]; rightPts: Vec2[] } {
     const leftPts: Vec2[] = [];
     const rightPts: Vec2[] = [];
-    const bellySwell = 1 + this.typingHunch * 0.04;
+    const bellySwell = 1 + this.typingHunch * 0.008;
     const awakeHead = this.awakeSpinePoint(0.24, breath,stand);
     const hcx = awakeHead.x + purrShift;
     const hcy = awakeHead.y;
@@ -949,7 +952,7 @@ export class TapPetEngine {
       const sh=this.getLiveShoulder(p,0),w=chestInfluence((1-p.shoulderNormY)/.5)*(1-this.sleepPose);
       return {shoulder:[sh.x-previous.x*w-seat.x,sh.y-previous.y*w-seat.y],target:[p.target.x,p.target.y],weight:p.mode==='mouse'?2:1};
     }):[];
-    const pose=mousing?solveMousePosture(goals,h):{chest:solveChestReach(goals,h,[[-h*CAT_RIG.reachLateral,h*CAT_RIG.reachLateral],[0,h*CAT_RIG.reachLower]]),seat:[0,0]};
+    const pose=mousing?solveMousePosture(goals,h):{chest:limitChestLean(solveChestReach(goals,h,[[-h*.32,h*.32],[0,h*.12]]),h),seat:[0,0]};
     const a=1-Math.exp(-12*Math.max(0,dt)),b=1-Math.exp(-9*Math.max(0,dt));
     this.reachOffset={x:previous.x+(pose.chest[0]-previous.x)*a,y:previous.y+(pose.chest[1]-previous.y)*a};
     this.applyMouseSeat(seat.x+(pose.seat[0]-seat.x)*b,seat.y+(pose.seat[1]-seat.y)*b);
@@ -1934,7 +1937,7 @@ export class TapPetEngine {
    * 沿用 BODY_SLICES 下半身尺寸，補上小幅抗鋸齒餘量。
    */
   private clipHindOutsideBody(ctx: CanvasRenderingContext2D, breath: number): void {
-    const bellySwell = 1 + this.typingHunch * 0.04;
+    const bellySwell = 1 + this.typingHunch * 0.008;
     const torso = BODY_SLICES.filter(slice => slice.t >= 0.47);
     const left: Vec2[] = [];
     const right: Vec2[] = [];
@@ -2045,7 +2048,7 @@ export class TapPetEngine {
       }else if(extra>.015&&p.pawTarget){
         const head=this.spinePoint(.24,0),tail=this.getTailPose();let x=rest.x+15,y=rest.y-36;
         if(p.pawTarget==='face'){const q=this.projectHeadSurface(this.faceTurnX*.72+p.pawX*42,p.pawY*52,12),a=this.headTilt;x=head.x+q.x*Math.cos(a)-q.y*Math.sin(a);y=head.y+q.x*Math.sin(a)+q.y*Math.cos(a);}
-        else if(p.pawTarget==='tail'){x=tail.endX;y=tail.endY;}
+        else if(p.pawTarget==='tail'){x=tail.endX;y=tail.endY;const sh=this.getLiveShoulder(paw,0);[x,y]=limitForepaw([sh.x,sh.y],[x,y],CAT_RIG.shoulderHeight2D);}
         else if(p.pawTarget==='play'){const target=this.getPlayPoint(p.pawX,p.pawY);x=target.x;y=target.y;}
         else if(p.pawTarget==='keyboard'){const id=(paw.side==='left')===(this.keyboardOrientation==='cat')?'l':'a',spec=getKeyboardLayout(this.keyboardLayout).keys.find(k=>k.id===id);if(spec){const q=this.getKeyWorldCenter(spec);x=q.x;y=q.y;}}
         else if(p.pawTarget==='hold'){const target=this.getFoodPoint(p.playY),half=p.playTarget==='note'?20:p.playTarget==='gift'?14:11;x=target.x+sign*half;y=target.y+6;}
@@ -2277,7 +2280,7 @@ export class TapPetEngine {
         ctx.rotate(-this.headTilt);ctx.translate(-head.x,-head.y);
         const collar=this.collarColor;this.collarColor='none';
         try{this.drawCatBody(ctx,breath,0);}finally{this.collarColor=collar;}
-      });
+      },this.bellColor,this.bellVisible);
       ctx.restore();return; // 拎起 / 放下期間不繪製任何鍵鼠、氣泡或一般四肢。
     }
     const actors=this.appearancePartner?[this,this.appearancePartner]:[this];
@@ -2528,13 +2531,14 @@ export class TapPetEngine {
     }
     ctx.strokeStyle=color;ctx.lineWidth=6.2;ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.quadraticCurveTo(bend.x,bend.y,right.x,right.y);ctx.stroke();
-    // 既有 3D 金色鈴鐺的 2.5D 對應；貼在項圈前緣，隨呼吸、低頭及睡姿移動。
-    ctx.strokeStyle='#a87b25';ctx.lineWidth=1.6;
+    // 保持原有鈴鐺形狀、大小、掛點；顏色獨立，預設色完全沿用原值。
+    if(!this.bellVisible){ctx.restore();return;}const colors=bellPalette(this.bellColor);
+    ctx.strokeStyle=colors.loop;ctx.lineWidth=1.6;
     ctx.beginPath();ctx.ellipse(bell.x,bell.y+4,2.4,3,0,0,Math.PI*2);ctx.stroke();
     const y=bell.y+10;
-    ctx.fillStyle='#edb938';ctx.beginPath();ctx.arc(bell.x,y,5.3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#fff0bd';ctx.beginPath();ctx.arc(bell.x-1.6,y-1.8,1.4,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#78551e';ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(bell.x-2.5,y+2.1);ctx.lineTo(bell.x+2.5,y+2.1);ctx.stroke();
+    ctx.fillStyle=colors.base;ctx.beginPath();ctx.arc(bell.x,y,5.3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=colors.highlight;ctx.beginPath();ctx.arc(bell.x-1.6,y-1.8,1.4,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=colors.shadow;ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(bell.x-2.5,y+2.1);ctx.lineTo(bell.x+2.5,y+2.1);ctx.stroke();
     ctx.restore();
   }
 
@@ -3178,7 +3182,9 @@ export class TapPetEngine {
       // 眼皮遮住原本的虹膜、瞳孔、高光，保留下方半圓，不把整顆眼睛壓扁。
       if(expressionLid>.001){ctx.beginPath();ctx.rect(-rx-4,-openRy*(1-expressionLid),2*rx+8,2*openRy+8);ctx.clip();}
 
-      if (isRagdoll) {
+      const irisOverride=hexColor(idx===0?this.spatialSkin.rightIrisColor:this.spatialSkin.leftIrisColor);
+      if(irisOverride)ctx.fillStyle=irisOverride;
+      else if (isRagdoll) {
         // 溫柔的天空藍布偶貓眼睛，參照實際布偶貓照片
         const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
         irisGrad.addColorStop(0.0, '#2c5594');
@@ -4075,7 +4081,7 @@ export class TapPetEngine {
     purrShift: number,
   ): void {
     const { leftPts, rightPts } = this.getBodyContour(breath, purrShift);
-    const bellySwell = 1 + this.typingHunch * 0.04;
+    const bellySwell = 1 + this.typingHunch * 0.008;
     const headCenter = this.spinePoint(0.24, breath);
     const hcx = headCenter.x + purrShift;
     const hcy = headCenter.y;
@@ -4621,8 +4627,9 @@ export class TapPetEngine {
       if(expressionLid>.001){ctx.beginPath();ctx.rect(-rx-4,-openRy*(1-expressionLid),2*rx+8,2*openRy+8);ctx.clip();}
 
       const irisGrad = ctx.createLinearGradient(0, -openRy, 0, openRy);
-      irisGrad.addColorStop(0.0, s.eyeColorTop);
-      irisGrad.addColorStop(1.0, s.eyeColorBottom);
+      const irisOverride=hexColor(idx===0?this.spatialSkin.rightIrisColor:this.spatialSkin.leftIrisColor);
+      irisGrad.addColorStop(0.0, irisOverride||s.eyeColorTop);
+      irisGrad.addColorStop(1.0, irisOverride||s.eyeColorBottom);
       ctx.fillStyle = irisGrad;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, openRy, 0, 0, Math.PI * 2);

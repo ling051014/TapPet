@@ -1,3 +1,4 @@
+import {withEyeColors,normalizeAppearanceColors,type AppearanceColors} from './appearanceColors';
 import type {KeyboardColors} from './keyboardColors';
 import { RendererHost } from './rendererHost';
 import {isManualPetAction} from './manualPetActions';
@@ -12,7 +13,7 @@ import type { TailKeyMode } from './tailKeys';
 import type { RenderPerformance } from './motion';
 import type {MusicMode} from './signalMotion';
 
-type Settings={environmentSignals?:boolean;calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;kinkTail?:boolean;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
+type Settings=Partial<AppearanceColors>&{environmentSignals?:boolean;calendarEnabled?:boolean;powerReactions?:boolean;aiActivityEnabled?:boolean;mcpEnabled?:boolean;keyboardColors?:KeyboardColors;catBreed?:string;keyboardLayout?:KeyboardLayoutId;keyboardOrientation?:KeyboardOrientation;renderMode?:'2d'|'3d';showKeyBubbles?:boolean;bubbleInputMode?:BubbleInputMode;performanceMode?:RenderPerformance;sleepDelaySeconds?:number;collarColor?:CollarColorId;kinkTail?:boolean;headphones?:boolean;musicMode?:MusicMode;headphoneAuto?:boolean;tailKeyMode?:TailKeyMode;tailKeyIds?:string[]};
 const canvas=document.getElementById('obs-canvas') as HTMLCanvasElement;
 const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
@@ -21,7 +22,7 @@ function suspendCapture(active:boolean){if(captureSuspended===active)return;capt
 catAudio.setEnabled(false);host.setPrivacyMode(true);host.start();
 function apply(){
   const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
-  if(skin)host.setCatAppearance(skin.id,skin);
+  if(skin)host.setCatAppearance(skin.id,withEyeColors(skin,settings));
   host.setKeyboardConfig(settings.keyboardLayout==='108'?'108':'laptop',settings.keyboardOrientation||'cat');
   host.setKeyboardColors(settings.keyboardColors||{});
   host.showKeyBubbles=settings.showKeyBubbles!==false;
@@ -29,7 +30,7 @@ function apply(){
   host.setPerformanceMode(settings.performanceMode||'auto');
   host.setGameActive(gameActive);host.setAiEnabled(Boolean(settings.aiActivityEnabled&&settings.mcpEnabled));host.setPowerEnabled(Boolean(settings.powerReactions));host.setEnvironmentEnabled(Boolean(settings.environmentSignals&&settings.mcpEnabled));
   host.setSleepDelay(settings.sleepDelaySeconds??28);
-  host.setCollar(settings.collarColor||'none');host.setKinkTail(Boolean(settings.kinkTail));host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
+  host.setCollar(settings.collarColor||'none');const colors=normalizeAppearanceColors(settings);host.setBell(colors.bellColor,colors.bellVisible);host.setKinkTail(Boolean(settings.kinkTail));host.setHeadphones(settings.headphoneAuto?gameActive:Boolean(settings.headphones));host.setMusicMode(settings.musicMode??'off');
   host.setTailKeyConfig(settings.tailKeyMode||'off',settings.tailKeyIds||[]);
   void host.setRenderMode(settings.renderMode==='3d'?'3d':'2d');
 }

@@ -37,7 +37,7 @@ function mount(select:HTMLSelectElement){
   trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',select.id+'-listbox');
   if(label){label.htmlFor=trigger.id;if(!label.id)label.id=select.id+'-label';trigger.setAttribute('aria-labelledby',label.id+' '+select.id+'-value');}
   else trigger.setAttribute('aria-label',accessibleName);
-  if(select.title)trigger.title=select.title;
+  if(select.title||select.dataset.tooltip)trigger.title=select.title||select.dataset.tooltip||'';
   const value=document.createElement('span');value.className='styled-select-value';value.id=select.id+'-value';
   const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');arrow.classList.add('styled-select-chevron');arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','m4 6 4 4 4-4');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.5');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');arrow.append(path);

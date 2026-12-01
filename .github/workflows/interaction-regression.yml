@@ -250,7 +250,7 @@ jobs:
             '禁止再改掉身體內原有前腿自然弧度');
           const forelegCode=engine.slice(
             engine.indexOf('private drawRestingFrontPaw('),engine.indexOf('private drawHindFoot('));
-          assert(engine.includes("const pawDrop = this.keyboardLayout === '108' ? 23 : 19;") &&
+          assert(/pawDrop\s*=\s*this\.keyboardLayout\s*===\s*'108'\s*\?\s*23\s*:\s*19/.test(engine) &&
             forelegCode.includes('ctx.bezierCurveTo(') &&
             !forelegCode.includes('ctx.ellipse(tip.x, tip.y') &&
             forelegCode.includes('if(w>0){') &&

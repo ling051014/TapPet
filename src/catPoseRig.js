@@ -74,3 +74,12 @@ export function solveMousePosture(goals,h,dimensions=2){
  }
  return best;
 }
+
+/** 清醒鍵鼠姿勢以有限角度傾身；不以無界胸部位移拉長或壓扁軀幹。 */
+export function limitChestLean(offset,h,maxAngle=.30){
+ const side=offset.length===2?[offset[0]]:[offset[0],offset[2]],length=norm(side);
+ const travel=Math.min(length,Math.sin(maxAngle)*h),ratio=length>1e-9?travel/length:0;
+ const drop=h-Math.sqrt(Math.max(0,h*h-travel*travel));
+ const extra=Math.min(Math.abs(offset[1]),h*.025);
+ return offset.length===2?[offset[0]*ratio,Math.min(Math.max(0,offset[1]),drop+extra)]:[offset[0]*ratio,-Math.min(Math.max(0,-offset[1]),drop+extra),offset[2]*ratio];
+}

@@ -1,3 +1,4 @@
+import {hexColor} from './appearanceColors';
 import type {SleepPostureId} from './sleepPosture.js';
 import {APPEARANCE_REST,AppearanceShuffleBag,sampleHandover,type HandoverFrame,type AppearancePose,type AppearanceVariant} from './appearanceMotion.js';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
@@ -65,6 +66,7 @@ export class RendererHost {
   private gameActive=false;
   private sleepDelay = 28;
   private collar: CollarColorId = 'none';
+  private bellColor='#edb938';private bellVisible=true;
   private kinkTail=false;
   private headphones = false;
   private tailMode: TailKeyMode = 'off';
@@ -226,7 +228,7 @@ export class RendererHost {
         if(this.pixelRatioLimit!==undefined)engine.setPixelRatioLimit(this.pixelRatioLimit);
         engine.setGameActive(this.gameActive);
         engine.setSleepDelay(this.sleepDelay);
-        engine.setCollar(this.collar);engine.setKinkTail(this.kinkTail);
+        engine.setCollar(this.collar);engine.setBell(this.bellColor,this.bellVisible);engine.setKinkTail(this.kinkTail);
         engine.setHeadphones(this.headphones);
         engine.setTailKeyConfig(this.tailMode,this.tailIds);
         engine.showKeyBubbles = this._show;
@@ -450,6 +452,7 @@ export class RendererHost {
   setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
   setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
   setKinkTail(active:boolean):void{this.kinkTail=Boolean(active);this.original.setKinkTail(this.kinkTail);this.three?.setKinkTail(this.kinkTail);this.canvas.dataset.kinkTail=String(this.kinkTail);}
+  setBell(color:string,visible=true):void{this.bellColor=hexColor(color,'#edb938');this.bellVisible=visible;this.original.setBell(this.bellColor,visible);this.three?.setBell(this.bellColor,visible);}
   setCollar(color:CollarColorId):void { this.collar=color;this.original.setCollar(color);this.three?.setCollar(color); }
   setHeadphones(active:boolean):void {this.headphones=active;this.current.setHeadphones(active);}
   setMusicMode(mode:MusicMode):void{this.current.setMusicMode(mode);}

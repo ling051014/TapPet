@@ -158,6 +158,16 @@ pub struct AppSettings {
     #[serde(default = "default_collar_color")]
     pub collar_color: String,
     #[serde(default)]
+    pub heterochromia: bool,
+    #[serde(default)]
+    pub eye_color_left: String,
+    #[serde(default)]
+    pub eye_color_right: String,
+    #[serde(default="default_bell_color")]
+    pub bell_color:String,
+    #[serde(default="default_bell_visible")]
+    pub bell_visible:bool,
+    #[serde(default)]
     pub kink_tail: bool,
     #[serde(default)]
     pub headphones: bool,
@@ -181,11 +191,17 @@ fn default_render_mode() -> String { "2d".into() }
 fn default_performance_mode() -> String { "auto".into() }
 fn default_sleep_delay() -> u32 { 28 }
 fn default_collar_color() -> String { "none".into() }
+fn default_bell_color()->String{"#edb938".into()}
+fn default_bell_visible()->bool{true}
+fn normalize_accessory_hex(raw:&str,fallback:&str)->String{if raw.len()==7&&raw.starts_with('#')&&raw.as_bytes()[1..].iter().all(|b|b.is_ascii_hexdigit()){raw.to_ascii_lowercase()}else{fallback.into()}}
 fn default_tail_key_mode() -> String { "off".into() }
 fn default_tail_key_ids() -> Vec<String> { vec!["caps".into(),"np_6".into(),"np_add".into(),"np_ent".into()] }
 fn default_music_mode() -> String { "off".into() }
 
 pub fn normalize_render_settings(s: &mut AppSettings) {
+    s.eye_color_left=normalize_accessory_hex(&s.eye_color_left,"");
+    s.eye_color_right=normalize_accessory_hex(&s.eye_color_right,"");
+    s.bell_color=normalize_accessory_hex(&s.bell_color,"#edb938");
     s.keyboard_colors.normalize();
     if !month_day_valid(&s.calendar_birthday){s.calendar_birthday.clear();}
     if !month_day_valid(&s.calendar_anniversary){s.calendar_anniversary.clear();}
@@ -225,7 +241,7 @@ impl Default for AppSettings {
             keyboard_colors: KeyboardColors::default(),
             privacy_password_guard: default_privacy_password_guard(),
             render_mode: default_render_mode(), performance_mode: default_performance_mode(), sleep_delay_seconds: default_sleep_delay(),
-            collar_color: default_collar_color(), kink_tail:false, headphones: false, music_mode: default_music_mode(), tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
+            collar_color: default_collar_color(), heterochromia:false, eye_color_left:String::new(),eye_color_right:String::new(),bell_color:default_bell_color(),bell_visible:true,kink_tail:false, headphones: false, music_mode: default_music_mode(), tail_key_mode: default_tail_key_mode(), tail_key_ids: default_tail_key_ids(), obs_enabled: false, headphone_auto: false, display_pin: None,
         }
     }
 }

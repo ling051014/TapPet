@@ -1,3 +1,4 @@
+import {hexColor} from './appearanceColors';
 /**
  * Catta v1.1 cat3d.js：makePatch、onHead、fillPatch、眼瞼及瞳孔的 TypeScript 適配。
  * Copyright (c) 2026 heavenambulance123 (Catta)
@@ -81,8 +82,8 @@ function fillLidStroke(mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMater
 }
 export class CattaFace3D{
   readonly root=new THREE.Group();
-  private readonly M={lid:onFace('#101010',3),blush:onFace('#f08f9c',2),shut:onFace('#8b8f86',1),eye:onFace('#b9d36b',1),pupil:onFace('#0b0b0b',2),rim:onFace('#fffdf8',2),mouth:onFace('#572e38',3),stripe:onFace('#101010',1),mask:onFace('#7b4f34',1)};
-  readonly eyes=([-1,1] as const).map(s=>({s,rim:makePatch(this.M.rim,2),iris:makePatch(this.M.eye,3),pupil:makePatch(this.M.pupil,4),lid:makeLidStroke(this.M.lid),blush:makePatch(this.M.blush,2)}));
+  private readonly M={lid:onFace('#101010',3),blush:onFace('#f08f9c',2),shut:onFace('#8b8f86',1),eye:onFace('#b9d36b',1),eyeRight:onFace('#b9d36b',1),pupil:onFace('#0b0b0b',2),rim:onFace('#fffdf8',2),mouth:onFace('#572e38',3),stripe:onFace('#101010',1),mask:onFace('#7b4f34',1)};
+  readonly eyes=([-1,1] as const).map(s=>({s,rim:makePatch(this.M.rim,2),iris:makePatch(s<0?this.M.eyeRight:this.M.eye,3),pupil:makePatch(this.M.pupil,4),lid:makeLidStroke(this.M.lid),blush:makePatch(this.M.blush,2)}));
   readonly tongue=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:'#f08a98'}));
   readonly mouth=makePatch(this.M.mouth,4);
   private readonly stripes=[-.2,0,.2].map(x=>({x,mesh:makePatch(this.M.stripe,3)}));
@@ -100,8 +101,8 @@ export class CattaFace3D{
     this.stripes.forEach(s=>s.mesh.visible=false);
     this.update(1/60,0,0,0,false,false,false,0,0);
   }
-  setPalette(p:FurPalette3D){
-    this.M.eye.color.set(p.eyeTop);this.M.pupil.color.set(p.pupil);this.M.lid.color.set(closedLidColor(p.points>.5?p.point:p.fur));
+  setPalette(p:FurPalette3D,left?:string,right?:string){
+    this.M.eye.color.set(hexColor(left,p.eyeTop));this.M.eyeRight.color.set(hexColor(right,p.eyeTop));this.M.pupil.color.set(p.pupil);this.M.lid.color.set(closedLidColor(p.points>.5?p.point:p.fur));
     this.M.shut.color.set(p.isDarkFur?p.eyeTop:p.lid);this.M.stripe.color.set(p.dark);this.M.mask.color.set(p.point);
     this.eyeRim=p.eyeCatchlight&&!p.isDarkFur&&p.id!=='siamese';
     this.mask.visible=false; // 重點色由頭部 shader 繪製，不疊純色橢圓。
@@ -123,7 +124,7 @@ export class CattaFace3D{
       const eyc=ey+(dir*h*(pet?.84:.7)-iry)*smooth(.35,.7,c);
       e.rim.visible=this.eyeRim&&!shut;
       if(e.rim.visible){if(half>.001)fillEyeAperture(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006,cut);else fillPatch(e.rim,e.s*ex,eyc,er*1.08,h*1.08,tilt,.006);}
-      e.iris.material=this.M.eye;e.iris.visible=!shut;
+      e.iris.visible=!shut;
       if(e.iris.visible){if(half>.001)fillEyeAperture(e.iris,e.s*ex,eyc,er,h,tilt,.008,cut);else fillPatch(e.iris,e.s*ex,eyc,er,h,tilt,.008);}
       const prx=Math.min(er*.66,er*.3*widen)*(.65+.35*opening),bound=Math.max(0,er*.9-prx),dx=clamp(gazeX*er*.42,-bound,bound);
       const room=h*Math.sqrt(Math.max(0,1-((Math.abs(dx)+prx)/er)**2));

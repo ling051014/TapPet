@@ -1,6 +1,6 @@
 {
   "name": "tappet",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "TapPet — interactive desktop pet companion, maintained by L1nG",
   "type": "module",

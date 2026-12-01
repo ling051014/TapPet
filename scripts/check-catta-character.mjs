@@ -31,6 +31,11 @@ try{
    if(!host.three.collarGroup.visible||host.three.collarMat.color.getHexString()!=='17d3b5')throw Error('切換模式遺失自訂項圈');
    host.setCollar('none');
    const e=host.three,shots={};
+   const sampleSkin=BUILTIN_WEB_CATS[0];host.setCatAppearance(sampleSkin.id,{...sampleSkin,leftIrisColor:'#82b9e7',rightIrisColor:'#dcb45b'});host.setBell('#c9cdd3',true);
+   if(e.cattaFace.eyes[0].iris.material.color.getHexString()!=='dcb45b'||e.cattaFace.eyes[1].iris.material.color.getHexString()!=='82b9e7')throw Error('3D 左右虹膜未獨立套用');
+   if(e.bellMat.color.getHexString()!=='c9cdd3')throw Error('鈴鐺配色未套用');
+   host.setBell('#c9cdd3',false);if(e.bellGroup.visible)throw Error('關閉鈴鐺後仍顯示');
+   host.setBell('#edb938',true);host.setCatAppearance(sampleSkin.id,sampleSkin);
    const frame=(n=8)=>{for(let i=0;i<n;i++)e.update(1/60);e.renderer.render(e.scene,e.camera);return e.renderer.domElement.toDataURL('image/png');};
    if(e.bodyGeo.attributes.position.count!==45*57+1||e.headMesh.geometry.parameters.widthSegments!==40||e.headMesh.geometry.parameters.heightSegments!==28)throw Error('未使用 Catta 原始 56×44 軀幹和 40×28 頭部');
    if(e.cattaFace.eyes.length!==2||e.cattaFace.eyes[0].iris.geometry.attributes.position.count!==193)throw Error('未接入 Catta 原始曲面眼睛');
@@ -70,10 +75,23 @@ try{
        }finally{material.side=oldSide;}
        const a=center(0),b=center(46),d=b.map((v,k)=>v-a[k]),length=Math.hypot(...d);
        if(d[1]>=-.60||Math.abs(d[0])>.10||Math.abs(d[2])>Math.abs(d[1])*.55)throw Error('前腳不是朝桌面自然直立：'+JSON.stringify(d));
-       for(let row=1;row<46;row++){
-         const p=center(row),v=p.map((x,k)=>x-a[k]),q=v.reduce((s,x,k)=>s+x*d[k],0)/(length*length);
-         if(Math.hypot(...v.map((x,k)=>x-q*d[k]))>.003)throw Error('待機前腿仍有非承重彎曲');
-       }
+       // 根仍完整埋入，胸腹中段必須真正露在身體外；不再將錯誤的直線當成驗收條件。
+       let exposed=0;
+       material.side=2;
+       try{
+         for(let row=16;row<=38;row++){
+           let outside=0;
+           for(let j=0;j<14;j++){
+             const k=row*14+j,point=arm.shoulder.clone().set(pos.getX(k),pos.getY(k),pos.getZ(k));
+             arm.limb.fill.mesh.localToWorld(point);ray.set(point,direction);
+             const hits=ray.intersectObject(e.bodyHitMesh,false).map(h=>h.distance).filter(d=>d>1e-6).sort((a,b)=>a-b);
+             const distinct=hits.filter((d,i)=>!i||d-hits[i-1]>1e-5);
+             if(distinct.length%2===0)outside++;
+           }
+           if(outside>=6)exposed++;
+         }
+       }finally{material.side=oldSide;}
+       if(exposed<14)throw Error('待機前腿中段埋入胸腹：'+exposed+'/23');
        let min=Infinity,contact=0;
        for(let k=0;k<pos.count;k++){const y=pos.getY(k);min=Math.min(min,y);if(Math.abs(y-(e.homePos.y+.004))<.00001)contact++;}
        if(Math.abs(min-(e.homePos.y+.004))>.00002||contact<6)throw Error('前掌未落地或只剩尖端接觸');
@@ -101,7 +119,8 @@ try{
    if('lips' in e.cattaFace||'nose' in e.cattaFace)throw Error('不應建立靜態鼻口網格');
     if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
-   if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleMotion.sample().id==='lick')throw Error('真實輸入未打斷舔爪');
+   if(e.keyHeld.size!==1||e.idleMotion.sample().id==='lick'&&!e.idleMotion.sample().exiting)throw Error('真實輸入未開始打斷舔爪');
+   frame(16);if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleMotion.sample().id==='lick')throw Error('舔爪未在既有 240ms 平滑退出後收回');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
    host.onKeyUp(65);e.clearHeldInputs();e.wake();
    e.idleMotion.play('yawn');shots['catta-yawn']=frame(48);

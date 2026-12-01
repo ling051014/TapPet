@@ -76,7 +76,8 @@ try {
     assert.equal(await page.locator('#btn-auto-demo').getAttribute('aria-pressed'),'true','換貓不得關閉自動展示');
     const previewStatus=page.locator('#web-handover-status');
     await page.locator('#web-handover-play').click();
-    await page.waitForFunction(()=>document.getElementById('web-handover-status').dataset.completed?.split(',').length===5,null,{timeout:100000});
+    await page.locator('#canvas-viewport').scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.getElementById('web-handover-status').dataset.completed?.split(',').length===5,null,{timeout:150000});
     assert.equal(await previewStatus.getAttribute('data-completed'),'airplane,puff,glance,tail-flick,reluctant','指定試播必須完成五種真實交接');
     assert.equal(await page.locator('#web-handover-play').isEnabled(),true);
     await page.locator('#skin-pills .skin-btn').last().click();

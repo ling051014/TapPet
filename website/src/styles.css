@@ -700,3 +700,25 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .styled-select-menu:not([hidden]){animation:tappet-select-in .18s ease both}
 @keyframes tappet-select-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.styled-select-chevron{transition:none}.styled-select-menu{animation:none!important}}
+
+/* 共用懸停 / 鍵盤聚焦提示。原生 title 改為獨立定位，不影響控制項 hover。 */
+.tappet-tooltip{position:fixed;z-index:30000;box-sizing:border-box;max-width:min(280px,calc(100vw - 16px));padding:8px 12px;border-radius:7px;background:#343139;color:#fff;font:500 12px/1.5 "Microsoft JhengHei UI",system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere;box-shadow:0 3px 12px #0002;pointer-events:none;animation:tappet-tooltip-in .16s ease both}
+.tappet-tooltip[hidden]{display:none!important}
+@keyframes tappet-tooltip-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.tappet-tooltip{animation:none}}
+
+/* 只新增外觀色票相關控制；原設定與網站的 hover 規格保留。 */
+.appearance-color-controls{display:flex;flex-direction:column;gap:16px;min-width:0}
+.appearance-color-group{display:flex;flex-direction:column;gap:8px;min-width:0}
+.appearance-color-group[hidden],.appearance-color-picker[hidden]{display:none!important}
+.appearance-color-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;font-size:13px}
+.appearance-color-picker{display:grid;gap:6px}
+.appearance-color-swatches{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.appearance-color-swatch{display:block;width:26px;height:26px;flex:none;box-sizing:border-box;border:1px solid #8885;border-radius:50%;background:var(--swatch);cursor:pointer;padding:0}
+.appearance-color-swatch[aria-pressed=true]{outline:2px solid var(--accent,#9078bc);outline-offset:2px}
+.appearance-color-swatch:focus-visible{outline:2px solid var(--accent,#9078bc);outline-offset:2px}
+.appearance-color-reset{align-self:flex-end}
+
+#web-appearance-color-controls{grid-column:1/-1}
+#web-appearance-color-controls .appearance-color-group{padding-top:10px}
+#web-appearance-color-controls .appearance-color-row input[type=checkbox]{accent-color:var(--accent)}

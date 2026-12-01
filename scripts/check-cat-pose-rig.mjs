@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {CAT_RIG,RIG_SHOULDER_Y,forelimbLengths,solveChestReach,solveForelimb,limitForepaw,sampleForelimb} from '../src/catPoseRig.js';
+import {CAT_RIG,RIG_SHOULDER_Y,forelimbLengths,solveChestReach,limitChestLean,solveForelimb,limitForepaw,sampleForelimb} from '../src/catPoseRig.js';
 const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
 let samples=0,maxError=0;
 for(const n of [2,3]){
@@ -15,3 +15,8 @@ const h=CAT_RIG.shoulderHeight2D,g={shoulder:[185,189],target:[42,358],weight:1}
 const offset=solveChestReach([g],h,[[-h*.86,h*.86],[0,h*.62]]);
 assert(offset[0]<0&&offset[1]>0);assert(dist(g.shoulder.map((v,i)=>v+offset[i]),g.target)<h*1.35);
 console.log(JSON.stringify({samples,maxError,offset}));
+
+for(const h of [113,1.0584])for(const offset of [[h,-h,h],[h,h],[-h,h],[-h,-h,h]]){
+ const q=limitChestLean(offset,h);const xy=q.length===2?Math.abs(q[0]):Math.hypot(q[0],q[2]);
+ assert(xy<=h*Math.sin(.30)+1e-8);assert(Math.abs(q[1])<=h*(1-Math.cos(.30)+.025)+1e-8);
+}

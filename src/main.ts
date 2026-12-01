@@ -1,3 +1,6 @@
+import {withEyeColors,normalizeAppearanceColors,DEFAULT_APPEARANCE_COLORS,type AppearanceColors} from './appearanceColors';
+import {mountAppearanceColorControls} from './appearanceColorControls';
+import {installTooltips} from './tooltip';
 import {initStyledSelects,syncStyledSelect} from '../website/src/styledSelect';
 import {mountInputStatistics} from './inputStatistics';
 import {startsScruffDrag} from './scruffPose.js';
@@ -21,7 +24,7 @@ import { catAudio } from './audio';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId, BubbleInputMode } from './keyboardLayout';
 
-interface AppSettings {
+interface AppSettings extends AppearanceColors {
   x: number | null;
   y: number | null;
   scale: number;
@@ -93,7 +96,7 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
-let appVersion = '0.1.2';
+let appVersion = '0.2.0';
 const buildCommit = String(import.meta.env.VITE_TAPPET_BUILD_SHA || '').slice(0, 7);
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
@@ -132,7 +135,7 @@ let settings: AppSettings = {
   keyboardColors: normalizeKeyboardColors(),
   privacyPasswordGuard: true,
   renderMode: '2d', performanceMode: 'auto', sleepDelaySeconds: 28,
-  collarColor: 'none', kinkTail:false, headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: [...DEFAULT_TAIL_KEY_IDS], obsEnabled:false, headphoneAuto:false, displayPin:null,
+  ...DEFAULT_APPEARANCE_COLORS,collarColor: 'none', kinkTail:false, headphones: false, musicMode:'off', tailKeyMode: 'off', tailKeyIds: [...DEFAULT_TAIL_KEY_IDS], obsEnabled:false, headphoneAuto:false, displayPin:null,
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -203,6 +206,7 @@ function selectSettingsTab(tab:string):void{
 }
 
 let breedCatalogKey='';
+let appearanceColorControls:ReturnType<typeof mountAppearanceColorControls>|null=null;
 function renderBreedPills(): void {
   if (!isSettingsWindow || !breedPillsEl) return;
   const mode=settings.renderMode==='3d'?'3d':'2d',catalogKey=JSON.stringify(catList);
@@ -211,13 +215,13 @@ function renderBreedPills(): void {
     breedCatalogKey=catalogKey;breedPillsEl.replaceChildren();
     for(const cat of catList){
       const btn=document.createElement('button');btn.className='breed-pill';btn.dataset.breed=cat.id;btn.type='button';
-      const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(cat,mode),name);
+      const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(withEyeColors(cat,settings),mode),name);
       btn.title=cat.name;breedPillsEl.appendChild(btn);
     }
   }
   for(const btn of breedPillsEl.querySelectorAll<HTMLButtonElement>('.breed-pill')){
     const cat=catList.find(item=>item.id===btn.dataset.breed);if(!cat)continue;
-    const img=btn.querySelector<HTMLImageElement>('.cat-choice-avatar');if(img)updateCatAvatar(img,cat,mode);
+    const img=btn.querySelector<HTMLImageElement>('.cat-choice-avatar');if(img)updateCatAvatar(img,withEyeColors(cat,settings),mode);
     btn.classList.toggle('active',cat.id===settings.catBreed);btn.setAttribute('aria-pressed',String(cat.id===settings.catBreed));
   }
 }
@@ -289,7 +293,9 @@ function syncMenuUI(): void {
   }
 
   if(engine)engine.showKeyBubbles = settings.showKeyBubbles;
-  engine?.setCatAppearance(activeCat?.id || 'black', activeCat);
+  if(activeCat)engine?.setCatAppearance(activeCat.id,withEyeColors(activeCat,settings));else engine?.setCatAppearance('black');
+  const appearanceColors=normalizeAppearanceColors(settings);appearanceColorControls?.sync(appearanceColors,activeCat,!!resolveCollarColor(settings.collarColor));
+  engine?.setBell(appearanceColors.bellColor,appearanceColors.bellVisible);
   engine?.setKeyboardConfig(kbLayout, kbOrient);
   const keyboardColors=normalizeKeyboardColors(settings.keyboardColors);engine?.setKeyboardColors(keyboardColors);keyboardColorControls?.sync(keyboardColors);
   if (!sliderDragging || !isSettingsWindow) {
@@ -570,7 +576,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
 async function bootstrap(): Promise<void> {
   if(isSettingsWindow){
     for(const el of menuEl.querySelectorAll<HTMLSelectElement>('select'))el.classList.add('control-select');
-    initStyledSelects(menuEl);mountInputStatistics();
+    initStyledSelects(menuEl);appearanceColorControls=mountAppearanceColorControls(document.getElementById('appearance-color-controls')!,patch=>{void applySettingsPatch(patch).catch(showSettingsStartupError);});installTooltips();mountInputStatistics();
     const w=getCurrentWindow();
     const buttons:[string,()=>Promise<void>][]=[
       ['settings-minimize',()=>w.minimize()],
