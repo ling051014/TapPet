@@ -2,7 +2,7 @@ import {hexColor} from './appearanceColors';
 import type {SleepPostureId} from './sleepPosture.js';
 import {APPEARANCE_REST,AppearanceShuffleBag,sampleHandover,type HandoverFrame,type AppearancePose,type AppearanceVariant} from './appearanceMotion.js';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
-import {clampRenderScale} from './renderFrame';
+import {clampRenderScale,renderLayout} from './renderFrame';
 import { TapPetEngine, type KeyboardOrientation } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {resolveKeyByVk,type KeyboardLayoutId,type BubbleInputMode} from './keyboardLayout';
@@ -23,7 +23,25 @@ export type RenderMode = '2d' | '3d';
 
 /** One active renderer, same event contract. The original canvas remains the hit target. */
 export class RendererHost {
-  readonly original: TapPetEngine;
+  private originalEngine:TapPetEngine|null=null;
+  /** 只在 2.5D 真正需要顯示或明確取樣時建立；3D 啟動不配置 Canvas 引擎。 */
+  get original():TapPetEngine{
+    if(this.originalEngine)return this.originalEngine;
+    const create=()=>{
+      const e=new TapPetEngine(this.canvas,{...this.options,managedResize:true,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
+      e.setCatAppearance(this.skin.id,this.skin);e.setKeyboardConfig(this.layout,this.orientation);e.setKeyboardColors(this.keyboardColors);
+      e.setRenderScale(this.scale);e.setPerformanceMode(this.performance);e.setFrameRateLimit(this.frameRateLimit);
+      if(this.pixelRatioLimit!==undefined)e.setPixelRatioLimit(this.pixelRatioLimit);
+      e.setGameActive(this.gameActive);e.setSleepDelay(this.sleepDelay);e.setCollar(this.collar);e.setBell(this.bellColor,this.bellVisible);e.setKinkTail(this.kinkTail);
+      e.setTailKeyConfig(this.tailMode,this.tailIds);e.showKeyBubbles=this._show;e.bubbleInputMode=this._bubble;e.setDemoReplayClock(this.demoReplayClock);
+      e.setAppearancePose(this.appearancePose);e.setPrivacyMode(this._privacy);e.syncLifePose();e.syncSocialPose();e.syncMotionPose();
+      return e;
+    };
+    this.originalEngine=this._privacy?create():this.idleMotion.preserveDuring(()=>this.keyReaction.preserveHeldDuring(create));
+    this.canvas.dataset.renderer2dReady='true';
+    if(this.active==='3d')this.schedule2DRelease();
+    return this.originalEngine;
+  }
   private readonly idleMotion=new IdleMotionController();
   private readonly heldInputs=new HeldInputTracker();
   private readonly lifeMotion=new LifeMotionController();
@@ -80,7 +98,7 @@ export class RendererHost {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options?: { embedded?: boolean; pixelRatioLimit?:number }) {
     this.pixelRatioLimit=options?.pixelRatioLimit;
-    this.original = new TapPetEngine(canvas, {...options,managedResize:true,idleMotion:this.idleMotion,lifeMotion:this.lifeMotion,socialMotion:this.socialMotion,keyReaction:this.keyReaction,musicMotion:this.musicMotion});
+    canvas.dataset.renderer2dReady='false';
     canvas.dataset.renderMode = '2d';canvas.dataset.appearancePhase='idle';canvas.dataset.appearanceSkin=this.skin.id;canvas.dataset.appearanceChanging='false';canvas.dataset.appearanceBoth='false';canvas.dataset.appearanceActors='1';
     this.reducedAppearance.addEventListener('change',()=>{if(this.reducedAppearance.matches&&this.appearanceChanging)this.finishAppearanceNow();});
     window.addEventListener('resize', () => this.resize());
@@ -102,7 +120,7 @@ export class RendererHost {
     this.resetDemoScene();const saved=this.demoSaved!;this.demoSaved=null;this.idleMotion.setDemoControlled(false);
     this.setTailKeyConfig(saved.tailMode,saved.tailIds);this.setGameActive(saved.game);this.setHeadphones(saved.headphones);
   }
-  setDemoReplayClock(now:number|null):void{this.demoReplayClock=now;this.original.setDemoReplayClock(now);this.three?.setDemoReplayClock(now);}
+  setDemoReplayClock(now:number|null):void{this.demoReplayClock=now;this.originalEngine?.setDemoReplayClock(now);this.three?.setDemoReplayClock(now);}
   advanceDemoReplay(dt:number,now:number,draw:boolean):void{if(this.demoSaved)this.current.advanceDemoReplay(dt,now,draw);}
   resetDemoScene():void{
     if(!this.demoSaved)return;
@@ -128,13 +146,13 @@ export class RendererHost {
   setAiEnabled(enabled:boolean):void{this.idleMotion.setAiEnabled(enabled);}
   reportAi(event:unknown):boolean{if(this._privacy)return false;return this.idleMotion.reportAi(event);}
   clearAi():void{this.idleMotion.clearAi();}
-  setKeyboardComet(active:boolean){this.current.setKeyboardComet(active);}
+  setKeyboardComet(active:boolean){const e=this.existingCurrent;if(e)e.setKeyboardComet(active);else this.lifeMotion.setCometEnabled(active);}
   setDragging(active:boolean){
     if(active){if(this.appearanceChanging)this.finishAppearanceNow();this.clearHeldInputs();this.idleMotion.interrupt(true);this.socialMotion.interrupt();}
     else if(this.lifeMotion.sample().dragging){this.clearHeldInputs();this.lifeMotion.activity('move');}
     this.current.setDragging(active);this.current.syncLifePose();
   }
-  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.socialMotion.reset();this.keyReaction.reset();this.current.syncLifePose();this.current.syncMotionPose();}
+  resetTransient(){this.clearHeldInputs();this.lifeMotion.clearTransient();this.musicMotion.clearEnvironment();this.idleMotion.interrupt(true);this.idleMotion.clearAi();this.socialMotion.reset();this.keyReaction.reset();this.existingCurrent?.syncLifePose();this.existingCurrent?.syncMotionPose();}
   configureCalendar(config:unknown,history?:unknown,save?:(h:CalendarHistory)=>void,onAction?:(id:CalendarAction)=>void){this.idleMotion.configureCalendar(config,history,save,onAction);}
   setPowerEnabled(on:boolean){this.idleMotion.setPowerEnabled(on);}
   reportPower(value:unknown){if(!this._privacy)this.idleMotion.reportPower(value);}
@@ -147,31 +165,31 @@ export class RendererHost {
   setOrbitView(azimuth:number,elevation:number):void{if(this.active==='3d')this.three?.setOrbitView(azimuth,elevation);}
   get showKeyBubbles(): boolean { return this._show; }
   set showKeyBubbles(value: boolean) {
-    this._show = value; this.original.showKeyBubbles = value;
+    this._show = value; if(this.originalEngine)this.originalEngine.showKeyBubbles=value;
     if (this.three) this.three.showKeyBubbles = value;
   }
   get bubbleInputMode(): BubbleInputMode { return this._bubble; }
   set bubbleInputMode(value: BubbleInputMode) {
-    this._bubble = value; this.original.bubbleInputMode = value;
+    this._bubble = value; if(this.originalEngine)this.originalEngine.bubbleInputMode=value;
     if (this.three) this.three.bubbleInputMode = value;
   }
   get privacyMode(): boolean { return this._privacy; }
-  private get current(): TapPetEngine | TapPetEngine3D {
-    return this.active === '3d' && this.three ? this.three : this.original;
-  }
-  start(): void { this.running = true; this.current.start(); }
-  stop(): void { this.running = false; if(this.appearanceChanging)this.finishAppearanceNow();this.original.stop(); this.three?.stop(); catAudio.setPurrIntensity(0); }
-  resize(): void { this.original.resize(); this.three?.resize(); }
-  getLogicalSize(): {w:number;h:number} { return this.original.getLogicalSize(); }
+  private get existingCurrent():TapPetEngine|TapPetEngine3D|null{return this.active==='3d'&&this.three?this.three:this.originalEngine;}
+  private get current(): TapPetEngine | TapPetEngine3D {return this.existingCurrent??this.original;}
+  start(): void { this.running = true;if(this.desired==='3d'&&this.active==='2d'&&!this.originalEngine)return;this.current.start(); }
+  stop(): void { this.running = false; if(this.appearanceChanging)this.finishAppearanceNow();this.originalEngine?.stop(); this.three?.stop(); catAudio.setPurrIntensity(0); }
+  resize(): void { this.originalEngine?.resize(); this.three?.resize(); }
+  getLogicalSize(): {w:number;h:number} { const {width,height}=renderLayout(this.layout);return {w:width,h:height}; }
 
   private cancel2DRelease():void{
     if(this.release2DTimer!==null){window.clearTimeout(this.release2DTimer);this.release2DTimer=null;}
   }
   private schedule2DRelease():void{
     this.cancel2DRelease();
+    if(!this.originalEngine)return;
     this.release2DTimer=window.setTimeout(()=>{
       this.release2DTimer=null;
-      if(this.active==='3d'&&this.desired==='3d'&&this.three)this.original.setParked(true);
+      if(this.active==='3d'&&this.desired==='3d'&&this.three)this.originalEngine?.setParked(true);
     },8000);
   }
   private cancel3DRelease():void{
@@ -220,7 +238,7 @@ export class RendererHost {
 
   private async switchRenderModeNow(mode: RenderMode): Promise<RenderMode> {
     if(mode==='3d')this.cancel3DRelease();else this.cancel2DRelease();
-    if (mode === this.desired && mode === this.active) return this.active;
+    if (mode === this.desired && mode === this.active){if(mode==='2d'&&this.running)this.original.start();return this.active;}
     this.desired = mode;
     const version = ++this.generation;
     if (mode === '3d') {
@@ -229,7 +247,7 @@ export class RendererHost {
         if (version !== this.generation) {if(this.desired==='2d')this.schedule3DRelease();return this.active;}
         const configure=()=>{
         this.clearRendererInputs();
-        this.original.stop();
+        this.originalEngine?.stop();
         engine.setCatSkin(this.skin);engine.setAppearancePose(this.appearancePose);
         engine.setKeyboardConfig(this.layout,this.orientation);
         engine.setKeyboardColors(this.keyboardColors);
@@ -282,11 +300,11 @@ export class RendererHost {
     return this.active;
   }
   private applyAppearanceSkin(skin:CatSkinConfig):void{
-    this.skin=skin;this.original.setCatAppearance(skin.id,skin);this.three?.setCatSkin(skin);
+    this.skin=skin;this.originalEngine?.setCatAppearance(skin.id,skin);this.three?.setCatSkin(skin);
     this.canvas.dataset.appearanceSkin=skin.id;
   }
   private publishAppearance(p:Readonly<AppearancePose>):void{
-    this.appearancePose=p;this.original.setAppearancePose(p);this.three?.setAppearancePose(p);
+    this.appearancePose=p;this.originalEngine?.setAppearancePose(p);this.three?.setAppearancePose(p);
     this.canvas.dataset.appearancePhase=p.phase;
     if(p.active)this.canvas.dataset.appearanceVariant=p.variant;
     this.canvas.dataset.appearanceTravel=String(p.travel);
@@ -306,7 +324,7 @@ export class RendererHost {
     if(held.keys.length||held.buttons.length)this.current.restoreHeldInputs(held.keys,held.buttons);
   }
   private clearAppearancePair():void{
-    this.original.endAppearanceHandover();this.three?.endAppearanceHandover();
+    this.originalEngine?.endAppearanceHandover();this.three?.endAppearanceHandover();
     this.canvas.dataset.appearanceBoth='false';this.canvas.dataset.appearanceActors='1';
     delete this.canvas.dataset.appearanceIncomingSkin;delete this.canvas.dataset.appearanceIncomingTravel;delete this.canvas.dataset.appearanceIncomingShift;
   }
@@ -335,7 +353,7 @@ export class RendererHost {
             // Transfer ownership during the incoming walk, not at the idle endpoint.
             this.current.promoteAppearanceIncoming(incoming,frame.incoming);
             this.skin=incoming;
-            if(this.active==='2d')this.three?.setCatSkin(incoming);else this.original.setCatAppearance(incoming.id,incoming);
+            if(this.active==='2d')this.three?.setCatSkin(incoming);else this.originalEngine?.setCatAppearance(incoming.id,incoming);
             this.canvas.dataset.appearanceSkin=incoming.id;this.clearAppearancePair();
             promoted=true;this.canvas.dataset.appearancePromoted='true';
           }
@@ -442,7 +460,7 @@ export class RendererHost {
     this.appearanceMode=mode;
     const initial=!this.appearanceModeReady;this.appearanceModeReady=true;
     if(this.appearanceChanging){await this.appearanceTask;return this.active;}
-    if(mode===this.active&&this.desired===mode)return this.active;
+    if(mode===this.active&&this.desired===mode){if(mode==='2d'&&this.running)this.original.start();return this.active;}
     if(initial||!this.appearanceReady||!this.canAnimateAppearance()||mode===this.active||this.lifeMotion.sample().sleep>.001){
       const actual=await this.switchRenderModeNow(mode);
       if(this.appearanceMode===mode&&actual!==mode)this.appearanceMode=actual;
@@ -450,32 +468,32 @@ export class RendererHost {
     }
     await this.queueAppearance();return this.active;
   }
-  setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.original.setKeyboardColors(this.keyboardColors);this.three?.setKeyboardColors(this.keyboardColors);}
+  setKeyboardColors(colors:Partial<KeyboardColors>):void{this.keyboardColors=normalizeKeyboardColors(colors);this.originalEngine?.setKeyboardColors(this.keyboardColors);this.three?.setKeyboardColors(this.keyboardColors);}
   setKeyboardConfig(layout:KeyboardLayoutId,orientation:KeyboardOrientation):void {
     const nextLayout=layout==='108'?'108':'laptop';
     if(nextLayout!==this.layout||orientation!==this.orientation)this.clearHeldInputs();
     this.layout=nextLayout; this.orientation=orientation;
-    this.original.setKeyboardConfig(this.layout,orientation);
+    this.originalEngine?.setKeyboardConfig(this.layout,orientation);
     this.three?.setKeyboardConfig(this.layout,orientation);
   }
-  setRenderScale(scale:number):void {this.scale=clampRenderScale(scale);this.original.setRenderScale(this.scale);this.three?.setRenderScale(this.scale);}
-  setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.original.setFrameRateLimit(fps);this.three?.setFrameRateLimit(fps);}
-  setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.original.setPixelRatioLimit(limit);this.three?.setPixelRatioLimit(limit);}
-  setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.original.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
-  setGameActive(active:boolean):void{this.gameActive=active;this.original.setGameActive(active);this.three?.setGameActive(active);}
-  setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.original.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
-  setKinkTail(active:boolean):void{this.kinkTail=Boolean(active);this.original.setKinkTail(this.kinkTail);this.three?.setKinkTail(this.kinkTail);this.canvas.dataset.kinkTail=String(this.kinkTail);}
-  setBell(color:string,visible=true):void{this.bellColor=hexColor(color,'#edb938');this.bellVisible=visible;this.original.setBell(this.bellColor,visible);this.three?.setBell(this.bellColor,visible);}
-  setCollar(color:CollarColorId):void { this.collar=color;this.original.setCollar(color);this.three?.setCollar(color); }
-  setHeadphones(active:boolean):void {this.headphones=active;this.current.setHeadphones(active);}
-  setMusicMode(mode:MusicMode):void{this.current.setMusicMode(mode);}
+  setRenderScale(scale:number):void {this.scale=clampRenderScale(scale);this.originalEngine?.setRenderScale(this.scale);this.three?.setRenderScale(this.scale);}
+  setFrameRateLimit(fps:number):void{if(this.frameRateLimit===fps)return;this.frameRateLimit=fps;this.originalEngine?.setFrameRateLimit(fps);this.three?.setFrameRateLimit(fps);}
+  setPixelRatioLimit(limit:number):void{if(this.pixelRatioLimit===limit)return;this.pixelRatioLimit=limit;this.originalEngine?.setPixelRatioLimit(limit);this.three?.setPixelRatioLimit(limit);}
+  setPerformanceMode(mode:RenderPerformance):void { this.performance=mode;this.originalEngine?.setPerformanceMode(mode);this.three?.setPerformanceMode(mode); }
+  setGameActive(active:boolean):void{this.gameActive=active;this.originalEngine?.setGameActive(active);this.three?.setGameActive(active);}
+  setSleepDelay(seconds:number):void { this.sleepDelay=seconds;this.originalEngine?.setSleepDelay(seconds);this.lifeMotion.setSleepDelay(seconds);this.three?.setSleepDelay(seconds); }
+  setKinkTail(active:boolean):void{this.kinkTail=Boolean(active);this.originalEngine?.setKinkTail(this.kinkTail);this.three?.setKinkTail(this.kinkTail);this.canvas.dataset.kinkTail=String(this.kinkTail);}
+  setBell(color:string,visible=true):void{this.bellColor=hexColor(color,'#edb938');this.bellVisible=visible;this.originalEngine?.setBell(this.bellColor,visible);this.three?.setBell(this.bellColor,visible);}
+  setCollar(color:CollarColorId):void { this.collar=color;this.originalEngine?.setCollar(color);this.three?.setCollar(color); }
+  setHeadphones(active:boolean):void {this.headphones=active;const e=this.existingCurrent;if(e)e.setHeadphones(active);else this.musicMotion.setHeadphones(active);}
+  setMusicMode(mode:MusicMode):void{const e=this.existingCurrent;if(e)e.setMusicMode(mode);else this.musicMotion.setMode(mode);}
   setTailKeyConfig(mode:TailKeyMode,ids:readonly string[]):void {
     const normalized=[...new Set(ids.map(id=>String(id).trim().toLowerCase()).filter(Boolean))];
     if(mode!==this.tailMode||normalized.length!==this.tailIds.length||normalized.some(id=>!this.tailIds.includes(id)))this.clearHeldInputs();
-    this.tailMode=mode;this.tailIds=normalized;this.original.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
+    this.tailMode=mode;this.tailIds=normalized;this.originalEngine?.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
   }
-  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();this.musicMotion.clearEnvironment();}this.original.setPrivacyMode(active);this.three?.setPrivacyMode(active);if(active&&this.appearanceChanging)this.finishAppearanceNow(); }
-  private clearRendererInputs():void {this.socialMotion.resetPointer();this.original.clearHeldInputs();this.three?.clearHeldInputs();}
+  setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();this.musicMotion.clearEnvironment();}this.originalEngine?.setPrivacyMode(active);this.three?.setPrivacyMode(active);if(active&&!this.originalEngine&&!this.three){this.idleMotion.interrupt(true);this.lifeMotion.reset();this.keyReaction.reset();}if(active&&this.appearanceChanging)this.finishAppearanceNow(); }
+  private clearRendererInputs():void {this.socialMotion.resetPointer();this.originalEngine?.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {
     if(this.lifeMotion.sample().dragging)return;

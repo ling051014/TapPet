@@ -348,7 +348,7 @@ function initPlayground(): void {
       if(phase){const label='換班 · '+name+' · '+phase;demoCaption.textContent=label;demoCaption.hidden=!captionToggle.checked;demoStatus.textContent=label;}
     }else if(observedHandover){
       observedHandover=false;
-      if(autoDemoRunning){demoCaption.textContent='待機';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='待機';viewport.dataset.demoState='待機';viewport.dataset.demoStateId='idle';}
+      if(autoDemoRunning){demoCaption.textContent='待機';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='待機';viewport.dataset.demoState='待機';viewport.dataset.demoStateId='idle';scheduleDemo();}
       else if(!autoDemoRunning){demoCaption.textContent='手動互動';demoCaption.hidden=!captionToggle.checked;demoStatus.textContent='換班完成 · '+(BUILTIN_WEB_CATS.find(s=>s.id===canvas.dataset.appearanceSkin)?.name??'');}
     }
   };
@@ -365,7 +365,7 @@ function initPlayground(): void {
     pendingAppearance=action;
     if(!isStageVisible())ensurePreviewVisible();
     syncStage();
-    if(stageRunning&&isStageVisible()&&pendingAppearance){const next=pendingAppearance;pendingAppearance=null;next();}
+    if(stageRunning&&isStageVisible()&&pendingAppearance){const next=pendingAppearance;pendingAppearance=null;next();}scheduleDemo();
   }
   const handoverPlay=document.getElementById('web-handover-play') as HTMLButtonElement|null;
   const handoverChoice=document.getElementById('web-handover-preview') as HTMLSelectElement|null;
@@ -401,13 +401,13 @@ function initPlayground(): void {
       handoverPreviewActive=false;handoverPlay.disabled=false;
       for(const control of controls)control.disabled=false;
       handoverStatus.textContent=(finished.length===sequence.length?'試播完成 ':'試播中止 ')+finished.length+' / '+sequence.length+' · '+(finished.map(v=>APPEARANCE_NAMES[v]).join('、')||'尚無完整交接');
-      handoverStatus.dataset.completed=finished.join(',');
+      handoverStatus.dataset.completed=finished.join(',');syncStage();scheduleDemo();
     }
   }
   handoverPlay?.addEventListener('click',()=>requestAppearance(()=>{void runHandoverPreview();}));
   const clockLabel=(ms:number)=>{const s=Math.floor(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
   const renderProgress=(time:number)=>{
-    const t=Math.max(0,Math.min(timeline.total,time)),max=String(timeline.total),value=String(t),maxChanged=demoProgress.max!==max;
+    const t=Math.max(0,Math.min(timeline.total,time)),max=String(timeline.total),value=String(Math.round(t)),maxChanged=demoProgress.max!==max;
     if(maxChanged)demoProgress.max=max;
     if(maxChanged||demoProgress.value!==value){demoProgress.value=value;demoProgress.style.setProperty('--demo-fill',(100*t/Math.max(1,timeline.total))+'%');}
     const label=clockLabel(t)+' / '+clockLabel(timeline.total);if(demoTime.textContent!==label)demoTime.textContent=label;
@@ -470,7 +470,7 @@ function initPlayground(): void {
     if(stageRunning&&isStageVisible())engine.start();syncDemoButton();syncFrameLimit();
   };
   const scheduleDemo=(ms=33)=>{
-    if(autoDemoRunning&&!scrubbing&&stageRunning&&isStageVisible()&&autoDemoTimer===null)autoDemoTimer=window.setTimeout(runDemoTick,ms);
+    if(autoDemoRunning&&!scrubbing&&stageRunning&&autoDemoTimer===null)autoDemoTimer=window.setTimeout(runDemoTick,ms);
   };
   const runCommand=(command:DemoCommand,at:number)=>{
     switch(command.kind){
@@ -535,7 +535,8 @@ function initPlayground(): void {
   };
   const runDemoTick = () => {
     autoDemoTimer=null;
-    if(!autoDemoRunning||scrubbing||!stageRunning||!isStageVisible())return;
+    if(!autoDemoRunning||scrubbing||!stageRunning)return;
+    if(!isStageVisible()){syncStage();return;}
     if(engine.appearanceChanging){demoInterruptedByAppearance=true;lastTick=performance.now();hideDemoCursor();scheduleDemo();return;}
     if(demoInterruptedByAppearance){
       demoInterruptedByAppearance=false;
@@ -811,11 +812,12 @@ function initPlayground(): void {
   // 只在舞台實際可見時推進物理、音樂、自動展示。隱藏分頁及離屏不補算離開時間。
   const syncStage=()=>{
     const next=initialRenderReady&&isStageVisible();
-    if(next===stageRunning)return;
+    // 可見狀態沒變也須重新確認展示排程，避免快速捲動 / 換班取消最後一個 timer。
+    if(next===stageRunning){if(next)scheduleDemo();return;}
     stageRunning=next;viewport.dataset.playback=next?'running':'paused';
     if(next){
       engine.start();const appearance=pendingAppearance;pendingAppearance=null;const action=pendingManual;pendingManual=null;
-      if(appearance)appearance();if(action)action();else scheduleDemo();
+      if(appearance)appearance();if(action)action();scheduleDemo();
     }else{
       if(autoDemoRunning)preserveDemoPosition();
       if(orbitPointer!==null){rememberOrbit();if(viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);}

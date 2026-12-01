@@ -182,7 +182,7 @@ function syncCalendar(){
 function applyRenderVisibility(visible:boolean):void{
   if(!engine||renderVisible===visible)return;
   renderVisible=visible;engine.resetTransient();
-  if(visible){engine.resize();engine.start();}else{engine.stop();}
+  if(visible&&settingsLoaded){engine.resize();engine.start();}else{engine.stop();}
   syncPowerPolling();
 }
 let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
@@ -590,7 +590,7 @@ async function bootstrap(): Promise<void> {
       keyboardColorControls=mountKeyboardColorControls(document.getElementById('keyboard-colors')!,colors=>{void applySettingsPatch({keyboardColors:colors}).catch(showSettingsStartupError);});
     }catch(error){showSettingsStartupError(error);}
   }else{
-    engine?.start();
+    // 等待已保存的渲染模式，避免 3D 啟動前先配置 2.5D 引擎。
     let visibilityEventSeen=false;
     await listen<boolean>('tappet-render-visible',ev=>{visibilityEventSeen=true;applyRenderVisibility(ev.payload);});
     const visible=await invoke<boolean>('get_render_visibility').catch(()=>true);
@@ -598,7 +598,7 @@ async function bootstrap(): Promise<void> {
     await listen('tappet-system-resume',()=>{
       if(!engine)return;
       engine.stop();engine.resetTransient();syncPowerPolling();
-      if(renderVisible){engine.resize();engine.start();}
+      if(renderVisible&&settingsLoaded){engine.resize();engine.start();}
     });
   }
   type GameStatus={active:boolean;gameName?:string|null;needsAdmin?:boolean};
@@ -646,6 +646,8 @@ async function bootstrap(): Promise<void> {
   } catch (err) {
     if(isSettingsWindow)showSettingsStartupError(err);else console.error('Failed to load settings or cats:', err);
   }
+
+  if(!isSettingsWindow&&renderVisible)engine?.start();
 
   await listen<UpdateProgressEvent>('tappet-update-status', (ev) => {
     handleUpdateProgressEvent(ev.payload, false);

@@ -41,7 +41,8 @@ fn record(event:Event){
  if !ENABLED.load(Ordering::Acquire)||crate::input_hook::password_privacy_active()||crate::input_hook::system_locked(){return}
  if let Ok(mut s)=state().lock(){if !s.store.enabled{return}let now=Instant::now();let active=s.last_event.map_or(0,|v|{let d=now.saturating_duration_since(v);if d<=Duration::from_secs(30){d.as_millis() as u64}else{0}});s.last_event=Some(now);
  if matches!(event,Event::Key(_)){s.stamps.push_back(now);if s.stamps.len()>6000{s.stamps.pop_front();}}
- let (kps,kpm)=speed(&mut s,now);let h=hour();
+ // 非鍵盤事件不能創造新的 KPS / KPM 峰值，不必在每筆高頻滑鼠位移掃描按鍵時間佇列。
+ let (kps,kpm)=if matches!(event,Event::Key(_)){speed(&mut s,now)}else{(0,0)};let h=hour();
  add(&mut s.store.lifetime,event,active,kps as u32,kpm as u32);add(s.store.hours.entry(h).or_default(),event,active,kps as u32,kpm as u32);
  // 近 366 天詳細小時彙總，永久累計另存。每次啟用均可清除。
  let cutoff=h.saturating_sub(366*24);while s.store.hours.keys().next().map_or(false,|k|*k<cutoff){s.store.hours.pop_first();}

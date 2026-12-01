@@ -12,6 +12,12 @@ try{
  const result=await page.evaluate(async()=>{
    const {PREVIEW_STATES,RendererHost,TapPetEngine,IDLE_MOTIONS,LIFE_PREVIEWS,INPUT_PREVIEWS,SOCIAL_PREVIEWS,PLAY_PREVIEWS,PROP_PREVIEWS,KEY_REACTION_PREVIEWS,MUSIC_PREVIEWS}=await import('/src/previewExport.ts');
    const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
+   const lazyCanvas=document.createElement('canvas');lazyCanvas.style.cssText='width:420px;height:440px';document.body.append(lazyCanvas);
+   const lazy=new RendererHost(lazyCanvas,{embedded:true});lazy.setKeyboardConfig('108','viewer');lazy.setRenderScale(.75);lazy.setBell('#123456',false);lazy.setHeadphones(true);
+   if(lazy.originalEngine||lazyCanvas.dataset.renderer2dReady!=='false')throw Error('設定預載不應建立 2.5D 引擎');
+   if(await lazy.setRenderMode('3d')!=='3d'||lazy.originalEngine)throw Error('直接啟動 3D 不得配置 2.5D 引擎');
+   if(await lazy.setRenderMode('2d')!=='2d'||!lazy.originalEngine||lazy.original.renderScale!==.75||lazy.original.keyboardLayout!=='108')throw Error('按需建立 2.5D 未恢復共用設定');
+   lazy.stop();lazy.release3D();lazyCanvas.remove();
    const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
    const skin=BUILTIN_WEB_CATS.find(s=>s.id==='black');host.setCatAppearance(skin.id,skin);
    const two=host.original;

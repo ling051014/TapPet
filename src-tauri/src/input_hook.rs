@@ -112,6 +112,8 @@ fn set_system_locked(active:bool){
     if tid!=0{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid,WM_TAPPET_PAUSE_TOGGLE,0,0);}}
 }
 static PASSWORD_PRIVACY_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static RAW_KEY_EPOCH:AtomicU64=AtomicU64::new(0);
 #[cfg(target_os="linux")]
 static LINUX_KEY_GUARD:AtomicBool=AtomicBool::new(true);
 #[cfg(target_os="linux")]
@@ -139,7 +141,11 @@ fn keyboard_publication_blocked()->bool{
 }
 
 pub fn set_password_privacy_active(active: bool) {
-    PASSWORD_PRIVACY_ACTIVE.store(active, Ordering::SeqCst);
+    let changed=PASSWORD_PRIVACY_ACTIVE.swap(active,Ordering::SeqCst)!=active;
+    #[cfg(windows)]
+    if changed{RAW_KEY_EPOCH.fetch_add(1,Ordering::AcqRel);}
+    #[cfg(not(windows))]
+    let _=changed;
     crate::obs::set_privacy(active);
 }
 #[cfg(windows)]
@@ -730,8 +736,24 @@ fn raw_window()->windows_sys::Win32::Foundation::HWND{
     }
 }
 
+// Windows Raw Input 的同一虛擬鍵可能由兩個實體鍵盤同時按住。
+// 邏輯鍵只在第一個裝置按下、最後一個裝置放開時轉換。
+#[cfg(any(windows,test))]
+struct RawKeyOwners{keys:std::collections::HashSet<(usize,u32)>,counts:[usize;512]}
+#[cfg(any(windows,test))]
+impl RawKeyOwners{
+    fn new()->Self{Self{keys:std::collections::HashSet::new(),counts:[0;512]}}
+    fn reset(&mut self){self.keys.clear();self.counts.fill(0);}
+    fn accept(&mut self,device:usize,vk:u32,up:bool)->bool{
+        let idx=vk as usize;if idx>=512{return true;}
+        if up{if !self.keys.remove(&(device,vk)){return false;}self.counts[idx]=self.counts[idx].saturating_sub(1);return self.counts[idx]==0;}
+        if !self.keys.insert((device,vk)){return self.counts[idx]==1;}
+        self.counts[idx]+=1;self.counts[idx]==1
+    }
+}
 #[cfg(windows)]
 thread_local!{
+    static RAW_KEY_OWNERS:std::cell::RefCell<(u64,RawKeyOwners)>=std::cell::RefCell::new((0,RawKeyOwners::new()));
     // 遊戲鎖定游標時，只計算供桌寵動畫使用的虛擬位置；不移動真實游標。
     static RAW_CURSOR: std::cell::Cell<Option<(i32,i32,i32,i32)>>=const{std::cell::Cell::new(None)};
     static RAW_MOUSE_EMIT: std::cell::Cell<Option<Instant>>=const{std::cell::Cell::new(None)};
@@ -745,6 +767,7 @@ const RAW_MOUSE_FLUSH_TIMER:usize=0x4b43;
 
 #[cfg(windows)]
 fn reset_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND){
+    RAW_KEY_OWNERS.with(|s|{let mut s=s.borrow_mut();s.0=RAW_KEY_EPOCH.load(Ordering::Acquire);s.1.reset();});
     RAW_CURSOR.with(|p|p.set(None));
     RAW_MOUSE_PENDING.with(|p|p.set(None));
     RAW_MOUSE_EMIT.with(|p|p.set(None));
@@ -837,13 +860,20 @@ unsafe extern "system" fn raw_input_window_proc(
                         && bytes>=header+std::mem::size_of::<RAWKEYBOARD>() as u32{
                         let key=input.data.keyboard;
                         if let Some(vk)=raw_keyboard_vk(key.VKey,key.MakeCode,key.Flags){
-                            let event=if key.Flags&1!=0{
+                            let up=key.Flags&1!=0;
+                            let event=if up{
                                 RawHookMsg::KeyUp{vk,scan:key.MakeCode as u32,source:KeySource::Hid}
                             }else{
                                 RawHookMsg::KeyDown{vk,scan:key.MakeCode as u32,source:KeySource::Hid}
                             };
-                            // 與原 Hook 共用隱私閘門、注音模式及按鍵派送器。
-                            send_key_event(tx,event);
+                            // 防窺期間不保留裝置按鍵狀態，只讓原有匿名活動訊號通過。
+                            let epoch=RAW_KEY_EPOCH.load(Ordering::Acquire);
+                            let blocked=keyboard_publication_blocked();
+                            let accept=RAW_KEY_OWNERS.with(|s|{
+                                let mut s=s.borrow_mut();if s.0!=epoch||blocked{s.0=epoch;s.1.reset();}
+                                blocked||s.1.accept(input.header.hDevice as usize,vk,up)
+                            });
+                            if accept{send_key_event(tx,event);}
                         }
                     }else if input.header.dwType==RIM_TYPEMOUSE && RAW_MOUSE_ACTIVE.load(Ordering::Acquire)
                         && bytes>=header+std::mem::size_of::<RAWMOUSE>() as u32{
@@ -891,6 +921,7 @@ fn run_windows_hook_loop() {
         let mut ms_hook:HHOOK=std::ptr::null_mut();
         // 每種裝置只使用一條輸入管道。Raw Input 註冊不成功才回退至原本 Hook。
         let mut configure=|paused:bool|{
+            reset_raw_mouse(hwnd);
             if paused {
                 if RAW_KEYBOARD_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,6,false);}
                 if RAW_MOUSE_ACTIVE.swap(false,Ordering::AcqRel){let _=raw_registration(hwnd,2,false);}
@@ -2558,6 +2589,12 @@ pub mod linux_hook {
 mod tests {
     use super::*;
 
+    #[test]
+    fn raw_keyboard_two_devices_keep_key_held_until_final_release(){
+        let mut o=RawKeyOwners::new();assert!(o.accept(1,65,false));assert!(!o.accept(2,65,false));
+        assert!(!o.accept(1,65,false));assert!(!o.accept(1,65,true));assert!(o.accept(2,65,true));
+        assert!(o.accept(1,65,false));assert!(o.accept(1,65,false));o.reset();assert!(!o.accept(1,65,true));assert!(o.accept(2,65,false));assert!(o.accept(2,65,true));
+    }
     #[cfg(windows)]
     #[test]
     fn raw_keyboard_maps_physical_keys_and_extended_modifiers(){

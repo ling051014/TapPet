@@ -227,7 +227,7 @@ try {
       if(e.sleepAmt<0.90)throw Error(id+': 未進入睡眠');
       if(e.cattaFace.eyes.some(eye=>eye.rim.visible||eye.iris.visible||eye.pupil.visible||!eye.lid.visible))throw Error(id+': 熟睡仍有虹膜 / 瞳孔或眼皮未閉合');
       for(const eye of e.cattaFace.eyes){const pos=eye.lid.geometry.attributes.position;let thick=0;for(let i=0;i<pos.count;i+=2){thick=Math.max(thick,Math.hypot(pos.getX(i)-pos.getX(i+1),pos.getY(i)-pos.getY(i+1),pos.getZ(i)-pos.getZ(i+1)));}if(pos.count!==66||thick>.020||thick<.002)throw Error(id+': 閉眼必須是曲面細線，不是虹膜橢圓色塊');}
-      const {sleepTail}=await import('/src/sleepPosture.js');
+      const {sleepTail}=await import('/src/previewExport.ts');
       const root=e.tailCurve.points[0],target=root.clone().set(...sleepTail(e.lifePose.sleepPosture.shape)[0]).applyMatrix4(e.catRoot.matrixWorld);
       const expected=e.attachLocal(e.tailRestPts[0],root.clone()).lerp(target,e.sleepRigWeight);
       if(root.distanceTo(expected)>0.02)throw Error(id+': 睡眠尾巴根部離開身體');
@@ -246,7 +246,7 @@ try {
       shots[id+'-sleep']=render(1);
       if(id==='orange-tabby'){
         // 逐一實際渲染七種睡姿，檢查正式軀幹網格的連續支撐區域，而非僅尾端。
-        const {SLEEP_POSTURES,sleepFrame}=await import('/src/sleepPosture.js');
+        const {SLEEP_POSTURES,sleepFrame}=await import('/src/previewExport.ts');
         const renderedSpans={};
         for(const posture of SLEEP_POSTURES){
           e.lifeMotion.seekSleepPostureForPreview(posture);
@@ -424,7 +424,7 @@ try {
     // Check real body paint on all eight coats, in both directions, through
     // the actual head's interior rather than a nominal ellipse or pose flag.
     // The opaque base must remain beneath markings and eyes.
-    const {traceHandoverHead2D,traceHandoverOutline2D}=await import('/src/handoverShape2d.js');
+    const {traceHandoverHead2D,traceHandoverOutline2D}=await import('/src/previewExport.ts');
     const probe=document.createElement('canvas');probe.width=canvas.width;probe.height=canvas.height;
     const pc=probe.getContext('2d',{willReadFrequently:true});
     const mask=document.createElement('canvas');mask.width=probe.width;mask.height=probe.height;
@@ -462,7 +462,7 @@ try {
      // Freeze the live actor: actual image must equal ordinary idle rendering.
      const terminal2D=()=>{original.renderAppearanceTerminal();return canvas.toDataURL('image/png');};
      const terminal3D=()=>{live.renderAppearanceTerminal();return live.renderer.domElement.toDataURL('image/png');};
-     const {APPEARANCE_REST}=await import('/src/appearanceMotion.js');
+     const {APPEARANCE_REST}=await import('/src/previewExport.ts');
      const pixelDiff=(a,b)=>{let sum=0;for(let i=0;i<a.length;i++)sum+=Math.abs(a[i]-b[i]);return sum/(a.length*255);};
      for(const skin of BUILTIN_WEB_CATS){
        original.setCatAppearance(skin.id,skin);live.setCatSkin(skin);

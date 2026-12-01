@@ -19,7 +19,7 @@ const status=document.getElementById('obs-status')!;
 const host=new RendererHost(canvas,{embedded:true});
 let settings:Settings={},cats:CatSkinConfig[]=[],privateMode=true,gameActive=false,captureSuspended=false;
 function suspendCapture(active:boolean){if(captureSuspended===active)return;captureSuspended=active;host.resetTransient();if(active)host.stop();else{host.setPrivacyMode(privateMode);host.start();}}
-catAudio.setEnabled(false);host.setPrivacyMode(true);host.start();
+catAudio.setEnabled(false);host.setPrivacyMode(true);
 function apply(){
   const skin=cats.find(c=>c.id===settings.catBreed)||cats[0];
   if(skin)host.setCatAppearance(skin.id,withEyeColors(skin,settings));
@@ -38,7 +38,7 @@ const token=new URLSearchParams(location.search).get('token');
 if(!token){status.textContent='請從 TapPet 複製 OBS 來源網址';}
 else{
   const es=new EventSource('/obs/events?token='+encodeURIComponent(token));
-  es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);gameActive=Boolean(s.gameActive);host.setPrivacyMode(privateMode);apply();suspendCapture(Boolean(s.captureSuspended));status.textContent='';});
+  es.addEventListener('state',e=>{const s=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();settings=s.settings||{};cats=s.cats||[];privateMode=Boolean(s.privacy);gameActive=Boolean(s.gameActive);host.setPrivacyMode(privateMode);apply();suspendCapture(Boolean(s.captureSuspended));if(!captureSuspended)host.start();status.textContent='';});
   es.addEventListener('settings',e=>{settings=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('cats',e=>{cats=JSON.parse((e as MessageEvent).data);apply();});
   es.addEventListener('privacy',e=>{privateMode=JSON.parse((e as MessageEvent).data);host.clearHeldInputs();host.setPrivacyMode(privateMode);});

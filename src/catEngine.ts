@@ -4720,8 +4720,9 @@ export class TapPetEngine {
     // 完整的一塊前臂與前掌；原毛色在手腕附近銜接原腳掌色。
     // 不額外覆蓋白色橢圓，不畫陰影，也不產生平切的截斷線。
     const coat = ctx.createLinearGradient(sx, sy, px, py);
-    // 只在肩膀內側融合原本的身體色，不改中段 armColor 或前掌色。
-    coat.addColorStop(0, s.armColor);
+    // 肩根沿同一輪廓漸入，讓原身體毛色透出，不增加色塊、不改前臂中段及腳掌色。
+    coat.addColorStop(0, 'rgba(0,0,0,0)');
+    coat.addColorStop(Math.min(.18,Math.max(.10,14/len)),s.armColor);
     coat.addColorStop(0.28, s.armColor);
     coat.addColorStop(PAW_COAT_BLEND.start, s.armColor);
     coat.addColorStop(PAW_COAT_BLEND.end, s.pawColor);

@@ -16,7 +16,9 @@ pub fn start_password_privacy_watcher(
 ) {
     std::thread::spawn(move || {
         #[cfg(windows)]
-        let uia = win_impl::UiaDetector::new();
+        let mut uia = win_impl::UiaDetector::new();
+        #[cfg(windows)]
+        let mut last_uia_retry=std::time::Instant::now();
 
         let mut active = input_hook::password_privacy_active();
         let mut clear_streak: u8 = 0;
@@ -53,7 +55,11 @@ pub fn start_password_privacy_watcher(
             #[cfg(not(any(windows,target_os="macos")))]
             let _=resumed;
             #[cfg(windows)]
-            let is_pwd = win_impl::is_focused_password_field(uia.as_ref());
+            let is_pwd = {
+                if uia.is_none()&&last_uia_retry.elapsed()>=Duration::from_secs(5){last_uia_retry=std::time::Instant::now();uia=win_impl::UiaDetector::new();}
+                // 逾時或無法確認焦點時維持保護；不能把探針失敗當成非密碼欄。
+                win_impl::is_focused_password_field(uia.as_ref()).unwrap_or(true)
+            };
             #[cfg(target_os = "macos")]
             let is_pwd = mac_impl::is_focused_password_field();
             #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -86,7 +92,8 @@ mod win_impl {
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
         COINIT_MULTITHREADED,
     };
-    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
+    use windows::core::Interface;
+    use windows::Win32::UI::Accessibility::{CUIAutomation8, CUIAutomation, IUIAutomation, IUIAutomation2};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowThreadProcessId,
         GUITHREADINFO, GWL_STYLE,
@@ -104,25 +111,19 @@ mod win_impl {
             unsafe {
                 let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
                 let com_inited = hr.is_ok();
-                let automation: windows::core::Result<IUIAutomation> = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER);
+                let automation: windows::core::Result<IUIAutomation> = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).or_else(|_|CoCreateInstance(&CUIAutomation,None,CLSCTX_INPROC_SERVER));
                 match automation {
-                    Ok(uia)=>Some(Self{uia:Some(uia),com_inited}),
+                    Ok(uia)=>{
+                        if let Ok(v2)=uia.cast::<IUIAutomation2>(){let _=v2.SetConnectionTimeout(400);let _=v2.SetTransactionTimeout(600);}
+                        Some(Self{uia:Some(uia),com_inited})
+                    },
                     Err(_)=>{if com_inited{CoUninitialize();}None}
                 }
             }
         }
 
-        pub fn focused_is_password(&self) -> bool {
-            unsafe {
-                let Some(uia)=self.uia.as_ref() else{return false;};
-                let Ok(el) = uia.GetFocusedElement() else {
-                    return false;
-                };
-                match el.CurrentIsPassword() {
-                    Ok(b) => b.as_bool(),
-                    Err(_) => false,
-                }
-            }
+        pub fn focused_is_password(&self) -> Option<bool> {
+            unsafe {let uia=self.uia.as_ref()?;let el=uia.GetFocusedElement().ok()?;el.CurrentIsPassword().ok().map(|b|b.as_bool())}
         }
     }
 
@@ -158,14 +159,9 @@ mod win_impl {
         }
     }
 
-    pub fn is_focused_password_field(uia: Option<&UiaDetector>) -> bool {
-        if classic_win32_is_password() {
-            return true;
-        }
-        if let Some(det) = uia {
-            return det.focused_is_password();
-        }
-        false
+    pub fn is_focused_password_field(uia: Option<&UiaDetector>) -> Option<bool> {
+        if classic_win32_is_password(){return Some(true);}
+        uia.and_then(|det|det.focused_is_password())
     }
 }
 
