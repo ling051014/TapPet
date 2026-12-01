@@ -113,7 +113,7 @@ export function sleepTorsoPoint(p,t,nx,nz){return sleepRingPoint(sleepFrame(p,t)
 export function sleepHead(p){const f=sleepFrame(p,1),center=add(f.center,mul(f.forward,p.headReach));center[1]=headRestY(p);return {center,pitch:p.headPitch,yaw:Math.atan2(f.forward[0],f.forward[2])+(p.headTurn||0),roll:p.headRoll,canvasTilt:p.canvasTilt};}
 /** 伸展睡與遮臉睡的肩胛 / 骨盆站位須隨姿態移動，而非單純拉長四肢。 */
 export function sleepLegStation(p,index){
- return index<2?.60+.13*(p.reach||0)+.13*(index===1?p.face:0):.244-.075*(p.reach||0);
+ return index<2?.60+.13*(p.reach||0)+.17*(index===1?p.face:0):.244-.075*(p.reach||0);
 }
 export function sleepLeg(p,index,adjust=0){
  const front=index<2,side=index%2===0?-1:1,t=sleepLegStation(p,index),f=sleepFrame(p,t),root=sleepTorsoPoint(p,t,side*.23,front?.18:.10);
@@ -142,14 +142,54 @@ export function sleepLeg(p,index,adjust=0){
  }
  if(front&&side===1&&p.face>0){const h=sleepHead(p),face=add(h.center,add(mul(f.forward,.34),add(mul(f.lateral,.37),[0,.08,0])));foot=lerp(foot,face,p.face);}
  if(p.arch){foot=add(f.center,add(mul(f.forward,front?p.fore:-.10),mul(f.lateral,side*(front?.23:.28))));foot[1]=.13;}
- const delta=sub(foot,root),dist=norm(delta),limit=p.arch?1.02:.81+.075*(p.reach||0)+.060*p.face;
- if(dist>limit)foot=add(root,mul(delta,limit/dist));
+ // 清醒伸懶腰仍沿用原本已校正的拱背、落掌曲線，不套用睡眠腿長。
+ if(p.arch){
+  const delta=sub(foot,root),dist=norm(delta);
+  if(dist>1.02)foot=add(root,mul(delta,1.02/dist));
+  const joint=front?lerp(root,foot,1/3):add(lerp(root,foot,.36),add(mul(f.forward,.075),mul(f.right,side*.045)));
+  const wrist=lerp(root,foot,front?2/3:.78);
+  joint[1]=Math.max(.12,joint[1]);wrist[1]=Math.max(.115,wrist[1]);
+  return [root,joint,wrist,foot];
+ }
+ // 固定骨長的雙段逆向運動學。收爪只折疊關節，不能縮短骨骼。
  foot[1]+=adjust*(index%2===0?.065:.035)*(1-p.face*.4);
- const joint=add(lerp(root,foot,.36),add(mul(f.forward,front?-.055:.075),mul(f.right,side*.045)));joint[1]=Math.max(.12,joint[1]);
- const wrist=lerp(root,foot,.78);wrist[1]=Math.max(.115,wrist[1]);
- if(p.arch&&front){for(let i=0;i<3;i++){joint[i]=mix(root[i],foot[i],1/3);wrist[i]=mix(root[i],foot[i],2/3);}}
+ const [upper,lower]=SLEEP_LIMB_LENGTHS[front?'fore':'hind'];
+ const max=upper+lower-.008,min=Math.abs(upper-lower)+.035;
+ // 優先保留承重腳掌的高度，目標不可達時縮短水平伸距，不把爪子抬離桌面。
+ const dy=foot[1]-root[1],horizontal=Math.hypot(foot[0]-root[0],foot[2]-root[2]);
+ const reach=Math.sqrt(Math.max(0,max*max-dy*dy));
+ if(horizontal>reach){const k=reach/horizontal;foot[0]=mix(root[0],foot[0],k);foot[2]=mix(root[2],foot[2],k);}
+ let delta=sub(foot,root),d=norm(delta);
+ if(d<min){foot=add(root,mul(d>1e-8?unit(delta):f.forward,min));delta=sub(foot,root);d=norm(delta);}
+ // 極端外部姿勢也不得造成無解；內建姿勢均能保持原腳掌高度。
+ if(d>max){foot=add(root,mul(unit(delta),max));delta=sub(foot,root);d=norm(delta);}
+ const axis=unit(delta),dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0),project=v=>sub(v,mul(axis,dot(v,axis)));
+ const along=(upper*upper-lower*lower+d*d)/(2*d),height=Math.sqrt(Math.max(0,upper*upper-along*along)),mid=add(root,mul(axis,along));
+ // 彎曲平面隨脊柱及身體翻滾方向改變，優先向身體內側收肘與膝。
+ const c=[axis[1]*f.forward[2]-axis[2]*f.forward[1],axis[2]*f.forward[0]-axis[0]*f.forward[2],axis[0]*f.forward[1]-axis[1]*f.forward[0]];
+ const preferred=add(mul(c,side),add(mul(f.right,-side),add(mul(f.up,-.5),[0,1,0])));
+ const pole=project(preferred);
+ let bend=unit(norm(pole)>1e-7?pole:project(norm(project(f.forward))>1e-7?f.forward:f.lateral));
+ // 在同一 IK 圓周內限制最低關節高度，不能直接把肘的位置上移而改變骨長。
+ const upward=project([0,1,0]),uy=norm(upward);
+ if(uy>1e-7&&mid[1]+height*bend[1]<.125){
+  const up=mul(upward,1/uy),other=sub(bend,mul(up,dot(bend,up))),target=clamp((.125-mid[1])/Math.max(1e-8,height*uy),-1,1);
+  bend=norm(other)>1e-7?add(mul(up,target),mul(unit(other),Math.sqrt(Math.max(0,1-target*target)))):up;
+ }
+ const joint=add(mid,mul(bend,height)),wrist=lerp(joint,foot,.79);
  return [root,joint,wrist,foot];
 }
+/** 以原站姿肩根 / 髖根至腳掌距離為基準的風格化固定長度；兩側共用，不隨姿勢或呼吸縮放。 */
+export const SLEEP_LIMB_LENGTHS=Object.freeze({fore:Object.freeze([.4032,.4368]),hind:Object.freeze([.4056,.3744])});
+/** 兩端沿骨段，僅在關節附近做局部圓角。不能將關節當成整條 Bezier 曲線的控制點。 */
+export function sleepLegPoint(q,t,arch=false){
+ if(arch)return sleepCubic(q,t);
+ const u=clamp(t),a=lerp(q[0],q[1],.88),b=lerp(q[1],q[3],.12);
+ if(u<=.44)return lerp(q[0],a,u/.44);
+ if(u>=.56)return lerp(b,q[3],(u-.56)/.44);
+ const v=(u-.44)/.12;return lerp(lerp(a,q[1],v),lerp(q[1],b,v),v);
+}
+
 export function sleepTail(p){
  const f=sleepFrame(p,.147),root=sleepTorsoPoint(p,.147,0,-.43),wrap=p.wrap,rear=mul(f.forward,-1),side=f.lateral;
  if(p.arch){

@@ -1,4 +1,4 @@
-import {STRETCH_SHAPE,sleepCanvasLayout,sleepLeg,sleepTail,sleepCubic,sleepProject,sleepTorsoPoint,type SleepShape,type SleepCanvasLayout} from './sleepPosture.js';
+import {STRETCH_SHAPE,sleepCanvasLayout,sleepLeg,sleepLegPoint,sleepTail,sleepCubic,sleepProject,sleepTorsoPoint,type SleepShape,type SleepCanvasLayout} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {CAT_RIG,chestInfluence,solveChestReach,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
 import {sampleScruffPose} from './scruffPose.js';
@@ -1734,10 +1734,11 @@ export class TapPetEngine {
       const end:Vec2=active?paw.pos:{x:base.x+side*(front?24:50),y:base.y+(front?drop:1)};
       const sh=active?this.awakeSpinePoint(paw.shoulderNormY,breath,0):{x:base.x+side*(front?22:43),y:base.y-(front?2:9)};
       if(active)sh.x+=paw.shoulderHalfX;
-      const normal=[sh,{x:sh.x+(end.x-sh.x)/3,y:sh.y+(end.y-sh.y)/3},{x:sh.x+(end.x-sh.x)*2/3,y:sh.y+(end.y-sh.y)*2/3},end];
-      const target=q.map(v=>sleepProject(v));
-      const curve=normal.map((v,k)=>[v.x+(this.catCenterX+target[k][0]-v.x)*w,v.y+(this.catBaseY+target[k][1]-v.y)*w,0] as [number,number,number]);
-      const samples=Array.from({length:21},(_,k)=>sleepCubic(curve,k/20)),left:Vec2[]=[],right:Vec2[]=[];
+      // 共用 3D 固定骨長中心線，先解關節再投影；不可重新對關節點畫整段 cubic。
+      const samples=Array.from({length:21},(_,k)=>{
+        const u=k/20,v=sleepProject(sleepLegPoint(q,u,!!p.arch)),x=sh.x+(end.x-sh.x)*u,y=sh.y+(end.y-sh.y)*u;
+        return [x+(this.catCenterX+v[0]-x)*w,y+(this.catBaseY+v[1]-y)*w,0] as [number,number,number];
+      }),left:Vec2[]=[],right:Vec2[]=[];
       let dx=0,dy=1;
       for(let k=0;k<samples.length;k++){
         const a=samples[Math.max(0,k-1)],b=samples[Math.min(20,k+1)],len=Math.max(.0001,Math.hypot(b[0]-a[0],b[1]-a[1]));dx=(b[0]-a[0])/len;dy=(b[1]-a[1])/len;

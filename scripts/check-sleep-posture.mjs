@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHeadSupport,sleepHead,sleepLegStation,sleepLeg,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
+import {STRETCH_SHAPE,SLEEP_POSTURES,SLEEP_NAMES,SLEEP_SHAPES,SLEEP_NEIGHBORS,SleepPostureController,sleepTransition,sleepFrame,sleepBreathingShape,sleepRingPoint,sleepTorsoPoint,sleepHeadSupport,sleepHead,sleepLegStation,sleepLeg,SLEEP_LIMB_LENGTHS,sleepLegPoint,sleepTail,sleepCubic,sleepCanvasLayout} from '../src/sleepPosture.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0;
+let poses=0,vertices=0,rootChecks=0,transitions=0,minY=Infinity,minBodyVolume=Infinity,maxBodyVolume=0,maxBoneError=0,minLegArcRatio=1,maxJointStep=0;
 function check(p,adjust=0,canvas=true){
  const head=sleepHead(p),neck=sleepFrame(p,1);
  assert(dist(head.center,neck.center)<.26,'頭頸必須重疊');
@@ -31,8 +31,15 @@ function check(p,adjust=0,canvas=true){
   const d=c[0].map((v,k)=>v-f.center[k]),dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
   const a=dot(d,f.right)/f.width,b=dot(d,f.up)/f.height;
   assert(a*a+b*b<.13&&Math.min(f.width,f.height)-dist(c[0],f.center)>.14,'腿根的整圈需埋入胸腹，而不僅是中心點相接');
-  assert(dist(c[0],c[3])<.90,'肢體過度伸長');
-  for(let u=0;u<=20;u++){const q=sleepCubic(c,u/20);assert(q.every(Number.isFinite)&&q[1]>.08,'腳掌穿桌');}
+  const lengths=SLEEP_LIMB_LENGTHS[i<2?'fore':'hind'];
+  const err=Math.max(Math.abs(dist(c[0],c[1])-lengths[0]),Math.abs(dist(c[1],c[3])-lengths[1]),Math.abs(dist(c[1],c[2])-lengths[1]*.79));
+  maxBoneError=Math.max(maxBoneError,err);
+  assert(err<1e-6,'睡姿關節骨長被縮放');
+  assert(dist(c[0],c[3])<lengths[0]+lengths[1],'肢體過度伸長');
+  let arc=0,prev=c[0];
+  for(let u=1;u<=40;u++){const q=sleepLegPoint(c,u/40);assert(q.every(Number.isFinite)&&q[1]>.08,'腳掌或關節穿桌');arc+=dist(q,prev);prev=q;}
+  const ratio=arc/(lengths[0]+lengths[1]);minLegArcRatio=Math.min(minLegArcRatio,ratio);
+  assert(ratio>.92&&ratio<=1.000001,'關節曲線因過度平滑而縮短');
   rootChecks++;
  }
  const t=sleepTail(p);assert(dist(t[0],sleepFrame(p,.147).center)<.22,'尾根離開臀部');
@@ -48,8 +55,8 @@ for(const id of SLEEP_POSTURES){
  check(SLEEP_SHAPES[id]);
  for(const next of SLEEP_NEIGHBORS[id]){
   let prev=null;for(let i=0;i<=100;i++){const q=sleepTransition(SLEEP_SHAPES[id],SLEEP_SHAPES[next],i/100);check(q.shape,q.adjust,i%10===0);
-   const sample=[sleepHead(q.shape).center,...Array.from({length:4},(_,j)=>sleepLeg(q.shape,j,q.adjust)[3]),sleepTail(q.shape)[3]];
-   if(prev)assert(sample.every((p,j)=>dist(p,prev[j])<.065),'翻身座標跳動');prev=sample;}
+   const sample=[sleepHead(q.shape).center,...Array.from({length:4},(_,j)=>sleepLeg(q.shape,j,q.adjust)).flat(),sleepTail(q.shape)[3]];
+   if(prev){const step=Math.max(...sample.map((p,j)=>dist(p,prev[j])));maxJointStep=Math.max(maxJointStep,step);assert(step<.065,'翻身關節座標跳動');}prev=sample;}
   transitions++;
  }
 }
@@ -171,3 +178,5 @@ for(const id of SLEEP_POSTURES){
  groundReport[id]={headGap:gap,nearRings};
 }
 console.log(JSON.stringify({groundReport}));
+
+console.log(JSON.stringify({fixedLimbLengths:SLEEP_LIMB_LENGTHS,maxBoneError,minLegArcRatio,maxJointStep,boneChecks:rootChecks}));

@@ -1,4 +1,4 @@
-import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepRingPoint,sleepHead,sleepLeg,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
+import {STRETCH_SHAPE,sleepTorsoPoint,sleepFrame,sleepRingPoint,sleepHead,sleepLeg,sleepLegPoint,sleepTail,sleepCubic,SLEEP_NAMES} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
@@ -3044,11 +3044,14 @@ export class TapPetEngine3D {
         const side=i===0?-1:1,limb=this.walkingHind[i],hp=this.appearanceHind[i],s=torsoSection(.43);
         const root=this.attachLocal(new THREE.Vector3(side*s.width*.30,.43,s.center+s.depth*.12),new THREE.Vector3());
         const normalEnd=(i===1&&this.hindMoving?end.clone():this.appearanceHindHome[i].clone().applyMatrix4(this.catRoot.matrixWorld));
-        const target=sleepLeg(restShape,i+2,adjust).map(v=>new THREE.Vector3(...v).applyMatrix4(this.catRoot.matrixWorld));
-        const controls=[root,root.clone().lerp(normalEnd,1/3),root.clone().lerp(normalEnd,2/3),normalEnd].map((v,k)=>v.lerp(target[k],sleepRig));
-        hp.position.copy(this.catRoot.worldToLocal(controls[3].clone()));hp.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);hp.visible=seatWeight>.001;
+        const q=sleepLeg(restShape,i+2,adjust),target=new THREE.Vector3();
+        const endTarget=target.set(...q[3]).applyMatrix4(this.catRoot.matrixWorld);
+        hp.position.copy(this.catRoot.worldToLocal(normalEnd.clone().lerp(endTarget,sleepRig)));hp.scale.set(...CATTA_SEATED_PAW_SCALE).multiplyScalar(seatWeight);hp.visible=seatWeight>.001;
         limb.fill.mesh.visible=growth>.001;
-        if(updateGeometry)limb.update((u,out)=>{const v=1-u;out.copy(controls[0]).multiplyScalar(v*v*v).addScaledVector(controls[1],3*v*v*u).addScaledVector(controls[2],3*v*u*u).addScaledVector(controls[3],u*u*u);},u=>cattaWalkingPawRadius(u)*growth,{y:this.homePos.y+.004,weight:sleepRig});
+        if(updateGeometry)limb.update((u,out)=>{
+          target.set(...sleepLegPoint(q,u,!!restShape.arch)).applyMatrix4(this.catRoot.matrixWorld);
+          out.lerpVectors(root,normalEnd,u).lerp(target,sleepRig);
+        },u=>cattaWalkingPawRadius(u)*growth,{y:this.homePos.y+.004,weight:sleepRig});
       }
     }else for(const limb of this.walkingHind)limb.fill.mesh.visible=false;
     for (const arm of this.arms) {
@@ -3098,7 +3101,7 @@ export class TapPetEngine3D {
           const v=1-u;
           if(ik){const p=sampleForelimb(shoulder,ik.elbow,ik.end,u);out.set(p[0],p[1],p[2]);}
           else out.copy(arm.shoulder).multiplyScalar(v*v).addScaledVector(arm.c1,2*v*u).addScaledVector(tip,u*u);
-          target.set(...sleepCubic(q,u)).applyMatrix4(this.catRoot.matrixWorld);out.lerp(target,sleepRig);
+          target.set(...sleepLegPoint(q,u,!!restShape.arch)).applyMatrix4(this.catRoot.matrixWorld);out.lerp(target,sleepRig);
         },cattaWalkingPawRadius,{y:this.homePos.y+.004,weight:sleepRig});
       }else if(carry>0&&updateGeometry){
         // 前腳的起點永遠是原肩根。原曲線平滑過渡到放鬆的肘、腕，
