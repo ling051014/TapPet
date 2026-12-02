@@ -672,14 +672,14 @@ mod tests {
     use super::{classify_macos_foreground,classify_linux_foreground, classify_windows_foreground, should_suggest_admin};
 
     #[test]
-    fn linux_game_detection_filters_browsers_and_launchers(){
-        assert_eq!(classify_linux_foreground("\"steam_app_620\", \"/home/me/.steam/steamapps/common/Portal 2/portal2\").as_deref(),Some("Steam 遊戲 620"));
-        assert!(classify_linux_foreground("\"steam\", \"/usr/bin/steam\").is_none());
-        assert!(classify_linux_foreground("\"Google-chrome\", \"/usr/bin/google-chrome\").is_none());
-        assert!(classify_linux_foreground("\"Blender\", \"/usr/bin/blender\").is_none());
-        assert_eq!(classify_linux_foreground("\"factorio\", \"/home/me/games/factorio/bin/x64/factorio\").as_deref(),Some("factorio"));
-        assert!(classify_linux_foreground("\"code\",\"/usr/share/code/code\").is_none());
-        assert!(classify_linux_foreground("\"Lutris\",\"/usr/bin/lutris\").is_none());
+    fn linux_game_detection_filters_browsers_and_launchers() {
+        assert_eq!(classify_linux_foreground("steam_app_620", "/home/me/.steam/steamapps/common/Portal 2/portal2").as_deref(), Some("Steam 遊戲 620"));
+        assert!(classify_linux_foreground("steam", "/usr/bin/steam").is_none());
+        assert!(classify_linux_foreground("Google-chrome", "/usr/bin/google-chrome").is_none());
+        assert!(classify_linux_foreground("Blender", "/usr/bin/blender").is_none());
+        assert_eq!(classify_linux_foreground("factorio", "/home/me/games/factorio/bin/x64/factorio").as_deref(), Some("factorio"));
+        assert!(classify_linux_foreground("code", "/usr/share/code/code").is_none());
+        assert!(classify_linux_foreground("Lutris", "/usr/bin/lutris").is_none());
     }
     #[test]
     fn admin_hint_requires_confirmed_privilege_difference_and_known_game() {
