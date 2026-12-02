@@ -1006,7 +1006,10 @@ jobs:
                   const left=engine.getRestingFrontPawPos('left',0);
                   const right=engine.getRestingFrontPawPos('right',0);
                   // 小段呼吸空間留在後腳與鍵盤之間，而非前腳與鍵盤之間。
-                  const hindToKeyboard=keyboardTop-base.y;
+                  // 睡姿的脊椎末端不等於承重腹部最下緣；測量實際共享身體輪廓，不能以站姿脊椎定位誤判懸空。
+                   const sleepContour=state==='sleep'?engine.getBodyContour(0,0):null;
+                   const silhouetteBottom=sleepContour?Math.max(...[...sleepContour.leftPts,...sleepContour.rightPts].map(p=>p.y)):base.y;
+                   const hindToKeyboard=keyboardTop-silhouetteBottom;
                   if(hindToKeyboard<16 || hindToKeyboard>39){
                     throw Error(skin.id+'/'+layout+'/'+state+': 身體與鍵盤間距過窄或過大 '+hindToKeyboard);
                   }

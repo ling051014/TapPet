@@ -316,7 +316,7 @@ try {
     const releaseStatus=await versionLabel.getAttribute('data-status');
     assert.equal(releaseStatus,'published','已有成功發布的版本，不能顯示尚未建置');
     assert.match(await versionLabel.innerText(),/^(?:舊版開發建置|v\d+\.\d+\.\d+) · \d{4}/);
-    assert.match(await versionLabel.getAttribute('title'),/建置 [a-f0-9]{7}/);
+    assert.match(await versionLabel.getAttribute('data-tooltip'),/建置 [a-f0-9]{7}/,'共用 Tooltip 啟動後已把 title 正規化為 data-tooltip');
     if(published.binaryName==='KuroCat-TW.exe')assert.match(await versionLabel.innerText(),/改名前建置/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
     const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();

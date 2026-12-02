@@ -157,3 +157,9 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 
 - X11 預設只讀取 `_NET_ACTIVE_WINDOW`、WM_CLASS、_NET_WM_PID 及 `/proc/PID/exe`；`xprop` 呼叫由 GNU timeout 限制 350ms，不需要注入遊戲或讀取遊戲記憶體。辨識 Steam App、部分明確遊戲名稱與 Steam / Proton 安裝路徑，排除瀏覽器、Steam 啟動器、繪圖軟體及其他非遊戲工具。
 - Wayland 仍不開啟未授權的全域視窗 / 鍵鼠監聽；缺少 xprop 或 X11 環境時回到沒有遊戲活動的安全狀態。需 Linux 原生 CI 及桌面 X11 實機驗收。
+
+
+### 現有回歸測試座標與 Tooltip 校正（2026-12-02）
+
+- 官網共用 Tooltip 會把原 HTML title 搬到 data-tooltip，CI 改核對執行時的資料屬性，保留已發布來源 SHA 驗證。
+- 睡姿的承重身體不等於站姿 spinePoint(1)：鍵盤間距檢查採實際睡姿身體輪廓最低點，仍維持原先 16–39px 限制及獨立頭、背、鼻、腳、身體姿勢檢查，避免錯誤用脊柱末端測量。
