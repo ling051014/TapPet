@@ -7,7 +7,7 @@ const MARKER:&str="--tappet-codex-hook";
 const EVENTS:&[(&str,&str)]=&[
     ("UserPromptSubmit","working"),("PreToolUse","command"),
     ("PermissionRequest","waiting"),("PostToolUse","working"),
-    ("Stop","done"),("SessionEnd","interrupted"),
+    ("Stop","done"),("Interrupt","interrupted"),("SessionEnd",""),
 ];
 
 #[derive(Serialize)]
@@ -53,10 +53,11 @@ fn command()->Result<String,String>{
 }
 fn modify(doc:&mut Value,add:bool,cmd:&str)->Result<(),String>{
     let root=doc.as_object_mut().ok_or("Hook 文件不是物件")?;
+    if !add&&!root.contains_key("hooks"){return Ok(());}
     let events=root.entry("hooks").or_insert_with(||json!({})).as_object_mut()
         .ok_or("既有 hooks 欄位格式錯誤，已停止修改")?;
     // 完全保留其他工具的 Hooks，只移除 TapPet 自己的 command。
-    for &(name,_) in EVENTS {
+    for &(name,state) in EVENTS {
         if let Some(v)=events.get_mut(name){
             let groups=v.as_array_mut().ok_or_else(||format!("{name} 的設定不是陣列"))?;
             for g in groups.iter_mut(){
@@ -66,7 +67,7 @@ fn modify(doc:&mut Value,add:bool,cmd:&str)->Result<(),String>{
             }
             groups.retain(|g|g.get("hooks").and_then(Value::as_array).is_some_and(|v|!v.is_empty()));
         }
-        if add {
+        if add&&!state.is_empty() {
             events.entry(name).or_insert_with(||json!([])).as_array_mut()
                 .ok_or_else(||format!("{name} 格式不相容"))?
                 .push(json!({"hooks":[{"type":"command","command":cmd,"commandWindows":cmd,"timeout":3}]}));
@@ -123,7 +124,7 @@ pub fn uninstall()->Result<CodexHookStatus,String>{
 #[tauri::command] pub fn uninstall_codex_hooks()->Result<CodexHookStatus,String>{uninstall()}
 
 fn event_state(name:&str)->Option<&'static str>{
-    EVENTS.iter().find(|(event,_)|*event==name).map(|(_,state)|*state)
+    EVENTS.iter().find(|(event,state)|*event==name&&!state.is_empty()).map(|(_,state)|*state)
 }
 fn anonymous_session(raw:&str)->Option<String>{
     if raw.is_empty()||raw.len()>256{return None;}
@@ -168,6 +169,7 @@ pub fn relay(){
         assert_eq!(config,snapshot);
         modify(&mut config,false,"").unwrap();
         assert!(!installed(&config));
+        assert!(config["hooks"]["SessionEnd"].is_null());
         assert_eq!(config["hooks"]["Stop"][0]["hooks"][0]["command"],"echo keep");
         assert_eq!(config["custom"],123);
     }
@@ -178,6 +180,8 @@ pub fn relay(){
     #[test] fn event_mapping_and_anonymity(){
         assert_eq!(event_state("Stop"),Some("done"));
         assert_eq!(event_state("SessionStart"),None);
+        assert_eq!(event_state("SessionEnd"),None);
+        assert_eq!(event_state("Interrupt"),Some("interrupted"));
         assert_eq!(anonymous_session("test"),anonymous_session("test"));
         assert_ne!(anonymous_session("test"),anonymous_session("other"));
     }
