@@ -649,9 +649,10 @@ async function bootstrap(): Promise<void> {
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
     await listen<string>('tappet-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
-    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean}>('get_input_diagnostics').catch(()=>null);
+    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
-      if(el&&s)el.textContent=s.paused?'已暫停監聽':`${s.backend} · 鍵盤：${s.keyboardGuarded?'防窺保護中':s.keyboardRaw?'Raw Input':s.keyboardAvailable?'已接入':'未接入'} · 滑鼠：${s.mouseRaw?'Raw Input':s.mouseAvailable?'已接入':'未接入'}${s.platform==='windows'?(s.elevated?' · 系統管理員':' · 一般權限'):''} · ${performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入'}`;
+      if(el&&s)el.textContent=s.paused?'已暫停監聽':`${s.backend} · 鍵盤：${s.keyboardGuarded?'防窺保護中':s.keyboardRaw?'Raw Input':s.keyboardAvailable?'已接入':'未接入'} · 滑鼠：${s.mouseRaw?'Raw Input':s.mouseAvailable?'已接入':'未接入'}${s.platform==='windows'?(s.elevated?' · 系統管理員':' · 一般權限'):''} · ${s.recentNativeKey?(s.recentPublicKey?'近期鍵盤已派送':'近期鍵盤已接收，未派送'):(performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入')}`;
+      const detail=document.getElementById('input-activity-detail');if(detail&&s)detail.textContent=s.platform==='windows'?`本次執行：原生鍵盤 ${s.nativeKeyEvents??0} 次 / 已派送 ${s.publicKeyEvents??0} 次（僅記憶體計數）`:'';
       if(s?.platform==='linux'){
         const guard=document.querySelector<HTMLElement>('[data-action="toggle-privacy"]');
         const title=guard?.querySelector('span');if(title)title.textContent='停用全域鍵盤（防窺保護）';

@@ -174,3 +174,13 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 ### Windows 原神前景辨識修正（2026-12-02）
 
 原有完整路徑白名單包含 GenshinImpact.exe / YuanShen.exe，但 OpenProcess 或 QueryFullProcessImageNameW 失敗時僅辨識模擬市民 4 標題。改以 ToolHelp 程序清冊按同一前景 PID 查詢已知遊戲執行檔名稱；名稱也不可讀時，原神採精確標題及 Unity 視窗類別備援。驗證查詢前後前景 HWND / PID，避免 Alt-Tab 競態。新增受限前景情境及真實 Windows 程序快照單元測試。不要求提權、不注入遊戲、不讀取遊戲記憶體、不放寬防窺。遊戲辨識、全域鍵鼠輸入及獨占全螢幕可見性須分別實機驗收。公開 Catta 倉庫未包含原生偵測原始碼，不宣稱已移植其實作。
+
+
+### Catta v1.1 portable 實際架構對照（2026-12-02）
+
+參考使用者提供的 Catta-v1.1-portable.zip（靜態檢視 README、WebView 橋接與兩個 .NET EXE 的 PE 清單、方法表及 IL 呼叫，未執行外來程式）。確認 Catta.exe 為 requireAdministrator，CattaKeys.exe 為 asInvoker，主程式啟動獨立 Raw Input helper；helper 建立 1px 頂層透明、非搶焦視窗並註冊鍵盤 / 滑鼠 INPUTSINK。主程式有低階 Hook、按鍵輪詢方法，但不能把存在的方法當成已執行的路徑；CreatePetWindow 確認啟動 Raw Input / helper，StartPetRuntime 呼叫低階 Hook。另有輸入後的非搶焦置頂更新及 WebView2 CalculateNativeWinOcclusion 停用。Catta README 自述原生程式碼未開源；本次使用相容 Win32 API 自行實作，不複製原生程式碼、強制提權、跨安全桌面輪詢或模仿按鍵日誌。
+
+- TapPet 改用獨立 1px 透明頂層 Raw Input 接收窗，維持原 INPUTSINK / DEVNOTIFY、單一派送來源、隱私閘門、暫停與鎖屏。2 秒驗證自身註冊目標，遺失時重建；不假設註冊成功就是已收到實際輸入。
+- 已認出遊戲且有真實公開輸入時，重新安排自身 Z-order 檢查；維持既有優先視窗退讓、SWP_NOACTIVATE、重試間隔及置頂開關。不保證獨占全螢幕可疊加，不注入或攔截遊戲。
+- WebView2 主窗與設定窗加入 CalculateNativeWinOcclusion 停用參數，既有背景節流設定保留。原生防窺僅對 Edit / RichEdit 控制項判斷 ES_PASSWORD；UIA 未知仍保護，不把 Unity 的通用樣式位元當密碼欄。診斷顯示實際防窺狀態與程序內匿名接收 / 派送計數。
+- 新增原生透明接收窗屬性 / 非搶焦、註冊與解除註冊、密碼欄樣式測試。保留原神程序清冊備援。仍須 Windows 實際全螢幕確認遊戲辨識、接收鍵鼠、前端派送、動畫與置頂分層；不將 CI 當成原神實機驗收。

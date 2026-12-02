@@ -80,6 +80,8 @@ fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     if macos_hook::secure_input_enabled(){return;}
     #[cfg(target_os="linux")]
     if LINUX_KEY_GUARD.load(Ordering::SeqCst){return;}
+    // 狀態診斷只累計原生回呼，不記錄任何實際鍵碼。
+    if matches!(&event,RawHookMsg::KeyDown{..}){NATIVE_KEY_ACTIVITY.fetch_add(1,Ordering::Relaxed);LAST_NATIVE_KEY_MS.store(activity_ms(),Ordering::Relaxed);}
     if PASSWORD_PRIVACY_ACTIVE.load(Ordering::SeqCst) {
         match event {
             RawHookMsg::KeyDown { vk, .. } => {
@@ -96,6 +98,18 @@ fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     }
 }
 static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
+// 只保留程序內匿名活動計數與最後活動時間，不保存按鍵、座標或輸入內容。
+static NATIVE_KEY_ACTIVITY:AtomicU64=AtomicU64::new(0);
+static PUBLIC_KEY_ACTIVITY:AtomicU64=AtomicU64::new(0);
+static LAST_NATIVE_KEY_MS:AtomicU64=AtomicU64::new(0);
+static LAST_PUBLIC_KEY_MS:AtomicU64=AtomicU64::new(0);
+static ACTIVITY_CLOCK:OnceLock<Instant>=OnceLock::new();
+fn activity_ms()->u64{ACTIVITY_CLOCK.get_or_init(Instant::now).elapsed().as_millis().min(u64::MAX as u128-1) as u64+1}
+fn recent_activity(last:&AtomicU64)->bool{let at=last.load(Ordering::Relaxed);at!=0&&activity_ms().saturating_sub(at)<=10000}
+#[cfg(windows)]
+static WINDOW_ACTIVITY_SERIAL:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+pub(crate) fn window_activity_serial()->u64{WINDOW_ACTIVITY_SERIAL.load(Ordering::Relaxed)}
 static ALT_HELD: AtomicBool = AtomicBool::new(false);
 static HOOKS_PAUSED: AtomicBool = AtomicBool::new(false);
 static SYSTEM_LOCKED:AtomicBool=AtomicBool::new(false);
@@ -163,14 +177,14 @@ static WIN_MOUSE_HOOK_ACTIVE:AtomicBool=AtomicBool::new(false);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool}
+pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool,recent_native_key:bool,recent_public_key:bool,native_key_events:u64,public_key_events:u64}
 pub fn input_diagnostics()->InputDiagnostics{
     #[cfg(windows)]
     let (keyboard_raw,mouse_raw,elevated)=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire),RAW_MOUSE_ACTIVE.load(Ordering::Acquire),crate::win_is_elevated());
     #[cfg(not(windows))]
     let (keyboard_raw,mouse_raw,elevated)=(false,false,false);
     #[cfg(windows)]
-    let (backend,keyboard_available,mouse_available,keyboard_guarded)=("Windows",keyboard_raw||WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire),mouse_raw||WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire),false);
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)=("Windows",keyboard_raw||WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire),mouse_raw||WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire),keyboard_publication_blocked());
     #[cfg(target_os="macos")]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)={
         let s=macos_hook::get_macos_input_status();
@@ -183,7 +197,7 @@ pub fn input_diagnostics()->InputDiagnostics{
     };
     #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)=("未支援",false,false,false);
-    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:HOOKS_PAUSED.load(Ordering::Relaxed),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded}
+    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:capture_paused(),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded:keyboard_guarded||keyboard_publication_blocked(),recent_native_key:recent_activity(&LAST_NATIVE_KEY_MS),recent_public_key:recent_activity(&LAST_PUBLIC_KEY_MS),native_key_events:NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),public_key_events:PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed)}
 }
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -385,7 +399,14 @@ pub fn start_global_hooks(app: AppHandle) {
         let btn_index = |btn: &str| match btn {
             "left" => Some(0usize), "right" => Some(1), "middle" => Some(2), _ => None
         };
-        let emit = |ev: InputEvent| { crate::obs::broadcast_input(&ev); let _ = app.emit("tappet-input", ev); };
+        let emit = |ev: InputEvent| {
+            // 原神等全螢幕視窗內已正常收到的活動，用於自己的非搶焦置頂檢查；
+            // 不修改遊戲視窗、焦點或輸入。防窺事件不觸發。
+            #[cfg(windows)]
+            if matches!(&ev,InputEvent::KeyDown{..}|InputEvent::MouseDown{..}|InputEvent::MouseMove{..})&&!keyboard_publication_blocked(){WINDOW_ACTIVITY_SERIAL.fetch_add(1,Ordering::Relaxed);}
+            if matches!(&ev,InputEvent::KeyDown{..}){PUBLIC_KEY_ACTIVITY.fetch_add(1,Ordering::Relaxed);LAST_PUBLIC_KEY_MS.store(activity_ms(),Ordering::Relaxed);}
+            crate::obs::broadcast_input(&ev); let _ = app.emit("tappet-input", ev);
+        };
         loop {
             let timeout=if pending_mouse.is_some(){Duration::from_millis(16).saturating_sub(last_mouse_emit.elapsed())}else{Duration::from_millis(150)};
             let msg = match rx.recv_timeout(timeout) {
@@ -722,7 +743,7 @@ fn registered_raw_target(hwnd:windows_sys::Win32::Foundation::HWND,usage:u16)->b
 #[cfg(windows)]
 fn raw_window()->windows_sys::Win32::Foundation::HWND{
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW,RegisterClassW,WNDCLASSW,HWND_MESSAGE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW,RegisterClassW,WNDCLASSW,DestroyWindow,SetLayeredWindowAttributes,ShowWindow,WS_POPUP,WS_EX_TOOLWINDOW,WS_EX_NOACTIVATE,WS_EX_TRANSPARENT,WS_EX_LAYERED,LWA_ALPHA,SW_SHOWNOACTIVATE};
     let class:Vec<u16>="TapPetRawInputReceiver".encode_utf16().chain(Some(0)).collect();
     unsafe{
         let hmod=GetModuleHandleW(std::ptr::null());
@@ -731,8 +752,15 @@ fn raw_window()->windows_sys::Win32::Foundation::HWND{
         wc.hInstance=hmod;
         wc.lpszClassName=class.as_ptr();
         let _=RegisterClassW(&wc); // 類別可重用；CreateWindowExW 會驗證其有效性。
-        CreateWindowExW(0,class.as_ptr(),class.as_ptr(),0,0,0,0,0,
-            HWND_MESSAGE,std::ptr::null_mut(),hmod,std::ptr::null())
+        // 參考 Catta v1.1 的獨立頂層 Raw Input 接收視窗。
+        // 1px 全透明、非置頂、非搶焦、不占工作列；不再使用 HWND_MESSAGE，
+        // 避免輸入接收器與遊戲 / WebView 的可視視窗生命週期混淆。
+        let hwnd=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT|WS_EX_LAYERED,
+            class.as_ptr(),class.as_ptr(),WS_POPUP,0,0,1,1,
+            std::ptr::null_mut(),std::ptr::null_mut(),hmod,std::ptr::null());
+        if hwnd.is_null(){return hwnd;}
+        if SetLayeredWindowAttributes(hwnd,0,0,LWA_ALPHA)==0{DestroyWindow(hwnd);return std::ptr::null_mut();}
+        ShowWindow(hwnd,SW_SHOWNOACTIVATE);hwnd
     }
 }
 
@@ -919,7 +947,8 @@ fn run_windows_hook_loop() {
         let hmod=GetModuleHandleW(std::ptr::null());
         let mut kb_hook:HHOOK=std::ptr::null_mut();
         let mut ms_hook:HHOOK=std::ptr::null_mut();
-        // 每種裝置只使用一條輸入管道。Raw Input 註冊不成功才回退至原本 Hook。
+        // 各裝置仍只選一條管道，避免 Catta 多路派送可能造成的重複按鍵。
+        // 以原生註冊驗證及健康檢查確認 Raw Input，而非只相信啟動時成功。
         let mut configure=|paused:bool|{
             reset_raw_mouse(hwnd);
             if paused {
@@ -953,14 +982,21 @@ fn run_windows_hook_loop() {
             }
         };
         configure(capture_paused());
+        // 只驗證 Windows 的接收目標註冊，不輪詢全鍵盤、不跨越安全桌面。
+        let health_timer=if !hwnd.is_null(){windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(hwnd,0x4b44,2000,None)}else{0};
         let mut msg:MSG=std::mem::zeroed();
         while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{
             if msg.message==WM_TAPPET_PAUSE_TOGGLE{
                 configure(capture_paused());
+            }else if health_timer!=0&&msg.hwnd==hwnd&&msg.message==windows_sys::Win32::UI::WindowsAndMessaging::WM_TIMER&&msg.wParam==health_timer{
+                if !capture_paused()&&((RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire)&&!registered_raw_target(hwnd,6))||(RAW_MOUSE_ACTIVE.load(Ordering::Acquire)&&!registered_raw_target(hwnd,2))){
+                    configure(false);crate::startup_note("input-raw-registration-recovered");
+                }
             }else{
                 DispatchMessageW(&msg);
             }
         }
+        if health_timer!=0{windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd,health_timer);}
         configure(true);
         WIN_HOOK_TID.store(0,Ordering::SeqCst);
         if session_registered{WTSUnRegisterSessionNotification(hwnd);}
@@ -2612,9 +2648,16 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn registers_background_keyboard_and_mouse_with_native_windows_api(){
-        use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
-        let hwnd=raw_window();
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow,GetWindowLongPtrW,GetAncestor,GetForegroundWindow,GWL_EXSTYLE,GA_ROOT,WS_EX_TOOLWINDOW,WS_EX_NOACTIVATE,WS_EX_LAYERED,WS_EX_TRANSPARENT,IsWindowVisible};
+        let before=unsafe{GetForegroundWindow()};let hwnd=raw_window();
         assert!(!hwnd.is_null(),"無法建立 Raw Input 接收窗");
+        unsafe{
+            let flags=GetWindowLongPtrW(hwnd,GWL_EXSTYLE) as u32;
+            let required=WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_LAYERED|WS_EX_TRANSPARENT;
+            assert_eq!(flags&required,required);assert_eq!(GetAncestor(hwnd,GA_ROOT),hwnd);
+            assert_ne!(IsWindowVisible(hwnd),0);assert_ne!(GetForegroundWindow(),hwnd,"接收窗不得搶焦");
+            let _=before;
+        }
         let keyboard=raw_registration(hwnd,6,true);
         let mouse=raw_registration(hwnd,2,true);
         let verified=registered_raw_target(hwnd,6)&&registered_raw_target(hwnd,2);

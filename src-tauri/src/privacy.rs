@@ -95,11 +95,22 @@ mod win_impl {
     use windows::core::Interface;
     use windows::Win32::UI::Accessibility::{CUIAutomation8, CUIAutomation, IUIAutomation, IUIAutomation2};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowThreadProcessId,
+        GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW, GetWindowThreadProcessId,
         GUITHREADINFO, GWL_STYLE,
     };
 
     const ES_PASSWORD: isize = 0x0020;
+    fn native_edit_password(class_name:&str,style:isize)->bool{
+        // ES_PASSWORD 是 Edit 專屬低位元，不可套用任意 Unity / 遊戲自訂視窗樣式。
+        let lower=class_name.to_ascii_lowercase();
+        (lower=="edit"||lower.starts_with("richedit")||lower.starts_with("windowsforms10.edit."))&&(style&ES_PASSWORD)!=0
+    }
+    #[cfg(test)]
+    #[test]
+    fn password_style_is_not_generic_window_style(){
+        assert!(native_edit_password("Edit",ES_PASSWORD));assert!(native_edit_password("WindowsForms10.EDIT.app.0.123",ES_PASSWORD));
+        assert!(!native_edit_password("UnityWndClass",ES_PASSWORD));assert!(!native_edit_password("Edit",0));
+    }
 
     pub struct UiaDetector {
         uia: Option<IUIAutomation>,
@@ -154,8 +165,11 @@ mod win_impl {
             if GetGUIThreadInfo(tid, &mut info) == 0 || info.hwndFocus.is_null() {
                 return false;
             }
+            let mut class_buf=[0u16;128];let len=GetClassNameW(info.hwndFocus,class_buf.as_mut_ptr(),class_buf.len() as i32);
+            if len<=0{return false;}
+            let class_name=String::from_utf16_lossy(&class_buf[..len as usize]);
             let style = GetWindowLongPtrW(info.hwndFocus, GWL_STYLE);
-            (style & ES_PASSWORD) != 0
+            native_edit_password(&class_name,style)
         }
     }
 

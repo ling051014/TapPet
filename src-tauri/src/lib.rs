@@ -1112,6 +1112,8 @@ fn start_hit_test_loop(
         let mut fg_above_attempts: u8 = 0;
         #[cfg(windows)]
         let mut last_topmost_reassert = Instant::now() - Duration::from_secs(5);
+        #[cfg(windows)]
+        let mut last_window_activity=input_hook::window_activity_serial();
 
         loop {
             std::thread::sleep(if last_render_visible==Some(false){Duration::from_millis(150)}else{Duration::from_millis(25)});
@@ -1187,6 +1189,15 @@ fn start_hit_test_loop(
                     fg_above_attempts = 0;
                     topmost_check_ticks = 4; // 切換焦點約 50ms 後立即觸發 Z 順序檢查
                 }
+                // Catta 在實際輸入後重新確認自身 Z 順序；仍沿用既有優先視窗退讓、
+                // 非搶焦、最少 250ms 間隔與有限嘗試，不重複搶占系統浮層。
+                let activity=input_hook::window_activity_serial();
+                if activity!=last_window_activity{
+                    last_window_activity=activity;
+                    if game_detect::is_game_active()&&!priority_foreground&&last_topmost_reassert.elapsed()>=Duration::from_millis(900){
+                        fg_above_attempts=0;topmost_check_ticks=5;
+                    }
+                }
                 topmost_check_ticks = topmost_check_ticks.saturating_add(1);
                 if topmost_check_ticks >= 6 {
                     topmost_check_ticks = 0;
@@ -1222,7 +1233,7 @@ fn start_hit_test_loop(
                                 }
                             } else if fg_above_attempts < 3 {
                                 let cooldown = match fg_above_attempts {
-                                    0 => Duration::from_millis(0),
+                                    0 => Duration::from_millis(250),
                                     1 => Duration::from_millis(350),
                                     _ => Duration::from_millis(900),
                                 };
