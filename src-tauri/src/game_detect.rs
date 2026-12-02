@@ -16,6 +16,10 @@ use tauri::{AppHandle, Emitter};
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static GAME_NAME: Mutex<Option<String>> = Mutex::new(None);
 static NEEDS_ADMIN:AtomicBool=AtomicBool::new(false);
+// 診斷只記錄本次前景探針的分類，不將 Alt-Tab 緩衝算成實際辨識。
+static FOREGROUND_KIND:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
+pub(crate) fn foreground_kind()->u8{FOREGROUND_KIND.load(Ordering::Relaxed)}
+fn observed_kind(name:Option<&str>)->u8{match name{None=>0,Some("Genshin Impact"|"原神")=>2,Some(_)=>1}}
 pub fn current_status()->GameActivePayload{GameActivePayload{active:is_game_active(),game_name:GAME_NAME.lock().ok().and_then(|v|v.clone()),needs_admin:NEEDS_ADMIN.load(Ordering::Relaxed)}}
 
 pub fn is_game_active() -> bool {
@@ -446,6 +450,7 @@ pub fn start_game_detection_watcher(
             let auto_enabled = !paused_guard.load(Ordering::Relaxed);
 
             if !auto_enabled {
+                FOREGROUND_KIND.store(0,Ordering::Relaxed);
                 if active {
                     active = false;
                     active_name = None;
@@ -477,6 +482,7 @@ pub fn start_game_detection_watcher(
             #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
             let (detected,needs_admin):(Option<String>,bool)=(None,false);
 
+            FOREGROUND_KIND.store(observed_kind(detected.as_deref()),Ordering::Relaxed);
             if let Some(game_name) = detected {
                 clear_streak = 0;
                 if !active || active_name.as_deref() != Some(game_name.as_str())||active_needs_admin!=needs_admin {
@@ -599,13 +605,15 @@ mod win_impl {
                 String::new()
             };
 
-            let mut quns: i32 = 0;
-            let is_d3d_fs = SHQueryUserNotificationState(&mut quns) == 0
-                && quns == QUNS_RUNNING_D3D_FULL_SCREEN;
-
+            // 已知執行檔不需要等待 Shell 的獨占全螢幕查詢；該訊號只供未知遊戲備援。
+            // 原神的辨識不依賴 D3D 全螢幕旗標。
+            let result=classify_windows_foreground(&exe_path,&window_title,false).or_else(||{
+                let mut quns=0;
+                let fullscreen=SHQueryUserNotificationState(&mut quns)==0&&quns==QUNS_RUNNING_D3D_FULL_SCREEN;
+                if fullscreen{classify_windows_foreground(&exe_path,&window_title,true)}else{None}
+            });
             let mut current_pid=0;GetWindowThreadProcessId(fg,&mut current_pid);
             if GetForegroundWindow()!=fg||current_pid!=pid{CloseHandle(hproc);return (None,false);}
-            let result=classify_windows_foreground(&exe_path, &window_title, is_d3d_fs);
             let target_elevated=result.is_some()&&crate::win_process_elevation(hproc)==Some(true);
             CloseHandle(hproc);
             let needs_admin=super::should_suggest_admin(&exe_path,result.is_some(),target_elevated,crate::win_is_elevated());
@@ -746,6 +754,12 @@ mod tests {
         assert!(classify_windows_fallback(None,"原神攻略","UnityWndClass").is_none());
         assert!(classify_windows_fallback(None,"","UnityWndClass").is_none());
         assert_eq!(classify_windows_fallback(None,"模擬市民 4","").as_deref(),Some("The Sims 4"));
+    }
+    #[test]
+    fn diagnostic_distinguishes_live_game_observation_from_no_game(){
+        assert_eq!(super::observed_kind(Some("Genshin Impact")),2);assert_eq!(super::observed_kind(Some("原神")),2);
+        assert_eq!(super::observed_kind(Some("The Sims 4")),1);assert_eq!(super::observed_kind(None),0);
+        assert_eq!(classify_windows_foreground(r"D:\Games\GenshinImpact.exe","",false).as_deref(),Some("Genshin Impact"));
     }
     #[test]
     fn recognizes_known_games_and_engine_paths() {

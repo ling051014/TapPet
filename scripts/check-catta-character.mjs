@@ -97,7 +97,9 @@ try{
        if(Math.abs(min-(e.homePos.y+.004))>.00002||contact<6)throw Error('前掌未落地或只剩尖端接觸');
      }
      const feet=[e.paws.L.pos,e.paws.R.pos];
-     if(Math.abs(feet[0].y-feet[1].y)>.005||Math.abs(feet[0].z-feet[1].z)>.005||feet[1].x-feet[0].x<.20)throw Error('雙前腳未成對落地');
+     if(Math.abs(feet[0].y-feet[1].y)>.005||Math.abs(feet[0].z-feet[1].z)>.005||feet[1].x-feet[0].x<.20||feet[1].x-feet[0].x>.26)throw Error('雙前腳未自然靠攏落地');
+     const edges=e.arms.map(arm=>{const p=arm.limb.fill.mesh.geometry.attributes.position,x=Array.from({length:14},(_,i)=>p.getX(48*14+i));return [Math.min(...x),Math.max(...x)];});
+     const gap=edges[1][0]-edges[0][1];if(gap<-.002||gap>.038)throw Error('待機雙爪內緣未靠攏或互相穿模：'+gap);
    };
    for(const skin of BUILTIN_WEB_CATS){
      e.captureStatePreview(skin,'idle','image/png');verifySeatedSupport();
@@ -107,6 +109,23 @@ try{
      }
    }
    e.resetOrbit();
+   // 每種毛色均使用正式前肢網格，確認實際鍵鼠姿勢不產生尖角或迴折。
+   for(const skin of BUILTIN_WEB_CATS){
+     for(const state of ['typing','combo','mouse-left']){
+       e.captureStatePreview(skin,state,'image/png');
+       for(const arm of e.arms){
+         const pos=arm.limb.fill.mesh.geometry.attributes.position;
+         const center=row=>Array.from({length:3},(_,axis)=>Array.from({length:14},(_,j)=>pos.array[(row*14+j)*3+axis]).reduce((a,b)=>a+b,0)/14);
+         const pts=Array.from({length:45},(_,j)=>center(j)),segments=pts.slice(1).map((q,j)=>q.map((v,k)=>v-pts[j][k]));
+         const length=segments.reduce((sum,v)=>sum+Math.hypot(...v),0),chord=Math.hypot(...pts.at(-1).map((v,k)=>v-pts[0][k]));
+         if(!Number.isFinite(length)||chord<.02||length/chord>1.50)throw Error(skin.id+' / '+state+'：前臂過度迴折');
+         for(let k=1;k<segments.length;k++){
+           const a=segments[k-1],b=segments[k],den=Math.hypot(...a)*Math.hypot(...b);
+           if(den>1e-8&&a.reduce((sum,v,j)=>sum+v*b[j],0)/den<.65)throw Error(skin.id+' / '+state+'：前臂中心線出現尖銳折角');
+         }
+       }
+     }
+   }
    const orange=BUILTIN_WEB_CATS.find(s=>s.id==='orange-tabby');
    host.setCatAppearance(orange.id,orange);
    if(!e.furSystem.uniforms.uCattaCoat.value)throw Error('Catta 原始 UV 紋路未啟用');

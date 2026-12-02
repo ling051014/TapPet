@@ -1,5 +1,6 @@
 import {invoke} from '@tauri-apps/api/core';
-import {getKeyboardLayout,type KeyboardLayoutId} from './keyboardLayout';
+import {getKeyboardLayout,ZHUYIN_STANDARD_KEYS,type KeyboardLayoutId} from './keyboardLayout';
+import {syncStyledSelect} from '../website/src/styledSelect';
 type Bucket={keys:number;clicks:number[];wheel:number;pixels:number;activeMs:number;peakKps:number;peakKpm:number;keyCounts:Record<string,number>};
 type Snapshot={enabled:boolean;lifetime:Bucket;hours:Record<string,Bucket>;kps:number;kpm:number;error:string|null};
 const empty=():Bucket=>({keys:0,clicks:[0,0,0],wheel:0,pixels:0,activeMs:0,peakKps:0,peakKpm:0,keyCounts:{}});
@@ -10,6 +11,8 @@ const clickTotal=(b:Bucket)=>b.clicks.reduce((a,b)=>a+b,0);
 export function mountInputStatistics(){
  const panel=document.getElementById('settings-stats');if(!panel)return;
  const enabled=document.getElementById('stats-enabled') as HTMLInputElement,period=document.getElementById('stats-period') as HTMLSelectElement,cards=document.getElementById('stats-cards')!,trend=document.getElementById('stats-trend')!,heat=document.getElementById('stats-heatmap')!,status=document.getElementById('stats-status')!;
+ const labels=document.getElementById('stats-key-labels') as HTMLSelectElement|null;
+ if(labels){try{const saved=localStorage.getItem('tappet-stats-key-labels');if(saved==='english'||saved==='zhuyin'||saved==='both')labels.value=saved;}catch{}syncStyledSelect(labels);}
  let snapshot:Snapshot|null=null,busy=false,loading=false;
  const render=()=>{if(!snapshot)return;const s=snapshot,now=new Date(),today=day(now),start=day(now);if(period.value==='week')start.setDate(start.getDate()-(start.getDay()+6)%7);if(period.value==='month')start.setDate(1);
  const entries=Object.entries(s.hours).map(([h,b])=>({d:new Date(Number(h)*3600000),b}));
@@ -26,11 +29,14 @@ export function mountInputStatistics(){
  const cells=keys.map(({k,n},i)=>{const cell=layoutChanged?document.createElement('button'):heat.children[i] as HTMLButtonElement;cell.type='button';cell.className='stats-key';cell.dataset.keyId=k.id;
  const left=k.uStart/layout.totalUnits*100,top=(k.rowY??k.row)/layout.totalRows*100,width=k.uWidth/layout.totalUnits*100,height=(k.rowSpan??1)/layout.totalRows*100;
  cell.style.left='calc('+left+'% + 1px)';cell.style.top='calc('+top+'% + 1px)';cell.style.width='calc('+width+'% - 2px)';cell.style.height='calc('+height+'% - 2px)';
- cell.style.backgroundColor='rgba(144,120,188,'+(.08+.76*n/peak)+')';cell.textContent=k.label;
- const hint=k.label+'：'+fmt(n)+' 次（'+(b.keys?100*n/b.keys:0).toFixed(1)+'%）';cell.dataset.tooltip=hint;cell.setAttribute('aria-label',hint);return cell;});if(layoutChanged)heat.replaceChildren(...cells);};
+ cell.style.backgroundColor='rgba(144,120,188,'+(.08+.76*n/peak)+')';
+ const zh=k.vkCodes.map(v=>ZHUYIN_STANDARD_KEYS[v]).find(Boolean),mode=labels?.value||'english',dual=mode==='both'&&Boolean(zh);
+ cell.dataset.dualLabel=String(dual);
+ if(dual){const latin=document.createElement('span'),symbol=document.createElement('span');latin.className='stats-key-latin';symbol.className='stats-key-zhuyin';latin.textContent=k.label;symbol.textContent=zh!;cell.replaceChildren(latin,symbol);}else cell.textContent=mode==='zhuyin'&&zh?zh:k.label;
+ const hint=(zh?k.label+' / '+zh:k.label)+'：'+fmt(n)+' 次（'+(b.keys?100*n/b.keys:0).toFixed(1)+'%）';cell.dataset.tooltip=hint;cell.setAttribute('aria-label',hint);return cell;});if(layoutChanged)heat.replaceChildren(...cells);};
  const refresh=async()=>{if(panel.hidden||document.hidden||loading||busy)return;loading=true;try{snapshot=await invoke<Snapshot>('get_input_statistics');render();}catch(e){status.textContent=String(e);}finally{loading=false;}};
  const change=async(command:string,args?:Record<string,unknown>)=>{if(busy)return;busy=true;enabled.disabled=true;try{await invoke(command,args);}catch(e){status.textContent=String(e);}finally{busy=false;enabled.disabled=false;await refresh();}};
- enabled.addEventListener('change',()=>void change('set_input_statistics',{enabled:enabled.checked}));period.addEventListener('change',render);
+ enabled.addEventListener('change',()=>void change('set_input_statistics',{enabled:enabled.checked}));period.addEventListener('change',render);labels?.addEventListener('change',()=>{try{localStorage.setItem('tappet-stats-key-labels',labels.value);}catch{}render();});
  document.getElementById('stats-clear')?.addEventListener('click',()=>{if(confirm('確定永久清除所有輸入統計？'))void change('clear_input_statistics');});
  document.getElementById('stats-export')?.addEventListener('click',()=>{if(!snapshot)return;const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='TapPet-input-statistics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
  let timer:number|undefined;const schedule=()=>{if(timer!==undefined)window.clearInterval(timer);timer=undefined;if(!panel.hidden&&!document.hidden){void refresh();timer=window.setInterval(()=>void refresh(),2000);}};

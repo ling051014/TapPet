@@ -11,7 +11,7 @@ pub(crate) struct TraceReport{
     pub id:u64,pub running:bool,pub seconds_remaining:u64,
     pub raw:u64,pub hook:u64,pub received:u64,pub dispatched:u64,pub privacy_pulses:u64,pub gate_drops:u64,
     pub renderer_received:u64,pub renderer_delivered:u64,
-    pub samples:u64,pub unknown_privacy_samples:u64,pub guarded_samples:u64,pub game_samples:u64,pub paused_samples:u64,pub worker_samples:u64,
+    pub samples:u64,pub unknown_privacy_samples:u64,pub guarded_samples:u64,pub game_samples:u64,pub foreground_game_samples:u64,pub genshin_samples:u64,pub paused_samples:u64,pub worker_samples:u64,
     pub elevated:bool,
 }
 struct Trace{start:Instant,base:[u64;6],report:TraceReport}
@@ -22,6 +22,7 @@ fn sample(t:&mut Trace){
     let r=&mut t.report;r.raw=raw;r.hook=hook;r.received=received;r.dispatched=dispatched;r.privacy_pulses=privacy_pulses;r.gate_drops=gate_drops;
     r.samples+=1;r.unknown_privacy_samples+=u64::from(privacy::diagnostic_reason()=="unavailable");
     r.guarded_samples+=u64::from(guarded);r.game_samples+=u64::from(game_detect::is_game_active());
+    let kind=game_detect::foreground_kind();r.foreground_game_samples+=u64::from(kind!=0);r.genshin_samples+=u64::from(kind==2);
     r.paused_samples+=u64::from(paused);r.worker_samples+=u64::from(worker);
     let remain=DURATION.saturating_sub(t.start.elapsed());
     r.seconds_remaining=remain.as_secs()+u64::from(remain.subsec_nanos()>0);r.running=!remain.is_zero();

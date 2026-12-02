@@ -547,7 +547,9 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-pane[hidden]{display:none!important}
 .settings-window .menu-scale-row,.settings-window .settings-companion{margin:0;padding:0;gap:10px}
 .settings-window .menu-scale-label{font-size:13px;font-weight:650;line-height:1.5;margin-bottom:2px}
-.settings-window .menu-scale-row>label,.settings-window .settings-field,.settings-window .menu-item{min-height:36px;padding:0;gap:8px;font-size:13px;box-sizing:border-box}
+.settings-window .menu-scale-row>label,.settings-window .settings-field,.settings-window .menu-item{min-height:36px;gap:8px;font-size:13px;box-sizing:border-box}
+.settings-window .menu-scale-row>label,.settings-window .settings-field{padding:0}
+.settings-window .menu-item{padding:8px 4px}
 .settings-window .settings-note{font-size:12px;line-height:1.5}
 .settings-window .menu-sep{margin:0}
 /* 保留原本 .menu-item:hover 的配色，不將選取色用於懸停。 */
@@ -626,3 +628,27 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 #ai-state-overlay[hidden],body.settings-window #ai-state-overlay{display:none!important}
 #ai-state-overlay[data-state="done"]{border-color:#9bc396}
 #ai-state-overlay[data-state="error"]{border-color:#d5a3a3}
+
+/* 系統頁僅整理既有控制項。沿用共用欄寬、原 hover 配色及 tooltip，不影響角色畫布。 */
+.settings-window #settings-system .menu-scale-row{gap:6px}
+.settings-window #settings-system .settings-field{padding-inline:4px}
+.settings-window #settings-system .system-value{min-width:0;max-width:62%;text-align:right;overflow-wrap:anywhere;color:var(--muted);font-size:12px}
+.settings-window #settings-system .system-warning{color:#9a6234;margin:0 4px}
+.settings-window #settings-system .system-diagnostics{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--paper);margin:4px 0 0}
+.settings-window #settings-system .system-diagnostics summary{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:8px 10px;box-sizing:border-box;list-style:none;cursor:pointer;font-size:13px}
+.settings-window #settings-system .system-diagnostics summary::-webkit-details-marker{display:none}
+.settings-window #settings-system .system-diagnostics summary:hover{background:#ece8e2;border-radius:7px}
+.settings-window #settings-system .system-diagnostics summary svg{width:14px;height:14px;transition:transform .18s ease;flex:none}
+.settings-window #settings-system .system-diagnostics[open] summary svg{transform:rotate(180deg)}
+.settings-window #settings-system .system-diagnostics-body{display:grid;gap:8px;padding:0 10px 10px;min-width:0}
+.settings-window #settings-system .system-diagnostics-body .settings-field{padding:0}
+.settings-window #settings-system .system-trace-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;margin:0;font-size:12px;line-height:1.5}
+.settings-window #settings-system .system-trace-grid dt{min-width:0;color:var(--muted)}
+.settings-window #settings-system .system-trace-grid dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.settings-window #settings-system .system-trace-grid[hidden],.settings-window #settings-system .system-diagnostics[hidden],.settings-window #settings-system .settings-note[hidden]{display:none!important}
+.stats-key[data-dual-label="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.05}
+.stats-key .stats-key-latin{font-size:.78em;line-height:1.05}
+.stats-key .stats-key-zhuyin{font-size:1em;line-height:1.05}
+@media(prefers-reduced-motion:reduce){.settings-window #settings-system .system-diagnostics summary svg{transition:none}}
+
+.settings-window #settings-system .settings-field[hidden]{display:none!important}

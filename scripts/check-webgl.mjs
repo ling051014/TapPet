@@ -349,7 +349,7 @@ try {
     // Same actual Catta models, separate materials/pose controllers, one WebGL renderer.
     const {sampleHandover,handoverTiming}=await import('/src/previewExport.ts');
     const old=BUILTIN_WEB_CATS[0],next=BUILTIN_WEB_CATS[1];
-    live.setCatSkin(old);live.beginAppearanceHandover(next);
+    live.setCatSkin(old);live.setCollar('red');live.setBell('#edb938',true);live.beginAppearanceHandover(next);
     const partner=live.appearancePartner,timing=handoverTiming('puff');
     if(!partner||partner===live||partner.currentSkin.id===live.currentSkin.id||partner.furSystem===live.furSystem||partner.renderer!==live.renderer||partner.desk!==live.desk)throw Error('雙角色必須獨立毛色及姿態、共用單一 WebGL/鍵盤');
     live.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
@@ -390,6 +390,16 @@ try {
       live.setAppearanceHandover(sampleHandover(variant,at));
       for(let i=0;i<8;i++){live.update(1/60);partner.update(1/60);}
       if(variant==='airplane'&&live.ears.some(e=>Math.abs(e.group.rotation.z)<1.30))throw Error('飛機耳沒有實際壓低耳朵');
+       for(const actor of [live,partner]){
+         if(!actor.collarGroup.visible||!actor.bellGroup.visible)throw Error('交接角色遺失配件');
+         if(actor.appearancePose.stand>.98){
+           const anchor=actor.bellGroup.position;
+           for(const arm of actor.arms){const root=actor.catRoot.worldToLocal(arm.shoulder.clone());if(anchor.z<root.z+.08)throw Error('交接鈴鐺仍位於前腿胸口截面後方：'+variant);}
+           const ball=actor.bellGroup.children[0].children[0];actor.catRoot.updateWorldMatrix(true,true);
+           const center=actor.catRoot.worldToLocal(ball.getWorldPosition(anchor.clone()));
+           if(center.distanceTo(anchor)>.12||center.y>=anchor.y)throw Error('鈴鐺沒有自然垂掛在頸部：'+variant);
+         }
+       }
       live.renderAppearanceFrame();shots['3d-handover-'+variant]=live.renderer.domElement.toDataURL('image/png');
     }
     live.setAppearanceHandover(sampleHandover('puff',timing.approach+timing.contact*.5));
@@ -411,7 +421,7 @@ try {
     for(let i=0;i<8;i++){live.update(1/60);live.appearancePartner.update(1/60);}
     verifyFourPaws(live.appearancePartner);
     live.renderAppearanceFrame();shots['3d-handover-unified-walking-paws']=live.renderer.domElement.toDataURL('image/png');
-    live.endAppearanceHandover();live.setAppearancePose(rest);live.update(1/60);
+    live.endAppearanceHandover();live.setAppearancePose(rest);live.setCollar('none');live.update(1/60);
     // Test real Canvas characters as well, not just their state markers.
     original.setCatAppearance(old.id,old);original.beginAppearanceHandover(next);
     const other=original.appearancePartner;

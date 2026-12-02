@@ -127,7 +127,7 @@
         <label>音樂節奏（模擬） <select id="music-mode" title="固定 120 BPM，未讀取系統音訊"><option value="off">關閉</option><option value="nod">點頭</option><option value="sway">搖擺</option><option value="dance">跳舞</option></select></label>
       </div>
       </section>
-      <section id="settings-stats" class="settings-pane" hidden><div class="menu-scale-row"><span class="menu-scale-label">輸入統計</span><label class="settings-field">啟用本機統計 <input id="stats-enabled" type="checkbox" role="switch"></label><small class="settings-note">僅記錄彙總次數；不保存文字、按鍵序列、視窗名稱或密碼。防窺、暫停監聽時停止計數。滑鼠距離為螢幕像素。</small><label class="settings-field">期間 <select id="stats-period"><option value="today">今日</option><option value="week">本週</option><option value="month">本月</option><option value="all">累計</option></select></label><div id="stats-cards" class="stats-cards"></div><small id="stats-status" class="settings-note" role="status"></small></div><div class="menu-scale-row"><span class="menu-scale-label">近七日輸入趨勢</span><div id="stats-trend" class="stats-trend"></div></div><div class="menu-scale-row"><span class="menu-scale-label">鍵盤熱力圖</span><small class="settings-note">依目前選擇的鍵盤配置顯示鍵位；切換不清除歷史統計。</small><div id="stats-heatmap" class="stats-heatmap"></div></div><div class="menu-scale-row"><span class="menu-scale-label">資料管理</span><div class="settings-action-group"><button type="button" class="kb-pill" id="stats-export">匯出 JSON</button><button type="button" class="kb-pill" id="stats-clear">清除全部紀錄</button></div></div></section>
+      <section id="settings-stats" class="settings-pane" hidden><div class="menu-scale-row"><span class="menu-scale-label">輸入統計</span><label class="settings-field">啟用本機統計 <input id="stats-enabled" type="checkbox" role="switch"></label><small class="settings-note">僅記錄彙總次數；不保存文字、按鍵序列、視窗名稱或密碼。防窺、暫停監聽時停止計數。滑鼠距離為螢幕像素。</small><label class="settings-field">期間 <select id="stats-period"><option value="today">今日</option><option value="week">本週</option><option value="month">本月</option><option value="all">累計</option></select></label><div id="stats-cards" class="stats-cards"></div><small id="stats-status" class="settings-note" role="status"></small></div><div class="menu-scale-row"><span class="menu-scale-label">近七日輸入趨勢</span><div id="stats-trend" class="stats-trend"></div></div><div class="menu-scale-row"><span class="menu-scale-label">鍵盤熱力圖</span><label class="settings-field" title="共用實體鍵位統計，切換文字不會清除歷史資料；不是過去實際使用注音輸入法的次數。">鍵位標示 <select id="stats-key-labels"><option value="english">英文</option><option value="zhuyin">注音</option><option value="both">雙標示</option></select></label><div id="stats-heatmap" class="stats-heatmap"></div></div><div class="menu-scale-row"><span class="menu-scale-label">資料管理</span><div class="settings-action-group"><button type="button" class="kb-pill" id="stats-export">匯出 JSON</button><button type="button" class="kb-pill" id="stats-clear">清除全部紀錄</button></div></div></section>
       <section id="settings-companion" class="settings-pane" hidden>
 <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴互動</span><div class="settings-action-group" role="group" aria-label="陪伴互動"><button class="kb-pill" type="button" id="pet-gift">送禮物</button><button class="kb-pill" type="button" id="pet-note">留言</button><button class="kb-pill" type="button" id="pet-water">喝水提醒</button><button class="kb-pill" type="button" id="pet-coffee">端咖啡</button></div><small class="settings-note">真實鍵鼠操作優先，請在貓咪空閒時觸發。</small></div>
          <div class="menu-scale-row settings-companion"><span class="menu-scale-label">陪伴計時（選配）</span><label class="settings-field">時長（分鐘） <input id="companion-minutes" type="number" min="1" max="120" step="1" value="25" style="width:84px"></label><div class="settings-companion-buttons" role="group" aria-label="陪伴計時"><button class="kb-pill" type="button" data-companion-mode="companion">啟動陪伴</button><button class="kb-pill" type="button" data-companion-mode="focus">開始專注</button><button class="kb-pill" type="button" data-companion-mode="off">結束計時</button></div><small class="settings-note">僅本次執行；重新啟動後關閉。專注時減少自主動作。</small><small class="settings-note settings-status" id="companion-status" role="status"></small></div>
@@ -155,38 +155,45 @@
       </button>
       </div></section>
       <section id="settings-system" class="settings-pane" hidden>
-      <div class="menu-scale-row"><span class="menu-scale-label">效能與偵測</span>
-        <label>效能 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
-        <small class="settings-note settings-status" id="game-detection-status" role="status">目前未辨識遊戲</small>
-        <div class="settings-inline-notice" id="game-admin-hint" hidden><small class="settings-note">目前遊戲以系統管理員身分執行。如果鍵鼠無法同步，可選擇提升桌寵權限。受保護的遊戲請使用暫停監聽。</small><div class="settings-action-group"><button class="kb-pill" type="button" id="game-admin-restart">以系統管理員身分重啟</button><button class="kb-pill" type="button" id="game-admin-dismiss">關閉提醒</button></div></div><small class="settings-note settings-status" id="input-detection-status" role="status">正在讀取輸入狀態</small><small class="settings-note settings-status" id="input-activity-detail"></small><div class="settings-inline-notice" id="windows-input-compat" hidden><label class="settings-field">Windows 輸入相容模式 <select id="windows-input-mode"><option value="auto">自動（Raw Input / Hook 備援）</option><option value="hook">低階 Hook 相容</option></select></label><small class="settings-note">Catta v1.1 使用管理員權限。若一般權限無法接收遊戲輸入，可由你選擇重啟；不保證受保護或獨占全螢幕遊戲支援。保留防窺，不注入遊戲。</small><div class="settings-action-group"><button class="kb-pill" type="button" id="game-compat-restart">以系統管理員身分重啟</button><button class="kb-pill" type="button" id="begin-input-trace">開始 20 秒輸入診斷</button></div><small class="settings-note settings-status" id="input-trace-report" role="status"></small></div>
-<label class="settings-field">電源狀態反應 <input type="checkbox" id="power-reactions"></label>
-<small class="settings-note">電源反應僅讀取可用電池狀態。</small>
-      </div>
-      <div class="menu-scale-row"><span class="menu-scale-label">桌面與啟動</span><label>固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label></div>
-      <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖">
-        <span>鎖定滑鼠穿透（Alt 解鎖）</span>
-        <span class="menu-check" id="chk-lock"></span>
-      </button>
-       <button class="menu-item" data-action="toggle-top">
-        <span>始終置頂顯示</span>
-        <span class="menu-check" id="chk-top">✓</span>
-      </button>
-      <button class="menu-item" data-action="toggle-autostart">
-        <span>開機自動啟動</span>
-        <span class="menu-check" id="chk-autostart"></span>
-      </button>
-      <div class="menu-sep"></div>
-<button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
-        <span>建立桌面圖示</span>
-        <span class="menu-hint" id="shortcut-hint">TapPet</span>
-      </button>
-      <button class="menu-item" data-action="reset-pos">
-        <span>重置位置到右下角</span>
-      </button>
-      <button class="menu-item" data-action="check-update" id="btn-check-update">
-        <span>檢查更新</span>
-        <span class="menu-hint" id="update-hint">開發中</span>
-      </button>
+        <div class="menu-scale-row">
+          <span class="menu-scale-label">效能</span>
+          <label class="settings-field" title="自適應依照桌寵活動與遊戲狀態調整更新頻率；流暢模式優先維持動態效果。">效能模式 <select id="performance-mode"><option value="auto">自適應</option><option value="smooth">流暢</option></select></label>
+          <label class="settings-field" title="只讀取作業系統提供的電池狀態，讓貓咪做出對應反應。">電源狀態反應 <input type="checkbox" id="power-reactions"></label>
+        </div>
+        <div class="menu-scale-row">
+          <span class="menu-scale-label">桌面與啟動</span>
+          <label class="settings-field" title="指定桌寵所在螢幕，或保留自由擺放。">固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label>
+          <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖"><span>鎖定滑鼠穿透</span><span class="menu-check" id="chk-lock"></span></button>
+          <button class="menu-item" data-action="toggle-top" title="保持桌寵置頂；獨占全螢幕是否能顯示仍由作業系統決定。"><span>始終置頂顯示</span><span class="menu-check" id="chk-top">✓</span></button>
+          <button class="menu-item" data-action="toggle-autostart" title="登入桌面時自動啟動 TapPet。"><span>開機自動啟動</span><span class="menu-check" id="chk-autostart"></span></button>
+        </div>
+        <div class="menu-scale-row">
+          <span class="menu-scale-label">輸入與遊戲相容性</span>
+          <div class="settings-field" title="辨識目前前景遊戲；離開遊戲後保留短暫切換緩衝。"><span>遊戲辨識</span><small class="system-value" id="game-detection-status" role="status">尚未辨識</small></div>
+          <div class="settings-field" title="顯示目前原生鍵鼠監聽狀態，不代表遊戲內事件已成功送入動畫。"><span>輸入狀態</span><small class="system-value" id="input-detection-status" role="status">讀取中</small></div>
+          <label class="settings-field" id="windows-input-mode-row" hidden title="自動使用 Raw Input 與低階 Hook 備援；低階 Hook 相容模式只供故障比對，不保證所有遊戲支援。">輸入相容模式 <select id="windows-input-mode"><option value="auto">自動</option><option value="hook">低階 Hook 相容</option></select></label>
+          <div class="settings-field" id="windows-input-privilege" hidden title="顯示 TapPet 自身執行權限。"><span>執行權限</span><small class="system-value" id="input-privilege-status">讀取中</small></div>
+          <small id="game-admin-hint" class="settings-note system-warning" hidden>已確認遊戲使用較高權限；如有需要，請在進階診斷查看相容選項。</small>
+          <details class="system-diagnostics" id="windows-input-compat" hidden>
+            <summary><span>進階診斷</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="system-diagnostics-body">
+              <small class="settings-note settings-status" id="input-activity-detail"></small>
+              <div class="settings-action-group">
+                <button class="kb-pill" type="button" id="game-compat-restart" title="由你自行選擇是否提升 TapPet 權限；需要 Windows UAC 確認。不保證受保護或獨占全螢幕遊戲支援。">以系統管理員身分重啟</button>
+                <button class="kb-pill" type="button" id="begin-input-trace" title="開始後切回遊戲操作約 15 秒，再返回查看。僅保留匿名累計次數，不記錄鍵碼或文字。">開始 20 秒輸入診斷</button>
+              </div>
+              <small class="settings-note settings-status" id="game-admin-error" role="status"></small>
+              <small class="settings-note settings-status" id="input-trace-report" role="status"></small>
+              <dl class="system-trace-grid" id="input-trace-grid" hidden></dl>
+            </div>
+          </details>
+        </div>
+        <div class="menu-scale-row">
+          <span class="menu-scale-label">應用程式</span>
+          <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut"><span>建立桌面圖示</span><span class="menu-hint" id="shortcut-hint">TapPet</span></button>
+          <button class="menu-item" data-action="reset-pos" title="將桌寵移回螢幕右下角。"><span>重置位置到右下角</span></button>
+          <button class="menu-item" data-action="check-update" id="btn-check-update"><span>檢查更新</span><span class="menu-hint" id="update-hint">開發中</span></button>
+        </div>
       </section>
       </div>
     </div>
