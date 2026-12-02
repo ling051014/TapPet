@@ -58,7 +58,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let privacy_guard = CheckMenuItem::with_id(
         app,
         "privacy_guard",
-        if cfg!(target_os="linux"){"Linux：停用全域鍵盤（防窺保護）"}else{"輸入密碼自動閉眼防偷窺"},
+        if cfg!(target_os="linux"){"Linux：停用全域鍵盤（防窺保護）"}else{"輸入密碼自動閉眼防窺"},
         true,
         initial.privacy_password_guard,
         None::<&str>,

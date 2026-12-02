@@ -3630,12 +3630,12 @@ export class TapPetEngine {
       ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      ctx.font = '700 11.5px "Segoe UI", "PingFang SC", sans-serif';
+      ctx.font = '700 11.5px "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", sans-serif';
       ctx.fillStyle = '#fbcfe8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const dots = this.inputNow() - this.privacyTypingAt < 350 ? ' • • •' : '';
-      const label = '🔒 密碼輸入中 · 已隱藏按鍵';
+      const label = '🔒 密碼防窺 · 已隱藏按鍵';
       const center = this.projectDeskPoint(0, 0, camera.wallHeight + this.keycapRise(0), camera);
       ctx.fillText(label + dots, center.x, center.y);
       ctx.restore();

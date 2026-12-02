@@ -5,6 +5,7 @@ on:
     paths:
       - 'src-tauri/**'
       - 'src/**'
+      - 'scripts/check-localization.mjs'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/measure-windows-performance.ps1'
@@ -33,6 +34,7 @@ jobs:
       - name: Install Linux native build dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libx11-dev libxtst-dev xvfb
+      - run: node scripts/check-localization.mjs
       - run: npm ci
       - run: npm run build
       - name: Validate performance sampler syntax

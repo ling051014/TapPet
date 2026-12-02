@@ -89,7 +89,7 @@ fn profile_name(text: &str) -> Profile {
     if s.contains("bopomofo") || s.contains("注音") || s.contains("zhuyin") ||
         s.contains("phonetic") || s == "注" || s == "ㄅ" || s.starts_with("ㄅ ") || s.starts_with("ㄅ（") || s.starts_with("ㄅ(") {
         Profile::Bopomofo
-    } else if matches!(s.as_str(), "倉" | "速") || ["changjie", "cangjie", "倉頡", "仓颉", "速成", "microsoft quick", "pinyin", "拼音", "wubi", "五筆", "五笔", "行列", "嘸蝦米"].iter().any(|x| s.contains(x)) {
+    } else if matches!(s.as_str(), "倉" | "速") || ["changjie", "cangjie", "倉頡", "\u{4ed3}\u{9889}", "速成", "microsoft quick", "pinyin", "拼音", "wubi", "五筆", "五\u{7b14}", "行列", "嘸蝦米"].iter().any(|x| s.contains(x)) {
         Profile::Other
     } else { Profile::Unknown }
 }

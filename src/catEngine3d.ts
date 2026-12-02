@@ -2406,12 +2406,12 @@ export class TapPetEngine3D {
       : this.sleepAmt > 0.5
         ? (this.lifePose.sleepPosture.transitioning?'睡夢翻身':SLEEP_NAMES[this.lifePose.sleepPosture.id])+' Zzz'
         : this.isCross
-          ? '生气飞机耳 💢'
+          ? '生氣飛機耳 💢'
           : this.elapsed < this.curiousUntil
-            ? '好奇大圆瞳 ✨'
+            ? '好奇大圓瞳 ✨'
             : this.petting
-              ? '被摸头呼噜中 💛'
-              : '原版黑猫 3D 态';
+              ? '被摸頭呼嚕中 💛'
+              : '原版黑貓 3D 狀態';
     return {
       mood,
       orbitAz: Math.round(this.orbitAzimuthTarget),

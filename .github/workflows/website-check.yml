@@ -5,6 +5,7 @@ on:
     paths:
       - 'website/**'
       - 'vite.web.config.ts'
+      - 'scripts/check-localization.mjs'
       - 'package*.json'
       - 'scripts/check-website.mjs'
       - 'scripts/check-appearance-controls.mjs'
@@ -23,6 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/check-localization.mjs
       - run: npm ci
       - run: npm run build:web
       - run: npm install --no-save --package-lock=false playwright

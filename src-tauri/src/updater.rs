@@ -462,13 +462,13 @@ mod winhttp_client {
         };
         if sent == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("連線 GitHub 檢查更新失敗，请檢查網路或代理 (錯誤碼 {})", err));
+            return Err(format!("連線 GitHub 檢查更新失敗，請檢查網路或代理伺服器 (錯誤碼 {})", err));
         }
 
         let received = unsafe { WinHttpReceiveResponse(request.0, null_mut()) };
         if received == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("等待 GitHub 回應失敗，请檢查網路或代理 (錯誤碼 {})", err));
+            return Err(format!("等待 GitHub 回應失敗，請檢查網路或代理伺服器 (錯誤碼 {})", err));
         }
 
         let mut status_code: u32 = 0;
@@ -485,7 +485,7 @@ mod winhttp_client {
         };
         if got_status == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("讀取 HTTP 狀態码失敗 (錯誤碼 {})", err));
+            return Err(format!("讀取 HTTP 狀態碼失敗 (錯誤碼 {})", err));
         }
         if !(200..=299).contains(&status_code) {
             return Err(format!("伺服器回傳 HTTP {}", status_code));
@@ -515,7 +515,7 @@ mod winhttp_client {
                 } == 0
                 {
                     let err = unsafe { GetLastError() };
-                    return Err(format!("讀取回應内容失敗 (錯誤碼 {})", err));
+                    return Err(format!("讀取回應內容失敗 (錯誤碼 {})", err));
                 }
                 if bytes_read == 0 {
                     break;
@@ -577,7 +577,7 @@ fn fetch_latest_release_json() -> Result<String, String> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if stderr.is_empty() {
-            "連線 GitHub 檢查更新失敗，請檢查網路或代理".to_string()
+            "連線 GitHub 檢查更新失敗，請檢查網路或代理伺服器".to_string()
         } else {
             format!("檢查更新失敗: {}", stderr)
         });
@@ -585,7 +585,7 @@ fn fetch_latest_release_json() -> Result<String, String> {
 
     let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if text.is_empty() {
-        return Err("GitHub 返回空響應".to_string());
+        return Err("GitHub 回傳空回應".to_string());
     }
     Ok(text)
 }
@@ -711,7 +711,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
             let actual = hasher.finish_hex();
             if actual != expected_clean {
                 let _ = std::fs::remove_file(&part_path);
-                return Err(format!("SHA-256 校驗失敗: {}", actual));
+                return Err(format!("SHA-256 驗證失敗: {}", actual));
             }
         }
     }
@@ -740,7 +740,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         emit_progress(
             app,
             "up_to_date",
-            format!("已在瀏覽器打开 v{} Win7 兼容整合包下載页", info.latest_version),
+            format!("已在瀏覽器開啟 v{} Win7 相容整合包下載頁", info.latest_version),
             Some(info.clone()),
         );
         return Ok(());
@@ -749,7 +749,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     let url = info
         .download_url
         .as_deref()
-        .ok_or_else(|| "未找到匹配的 Windows 更新包".to_string())?;
+        .ok_or_else(|| "找不到相符的 Windows 更新套件".to_string())?;
     let asset_name = info
         .asset_name
         .as_deref()
@@ -772,7 +772,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     emit_progress(
         app,
         "installing",
-        format!("校驗通过，正在安裝 v{} 并重启...", info.latest_version),
+        format!("驗證通過，正在安裝 v{} 並重新啟動...", info.latest_version),
         Some(info.clone()),
     );
 
@@ -837,7 +837,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let url = info
         .download_url
         .as_deref()
-        .ok_or_else(|| "未找到匹配的 macOS 更新包".to_string())?;
+        .ok_or_else(|| "找不到相符的 macOS 更新套件".to_string())?;
     let asset_name = info
         .asset_name
         .as_deref()
@@ -880,7 +880,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         .map_err(|e| format!("下載失敗: {}", e))?;
 
     if !dl.status.success() {
-        return Err("下載 macOS 更新包失敗".to_string());
+        return Err("下載 macOS 更新套件失敗".to_string());
     }
 
     // 若 GitHub Release 提供摘要值，驗證 SHA-256
@@ -888,17 +888,17 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         emit_progress(
             app,
             "verifying",
-            "正在校驗安裝檔完整性...",
+            "正在驗證安裝檔完整性...",
             Some(info.clone()),
         );
         let shasum = Command::new("/usr/bin/shasum")
             .args(["-a", "256", archive_path.to_str().unwrap_or("")])
             .output()
-            .map_err(|e| format!("校驗失敗: {}", e))?;
+            .map_err(|e| format!("驗證失敗: {}", e))?;
         let out_str = String::from_utf8_lossy(&shasum.stdout);
         let actual = out_str.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
         if actual != expected_sha.to_ascii_lowercase() {
-            return Err("安裝檔 SHA-256 校驗未通過".to_string());
+            return Err("安裝檔 SHA-256 驗證未通過".to_string());
         }
     }
 
@@ -914,7 +914,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         .output()
         .map_err(|e| format!("解壓失敗: {}", e))?;
     if !untar.status.success() {
-        return Err("解壓更新包失敗".to_string());
+        return Err("解壓縮更新套件失敗".to_string());
     }
 
     // 尋找解壓後的 .app（TapPet.app）
@@ -930,7 +930,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
                 }
             })
         })
-        .ok_or_else(|| "更新包內未找到 .app 程序".to_string())?;
+        .ok_or_else(|| "更新套件內找不到 .app 應用程式".to_string())?;
 
     // 清除隔離標記，避免 macOS Gatekeeper 阻擋剛更新的開源應用程式
     let _ = Command::new("/usr/bin/xattr")
@@ -940,7 +940,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     emit_progress(
         app,
         "installing",
-        format!("正在安裝 v{} 並重啟...", info.latest_version),
+        format!("正在安裝 v{} 並重新啟動...", info.latest_version),
         Some(info.clone()),
     );
 

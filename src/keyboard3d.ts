@@ -745,11 +745,11 @@ export class KeyboardAndMouse3D {
     pg.strokeStyle = 'rgba(244, 114, 182, 0.65)';
     pg.lineWidth = 6;
     pg.strokeRect(6, 6, 500, 148);
-    pg.font = 'bold 34px "Segoe UI", "PingFang SC", sans-serif';
+    pg.font = 'bold 34px "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", sans-serif';
     pg.fillStyle = '#fbcfe8';
     pg.textAlign = 'center';
     pg.textBaseline = 'middle';
-    pg.fillText('🔒 密码防偷窥 · 已隐藏按键', 256, 80);
+    pg.fillText('🔒 密碼防窺 · 已隱藏按鍵', 256, 80);
     const pTex = new THREE.CanvasTexture(pCanvas);
     pTex.colorSpace = THREE.SRGBColorSpace;
     this.privacyMat = new THREE.MeshBasicMaterial({
