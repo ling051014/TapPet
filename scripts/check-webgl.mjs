@@ -473,7 +473,19 @@ try {
          const tm=handoverTiming(variant),total=tm.approach+tm.contact+tm.depart+tm.settle;
          const end=sampleHandover(variant,total).incoming,near=sampleHandover(variant,total-.01).incoming;
          original.setAppearancePose(end);const last2=terminal2D();
-         original.setAppearancePose(APPEARANCE_REST);if(terminal2D()!==last2)throw Error('2.5D 交接末幀與普通待機像素不同 '+skin.id+' '+variant);
+         const screen=canvas.getContext('2d'),baseline=new Uint8ClampedArray(screen.getImageData(0,0,canvas.width,canvas.height).data);
+         original.setAppearancePose(APPEARANCE_REST);const regular=terminal2D();
+         if(regular!==last2){
+           const current=screen.getImageData(0,0,canvas.width,canvas.height).data;
+           let n=0,sum=0,minX=canvas.width,minY=canvas.height,maxX=0,maxY=0;
+           for(let i=0;i<current.length;i+=4){let d=0;for(let c=0;c<4;c++)d+=Math.abs(current[i+c]-baseline[i+c]);if(!d)continue;
+             n++;sum+=d;const x=(i/4)%canvas.width,y=Math.floor(i/4/canvas.width);
+             minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+           }
+           throw Error('2.5D 交接末幀與普通待機像素不同 '+skin.id+' '+variant+
+             ' changed='+n+' delta='+sum+' rect='+[minX,minY,maxX,maxY].join(',')+
+             ' samePose='+(end===APPEARANCE_REST));
+         }
          const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
          original.setAppearancePose(near);terminal2D();
          if(pixelDiff(pixels,ctx.getImageData(0,0,canvas.width,canvas.height).data)>.002)throw Error('2.5D 末端突變 '+skin.id+' '+variant);

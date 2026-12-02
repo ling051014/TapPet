@@ -502,7 +502,7 @@ try {
     const hasCache=await page.evaluate(async()=>{try{return (await caches.keys()).some(k=>k.startsWith('tappet-web-preview-v1-'));}catch{return false;}});
     if(hasCache){
       await page.waitForFunction(async()=>{const names=(await caches.keys()).filter(k=>k.startsWith('tappet-web-preview-v1-'));for(const name of names){if((await (await caches.open(name)).keys()).some(r=>r.url.includes('/avatar/2d/')))return true;}return false;},null,{timeout:10000});
-      await page.evaluate(()=>{const k='tappet-playground-settings-v1',p=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...p,mode:'2d'}));});await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
+      await page.evaluate(()=>{const k='tappet-playground-settings-v1',p=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...p,mode:'2d',tab:'appearance'}));});await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
       assert(await page.locator('#skin-pills .cat-choice-avatar').evaluateAll(images=>images.every(img=>['cache','static'].includes(img.dataset.previewSource))),'重整應復用同版本頭像');
     }
     // Dedicated fresh page: persistent settings, playback and camera gestures.
