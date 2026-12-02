@@ -98,7 +98,32 @@ jobs:
           name: tappet-${{ matrix.os }}-development-${{ github.sha }}
           path: platform-dist/
           if-no-files-found: error
-      - name: Publish immutable development assets and update website metadata
+      - name: Publish Linux development preview
+        if: matrix.os == 'linux'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/publish-platform-dev.mjs ${{ matrix.os }}
+        run: node scripts/publish-platform-dev.mjs linux
+
+  publish-macos:
+    name: Publish verified macOS bundle from Linux runner
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the verified macOS universal artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tappet-macos-development-${{ github.sha }}
+          path: platform-dist
+      - name: Publish macOS development release and metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-platform-dev.mjs macos
