@@ -3,6 +3,7 @@ import {mountAppearanceColorControls} from './appearanceColorControls';
 import {installTooltips} from './tooltip';
 import {initStyledSelects,syncStyledSelect} from '../website/src/styledSelect';
 import {mountInputStatistics} from './inputStatistics';
+import {normalizeAiEvent,type AiState} from './aiActivity';
 import {startsScruffDrag} from './scruffPose.js';
 import brandLogo from '../website/public/assets/tappet-logo.svg?url';
 import {normalizeKeyboardColors,type KeyboardColors} from './keyboardColors';
@@ -157,6 +158,23 @@ const btnToastCloseEl = document.getElementById('btn-toast-close') as HTMLButton
 if(isSettingsWindow){menuEl.classList.remove('hidden');(document.getElementById('settings-brand') as HTMLImageElement).src=brandLogo;}
 const engine = isSettingsWindow ? null : new RendererHost(canvas);
 let renderVisible=true;
+const aiStateOverlay=document.getElementById('ai-state-overlay') as HTMLDivElement|null;
+let aiOverlayTimer:number|null=null;
+const aiStateLabels:Record<AiState,string>={working:'工作中',command:'執行工具',waiting:'等待確認',done:'任務完成',error:'執行失敗',interrupted:'任務中斷'};
+function hideAiOverlay(){
+ if(aiOverlayTimer!==null){window.clearTimeout(aiOverlayTimer);aiOverlayTimer=null;}
+ if(aiStateOverlay)aiStateOverlay.hidden=true;
+}
+function showAiOverlay(raw:unknown){
+ if(!aiStateOverlay)return;
+ const event=normalizeAiEvent(raw);if(!event)return;
+ if(aiOverlayTimer!==null)window.clearTimeout(aiOverlayTimer);
+ aiStateOverlay.textContent='Codex · '+aiStateLabels[event.state];
+ aiStateOverlay.dataset.state=event.state;
+ aiStateOverlay.hidden=false;
+ const ttl=(event.state==='working'||event.state==='command'||event.state==='waiting')?120000:8000;
+ aiOverlayTimer=window.setTimeout(hideAiOverlay,ttl);
+}
 const calendarStorage='tappet-calendar-v1';
 let powerTimer:number|null=null,powerGeneration=0;
 function syncPowerPolling(){
@@ -182,7 +200,7 @@ function syncCalendar(){
 function applyRenderVisibility(visible:boolean):void{
   if(!engine||renderVisible===visible)return;
   renderVisible=visible;engine.resetTransient();
-  if(visible&&settingsLoaded){engine.resize();engine.start();}else{engine.stop();}
+  if(visible&&settingsLoaded){engine.resize();engine.start();}else{engine.stop();hideAiOverlay();}
   syncPowerPolling();
 }
 let keyboardColorControls:ReturnType<typeof mountKeyboardColorControls>|null=null;
@@ -739,7 +757,7 @@ async function bootstrap(): Promise<void> {
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
   if(!isSettingsWindow)await listen<unknown>('tappet-environment',ev=>{if(settings.environmentSignals&&settings.mcpEnabled&&renderVisible)engine?.reportEnvironment(ev.payload);});
-  if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible)engine?.reportAi(ev.payload);});
+  if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible&&engine?.reportAi(ev.payload))showAiOverlay(ev.payload);});
   if(!isSettingsWindow)await listen<unknown>('tappet-companion-session',ev=>{
     const command=normalizeCompanionCommand(ev.payload);if(command)engine?.setCompanion(command);
   });
@@ -788,7 +806,7 @@ async function bootstrap(): Promise<void> {
 
   // Subscribe before the snapshot to avoid overriding a newer native privacy transition.
   let privacyEventSeen=false;
-  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));syncPowerPolling();});
+  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));if(ev.payload)hideAiOverlay();syncPowerPolling();});
   const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
   if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
   syncPowerPolling();

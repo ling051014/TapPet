@@ -614,3 +614,15 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .context-menu{scrollbar-gutter:stable;overflow-y:scroll;overflow-x:hidden}
 .settings-window .settings-content{min-width:0;width:100%}
 .settings-window .settings-tabs,.settings-window .settings-pane{min-width:0}
+
+/* 工作狀態提示僅顯示匿名狀態，不呈現 Codex 工作內容。 */
+#ai-state-overlay{
+ position:fixed;top:8px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 16px);
+ padding:6px 10px;border:1px solid rgba(144,120,188,.38);border-radius:999px;
+ background:rgba(247,245,251,.94);color:#39313e;
+ font:600 11px/1.4 "Microsoft JhengHei UI",system-ui,sans-serif;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:40;
+}
+#ai-state-overlay[hidden],body.settings-window #ai-state-overlay{display:none!important}
+#ai-state-overlay[data-state="done"]{border-color:#9bc396}
+#ai-state-overlay[data-state="error"]{border-color:#d5a3a3}
