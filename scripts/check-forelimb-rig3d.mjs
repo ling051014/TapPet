@@ -22,8 +22,8 @@ console.log('3D 前肢：雙爪間距、連續中心線、端點約束及姿勢�
 const seatedRoot=[.15,1.0584,.10],seatedEnd=[.13,.12,.55];
 assert.deepEqual(seatedForelimbPoint3D(seatedRoot,seatedEnd,0),seatedRoot);
 assert(dist(seatedForelimbPoint3D(seatedRoot,seatedEnd,1),seatedEnd)<1e-10);
-for(let i=28;i<=100;i++){
- const p=seatedForelimbPoint3D(seatedRoot,seatedEnd,i/100);
- assert(Math.abs(p[0]-seatedEnd[0])<1e-10&&Math.abs(p[2]-seatedEnd[2])<1e-10,'承重段不得彎曲');
+for(let i=0;i<=100;i++){
+ const u=i/100,p=seatedForelimbPoint3D(seatedRoot,seatedEnd,u);
+ assert(dist(p,seatedRoot.map((v,j)=>v+(seatedEnd[j]-v)*u))<1e-10,'整段承重前腿不得彎曲或折角');
 }
 console.log('3D 待機承重段直線約束通過');

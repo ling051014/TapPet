@@ -11,7 +11,7 @@
 - Claude Code：使用者級 ~/.claude/settings.json 的 hooks（Windows 為使用者家目錄下相同結構）。
 - Codex：~/.codex/hooks.json；如使用 CODEX_HOME 則以實際目錄為準。新增非管理 hook 需在 Codex 內信任後才生效。
 - 官方文件：https://code.claude.com/docs/en/hooks
-- Codex 官方 hooks：https://developers.openai.com/docs/hooks
+- Codex 官方 hooks：https://learn.chatgpt.com/docs/hooks
 - CoolCat 原始研究快照：https://github.com/frankorbit/CoolCat/blob/c828f44acdf3066248f385e1bf4df3c5aeec0b9d/Sources/ClaudeBridge.swift
 
 | 生命週期 | 正式事件對應 |
@@ -42,3 +42,13 @@ Relay 必須僅本機傳輸、不阻塞工具、無 stdout、正常退出，不�
 - 2.5D / 3D 顯示一致；保留鍵盤前貓咪，不啟動實驗漫遊角色。
 - 無網路外傳，無自動授權，停用 / 解除安裝後無殘留 TapPet hook。
 - 無真實事件、網路端或遠端工作區不宣稱可讀取本機 hook。
+
+## 2026-12-02 Windows 聯動修正與診斷
+
+- Windows Hook 使用 PowerShell 顯式建立子程序並傳遞 UTF-8 stdin，等待原生轉送程式讀取服務回覆；舊版 Hook 指令須由使用者按「更新舊版聯動」重新安裝並在 Codex 信任新的指令。既有其他 Hooks 保留。
+- 服務回覆必須確認 dispatched；介面分開顯示 MCP 健康、最後一次轉送、服務派送及桌寵狀態機接收。手動測試獨立，不能當成真實 Codex 連線證據。只保存最後一次事件類型、時間及固定結果代碼，不保存工作內容。
+- 註冊 Interrupt 及 PreModelRequest，仍保留防窺、暫停與本機限制。尚須使用實際 Windows Codex 工作階段驗收；120 秒沒有新事件仍可能逾時，不宣稱長任務心跳已完成。
+
+## 發布驗證門檻
+
+Windows / macOS / Linux 的滾動開發下載包，必須確認相同提交的原生整合、互動整合及 WebGL 三組流程皆成功，才允許更新公開下載 ZIP 與發布資料。任一失敗或未能確認時保留現有下載包；建置產物仍可供開發診斷。舊版歷史檔案不刪除，正式標籤的草稿發布流程不在本輪變更範圍。

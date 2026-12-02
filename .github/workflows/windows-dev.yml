@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: windows-dev-${{ github.ref }}
@@ -44,7 +45,7 @@ jobs:
     needs: migrate-legacy-assets
     if: ${{ always() && !cancelled() }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,6 +113,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Verify all regression workflows for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-publication-gate.mjs
       - name: Create public download ZIPs
         if: github.ref == 'refs/heads/main'
         shell: pwsh

@@ -141,7 +141,16 @@
           <strong>Codex 工作狀態聯動</strong>
           <small class="settings-note">讓桌寵接收本機 Codex 的工作 / 執行工具 / 等待 / 完成 / 中斷狀態。只傳匿名狀態，不傳送提示詞、原始程式碼或工作內容。需自行在 Codex 內信任新增的 Hooks。</small>
           <div class="settings-action-group"><button type="button" class="kb-pill" id="codex-hooks-install">安裝 Codex 聯動</button><button type="button" class="kb-pill" id="codex-hooks-remove" hidden>解除 Codex 聯動</button></div>
+          <div class="settings-action-group"><button type="button" class="kb-pill" id="codex-hooks-repair" hidden>更新聯動</button><button type="button" class="kb-pill" id="codex-hooks-test">測試桌寵聯動</button></div>
           <small class="settings-note settings-status" id="codex-hooks-status" role="status">正在確認本機 Codex Hooks…</small>
+          <div id="codex-hook-diagnostics">
+            <div class="settings-field"><span>本機 MCP</span><small id="codex-mcp-ready">讀取中</small></div>
+            <div class="settings-field"><span>AI 工作狀態</span><small id="codex-event-enabled">讀取中</small></div>
+            <div class="settings-field"><span>最後 Hook 轉送</span><small id="codex-last-attempt">尚無紀錄</small></div>
+            <div class="settings-field"><span>服務事件接收</span><small id="codex-last-dispatch">尚無紀錄</small></div>
+            <div class="settings-field"><span>桌寵事件接收</span><small id="codex-last-renderer">尚無紀錄</small></div>
+            <div class="settings-field"><span>手動測試接收</span><small id="codex-last-test">尚無紀錄</small></div>
+          </div><small class="settings-note">只保留最後一次匿名轉送結果；接收計數自桌寵啟動後累計，不記錄工作內容。測試與真實 Codex 事件分開。</small>
         </div>
       </div><div class="menu-scale-row"><span class="menu-scale-label">直播與錄影</span><button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
       <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>

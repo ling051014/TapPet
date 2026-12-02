@@ -3,42 +3,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/interactionBehavior.ts'
-      - 'src/catPoseRig.js'
-      - 'scripts/check-companion-paws.mjs'
-      - 'src/idleMotion.ts'
-      - 'src/cattaFace3d.ts'
-      - 'scripts/check-idle-motion.mjs'
-      - 'src/motion.ts'
-      - 'src/catEngine.ts'
-      - 'src/catEngine3d.ts'
-      - 'src/keyboard3d.ts'
-      - 'src/furShader3d.ts'
-      - 'src/tailKeys.ts'
-      - 'src/rendererHost.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'src/keyboardLayout.ts'
-      - 'src/main.ts'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'website/**'
       - 'index.html'
-      - 'src/style.css'
-      - 'src-tauri/src/input_hook.rs'
-      - 'src-tauri/src/config.rs'
-      - 'src-tauri/src/lib.rs'
-      - 'src-tauri/Cargo.toml'
-      - 'src/previewStates.ts'
-      - 'website/src/main.ts'
-      - 'website/src/stateGallery.ts'
-      - 'website/src/previewExport.ts'
-      - 'website/index.html'
-      - 'website/src/styles.css'
-      - 'website/src/builtinCats.ts'
-      - 'src/catSkins.ts'
-      - 'src/extraBuiltinCats.json'
-      - 'src-tauri/src/cats.rs'
-      - '.github/workflows/interaction-regression.yml'
-      - '.github/workflows/webgl-check.yml'
-      - 'scripts/check-webgl.mjs'
+      - 'obs.html'
+      - 'package*.json'
+      - 'vite*.ts'
+      - 'tsconfig.json'
+      - 'scripts/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 permissions:
   contents: write
@@ -1080,8 +1054,15 @@ jobs:
                       throw Error(skin.id+'/'+layout+': 睡眠喚醒須平滑且不吞按鍵');
                     }
                     engine.onKeyUp(0x41);
-                    for(let i=0;i<60;i++)engine.update(1/60,performance.now()+32+i*1000/60);
-                    if(engine.sleepPose!==0)throw Error(skin.id+'/'+layout+': 喚醒後未回到原本骨架');
+                    // 正常喚醒依 exp(-5.2*t) 衰減，小於 .001 才歸零，約 1.33 秒。
+                    const wakeClock=performance.now()+32;
+                    let prev=engine.sleepPose;
+                    for(let i=0;i<90;i++){
+                      engine.update(1/60,wakeClock+i*1000/60);
+                      if(engine.sleepPose>prev+1e-9)throw Error(skin.id+'/'+layout+': 喚醒權重反向跳動');
+                      prev=engine.sleepPose;
+                    }
+                    if(engine.sleepPose!==0||engine.lifePose.phase!=='awake')throw Error(skin.id+'/'+layout+': 喚醒後未回到原本骨架');
                   }
                   result.push(skin.id+'/'+layout+'/'+state);
                 }

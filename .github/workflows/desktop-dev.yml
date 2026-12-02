@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: desktop-dev-main
   cancel-in-progress: false
@@ -37,7 +38,7 @@ jobs:
             runner: ubuntu-22.04
             targets: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -98,6 +99,11 @@ jobs:
           name: tappet-${{ matrix.os }}-development-${{ github.sha }}
           path: platform-dist/
           if-no-files-found: error
+      - name: Verify all regression workflows for this exact commit
+        if: matrix.os == 'linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-publication-gate.mjs
       - name: Publish Linux development preview
         if: matrix.os == 'linux'
         env:
@@ -109,7 +115,7 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: write
       actions: read
@@ -123,6 +129,10 @@ jobs:
         with:
           name: tappet-macos-development-${{ github.sha }}
           path: platform-dist
+      - name: Verify all regression workflows for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-publication-gate.mjs
       - name: Publish macOS development release and metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -75,8 +75,18 @@ try{
        }finally{material.side=oldSide;}
        const a=center(0),b=center(46),d=b.map((v,k)=>v-a[k]),length=Math.hypot(...d);
        if(d[1]>=-.60||Math.abs(d[0])>.10||Math.abs(d[2])>Math.abs(d[1])*.55)throw Error('前腳不是朝桌面自然直立：'+JSON.stringify(d));
-       // 可見承重段從肩根接合後到掌端保持垂直，不接受曲線長度比替代直線檢查。
-       const mid=center(16);for(let row=17;row<=43;row++){const q=center(row);if(Math.hypot(q[0]-mid[0],q[2]-mid[2])>.008)throw Error('待機可見前腿中心線彎曲：'+row);}
+       // 由第一圈到圓頭之前全段檢驗側面 Y-Z 直線；不得略過肩根。
+       for(let row=1;row<46;row++){
+         const q=center(row),u=row/46,expected=a.map((v,k)=>v+(b[k]-v)*u);
+         if(Math.hypot(q[1]-expected[1],q[2]-expected[2])>.003)throw Error('待機側面前腿偏離直線：'+row);
+       }
+       // 檢查實際側面前緣，而不只中心線；固定前腿管徑的外露段不應再次呈弧形。
+       const frontEdge=row=>Math.max(...Array.from({length:14},(_,j)=>pos.getZ(row*14+j)));
+       const frontStart=frontEdge(7),frontEnd=frontEdge(36);
+       for(let row=8;row<36;row++){
+         const expected=frontStart+(frontEnd-frontStart)*(row-7)/29;
+         if(Math.abs(frontEdge(row)-expected)>.004)throw Error('待機側面前腿外緣彎曲：'+row);
+       }
        // 根仍完整埋入，胸腹中段必須真正露在身體外。
        let exposed=0;
        material.side=2;
@@ -90,7 +100,7 @@ try{
              const distinct=hits.filter((d,i)=>!i||d-hits[i-1]>1e-5);
              if(distinct.length%2===0)outside++;
            }
-           if(outside>=6)exposed++;
+           if(outside>=10)exposed++;
          }
        }finally{material.side=oldSide;}
        if(exposed<14)throw Error('待機前腿中段埋入胸腹：'+exposed+'/23');
@@ -136,14 +146,21 @@ try{
    if(headBefore.some((v,i)=>v!==h.array[i]))throw Error('頭部轉動牽扯網格');
    shots['catta-turn']=frame(1);
     const beforeOrbit=e.sOrbitAz.x;host.addOrbitDelta(400,0,360);if(Math.abs(e.orbitAzimuthTarget-beforeOrbit+400)>.001)throw Error('環視方向或完整旋轉角度錯誤');host.resetOrbit();
-   e.clearHeldInputs();e.wake();e.idleMotion.play('lick');shots['catta-lick']=frame(60);
+   // 最後一張鍵鼠預覽是 mouse-left；clearHeldInputs 不會清掉 lastMouse 的 1.2 秒活動期。
+   // 使用獨立清醒場景，不改真實輸入優先規則；仍驗證後續真實按鍵能中斷舔爪。
+   host.clearHeldInputs();e.captureStatePreview(orange,'idle','image/png');
+   if(e.isMousing()||e.lifePose.phase!=='awake'||e.keyHeld.size)throw Error('舔爪測試初始狀態不是清醒待機');
+   e.idleMotion.play('lick');shots['catta-lick']=frame(60);
    if('lips' in e.cattaFace||'nose' in e.cattaFace)throw Error('不應建立靜態鼻口網格');
     if(!e.cattaFace.tongue.visible||!e.cattaFace.mouth.visible)throw Error('舔爪未同時啟用嘴部及舌頭');
    host.onKeyDown(65,false,true);frame(1);
    if(e.keyHeld.size!==1||e.idleMotion.sample().id==='lick'&&!e.idleMotion.sample().exiting)throw Error('真實輸入未開始打斷舔爪');
    frame(16);if(e.cattaFace.tongue.visible||e.cattaFace.mouth.visible||e.keyHeld.size!==1||e.idleMotion.sample().id==='lick')throw Error('舔爪未在既有 240ms 平滑退出後收回');
    frame(150);if(e.keyHeld.size!==1)throw Error('持續按鍵被自動解除');
-   host.onKeyUp(65);e.clearHeldInputs();e.wake();
+   host.onKeyUp(65);host.clearHeldInputs();
+   // 哈欠也須從無鍵鼠活動的清醒場景開始，不能被上一段長按鍵的冷卻期中斷。
+   e.captureStatePreview(orange,'idle','image/png');
+   if(e.keyHeld.size||e.lifePose.phase!=='awake')throw Error('哈欠測試初始狀態錯誤');
    e.idleMotion.play('yawn');shots['catta-yawn']=frame(48);
    if(!e.cattaFace.mouth.visible)throw Error('哈欠未實際啟用');
    host.setPrivacyMode(true);frame(30);

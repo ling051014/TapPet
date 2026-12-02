@@ -403,6 +403,16 @@ try {
            let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
            for(let j=0;j<band.count;j++){minX=Math.min(minX,band.getX(j));maxX=Math.max(maxX,band.getX(j));minY=Math.min(minY,band.getY(j));maxY=Math.max(maxY,band.getY(j));}
            if(maxX-minX<.5||maxY-minY<.45)throw Error('站姿項圈未環繞實際頸部：'+variant);
+           // 逐頂點確認站姿項圈沒有陷入頭部，而非只確認物件啟用。
+           const headGeo=actor.headMesh.geometry.attributes.position;
+           let rx=0,ry=0,rz=0;for(let j=0;j<headGeo.count;j++){rx=Math.max(rx,Math.abs(headGeo.getX(j)));ry=Math.max(ry,Math.abs(headGeo.getY(j)));rz=Math.max(rz,Math.abs(headGeo.getZ(j)));}
+           const inv=actor.headMount.quaternion.clone().invert(),q=actor.bellGroup.position.clone();
+           let inside=0;
+           for(let j=0;j<band.count;j++){
+             q.set(band.getX(j),band.getY(j),band.getZ(j)).sub(actor.headMount.position).applyQuaternion(inv);
+             if((q.x/rx)**2+(q.y/ry)**2+(q.z/rz)**2<.985)inside++;
+           }
+           if(inside)throw Error('交接項圈穿入頭部：'+variant+' / '+inside);
            const anchor=actor.bellGroup.position;
            for(const arm of actor.arms){const root=actor.catRoot.worldToLocal(arm.shoulder.clone());if(anchor.z<root.z+.08)throw Error('交接鈴鐺仍位於前腿胸口截面後方：'+variant);}
            const ball=actor.bellGroup.children[0].children[0];actor.catRoot.updateWorldMatrix(true,true);

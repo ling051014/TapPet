@@ -1462,7 +1462,7 @@ export class TapPetEngine3D {
       this.headMount.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(SCRUFF_3D.headPitch,SCRUFF_3D.headYaw,SCRUFF_3D.headRoll,'YXZ')),this.scruffAmount);
     }
 
-    if(updateGeometry&&this.collarGroup.visible)this.updateCollarSurface();
+    if(updateGeometry&&this.collarGroup.visible&&!(this.appearancePose.active&&this.appearancePose.stand>0))this.updateCollarSurface();
   }
 
   /** 與 furShader3d 的 twDeformTorso 相同座標系；用實際變形後的頸部取樣，而不是攝影機偏移或固定圓環。 */
@@ -1484,26 +1484,21 @@ export class TapPetEngine3D {
     return out;
   }
   private updateCollarSurface():void{
-    const stand=clamp(this.appearancePose.stand,0,1);
-    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45);
-    // 站姿頸圈位於肩根後續的頸部，而非頭部內的末端截面。
-    // 必須以同一個 ring 混合坐姿與站姿，與實際軀幹頂點的 morph 一致。
-    const station=mix(clamp(y/CAT_TORSO_TOP,.64,.90),.83,stand);
+    // 非交接姿勢完全沿用 640ba56 的弧線、位置、半徑與掛點。
+    if(this.appearancePose.active&&this.appearancePose.stand>0){this.updateHandoverCollarSurface();return;}
+    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45),station=clamp(y/CAT_TORSO_TOP,.64,.90);
+    // 兩隻交接角色各自的頸部截面、姿勢混合量與毛色；項圈不再共享坐姿位置。
     const p=new THREE.Vector3(),opposite=new THREE.Vector3(),normal=new THREE.Vector3();
     const radius=(t:number)=>.032*(.28+.72*smoothstep(0,.22,Math.min(t,1-t)));
-    const halfArc=mix(1.35,Math.PI-.035,stand);
     const surface=(a:number,out:THREE.Vector3,r=.032)=>{
-      const v=clamp((a-Math.PI/2)/halfArc,-1,1);
+      const v=clamp((a-Math.PI/2)/1.35,-1,1);
       const ring=clamp(station+.012*(1-Math.cos(v*1.35))/CAT_TORSO_TOP,.64,.92);
-      this.collarSurfacePoint(ring,a,out);
-      this.collarSurfacePoint(ring,a+Math.PI,opposite);
-      normal.copy(out).sub(opposite).normalize();
-      return out.addScaledVector(normal,r+mix(.003,.009,stand));
+      this.collarSurfacePoint(ring,a,out);this.collarSurfacePoint(ring,a+Math.PI,opposite);
+      normal.copy(out).sub(opposite).normalize();return out.addScaledVector(normal,r+.003);
     };
     this.collarGroup.position.set(0,0,0);this.collarGroup.rotation.set(0,0,0);this.collarGroup.scale.setScalar(1);
-    // 坐姿保留原弧線、粗細、收尾與材質；轉身時平滑延伸到頸後，
-    // 避免側面只剩腹側鈴鐺。正常深度測試保留，不使用穿透顯示。
-    this.collarBand.update((t,out)=>{surface(Math.PI/2+mix(-halfArc,halfArc,t),out,radius(t));},radius);
+    // 恢復原前側 2.7 rad 弧、兩端收細及原圓頭；只更換附著點，不新增全環。
+    this.collarBand.update((t,out)=>{surface(Math.PI/2+mix(-1.35,1.35,t),out,radius(t));},radius);
     // 鈴鐺固定於同一條項圈的腹側掛點，不受項圈橢圓縮放。躺姿下方空間不足時向較高一側滑動。
     let angle=Math.PI/2;
     this.catRoot.updateWorldMatrix(true,false);
@@ -1517,8 +1512,56 @@ export class TapPetEngine3D {
     const down=gravity.clone().addScaledVector(normal,Math.max(0,.22-gravity.dot(normal))).normalize();
     // 鈴鐺朝下但不沿頸部內側穿入；顯示與遮擋由正常深度測試處理。
     // 鈴鐺正面維持朝頸部外側，原本的槽線與高光不會跟著任意扭轉。
-    const up=down.clone().negate();
-    const facing=normal.clone().lerp(new THREE.Vector3(0,0,1),this.appearancePose.stand);
+    const up=down.clone().negate(),front=normal.clone().addScaledVector(up,-normal.dot(up)).normalize();
+    if(front.lengthSq()<1e-6)front.set(0,0,1);const right=new THREE.Vector3().crossVectors(up,front).normalize();front.crossVectors(right,up).normalize();
+    this.bellGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,front));
+  }
+
+  /** 僅 3D 交接：沿頸部表面避開實際頭部，不移動頭部或改身體比例。 */
+  private updateHandoverCollarSurface():void{
+    const stand=clamp(this.appearancePose.stand,0,1);
+    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45);
+    const seat=clamp(y/CAT_TORSO_TOP,.64,.90),station=mix(seat,.83,stand);
+    const halfArc=mix(1.35,Math.PI-.035,stand);
+    const radius=(t:number)=>.032*(.28+.72*smoothstep(0,.22,Math.min(t,1-t)));
+    const opposite=new THREE.Vector3(),normal=new THREE.Vector3(),probe=new THREE.Vector3();
+    const invHead=this.headMount.quaternion.clone().invert(),headLocal=new THREE.Vector3();
+    const candidate=(ring:number,angle:number,out:THREE.Vector3,r:number)=>{
+      this.collarSurfacePoint(ring,angle,out);this.collarSurfacePoint(ring,angle+Math.PI,opposite);
+      normal.copy(out).sub(opposite).normalize();
+      return out.addScaledVector(normal,r+.003);
+    };
+    const outsideHead=(q:THREE.Vector3,r:number)=>{
+      headLocal.copy(q).sub(this.headMount.position).applyQuaternion(invHead);
+      const margin=r+.008;
+      return (headLocal.x/(CAT_HEAD_RADII.x+margin))**2+(headLocal.y/(CAT_HEAD_RADII.y+margin))**2+(headLocal.z/(CAT_HEAD_RADII.z+margin))**2>=1;
+    };
+    const surface=(angle:number,out:THREE.Vector3,r=.032)=>{
+      const v=clamp((angle-Math.PI/2)/halfArc,-1,1);
+      const nominal=clamp(station+.012*(1-Math.cos(v*1.35))/CAT_TORSO_TOP,.64,.92);
+      let target=nominal;
+      // 只把與頭部重疊的段落沿實際脊柱後移；安全的腹側掛點保持原位。
+      if(!outsideHead(candidate(nominal,angle,probe,r),r)){
+        let inside=nominal;
+        for(let ring=nominal-.015;ring>=.43;ring-=.015){
+          if(outsideHead(candidate(ring,angle,probe,r),r)){
+            let lo=ring,hi=inside;
+            for(let k=0;k<10;k++){const mid=(lo+hi)*.5;if(outsideHead(candidate(mid,angle,probe,r),r))lo=mid;else hi=mid;}
+            target=lo;break;
+          }
+          inside=ring;
+        }
+      }
+      return candidate(mix(nominal,target,smoothstep(0,.42,stand)),angle,out,r);
+    };
+    this.collarGroup.position.set(0,0,0);this.collarGroup.rotation.set(0,0,0);this.collarGroup.scale.setScalar(1);
+    this.collarBand.update((t,out)=>{surface(Math.PI/2+mix(-halfArc,halfArc,t),out,radius(t));},radius);
+    const p=new THREE.Vector3();surface(Math.PI/2,p);
+    this.bellGroup.position.copy(p).addScaledVector(normal,.012);
+    this.catRoot.updateWorldMatrix(true,false);
+    const gravity=new THREE.Vector3(0,-1,0).transformDirection(this.catRoot.matrixWorld.clone().invert());
+    const down=gravity.clone().addScaledVector(normal,Math.max(0,.22-gravity.dot(normal))).normalize();
+    const up=down.clone().negate(),facing=normal.clone().lerp(new THREE.Vector3(0,0,1),stand);
     const front=facing.addScaledVector(up,-facing.dot(up));
     if(front.lengthSq()<1e-6){front.set(0,0,1).addScaledVector(up,-up.z);if(front.lengthSq()<1e-6)front.set(1,0,0).addScaledVector(up,-up.x);}
     front.normalize();const right=new THREE.Vector3().crossVectors(up,front).normalize();front.crossVectors(right,up).normalize();
@@ -2765,6 +2808,8 @@ export class TapPetEngine3D {
     this.deformCatBody();
     this.placeHeadAndCollar(updateGeometry);
     this.updateHandoverTorso(updateGeometry);
+    // 完成頭部和軀幹姿勢後才更新交接項圈，不能使用坐姿頭部位置。
+    if(updateGeometry&&this.collarGroup.visible&&this.appearancePose.active&&this.appearancePose.stand>0)this.updateCollarSurface();
     const sleepRig=this.restRigWeight,posture=this.lifePose.sleepPosture,restShape=this.restRigShape,adjust=this.stretchRigWeight>0?0:posture.adjust;
 
     // 5b) Smooth drop-on gaming headset animation + reactive KuroCat-lime/cyan RGB earcup glow!
@@ -3184,15 +3229,34 @@ export class TapPetEngine3D {
         const rest=sleepRig>0?sleepLeg(restShape,index,adjust):null;
         const restPoint=rest?(u:number)=>sleepLegPoint(rest,u,!!restShape.arch) as [number,number,number]:null;
         const contactWeight=(this.appearancePose.active?1-smoothstep(0,.25,lift):mix(support,1,sleepRig))*(1-carry);
-        // 支撐腿的外露中心線是直線，肩根只在短接合段融入胸口。
-        // IK / 胸腹控制點校正只影響活動腿，回座時以連續權重交還支撐姿勢。
+        // 清醒承重時調整肩根附著位置，而不是扭曲前腿中心線。
         const seatedSupport=clamp(support*(1-stand)*(1-sleepRig)*(1-carry),0,1);
+        const seatedRoot:[number,number,number]=[...root];
+        if(seatedSupport>0){
+          const station=clamp(arm.shoulderLocal.y/CAT_TORSO_TOP,0,1);
+          const left=this.collarSeatedPoint(station,Math.PI,new THREE.Vector3());
+          const right=this.collarSeatedPoint(station,0,new THREE.Vector3());
+          const cos=clamp((2*root[0]-left.x-right.x)/Math.max(.001,right.x-left.x),-1,1);
+          const surface=this.collarSeatedPoint(station,Math.acos(cos),new THREE.Vector3());
+          seatedRoot[2]=surface.z-.075;
+        }
+        const straightPoint=new THREE.Vector3();
         arm.limb.update((u,out)=>{
-          out.set(...sampleForelimbPose3D(controls,u,restPoint,sleepRig));
-          if(seatedSupport>0)out.lerp(new THREE.Vector3(...seatedForelimbPoint3D(root,end,u)),seatedSupport);
+          if(seatedSupport===1)out.set(...seatedForelimbPoint3D(seatedRoot,end,u));
+          else{
+            out.set(...sampleForelimbPose3D(controls,u,restPoint,sleepRig));
+            if(seatedSupport>0)out.lerp(straightPoint.set(...seatedForelimbPoint3D(seatedRoot,end,u)),seatedSupport);
+          }
           return out.applyMatrix4(matrix);
         },
-          u=>mix(cattaWalkingPawRadius(u),scruffLimbRadius3D(true,u)*scale,carry),
+          u=>{
+            const original=cattaWalkingPawRadius(u);
+            // 待機上段只在肩根收束；外露直線段保持固定半徑，掌端才自然圓潤。
+            // 活動姿勢維持原半徑曲線，避免把幾何直線做成側面波浪輪廓。
+            const shaft=cattaWalkingPawRadius(.76);
+            const joined=mix(mix(.04,shaft,smoothstep(0,.12,u)),cattaWalkingPawRadius(1),smoothstep(.82,1,u));
+            return mix(mix(original,joined,seatedSupport),scruffLimbRadius3D(true,u)*scale,carry);
+          },
           contactWeight>0?{y:this.homePos.y+.004+lift*.19*stand,weight:contactWeight}:undefined);
       }
 

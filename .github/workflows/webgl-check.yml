@@ -4,30 +4,22 @@ on:
     branches: [main]
     paths:
       - 'src/**'
-      - 'website/src/**'
+      - 'src-tauri/**'
+      - 'website/**'
+      - 'index.html'
+      - 'obs.html'
       - 'package*.json'
       - 'vite*.ts'
-      - 'scripts/check-webgl.mjs'
-      - 'scripts/check-idle-renderers.mjs'
-      - 'scripts/check-idle-motion.mjs'
-      - 'scripts/check-shared-render-frame.mjs'
-      - 'scripts/check-render-performance.mjs'
-      - 'scripts/check-catta-character.mjs'
-      - 'scripts/check-forelimb-rig3d.mjs'
-      - 'scripts/check-scruff.mjs'
-      - 'scripts/check-sleep-posture.mjs'
-      - 'scripts/check-scruff-body3d.mjs'
-      - 'scripts/check-handover-ground.mjs'
-      - 'scripts/check-handover-tail.mjs'
-      - 'scripts/check-tail-rig.mjs'
-      - '.github/workflows/webgl-check.yml'
+      - 'tsconfig.json'
+      - 'scripts/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   webgl:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,11 +41,14 @@ jobs:
             if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
             sleep 1
           done
-          node scripts/check-shared-render-frame.mjs
-          node scripts/check-render-performance.mjs
-          node scripts/check-catta-character.mjs
-          node scripts/check-idle-renderers.mjs
-          node scripts/check-webgl.mjs
+          # 各組渲染驗證獨立執行；保留失敗狀態，不讓前一組錯誤遮住後續檢查。
+          status=0
+          for script in check-shared-render-frame check-render-performance check-catta-character check-idle-renderers check-webgl; do
+            echo "::group::$script"
+            node "scripts/$script.mjs" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

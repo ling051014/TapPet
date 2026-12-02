@@ -1555,6 +1555,7 @@ pub fn run() {
                 if rate.0.elapsed()>=Duration::from_secs(1){*rate=(std::time::Instant::now(),0);}
                 if rate.1>=12{return Err("AI 狀態事件過於頻繁".into());}rate.1+=1;drop(rate);
                 activity_handle.emit(if environment{"tappet-environment"}else{"tappet-ai-activity"},event.clone()).map_err(|e|e.to_string())?;
+                if !environment{codex_hooks::record_dispatched(event);}
                 obs::broadcast(if environment{"environment"}else{"ai-activity"},&event.to_string());
                 Ok(())
             });
@@ -1610,6 +1611,9 @@ pub fn run() {
             codex_hooks::get_codex_hook_status,
             codex_hooks::install_codex_hooks,
             codex_hooks::uninstall_codex_hooks,
+            codex_hooks::get_codex_hook_diagnostics,
+            codex_hooks::test_codex_hook,
+            codex_hooks::report_codex_renderer,
             get_obs_source_url,
             list_displays,
             get_game_active,

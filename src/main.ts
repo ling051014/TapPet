@@ -171,7 +171,7 @@ function showAiOverlay(raw:unknown){
  if(!aiStateOverlay)return;
  const event=normalizeAiEvent(raw);if(!event)return;
  if(aiOverlayTimer!==null)window.clearTimeout(aiOverlayTimer);
- aiStateOverlay.textContent='Codex · '+aiStateLabels[event.state];
+ aiStateOverlay.textContent=(event.sessionId==='cx_test'?'聯動測試':'Codex')+' · '+aiStateLabels[event.state];
  aiStateOverlay.dataset.state=event.state;
  aiStateOverlay.hidden=false;
  const ttl=(event.state==='working'||event.state==='command'||event.state==='waiting')?120000:8000;
@@ -443,26 +443,50 @@ async function copyMcpConfig(): Promise<void> {
   }
 }
 
-type CodexHookStatus={installed:boolean;path:string;message:string};
+type CodexHookStatus={installed:boolean;needsRepair:boolean;path:string;message:string};
+type HookStamp={at:number;event:string;result:string};
+type HookDiagnostic={mcpReady:boolean;enabled:boolean;lastAttempt:HookStamp|null;runtime:{received:number;rendererReceived:number;lastReceived:HookStamp|null;lastRenderer:HookStamp|null;lastTestRenderer:HookStamp|null}};
 function initCodexHookControls():void{
   if(!isSettingsWindow)return;
   const install=document.getElementById('codex-hooks-install') as HTMLButtonElement|null;
   const remove=document.getElementById('codex-hooks-remove') as HTMLButtonElement|null;
-  const status=document.getElementById('codex-hooks-status');
-  if(!install||!remove||!status)return;
-  let busy=false;
-  const show=(s:CodexHookStatus)=>{install.hidden=s.installed;remove.hidden=!s.installed;status.textContent=s.message+' · '+s.path;};
+  const repair=document.getElementById('codex-hooks-repair') as HTMLButtonElement|null;
+  const test=document.getElementById('codex-hooks-test') as HTMLButtonElement|null;
+  const status=document.getElementById('codex-hooks-status'),diagnostics=document.getElementById('codex-hook-diagnostics');
+  const panel=document.getElementById('settings-integrations');
+  if(!install||!remove||!repair||!test||!status||!diagnostics||!panel)return;
+  let busy=false,refreshing=false;
+  const show=(s:CodexHookStatus)=>{install.hidden=s.installed;remove.hidden=!s.installed;repair.hidden=!s.installed;repair.textContent=s.needsRepair?'更新舊版聯動':'重新安裝聯動';status.textContent=s.message+' · '+s.path;};
+  const results:Record<string,string>={dispatched:'已送達本機服務',accepted:'桌寵已接收',connect_failed:'無法連線',write_failed:'傳送失敗',read_failed:'未收到回覆',http_rejected:'HTTP 拒絕',event_rejected:'事件遭拒（檢查暫停 / 防窺 / 功能開關）',invalid_response:'回覆格式錯誤',invalid_json:'回覆 JSON 錯誤',no_dispatch_ack:'未確認派送',disabled:'功能未啟用',invalid_input:'Hook 輸入格式錯誤'};
+  const describe=(s:HookStamp|null)=>s?s.event+' · '+new Date(s.at).toLocaleString('zh-TW')+' · '+(results[s.result]||s.result):'尚無紀錄';
+  const refresh=async()=>{
+    if(refreshing||panel.hidden||document.hidden)return;
+    refreshing=true;
+    try{
+      const d=await invoke<HookDiagnostic>('get_codex_hook_diagnostics');
+      const values:Record<string,string>={'codex-mcp-ready':d.mcpReady?'運作中':'未連線','codex-event-enabled':d.enabled?'已啟用':'未啟用','codex-last-attempt':describe(d.lastAttempt),'codex-last-dispatch':d.runtime.received+' 次 · '+describe(d.runtime.lastReceived),'codex-last-renderer':d.runtime.rendererReceived+' 次 · '+describe(d.runtime.lastRenderer),'codex-last-test':describe(d.runtime.lastTestRenderer)};
+      for(const [id,value] of Object.entries(values)){const el=document.getElementById(id);if(el)el.textContent=value;}
+    }catch(error){const el=document.getElementById('codex-mcp-ready');if(el)el.textContent='診斷無法讀取：'+String(error);}
+    finally{refreshing=false;}
+  };
+  const lock=(v:boolean)=>{busy=v;for(const el of [install,remove,repair,test])el.disabled=v;};
   const change=async(command:'install_codex_hooks'|'uninstall_codex_hooks')=>{
-    if(busy)return;busy=true;install.disabled=remove.disabled=true;status.textContent='正在更新 Codex Hooks…';
+    if(busy)return;lock(true);status.textContent='正在更新 Codex Hooks…';
     try{const value=await invoke<CodexHookStatus>(command);
       if(command==='install_codex_hooks')await applySettingsPatch({mcpEnabled:true,aiActivityEnabled:true});
       show(value);
     }catch(error){status.textContent='Codex Hooks 操作失敗：'+String(error);}
-    finally{busy=false;install.disabled=remove.disabled=false;}
+    finally{lock(false);void refresh();}
   };
   install.addEventListener('click',()=>void change('install_codex_hooks'));
+  repair.addEventListener('click',()=>void change('install_codex_hooks'));
   remove.addEventListener('click',()=>void change('uninstall_codex_hooks'));
+  test.addEventListener('click',async()=>{if(busy)return;lock(true);try{await invoke('test_codex_hook');status.textContent='測試已送達服務，請確認桌寵接收欄位及實際提示。';}catch(error){status.textContent='聯動測試失敗：'+(results[String(error)]||String(error));}finally{lock(false);void refresh();}});
   void invoke<CodexHookStatus>('get_codex_hook_status').then(show).catch(e=>{status.textContent='無法查詢 Codex Hooks：'+String(e);});
+  let timer:number|undefined;
+  const schedule=()=>{if(timer!==undefined)window.clearInterval(timer);timer=undefined;if(!panel.hidden&&!document.hidden){void refresh();timer=window.setInterval(()=>void refresh(),2000);}};
+  new MutationObserver(schedule).observe(panel,{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',schedule);schedule();
 }
 
 async function createDesktopShortcut(): Promise<void> {
@@ -788,7 +812,13 @@ async function bootstrap(): Promise<void> {
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
   if(!isSettingsWindow)await listen<unknown>('tappet-environment',ev=>{if(settings.environmentSignals&&settings.mcpEnabled&&renderVisible)engine?.reportEnvironment(ev.payload);});
-  if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible&&engine?.reportAi(ev.payload))showAiOverlay(ev.payload);});
+  if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{
+    if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible&&engine?.reportAi(ev.payload)){
+      showAiOverlay(ev.payload);
+      const event=normalizeAiEvent(ev.payload);
+      if(event&&event.sessionId.startsWith('cx_'))void invoke('report_codex_renderer',{event}).catch(()=>{});
+    }
+  });
   if(!isSettingsWindow)await listen<unknown>('tappet-companion-session',ev=>{
     const command=normalizeCompanionCommand(ev.payload);if(command)engine?.setCompanion(command);
   });

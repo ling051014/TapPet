@@ -3,13 +3,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src-tauri/**'
       - 'src/**'
-      - 'scripts/check-localization.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/measure-windows-performance.ps1'
-      - '.github/workflows/native-check.yml'
+      - 'src-tauri/**'
+      - 'website/**'
+      - 'index.html'
+      - 'obs.html'
+      - 'package*.json'
+      - 'vite*.ts'
+      - 'tsconfig.json'
+      - 'scripts/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 permissions:
   contents: read
