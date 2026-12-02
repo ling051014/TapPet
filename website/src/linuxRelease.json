@@ -1,9 +1,9 @@
 {
   "version": "0.2.0",
-  "commit": "29c8806d7f695d51a44776e34b2f25d646e636b1",
-  "publishedAt": "2026-12-02T08:02:12Z",
+  "commit": "d200d15db6db53a41dcacffb0bcaf78d60135395",
+  "publishedAt": "2026-12-02T08:06:20Z",
   "files": {
-    "deb": "TapPet-linux-x64-v0.2.0-29c8806-46836845683-1.deb",
-    "appimage": "TapPet-linux-x64-v0.2.0-29c8806-46836845683-1.AppImage"
+    "deb": "TapPet-linux-x64-v0.2.0-d200d15-46837439842-1.deb",
+    "appimage": "TapPet-linux-x64-v0.2.0-d200d15-46837439842-1.AppImage"
   }
 }
