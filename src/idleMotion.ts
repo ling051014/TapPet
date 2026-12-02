@@ -8,6 +8,7 @@ export const IDLE_MOTIONS = [
   {id:'ear-twitch',name:'抖耳',detail:'單耳短促擺動',duration:.46,frames:7},
   {id:'slow-blink',name:'慢眨眼',detail:'柔和閉眼與睜眼',duration:1.45,frames:43},
   {id:'look-around',name:'環顧四周',detail:'頭部與視線轉向再回中位',duration:2.1,frames:63},
+  {id:'tail-wrap',name:'尾巴環抱',detail:'放鬆坐姿時尾巴沿臀側收至前腳旁，再自然鬆開',duration:8,frames:240},
   {id:'tail-watch',name:'看尾巴',detail:'轉頭望向尾尖、尾巴輕擺',duration:1.1,frames:33},
   {id:'stretch',name:'伸懶腰',detail:'前胸伏低、前腳伸直、後腿承重與臀背拱起，再連續回到坐姿',duration:2.8,frames:78},
   {id:'lick',name:'舔爪',detail:'低頭抬爪、舌頭與爪同步',duration:3.2,frames:75},
@@ -85,7 +86,7 @@ export type IdleMotionPose = {
   earLeft:number; earRight:number; tailSway:number;
   lean:number; lift:number; tuck:number; pawReach:number; pawTarget:'face'|'tail'|'beg'|'play'|'hold'|'keyboard'|null;
   pawX:number; pawY:number; gazeY:number; groomTongue:number; mouthOpen:number; smile:number; blush:number; purr:number;
-  tailNear:number; glyph:IdleGlyph; glyphAlpha:number;
+  tailNear:number; tailWrap:number; glyph:IdleGlyph; glyphAlpha:number;
   playPhase:PlayPhase; playTarget:PlayTarget; playX:number; playY:number; playAlpha:number;
   propPhase:PropPhase; leftPawReach:number; propGrip:number; propRotation:number; propScale:number;
   virtualTap:'left'|'right'|null; snow:number;
@@ -94,7 +95,7 @@ export const IDLE_REST: Readonly<IdleMotionPose> = Object.freeze({
   id:null,progress:0,exiting:false,weight:0,stretch:0,lickReach:0,lickCycle:0,yawn:0,blink:0,
   headRoll:0,headPitch:0,headYaw:0,gazeX:0,gazeWeight:0,earLeft:0,earRight:0,tailSway:0,
   lean:0,lift:0,tuck:0,pawReach:0,pawTarget:null,pawX:0,pawY:0,gazeY:0,groomTongue:0,mouthOpen:0,smile:0,blush:0,purr:0,
-  tailNear:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
+  tailNear:0,tailWrap:0,glyph:null,glyphAlpha:0,playPhase:null,playTarget:null,playX:0,playY:0,playAlpha:0,
   propPhase:null,leftPawReach:0,propGrip:0,propRotation:0,propScale:1,virtualTap:null,snow:0,
 });
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
@@ -102,7 +103,7 @@ const smooth=(a:number,b:number,v:number)=>{const u=clamp((v-a)/(b-a));return u*
 const definition=(id:IdleMotionId)=>IDLE_MOTIONS.find(x=>x.id===id)!;
 const isPlay=(id:IdleMotionId)=>id==='firefly-chase'||id==='light-chase'||id==='prey-play'||id==='prey-mouse'||id==='prey-spider';
 const CONTEXT_ONLY=new Set<IdleMotionId>(['sneeze','shy','blush','laugh','smug','confused','rub-cursor','purr','fur-shake','feed-eat','feed-full','caught','innocent','gift','pet-note','water-reminder','coffee','typing-record','bond-celebrate','work-break','keyboard-occupy','focus','focus-complete','ai-working','ai-command','ai-wait','ai-done','ai-error','ai-interrupt','ai-multi','greeting','sulk','anniversary','birthday','christmas','halloween','lunar-new-year','winter-curl','late-night','self-type','snowfall','low-battery','charging','camera-groom']);
-const LONG_IDLE=new Set<IdleMotionId>(['bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
+const LONG_IDLE=new Set<IdleMotionId>(['tail-wrap','bored','slack-off','seek-petting','loaf','firefly-chase','light-chase','prey-play','prey-mouse','prey-spider','object-push']);
 export function idlePreviewFrames(id:IdleMotionId):number{return definition(id).frames;}
 export class IdleMotionController {
   private clip:Clip|null=null;
@@ -233,6 +234,7 @@ export class IdleMotionController {
       case 'ear-twitch':{const flick=Math.sin(u*Math.PI*2)*.22*release;if(c.side<0)p.earLeft=flick;else p.earRight=flick;break;}
       case 'slow-blink':p.blink=blinkEnvelope(u)*release;break;
       case 'look-around':p.headYaw=c.side*.22*env;p.gazeX=c.side*.85;p.gazeWeight=env;break;
+      case 'tail-wrap':p.tailWrap=env;p.headPitch=.035*env;break;
       case 'tail-watch':p.headYaw=.16*env;p.headPitch=.09*env;p.gazeX=.82;p.gazeWeight=env;p.tailSway=1.35*env;break;
       case 'stretch':p.stretch=env;p.headPitch=.14*env;p.blink=.82*env;break;
       case 'lick':p.lickReach=env;p.lickCycle=(1+Math.sin(c.elapsed*1000/140))*.5;p.headPitch=(.34+(p.lickCycle*2-1)*.09)*env;p.headRoll=-.12*env;p.blink=env;break;

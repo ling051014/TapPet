@@ -5,7 +5,7 @@ import {CAT_RIG,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limi
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
-import {tailSegments2D,tailPoint2D,traceTail2D,tailPoseControls,tailControlsPose,fitTailLength,limitTailBend,tailTapControls,TAIL_SCREEN_LENGTH} from './tailMotion.js';
+import {tailSegments2D,tailPoint2D,traceTail2D,tailPoseControls,tailControlsPose,fitTailLength,limitTailBend,tailTapControls,wrapTailControls,TAIL_SCREEN_LENGTH} from './tailMotion.js';
 import {handoverTailControls} from './handoverForm.js';
 import {handoverOutline2D,handoverLegShape2D,traceHandoverOutline2D,traceHandoverLegShape2D,seatedBodyCubics,blendHandoverOutline2D,handoverBodyStation2D,handoverHeadYaw2D,handoverEyeVisibility2D,fitHandoverEye2D,handoverRump2D,handoverEyeWidth2D,traceHandoverHead2D,handoverFootHome2D} from './handoverShape2d.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
@@ -798,7 +798,7 @@ export class TapPetEngine {
       case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':
         frames=preparePlayPreview(this.idleMotion,state);break;
-      case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
+      case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':case 'tail-wrap':
       case 'stretch':case 'lick':case 'yawn':
       case 'camera-groom':case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':
         this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
@@ -2392,6 +2392,8 @@ export class TapPetEngine {
     if(thump<.01){seated.cp2Y-=32*(1-retract);seated.endY-=54*(1-retract);seated.cp2X-=10;seated.endX-=31;}
     Object.assign(seated,tailControlsPose(fitTailLength(thump<.01?limitTailBend(tailPoseControls(seated)):tailPoseControls(seated),TAIL_SCREEN_LENGTH,false,true)));
     if(p.stand<=0){
+      const wrap=this.idlePose.tailWrap*(1-this.restRigWeight)*(1-thump)*(1-retract)*(this.tailHeld.size||this.privacyMode||p.active?0:1);
+      if(wrap>0){const c=tailPoseControls(seated),[x,y]=c[0];Object.assign(seated,tailControlsPose(wrapTailControls(c[0],TAIL_SCREEN_LENGTH,wrap,c,[[x+51,y+5],[x+73,this.catBaseY+7],[this.catCenterX+12,this.catBaseY+10]])));}
       const a=this.restRigWeight;if(a<=0)return seated;
       const q=sleepTail(this.restRigShape).map(sleepProject),keys=['start','cp1','cp2','end'] as const;
       for(let i=0;i<4;i++){const x=keys[i]+'X' as keyof typeof seated,y=keys[i]+'Y' as keyof typeof seated;seated[x]+=(this.catCenterX+q[i][0]-seated[x])*a;seated[y]+=(this.catBaseY+q[i][1]-seated[y])*a;}

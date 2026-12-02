@@ -7,7 +7,7 @@ import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,limitChestLean,solveForelimb,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
-import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,limitTailBend,tailTapControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
+import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,limitTailBend,tailTapControls,wrapTailControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
 import {APPEARANCE_REST,appearanceFoot,appearanceGroundFoot,appearanceGroundPosition,type AppearancePose,type HandoverFrame} from './appearanceMotion.js';
 import type {KeyboardColors} from './keyboardColors';
@@ -1997,7 +1997,7 @@ export class TapPetEngine3D {
         case 'music-detect':case 'music-spectrum':case 'meeting':case 'meeting-shush':case 'headphones':case 'music-nod':case 'music-sway':case 'music-dance':case 'music-bounce':case 'music-fallback':frames=prepareMusicPreview(this.musicMotion,state);break;
         case 'feed-offer':case 'feed-hold':case 'feed-burp':case 'cup-watch':case 'cup-test':frames=preparePropPreview(this.idleMotion,state);break;
       case 'firefly-watch':case 'hunt-aim':case 'hunt-wiggle':case 'hunt-pounce':case 'hunt-hit':case 'hunt-miss':frames=preparePlayPreview(this.idleMotion,state);break;
-        case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':
+        case 'head-tilt':case 'ear-twitch':case 'slow-blink':case 'look-around':case 'tail-watch':case 'tail-wrap':
         case 'stretch':case 'lick':case 'yawn':
         case 'camera-groom':case 'groom-face':case 'groom-body':case 'fur-shake':case 'tail-play':case 'side-eye':case 'bored':case 'slack-off':case 'seek-petting':case 'loaf':case 'sneeze':case 'shy':case 'blush':case 'laugh':case 'smug':case 'confused':case 'rub-cursor':case 'purr':case 'firefly-chase':case 'light-chase':case 'prey-play':case 'prey-mouse':case 'prey-spider':case 'feed-eat':case 'feed-full':case 'object-push':case 'caught':case 'innocent':case 'gift':case 'pet-note':case 'water-reminder':case 'coffee':case 'typing-record':case 'bond-celebrate':case 'work-break':case 'keyboard-occupy':case 'focus':case 'focus-complete':case 'ai-working':case 'ai-command':case 'ai-wait':case 'ai-done':case 'ai-error':case 'ai-interrupt':case 'ai-multi':case 'greeting':case 'sulk':case 'anniversary':case 'birthday':case 'christmas':case 'halloween':case 'lunar-new-year':case 'winter-curl':case 'late-night':case 'self-type':case 'snowfall':case 'low-battery':case 'charging':this.idleMotion.play(state);frames=idlePreviewFrames(state);break;
         default:{const unhandled:never=state;throw new Error('尚未實作 3D 預覽：'+unhandled);}
@@ -2893,6 +2893,8 @@ export class TapPetEngine3D {
     const pts=this.tailCurve.points,root=pts[0],lengthLimit=TAIL_MODEL_LENGTH*this.catRoot.scale.x;
     let controls=tailCubicFromSamples(root.toArray(),pts[1].toArray(),pts[4].toArray(),pts[5].toArray());
     if(carry<=.001){if(sleepRig<.01&&cross<.01&&this.appearancePose.stand<.01)controls=limitTailBend(controls);controls=fitTailLength(controls,lengthLimit,sleepRig>0||cross>.01);}
+    const wrap=pose.tailWrap*(1-sleepRig)*(1-cross)*(1-carry)*(1-this.appearancePose.stand)*(1-this.socialPose.tailRetract)*(this.tailHeld.size||this.privacyMode||this.appearancePose.active?0:1);
+    if(wrap>0){const side=torsoSection(.22),to=(x:number,y:number,z:number)=>this.attachLocal(new THREE.Vector3(x,y,z),new THREE.Vector3()).toArray();controls=wrapTailControls(root.toArray(),lengthLimit,wrap,controls,[to(.38,.16,side.back-.34),to(side.width+.62,.12,side.center+.20),to(.32,.13,side.front+.22)]);}
     if(pose.tailNear>.001&&pose.pawTarget==='tail'&&carry<=.001&&sleepRig<.01&&this.appearancePose.stand<.01){
       const target=this.attachLocal(new THREE.Vector3(torsoSection(.65).width+.18,.62,torsoSection(.65).front+.10),new THREE.Vector3());
       const play=tailTapControls(root.toArray(),target.toArray(),lengthLimit,[1,.12,-.65]);
@@ -2920,7 +2922,7 @@ export class TapPetEngine3D {
     if(updateGeometry)this.tailLimb.update(
       (u, out) => this.visibleTailPoint(u, out),
       u=>.16*CATTA_SHAPE.tailThick*CATTA_UNIT*(1+.7*(1-smoothstep(0,.16,u))**2)*(1+this.socialPose.puff*(1-this.tailTap.reach)*smoothstep(.05,.35,u)*(.75+.09*Math.sin(u*35))),
-      sleepRig>0?{y:this.homePos.y+.004,weight:sleepRig}:undefined,
+      sleepRig>0||wrap>0?{y:this.homePos.y+.004,weight:Math.max(sleepRig,wrap)}:undefined,
     );
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws!

@@ -190,8 +190,8 @@ try{
    }
    host.stop();return {frames,shots};
  });
- assert.equal(result.frames.length,186);assert.equal(new Set(result.frames.map(f=>f.id)).size,186);assert.deepEqual(errors,[]);
+ assert.equal(result.frames.length,187);assert.equal(new Set(result.frames.map(f=>f.id)).size,187);assert.deepEqual(errors,[]);
  for(const [name,data] of Object.entries(result.shots))writeFileSync('webgl-preview/idle-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
  writeFileSync('webgl-preview/idle-parity.json',JSON.stringify(result.frames,null,2));
- console.log('186 個預覽入口均完成雙模式非空畫面檢查；既有控制器另比對共用相位及模式切換。仍需美術與原生平台驗收');
+ console.log('187 個預覽入口均完成雙模式非空畫面檢查；既有控制器另比對共用相位及模式切換。仍需美術與原生平台驗收');
 }finally{await browser.close();}

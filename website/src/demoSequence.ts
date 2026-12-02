@@ -66,7 +66,7 @@ export const DEMO_SCENES:readonly DemoScene[]=[
  ]),
  ...chapter('日常與鍵鼠進階',[
   scene('idle',1500),scene('breathing',2400),life('blink',1500),
-  ...actions('ear-twitch','head-tilt','look-around','tail-watch','tail-play','loaf'),
+  ...actions('ear-twitch','head-tilt','look-around','tail-watch','tail-wrap','tail-play','loaf'),
   scene('typing-alternate',1800,typing(0,[0x41,0x4c,0x44,0x4a],260,120)),
   scene('key-impact',1350,tap(0,0x4b,220)),
   scene('typing-flow',2400,typing(0,[0x41,0x4c,0x44,0x4a,0x53,0x4b,0x46,0x4a],155,80)),

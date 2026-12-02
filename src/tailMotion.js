@@ -140,3 +140,10 @@ export function limitTailBend(c){
  }
  return [...result,tip.slice()];
 }
+
+/** 共用環抱姿勢：固定尾根，單側沿臀部外緣朝前收攏。 */
+export function wrapTailControls(root,length,weight,normal,target){
+ const w=clamp(weight,0,1);if(w<=0)return normal;
+ const curled=fitTailLength([root,...target],length,false,true);
+ return fitTailLength(normal.map((v,i)=>lerp(v,curled[i],w)),length,false,true);
+}

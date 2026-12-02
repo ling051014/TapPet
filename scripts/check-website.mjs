@@ -110,7 +110,7 @@ try {
     await page.locator('#web-keyboard-colors [data-keyboard-preset="graphite"]').click();
     assert.equal(await page.locator('.state-skin-row').count(),8);
     const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
-    assert.equal(stateCount,161,'一般圖鑑不可包含25個獨立空間原型');
+    assert.equal(stateCount,162,'一般圖鑑不可包含25個獨立空間原型');
     assert.equal(await page.locator('#gallery-state-filter option[value="roam-walk"]').count(),0);
     assert.equal(await page.locator('#spatial-state option').count(),25,'研究情境仍保留在獨立實驗場');
     assert.equal(await page.locator('.state-shot').count(),8,'預設不建立未選取狀態');

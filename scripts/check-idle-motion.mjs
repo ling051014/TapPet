@@ -136,7 +136,7 @@ for(const facing of [-1,1]){
 assert.strictEqual(PREVIEW_STATES_3D,PREVIEW_STATES,'雙模式不可各自持有清單');
 const ids=PREVIEW_STATES.map(x=>x.id);
 assert.equal(ids.length,new Set(ids).size);
-assert.equal(ids.length,186);
+assert.equal(ids.length,187);
 assert.equal(validateDemoCoverage(),ids.length,'每個可視語意與變體必須納入自動展示');
 assert.equal(DEMO_SCENES.filter(s=>s.spatial).length,25);
 const timeline=buildDemoTimeline(DEMO_SCENES);assert(timeline.total>178000);
@@ -146,7 +146,7 @@ for(const layout of ['laptop','108'])for(const orient of ['cat','viewer']){const
 for(const fps of [30,60,120]){let eyelid=0,fullyClosed=false;for(let i=0;i<=Math.ceil(.20*fps);i++){eyelid=stepEyeClosure(eyelid,blinkEnvelope(i/fps/.20),1/fps);if(eyesFullyClosed(eyelid))fullyClosed=true;}assert(fullyClosed,'眨眼必須具有完全閉合幀');}
 assert.equal(stepEyeClosure(0,.85,1/60),1);assert(!eyesFullyClosed(stepEyeClosure(0,.38,1/60)));assert.equal(stepEyeClosure(0,0,1/60,true),1);
 assert.equal(DEMO_CHAPTERS.flatMap(ch=>demoScenesFor(ch)).length,DEMO_SCENES.filter(s=>!s.spatial).length);
-assert.equal(demoScenesFor('all').flatMap(s=>s.marks).length,161);
+assert.equal(demoScenesFor('all').flatMap(s=>s.marks).length,162);
 assert(demoScenesFor('all').every(s=>!s.spatial),'實驗性四足不得混入一般播放');
 assert(DEMO_CHAPTERS.every(ch=>!ch.includes('原型')));
 assert.equal(eyeOpeningRatio(0),1);assert.equal(eyeOpeningRatio(1),0);for(let c=.05;c<.8;c+=.05)assert(eyeOpeningRatio(c)<eyeOpeningRatio(c-.05));
@@ -266,7 +266,7 @@ for(const def of PROP_PREVIEWS){const a=new IdleMotionController(()=>.5),b=new I
 const food=new IdleMotionController(()=>.5);food.requestAction('feed-eat');advance(food,30);assert.equal(food.sample().id,'feed-eat');const seen=new Set();for(let i=0;i<330;i++){food.step(1/60,false);const p=food.sample();seen.add(p.propPhase);if(p.propPhase==='feed-hold')assert(Math.abs(p.pawReach-p.leftPawReach)<1e-9);}for(const phase of ['feed-offer','feed-hold','feed-eat','feed-burp'])assert(seen.has(phase));food.requestAction('feed-eat');advance(food,40);assert.equal(food.sample().id,'feed-full');
 const trouble=new IdleMotionController(()=>.5);trouble.play('object-push');advance(trouble,140);trouble.interrupt();advance(trouble,30,true);advance(trouble,40);assert.equal(trouble.sample().id,'caught');advance(trouble,120);assert.equal(trouble.sample().id,'innocent');trouble.interrupt(true);assert.equal(trouble.sample().playAlpha,0);
 const awakeMusic=new LifeMotionController();awakeMusic.setSleepDelay(10);advanceLife(awakeMusic,2400,{...gate,keepAwake:true});assert.equal(awakeMusic.sample().phase,'awake');
-console.log('186 個唯一預覽 ID（含 25 個空間實驗情境）、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
+console.log('187 個唯一預覽 ID（含 25 個空間實驗情境）、投餵、雙爪持物、冷卻、搗蛋中斷及音樂清醒條件通過');
 
 const tracker=new HeldInputTracker();
 tracker.keyDown(65);tracker.keyDown(65);tracker.keyDown(13);tracker.mouseDown('left');tracker.mouseDown('right');
@@ -351,3 +351,6 @@ let aiNow=0;const ai=new AiActivity(()=>aiNow);assert(!ai.report({sessionId:'one
 let contextNow=new Date(2026,11,25,9).getTime(),saved=null;const ctxMotion=new ContextMotion(()=>contextNow);const cfg={enabled:true,birthday:'12-25',anniversary:'12-25',lateHour:23,sulk:true,winter:true};ctxMotion.configure(cfg,{lastDay:Math.floor(Date.UTC(2026,11,20)/86400000),served:{}},v=>saved=v);assert.equal(ctxMotion.step(true,false,10,false),null);ctxMotion.noteActivity();const contextSeen=new Set();for(let i=0;i<14;i++){contextNow+=1000;const v=ctxMotion.step(true,false,10,false);if(v){assert(!contextSeen.has(v));contextSeen.add(v);}}for(const id of ['greeting','sulk','birthday','anniversary','christmas','coffee','winter-curl','snowfall'])assert(contextSeen.has(id));assert(saved.lastDay!==null);assert.equal(normalizeMonthDay('02-30'),'');assert.equal(normalizeMonthDay('02-29'),'02-29');assert.equal(normalizePower({level:2,charging:false}),null);ctxMotion.setPowerEnabled(true);ctxMotion.reportPower({level:.1,charging:false});contextNow+=1000;assert.equal(ctxMotion.step(true,false,0,false),'low-battery');assert(ctxMotion.lowPower);ctxMotion.reportPower({level:.1,charging:true});contextNow+=1000;assert.equal(ctxMotion.step(true,false,0,false),'charging');assert(!ctxMotion.lowPower);ctxMotion.configure({enabled:false});contextNow+=1000;assert.equal(ctxMotion.step(true,false,15,true),'self-type');contextNow+=1000;assert.equal(ctxMotion.step(true,false,15,true),null);for(let i=0;i<12;i++){const p=snowParticle(i,.5);assert(p.y>=0&&p.y<1&&p.alpha>=0&&p.alpha<=1);} 
 
 const dragLife=new LifeMotionController(()=>.5);dragLife.setDragging(true);advanceLife(dragLife,35);assert(dragLife.sample().drag>.95);dragLife.setDragging(false);advanceLife(dragLife,60);assert(dragLife.sample().drag<.01);dragLife.setCometEnabled(true);dragLife.keyStroke();advanceLife(dragLife,12);assert(dragLife.sample().cometStrength>.05);dragLife.step(.1,{...gate,privacy:true});assert.equal(dragLife.sample().cometStrength,0);dragLife.clearTransient();assert.equal(dragLife.sample().drag,0);
+
+// 環抱保持放鬆平台期，輸入中斷沿共用時間軸返回。
+{const c=new IdleMotionController(()=>.5);c.play('tail-wrap');for(let i=0;i<120;i++)c.step(1/60,false);assert(c.sample().tailWrap>.99);c.interrupt();for(let i=0;i<16;i++)c.step(1/60,true);assert.equal(c.sample().tailWrap,0);}
