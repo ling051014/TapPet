@@ -9,13 +9,12 @@ on:
       - 'index.html'
       - 'obs.html'
       - 'package*.json'
-      - 'vite.config.ts'
+      - 'vite*.ts'
       - 'tsconfig.json'
-      - 'scripts/verify-windows-startup.ps1'
-      - 'scripts/migrate-windows-release.mjs'
-      - 'scripts/prepare-brand-icon.mjs'
-      - 'scripts/sync-tray-icon.mjs'
-      - '.github/workflows/windows-dev.yml'
+      - 'scripts/**'
+      - '.github/workflows/**'
+      - 'website/src/previewExport.ts'
+      - 'website/src/stateGallery.ts'
   workflow_dispatch:
 
 permissions:

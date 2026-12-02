@@ -549,7 +549,10 @@ try {
       const detail=await persisted.evaluate(()=>{const c=document.getElementById('tappet-canvas'),v=document.getElementById('canvas-viewport');return {renderer:c.dataset.renderMode,ready:c.dataset.renderer2dReady,playback:v.dataset.playback,status:document.getElementById('web-render-status')?.textContent,scrollY,viewport:v.getBoundingClientRect().toJSON(),innerHeight,visible:document.visibilityState};});
       throw new Error('保存的 3D / 自動展示未恢復：'+JSON.stringify(detail)+'；'+error.message);
     });
-    assert.deepEqual(await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit),orbit);
+    const restoredOrbit=await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit);
+    // JSON 與角度正規化可能造成最後一位浮點誤差；保留實際角度驗收，不要求位元完全相同。
+    const azimuthError=Math.abs(((restoredOrbit.azimuth-orbit.azimuth+540)%360)-180);
+    assert(azimuthError<1e-8&&Math.abs(restoredOrbit.elevation-orbit.elevation)<1e-8,'重新整理後環視角度必須保留');
     const box2=await persisted.locator('#canvas-viewport').boundingBox();assert(box2);
     await persisted.mouse.click(box2.x+box2.width*.5,box2.y+box2.height*.5);
     assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'false','短按仍應接管');

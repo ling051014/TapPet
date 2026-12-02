@@ -223,5 +223,12 @@ export function sleepCanvasLayout(p){
  };
  const angles=[-.24,.24];for(let j=1;j<=12;j++)angles.push(mix(.24,Math.PI-.28,j/12));angles.push(Math.PI+.28);for(let j=1;j<=10;j++)angles.push(mix(Math.PI+.28,2*Math.PI-.24,j/11));
  const nodes=angles.map(at),segments=nodes.map((b,i)=>{const a=nodes[(i+24)%25],c=nodes[(i+1)%25],d=nodes[(i+2)%25],span=norm(sub(c,b));const tan=(x,y)=>mul(sub(y,x),Math.min(.16,span*.36/Math.max(.001,norm(sub(y,x)))));return [...add(b,tan(a,c)),...sub(c,tan(b,d)),...c];});
- return {head,rump,outline,start:nodes[0],segments,edge(t,side){return at(side*mix(.40,Math.PI-.28,clamp((t-.12)/.88)));},spine(t){if(t<=.30){const y=(t-.24)*226;return add(head,[-si*y,co*y]);}return lerp(head,sleepProject(sleepFrame(p,clamp((1-t)/.70)).center),phase(t,.30,.52));}};
+ return {head,rump,outline,start:nodes[0],segments,edge(t,side){return at(side*mix(.40,Math.PI-.28,clamp((t-.12)/.88)));},spine(t){
+   const y=(t-.24)*226,headLine=add(head,[-si*y,co*y]);
+   if(t<=.30)return headLine;
+   // 僅 2.5D 投影接點：原先右極限回到 head，與左側相差 13.56px。
+   // 在 .30 至 .38 平滑收回頭部切線偏移；頭中心、其餘取樣站、睡姿輪廓及 3D 均維持原值。
+   const neck=lerp(head,headLine,1-phase(t,.30,.38));
+   return lerp(neck,sleepProject(sleepFrame(p,clamp((1-t)/.70)).center),phase(t,.30,.52));
+ }};
 }

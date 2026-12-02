@@ -1308,7 +1308,7 @@ jobs:
           // 八款 × 雙鍵盤：以真正引擎的連續影格核對睡眠尾巴只畫一次、
           // 根部仍埋在臀部，毛色不透明、逐幀位移有限，並輸出實際過渡圖。
           const sleepingTailChecks=await page.evaluate(async()=>{
-            const {TapPetEngine}=await import('/src/previewExport.ts');
+            const {TapPetEngine,sleepTail,sleepProject}=await import('/src/previewExport.ts');
             const {BUILTIN_WEB_CATS}=await import('/src/builtinCats.ts');
             const cases=[],sheets={};
             for(const skin of BUILTIN_WEB_CATS){
@@ -1317,6 +1317,8 @@ jobs:
                 const engine=new TapPetEngine(canvas,{embedded:true,snapshot:true});
                 engine.setCatAppearance(skin.id,skin);engine.setKeyboardConfig(layout,'cat');
                 engine.renderStatePreview('idle');
+                // 此處驗證指定趴睡的幾何混合，而非預設香箱睡；使用正式共用姿態，不再沿用舊固定座標。
+                engine.lifeMotion.seekSleepPostureForPreview('prone');engine.syncLifePose();
                 const sheet=document.createElement('canvas');sheet.width=540*5;sheet.height=456;
                 const out=sheet.getContext('2d');out.fillStyle='#e9ecea';out.fillRect(0,0,sheet.width,sheet.height);
                 let previous=null;let captures=0;
@@ -1327,9 +1329,12 @@ jobs:
                   const head=engine.spinePoint(.24,0);
                   const paw=engine.getRestingFrontPawPos('left',0);
                   if(i===0)engine.__awakeHeadY=head.y;
-                  if(i===60 && (head.y-engine.__awakeHeadY<125 || paw.y-head.y>34 ||
-                    Math.abs(head.x-engine.catCenterX+27)>1))
-                    throw Error(skin.id+'/'+layout+': 原側向伏睡頭部未確實靠近收起的前爪');
+                  if(i===60){
+                    const target=engine.getSleepLayout().head;
+                    if(engine.lifePose.sleepPosture.id!=='prone'||head.y-engine.__awakeHeadY<125||paw.y-head.y<0||paw.y-head.y>34||
+                       Math.hypot(head.x-engine.catCenterX-target[0],head.y-engine.catBaseY-target[1])>.01)
+                      throw Error(skin.id+'/'+layout+': 趴睡頭部未確實靠近收起的前爪');
+                  }
                   // 舊版的頭頸切點有座標跳變；每個過渡影格都要維持連續。
                   for(const t of [.30,.38,.47,.57,.97]){
                     const a=engine.spinePoint(t-.0001,0),b=engine.spinePoint(t+.0001,0);
@@ -1352,8 +1357,9 @@ jobs:
                 engine.drawTail(ctx);
                 const p=engine.getTailPose();
                 const root=ctx.getImageData(Math.round(p.startX),Math.round(p.startY),1,1).data;
-                if(root[3]<220||p.startX>engine.catCenterX+52)
-                  throw Error(skin.id+'/'+layout+': 尾巴根部未貼合臀部');
+                const expectedRoot=sleepProject(sleepTail(engine.lifePose.sleepPosture.shape)[0]);
+                if(root[3]<220||Math.hypot(p.startX-engine.catCenterX-expectedRoot[0],p.startY-engine.catBaseY-expectedRoot[1])>.01)
+                  throw Error(skin.id+'/'+layout+': 尾巴根部未貼合共用臀部取樣點');
                 const mx=(p.startX+3*p.cp1X+3*p.cp2X+p.endX)/8;
                 const my=(p.startY+3*p.cp1Y+3*p.cp2Y+p.endY)/8;
                 if(ctx.getImageData(Math.round(mx),Math.round(my),1,1).data[3]<180)

@@ -182,3 +182,14 @@ for(const id of SLEEP_POSTURES){
 console.log(JSON.stringify({groundReport}));
 
 console.log(JSON.stringify({fixedLimbLengths:SLEEP_LIMB_LENGTHS,maxBoneError,minLegArcRatio,maxJointStep,boneChecks:rootChecks}));
+
+// 七個正式睡姿的 2.5D 頭頸連接須連續；固定頭部中心及身體取樣站不變。
+for(const id of SLEEP_POSTURES){
+ const layout=sleepCanvasLayout(SLEEP_SHAPES[id]);
+ assert(dist(layout.spine(.24),layout.head)<1e-9,id+' 頭部中心位移');
+ for(const station of [.30,.38,.47,.57,.97]){
+  const a=layout.spine(station-.0001),b=layout.spine(station+.0001);
+  assert(dist(a,b)<.25,id+' 頭頸取樣不連續：'+station);
+ }
+}
+console.log('七個睡姿的 2.5D 頭頸取樣連續性通過');

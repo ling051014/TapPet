@@ -8,13 +8,12 @@ on:
       - 'index.html'
       - 'obs.html'
       - 'package*.json'
-      - 'vite.config.ts'
+      - 'vite*.ts'
       - 'tsconfig.json'
-      - 'scripts/prepare-brand-icon.mjs'
-      - 'scripts/sync-tray-icon.mjs'
-      - 'scripts/generate-icons.mjs'
-      - 'scripts/publish-platform-dev.mjs'
-      - '.github/workflows/desktop-dev.yml'
+      - 'scripts/**'
+      - '.github/workflows/**'
+      - 'website/src/previewExport.ts'
+      - 'website/src/stateGallery.ts'
   workflow_dispatch:
 
 permissions:
