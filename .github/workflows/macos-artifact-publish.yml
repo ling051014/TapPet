@@ -1,0 +1,65 @@
+name: Publish verified macOS development artifact
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos-artifact-publish.yml'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Build macOS and Linux Development Previews']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-macos-development
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Recover the already verified package, even when its macOS runner was denied Release write.
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '9d5dee1527deec2af9d8e8fa886fccafbd80bcd9' }}
+      SOURCE_RUN: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '46841904366' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Retrieve packaged Universal app from successful macOS packaging step
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="tappet-macos-development-${SOURCE_SHA}"
+          list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/artifacts?per_page=100" --jq '.artifacts[].name')
+          if ! grep -Fxq "${artifact}" <<< "${list}"; then
+            echo "No verified macOS package on run ${SOURCE_RUN}; skip without hiding the last published version"
+            echo 'found=false' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          gh run download "${SOURCE_RUN}" --repo "${GITHUB_REPOSITORY}" --name "${artifact}" --dir platform-dist
+          test -s platform-dist/package.dmg
+          test -s platform-dist/package.app.tar.gz
+          tar -tzf platform-dist/package.app.tar.gz | grep -q 'TapPet.app/Contents/MacOS/TapPet'
+          echo 'found=true' >> "${GITHUB_OUTPUT}"
+      - name: Publish as a public prerelease from the Linux runner
+        if: steps.artifact.outputs.found == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The artifact belongs to the triggering build SHA, not this publisher workflow's SHA.
+          node --input-type=module -e "process.env.GITHUB_SHA=process.env.SOURCE_SHA;process.env.GITHUB_REF='refs/heads/main';process.argv[2]='macos';await import('./scripts/publish-platform-dev.mjs')"
