@@ -1,9 +1,9 @@
 {
   "version": "0.2.0",
-  "commit": "a6519591146ad670811a12922e4ba2cecfbd784f",
-  "publishedAt": "2026-12-02T14:49:25Z",
+  "commit": "9b71f00ea8a64768405a98c58fab90c23087306a",
+  "publishedAt": "2026-12-02T19:12:31Z",
   "files": {
-    "dmg": "TapPet-macos-universal-v0.2.0-a651959-46907024815-1.dmg",
-    "app": "TapPet-macos-universal-v0.2.0-a651959-46907024815-1.app.tar.gz"
+    "dmg": "TapPet-macos-universal-v0.2.0-9b71f00-46948698669-1.dmg",
+    "app": "TapPet-macos-universal-v0.2.0-9b71f00-46948698669-1.app.tar.gz"
   }
 }
