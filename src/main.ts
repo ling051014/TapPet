@@ -647,12 +647,18 @@ async function bootstrap(): Promise<void> {
   applyGame(await invoke<GameStatus>('get_game_status').catch(()=>({active:false})));
   if(isSettingsWindow){
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
+    document.getElementById('game-compat-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
+    const inputMode=document.getElementById('windows-input-mode') as HTMLSelectElement|null;
+    inputMode?.addEventListener('change',()=>{void invoke('set_windows_input_mode',{mode:inputMode.value}).catch(showSettingsStartupError);});
     await listen<string>('tappet-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
-    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number}>('get_input_diagnostics').catch(()=>null);
+    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number;workerActive:boolean;hookOnly:boolean;keyboardHook:boolean}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
       if(el&&s)el.textContent=s.paused?'已暫停監聽':`${s.backend} · 鍵盤：${s.keyboardGuarded?'防窺保護中':s.keyboardRaw?'Raw Input':s.keyboardAvailable?'已接入':'未接入'} · 滑鼠：${s.mouseRaw?'Raw Input':s.mouseAvailable?'已接入':'未接入'}${s.platform==='windows'?(s.elevated?' · 系統管理員':' · 一般權限'):''} · ${s.recentNativeKey?(s.recentPublicKey?'近期鍵盤已派送':'近期鍵盤已接收，未派送'):(performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入')}`;
-      const detail=document.getElementById('input-activity-detail');if(detail&&s)detail.textContent=s.platform==='windows'?`本次執行：原生鍵盤 ${s.nativeKeyEvents??0} 次 / 已派送 ${s.publicKeyEvents??0} 次（僅記憶體計數）`:'';
+      const compat=document.getElementById('windows-input-compat');if(compat&&s)compat.hidden=s.platform!=='windows';
+      const elevate=document.getElementById('game-compat-restart') as HTMLButtonElement|null;if(elevate&&s)elevate.disabled=s.elevated;
+      if(inputMode&&s&&document.activeElement!==inputMode){const mode=s.hookOnly?'hook':'auto';if(inputMode.value!==mode){inputMode.value=mode;syncStyledSelect(inputMode);}}
+      const detail=document.getElementById('input-activity-detail');if(detail&&s)detail.textContent=s.platform==='windows'?`本次執行：原生鍵盤 ${s.nativeKeyEvents??0} 次 / 已派送 ${s.publicKeyEvents??0} 次（僅記憶體計數） · ${s.workerActive?'獨立程序':'本機執行緒'}${s.keyboardHook?' / Hook 已接入':''}`:'';
       if(s?.platform==='linux'){
         const guard=document.querySelector<HTMLElement>('[data-action="toggle-privacy"]');
         const title=guard?.querySelector('span');if(title)title.textContent='停用全域鍵盤（防窺保護）';

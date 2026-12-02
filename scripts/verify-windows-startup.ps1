@@ -12,7 +12,7 @@ try {
         if ($p.HasExited) { throw "Packaged EXE exited during startup: $($p.ExitCode)" }
         if (Test-Path $log) {
             $lines = @(Get-Content $log)
-            if ($lines -contains 'main-ready' -and $lines -contains 'settings-ready' -and $lines -contains 'input-raw-registration-verified') {
+            if ($lines -contains 'main-ready' -and $lines -contains 'settings-ready' -and $lines -contains 'input-worker-ready' -and $lines -contains 'input-raw-registration-verified') {
                 $ready = $true
                 break
             }
@@ -21,7 +21,9 @@ try {
         Start-Sleep -Milliseconds 500
     }
     if (-not $ready) { throw 'EXE did not render both windows and verify background Raw Input registration' }
-    Write-Host 'Packaged EXE: pet rendering, independent settings window and background Raw Input registration passed'
+    $workers = @(Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $p.Id -and $_.CommandLine -match '--tappet-input-worker' })
+    if ($workers.Count -ne 1) { throw 'Expected exactly one dedicated TapPet input worker' }
+    Write-Host 'Packaged EXE: pet rendering, settings, independent input worker and background Raw Input registration passed'
 } finally {
     if (Test-Path $log) { Get-Content $log }
     $p.Refresh()

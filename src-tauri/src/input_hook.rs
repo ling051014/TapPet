@@ -4,6 +4,8 @@ use std::sync::mpsc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+#[cfg(windows)]
+mod win_worker;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -49,6 +51,10 @@ enum KeySource {
 }
 
 enum RawHookMsg {
+    #[cfg(windows)]
+    WorkerPacket(u64,Box<RawHookMsg>),
+    #[cfg(windows)]
+    WorkerLock(bool),
     KeyDown {
         vk: u32,
         scan: u32,
@@ -75,6 +81,8 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 // 在原生回呼當下隔離密碼欄輸入，避免事件排隊期間切換焦點後洩出舊鍵碼。
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     if capture_paused() { return; }
+    #[cfg(windows)]
+    if win_worker::is_child(){win_worker::queue(tx,event);return;}
     // Secure Event Input 不可透過 HID 或任何備援管道繞過。
     #[cfg(target_os="macos")]
     if macos_hook::secure_input_enabled(){return;}
@@ -120,6 +128,7 @@ fn set_system_locked(active:bool){
     if SYSTEM_LOCKED.load(Ordering::SeqCst)==active{return;}
     if !active{set_password_privacy_active(true);}
     SYSTEM_LOCKED.store(active,Ordering::SeqCst);
+    win_worker::bump_gate();
     ALT_HELD.store(false,Ordering::Relaxed);
     if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
     let tid=WIN_HOOK_TID.load(Ordering::SeqCst);
@@ -137,6 +146,8 @@ pub fn set_linux_keyboard_guard(enabled:bool){
 
 
 pub fn reset_after_system_resume(){
+    #[cfg(windows)]
+    win_worker::bump_gate();
     ALT_HELD.store(false,Ordering::Relaxed);
     if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
     #[cfg(windows)]
@@ -157,7 +168,7 @@ fn keyboard_publication_blocked()->bool{
 pub fn set_password_privacy_active(active: bool) {
     let changed=PASSWORD_PRIVACY_ACTIVE.swap(active,Ordering::SeqCst)!=active;
     #[cfg(windows)]
-    if changed{RAW_KEY_EPOCH.fetch_add(1,Ordering::AcqRel);}
+    if changed{RAW_KEY_EPOCH.fetch_add(1,Ordering::AcqRel);win_worker::bump_gate();}
     #[cfg(not(windows))]
     let _=changed;
     crate::obs::set_privacy(active);
@@ -177,14 +188,14 @@ static WIN_MOUSE_HOOK_ACTIVE:AtomicBool=AtomicBool::new(false);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool,recent_native_key:bool,recent_public_key:bool,native_key_events:u64,public_key_events:u64}
+pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool,recent_native_key:bool,recent_public_key:bool,native_key_events:u64,public_key_events:u64,worker_active:bool,hook_only:bool,keyboard_hook:bool}
 pub fn input_diagnostics()->InputDiagnostics{
     #[cfg(windows)]
     let (keyboard_raw,mouse_raw,elevated)=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire),RAW_MOUSE_ACTIVE.load(Ordering::Acquire),crate::win_is_elevated());
     #[cfg(not(windows))]
     let (keyboard_raw,mouse_raw,elevated)=(false,false,false);
     #[cfg(windows)]
-    let (backend,keyboard_available,mouse_available,keyboard_guarded)=("Windows",keyboard_raw||WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire),mouse_raw||WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire),keyboard_publication_blocked());
+    let (backend,keyboard_available,mouse_available,keyboard_guarded)=(if win_worker::active(){"Windows / 獨立輸入程序"}else{"Windows / 本機輸入執行緒"},keyboard_raw||WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire),mouse_raw||WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire),keyboard_publication_blocked());
     #[cfg(target_os="macos")]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)={
         let s=macos_hook::get_macos_input_status();
@@ -197,7 +208,11 @@ pub fn input_diagnostics()->InputDiagnostics{
     };
     #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
     let (backend,keyboard_available,mouse_available,keyboard_guarded)=("未支援",false,false,false);
-    InputDiagnostics{keyboard_raw,mouse_raw,elevated,paused:capture_paused(),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded:keyboard_guarded||keyboard_publication_blocked(),recent_native_key:recent_activity(&LAST_NATIVE_KEY_MS),recent_public_key:recent_activity(&LAST_PUBLIC_KEY_MS),native_key_events:NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),public_key_events:PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed)}
+    #[cfg(windows)]
+    let (worker_active,hook_only,keyboard_hook)=(win_worker::active(),win_worker::hook_only(),WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire));
+    #[cfg(not(windows))]
+    let (worker_active,hook_only,keyboard_hook)=(false,false,false);
+    InputDiagnostics{worker_active,hook_only,keyboard_hook,keyboard_raw,mouse_raw,elevated,paused:capture_paused(),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded:keyboard_guarded||keyboard_publication_blocked(),recent_native_key:recent_activity(&LAST_NATIVE_KEY_MS),recent_public_key:recent_activity(&LAST_PUBLIC_KEY_MS),native_key_events:NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),public_key_events:PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed)}
 }
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -218,7 +233,11 @@ pub fn is_alt_pressed() -> bool {
 }
 
 pub fn set_hooks_paused(paused: bool) {
-    HOOKS_PAUSED.store(paused, Ordering::SeqCst);
+    let changed=HOOKS_PAUSED.swap(paused, Ordering::SeqCst)!=paused;
+    #[cfg(windows)]
+    if changed{win_worker::bump_gate();}
+    #[cfg(not(windows))]
+    let _=changed;
     if paused {
         ALT_HELD.store(false, Ordering::Relaxed);
     }
@@ -414,6 +433,8 @@ pub fn start_global_hooks(app: AppHandle) {
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             };
+            #[cfg(windows)]
+            let msg=match msg{Some(RawHookMsg::WorkerPacket(gate,event)) if gate==win_worker::parent_gate()=>Some(*event),Some(RawHookMsg::WorkerPacket(..))=>None,other=>other};
             let private = keyboard_publication_blocked();
             let paused = capture_paused();
             if private != was_private || paused != was_paused {
@@ -433,6 +454,8 @@ pub fn start_global_hooks(app: AppHandle) {
             if paused { continue; }
             if let Some(msg) = msg {
                 match msg {
+                    #[cfg(windows)]
+                    RawHookMsg::WorkerPacket(..)|RawHookMsg::WorkerLock(_)=>{},
                     RawHookMsg::ResetDevices => {
                         pending_mouse=None;last_mouse_xy=None;
                         published.fill(false); mouse_down.fill(false);
@@ -548,9 +571,7 @@ pub fn start_global_hooks(app: AppHandle) {
     });
 
     #[cfg(windows)]
-    std::thread::spawn(|| {
-        run_windows_hook_loop();
-    });
+    std::thread::spawn(win_worker::supervise);
 
     #[cfg(target_os = "macos")]
     std::thread::spawn(|| {
@@ -616,8 +637,10 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
         CallNextHookEx, KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
-    if code >= 0 && !capture_paused() && !RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) {
+    if code >= 0 && !capture_paused() && (!RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire)||win_worker::is_child()) {
         let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
+        // 不以合成鍵或低完整性注入事件作為備援來源。
+        if kb.flags&0x10!=0{return CallNextHookEx(std::ptr::null_mut(),code,wparam,lparam);}
         let msg = wparam as u32;
         // 區分數字鍵盤 Enter（具有 LLKHF_EXTENDED=0x01 的 VK_RETURN）與主鍵盤 Enter，供 108 鍵配置使用
         let mapped_vk = if kb.vkCode == 0x0d && (kb.flags & 0x01) != 0 {
@@ -661,32 +684,32 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: usize, lparam: isiz
         if let Some(tx) = HOOK_TX.get() {
             match msg {
                 WM_MOUSEMOVE => {
-                    let _ = tx.send(RawHookMsg::MouseMove {
+                    win_worker::queue(tx,RawHookMsg::MouseMove {
                         x: ms.pt.x,
                         y: ms.pt.y,
                     });
                 }
                 WM_LBUTTONDOWN => {
-                    let _ = tx.send(RawHookMsg::MouseDown("left"));
+                    win_worker::queue(tx,RawHookMsg::MouseDown("left"));
                 }
                 WM_LBUTTONUP => {
-                    let _ = tx.send(RawHookMsg::MouseUp("left"));
+                    win_worker::queue(tx,RawHookMsg::MouseUp("left"));
                 }
                 WM_RBUTTONDOWN => {
-                    let _ = tx.send(RawHookMsg::MouseDown("right"));
+                    win_worker::queue(tx,RawHookMsg::MouseDown("right"));
                 }
                 WM_RBUTTONUP => {
-                    let _ = tx.send(RawHookMsg::MouseUp("right"));
+                    win_worker::queue(tx,RawHookMsg::MouseUp("right"));
                 }
                 WM_MBUTTONDOWN => {
-                    let _ = tx.send(RawHookMsg::MouseDown("middle"));
+                    win_worker::queue(tx,RawHookMsg::MouseDown("middle"));
                 }
                 WM_MBUTTONUP => {
-                    let _ = tx.send(RawHookMsg::MouseUp("middle"));
+                    win_worker::queue(tx,RawHookMsg::MouseUp("middle"));
                 }
                 WM_MOUSEWHEEL => {
                     let delta = ((ms.mouseData >> 16) & 0xffff) as i16;
-                    let _ = tx.send(RawHookMsg::MouseWheel(delta));
+                    win_worker::queue(tx,RawHookMsg::MouseWheel(delta));
                 }
                 _ => {}
             }
@@ -852,7 +875,7 @@ fn flush_raw_mouse(hwnd:windows_sys::Win32::Foundation::HWND,tx:&mpsc::Sender<Ra
             slot.set(Some((point.x,point.y,x,y)));(x,y,changed)
         });
         RAW_MOUSE_EMIT.with(|p|p.set(Some(Instant::now())));
-        if changed{let _=tx.send(RawHookMsg::MouseMove{x,y});}
+        if changed{win_worker::queue(tx,RawHookMsg::MouseMove{x,y});}
     }
 }
 
@@ -866,7 +889,8 @@ unsafe extern "system" fn raw_input_window_proc(
     use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW,WM_INPUT,WM_INPUT_DEVICE_CHANGE,WM_TIMER};
     // WTS 事件即使手動暫停也要處理；系統鎖與使用者暫停各自保留。
     if msg==0x02B1{
-        match wparam{2|4|6|7=>set_system_locked(true),1|3|5|8=>set_system_locked(false),_=>{}}
+        let locked=match wparam{2|4|6|7=>Some(true),1|3|5|8=>Some(false),_=>None};
+        if let Some(locked)=locked{set_system_locked(locked);if win_worker::is_child(){if let Some(tx)=HOOK_TX.get(){win_worker::queue(tx,RawHookMsg::WorkerLock(locked));}}}
         reset_raw_mouse(hwnd);
         return DefWindowProcW(hwnd,msg,wparam,lparam);
     }
@@ -876,7 +900,7 @@ unsafe extern "system" fn raw_input_window_proc(
                 flush_raw_mouse(hwnd,tx);
             }else if msg==WM_INPUT_DEVICE_CHANGE {
                 reset_raw_mouse(hwnd);
-                let _=tx.send(RawHookMsg::ResetDevices);
+                win_worker::queue(tx,RawHookMsg::ResetDevices);
             }else if msg==WM_INPUT{
                 // 只註冊鍵盤及滑鼠，固定且對齊的堆疊緩衝區，不保存 HID 封包。
                 let mut input:RAWINPUT=std::mem::zeroed();
@@ -909,10 +933,10 @@ unsafe extern "system" fn raw_input_window_proc(
                         let buttons=mouse.Anonymous.Anonymous;
                         let flags=buttons.usButtonFlags;
                         for (down,up,name) in [(1,2,"left"),(4,8,"right"),(16,32,"middle")]{
-                            if flags&down!=0{let _=tx.send(RawHookMsg::MouseDown(name));}
-                            if flags&up!=0{let _=tx.send(RawHookMsg::MouseUp(name));}
+                            if flags&down!=0{win_worker::queue(tx,RawHookMsg::MouseDown(name));}
+                            if flags&up!=0{win_worker::queue(tx,RawHookMsg::MouseUp(name));}
                         }
-                        if flags&1024!=0{let _=tx.send(RawHookMsg::MouseWheel(buttons.usButtonData as i16));}
+                        if flags&1024!=0{win_worker::queue(tx,RawHookMsg::MouseWheel(buttons.usButtonData as i16));}
                         raw_mouse_motion(hwnd,mouse.lLastX,mouse.lLastY,mouse.usFlags&1==0,tx);
                     }
                 }
@@ -947,8 +971,8 @@ fn run_windows_hook_loop() {
         let hmod=GetModuleHandleW(std::ptr::null());
         let mut kb_hook:HHOOK=std::ptr::null_mut();
         let mut ms_hook:HHOOK=std::ptr::null_mut();
-        // 各裝置仍只選一條管道，避免 Catta 多路派送可能造成的重複按鍵。
-        // 以原生註冊驗證及健康檢查確認 Raw Input，而非只相信啟動時成功。
+        // 獨立程序的鍵盤保留 Raw Input 與被動低階 Hook，透過 worker 的每次手勢仲裁只派送一次。
+        // 滑鼠仍以 Raw Input 為主；使用者也可明確選擇低階 Hook 相容路徑。
         let mut configure=|paused:bool|{
             reset_raw_mouse(hwnd);
             if paused {
@@ -959,11 +983,12 @@ fn run_windows_hook_loop() {
                 WIN_KEY_HOOK_ACTIVE.store(false,Ordering::Release);WIN_MOUSE_HOOK_ACTIVE.store(false,Ordering::Release);
                 reset_raw_mouse(hwnd);
             }else{
-                let raw_keyboard=raw_registration(hwnd,6,true)&&registered_raw_target(hwnd,6);
-                let raw_mouse=raw_registration(hwnd,2,true)&&registered_raw_target(hwnd,2);
+                let hook_only=win_worker::hook_only();
+                let raw_keyboard=if hook_only{let _=raw_registration(hwnd,6,false);false}else{raw_registration(hwnd,6,true)&&registered_raw_target(hwnd,6)};
+                let raw_mouse=if hook_only{let _=raw_registration(hwnd,2,false);false}else{raw_registration(hwnd,2,true)&&registered_raw_target(hwnd,2)};
                 RAW_KEYBOARD_ACTIVE.store(raw_keyboard,Ordering::Release);
                 RAW_MOUSE_ACTIVE.store(raw_mouse,Ordering::Release);
-                if raw_keyboard{
+                if raw_keyboard&&!win_worker::is_child(){
                     if !kb_hook.is_null(){UnhookWindowsHookEx(kb_hook);kb_hook=std::ptr::null_mut();}
                 }else if kb_hook.is_null(){
                     kb_hook=SetWindowsHookExW(WH_KEYBOARD_LL,Some(keyboard_hook_proc),hmod,0);
@@ -978,7 +1003,7 @@ fn run_windows_hook_loop() {
                 crate::startup_note(if raw_keyboard {"input-raw-keyboard-ready"} else if !kb_hook.is_null() {"input-keyboard-hook-fallback"} else {"input-keyboard-unavailable"});
                 crate::startup_note(if raw_mouse {"input-raw-mouse-ready"} else if !ms_hook.is_null() {"input-mouse-hook-fallback"} else {"input-mouse-unavailable"});
                 if raw_keyboard&&raw_mouse{crate::startup_note("input-raw-registration-verified");}
-                if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::ResetDevices);}
+                if let Some(tx)=HOOK_TX.get(){win_worker::queue(tx,RawHookMsg::ResetDevices);}
             }
         };
         configure(capture_paused());
@@ -1003,6 +1028,11 @@ fn run_windows_hook_loop() {
         if !hwnd.is_null(){DestroyWindow(hwnd);}
     }
 }
+
+#[cfg(windows)]
+pub fn run_input_worker(parent:u32){win_worker::run_child(parent);}
+#[cfg(windows)]
+pub fn set_windows_input_mode(hook_only:bool){win_worker::set_hook_only(hook_only);}
 
 #[cfg(target_os = "macos")]
 pub mod macos_hook {

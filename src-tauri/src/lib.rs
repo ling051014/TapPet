@@ -413,6 +413,15 @@ fn get_game_active()->bool{game_detect::is_game_active()}
 fn get_game_status()->game_detect::GameActivePayload{game_detect::current_status()}
 #[tauri::command]
 fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagnostics()}
+#[cfg(windows)]
+pub fn run_input_worker(parent:u32){input_hook::run_input_worker(parent);}
+#[tauri::command]
+fn set_windows_input_mode(mode:String)->Result<(),String>{
+    #[cfg(windows)]
+    {match mode.as_str(){"auto"=>input_hook::set_windows_input_mode(false),"hook"=>input_hook::set_windows_input_mode(true),_=>return Err("未知輸入相容模式".into())};Ok(())}
+    #[cfg(not(windows))]
+    {let _=mode;Err("此設定僅適用 Windows".into())}
+}
 #[tauri::command]
 fn get_privacy_active()->bool{input_hook::password_privacy_active()}
 #[tauri::command]
@@ -1590,6 +1599,7 @@ pub fn run() {
             get_game_active,
             get_game_status,
             get_input_diagnostics,
+            set_windows_input_mode,
             get_privacy_active,
             get_render_visibility,
             restart_as_admin,
