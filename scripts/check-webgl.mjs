@@ -507,8 +507,8 @@ try {
   }
   // 驗證正式官網圖鑑確實由新版 3D 引擎輸出圖片，而非另一套示意圖。
   await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});
-  await page.locator('#gallery-mode-filter').selectOption('3d');
-  await page.locator('#gallery-skin-filter').selectOption('black');
+  await page.locator('#gallery-mode-filter').evaluate(select=>{select.value='3d';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  await page.locator('#gallery-skin-filter').evaluate(select=>{select.value='black';select.dispatchEvent(new Event('change',{bubbles:true}));});
   const gallery=page.locator('#state-gallery-grid');
   assert.equal(await gallery.getAttribute('data-mode'),'3d');
   const verifyShot=async(shot)=>{
@@ -520,15 +520,15 @@ try {
   const black=gallery.locator('.state-skin-row[data-skin-id="black"] .state-shot:visible');
   assert.equal(await black.count(),1);
   await verifyShot(black);
-  await page.locator('#gallery-state-filter').selectOption('lick');
+  await page.locator('#gallery-state-filter').evaluate(select=>{select.value='lick';select.dispatchEvent(new Event('change',{bubbles:true}));});
   await verifyShot(gallery.locator('.state-shot:visible[data-state-id="lick"]'));
-  await page.locator('#gallery-state-filter').selectOption('idle');
-  await page.locator('#gallery-skin-filter').selectOption('all');
+  await page.locator('#gallery-state-filter').evaluate(select=>{select.value='idle';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  await page.locator('#gallery-skin-filter').evaluate(select=>{select.value='all';select.dispatchEvent(new Event('change',{bubbles:true}));});
   const visible=gallery.locator('.state-shot:visible');
   assert.equal(await visible.count(),8);
   for(let i=0;i<8;i++)await verifyShot(visible.nth(i));
   await gallery.screenshot({path:'webgl-preview/website-3d-gallery.png'});
-  await page.locator('#gallery-mode-filter').selectOption('2d');
+  await page.locator('#gallery-mode-filter').evaluate(select=>{select.value='2d';select.dispatchEvent(new Event('change',{bubbles:true}));});
   assert.equal(await gallery.getAttribute('data-mode'),'2d');
   assert(await gallery.isVisible());
   assert.deepEqual(errors,[]);

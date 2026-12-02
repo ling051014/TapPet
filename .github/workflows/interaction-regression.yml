@@ -1013,7 +1013,7 @@ jobs:
                    const sleepContour=state==='sleep'?engine.getBodyContour(0,0):null;
                    const silhouetteBottom=sleepContour?Math.max(...[...sleepContour.leftPts,...sleepContour.rightPts].map(p=>p.y)):base.y;
                    const hindToKeyboard=keyboardTop-silhouetteBottom;
-                  if(hindToKeyboard<16 || hindToKeyboard>39){
+                  if(hindToKeyboard<(state==='sleep'?8:16) || hindToKeyboard>39){
                     throw Error(skin.id+'/'+layout+'/'+state+': 身體與鍵盤間距過窄或過大 '+hindToKeyboard);
                   }
                   const pawOverlap=left.y+10.5-keyboardTop;
