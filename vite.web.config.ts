@@ -3,6 +3,8 @@ import path from 'node:path';
 import { cpSync, mkdirSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import {createHash} from 'node:crypto';
 import release from './website/src/windowsRelease.json';
+import macosRelease from './website/src/macosRelease.json';
+import linuxRelease from './website/src/linuxRelease.json';
 
 // 來源內容而非手動版號決定圖像快取，防止新版動畫或毛色仍使用舊圖。
 const sourceRoot=path.resolve(__dirname,'src');
@@ -39,7 +41,7 @@ export default defineConfig({
   // Relative production asset URLs work at both / and the existing /kurocat/ preview URL.
   base: './',
   plugins: [{
-    name: 'published-windows-download',
+    name: 'published-platform-download',
     transformIndexHtml(html) {
       const revision=process.env.CF_PAGES_COMMIT_SHA||process.env.GITHUB_SHA||'';
       if(/^[0-9a-f]{40}$/i.test(revision))html=html.replace('data-web-build="local" title="官網實際建置來源">網站建置：本機','data-web-build="'+revision+'" title="官網實際建置來源 '+revision+'">網站建置：'+revision.slice(0,7));
@@ -67,6 +69,25 @@ export default defineConfig({
         }
         html = html.replace('data-download-kind="' + kind + '" aria-disabled="true"',
           'href="https://github.com/ling051014/TapPet/releases/download/windows-dev/' + asset + '" download="' + asset + '"');
+      }
+      // 各平台獨立保存最近一次成功的公開資產；未通過的建置不清空既有版本。
+      type Meta={version:string;commit:string;publishedAt:string;files:Record<string,string>};
+      for(const [os,raw,formats] of [
+        ['macos',macosRelease,{dmg:'.dmg',app:'.app.tar.gz'}],
+        ['linux',linuxRelease,{appimage:'.AppImage',deb:'.deb'}],
+      ] as const){
+        if(!raw)continue;
+        const m=raw as unknown as Meta,when=new Date(m.publishedAt);
+        if(!/^\d+\.\d+\.\d+$/.test(m.version)||!/^[a-f0-9]{40}$/.test(m.commit)||!Number.isFinite(when.getTime()))throw Error(os+' 發布資料無效');
+        const arch=os==='macos'?'universal':'x64';
+        for(const [kind,ext] of Object.entries(formats)){
+          const asset=m.files[kind]||'',prefix='TapPet-'+os+'-'+arch+'-v'+m.version+'-'+m.commit.slice(0,7)+'-';
+          if(!asset.startsWith(prefix)||!asset.endsWith(ext)||!/^\d+-\d+$/.test(asset.slice(prefix.length,-ext.length)))throw Error(os+' 下載檔名無效');
+          html=html.replace('data-platform-download="'+os+'-'+kind+'" aria-disabled="true"','data-platform-download="'+os+'-'+kind+'" href="https://github.com/ling051014/TapPet/releases/download/'+os+'-dev/'+asset+'" download="'+asset+'"');
+        }
+        const label='v'+m.version+' · '+new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(when);
+        html=html.replace('id="'+os+'-published-version" data-status="pending">等待首次成功發布','id="'+os+'-published-version" data-status="published" title="建置 '+m.commit.slice(0,7)+'">'+label);
+        html=html.replace('id="'+os+'-availability"><span class="status-dot"></span> 等待開發版','id="'+os+'-availability"><span class="status-dot"></span> 開發測試版');
       }
       return html;
     },

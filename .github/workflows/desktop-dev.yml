@@ -1,0 +1,104 @@
+name: Build macOS and Linux Development Previews
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'index.html'
+      - 'obs.html'
+      - 'package*.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'scripts/prepare-brand-icon.mjs'
+      - 'scripts/sync-tray-icon.mjs'
+      - 'scripts/generate-icons.mjs'
+      - 'scripts/publish-platform-dev.mjs'
+      - '.github/workflows/desktop-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: desktop-dev-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos
+            runner: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: linux
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - if: matrix.os == 'linux'
+        name: Linux packaging prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libx11-dev libxtst-dev patchelf xdg-utils libfuse2
+      - run: npm ci
+      - if: matrix.os == 'macos'
+        name: Build Universal app and verify both architectures
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run tauri -- build --target universal-apple-darwin --bundles app
+          APP=src-tauri/target/universal-apple-darwin/release/bundle/macos/TapPet.app
+          test -d "$APP"
+          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/TapPet"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p platform-dist dmg-staging
+          ditto "$APP" dmg-staging/TapPet.app
+          ln -s /Applications dmg-staging/Applications
+          hdiutil create -volname TapPet -srcfolder dmg-staging -ov -format UDZO platform-dist/package.dmg
+          hdiutil verify platform-dist/package.dmg
+          tar -czf platform-dist/package.app.tar.gz -C "$(dirname "$APP")" TapPet.app
+          tar -tzf platform-dist/package.app.tar.gz > platform-dist/archive-contents.txt
+          grep -q 'TapPet.app/Contents/MacOS/TapPet' platform-dist/archive-contents.txt
+          rm platform-dist/archive-contents.txt
+      - if: matrix.os == 'linux'
+        name: Build x64 Linux packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run tauri -- build --bundles deb,appimage
+          mkdir -p platform-dist
+          shopt -s nullglob
+          debs=(src-tauri/target/release/bundle/deb/*.deb)
+          apps=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          test "${#debs[@]}" -eq 1
+          test "${#apps[@]}" -eq 1
+          cp "${debs[0]}" platform-dist/package.deb
+          cp "${apps[0]}" platform-dist/package.AppImage
+          test "$(dpkg-deb -f platform-dist/package.deb Architecture)" = amd64
+          dpkg-deb --info platform-dist/package.deb
+          test -s platform-dist/package.AppImage
+          file platform-dist/package.AppImage | grep -q 'x86-64'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tappet-${{ matrix.os }}-development-${{ github.sha }}
+          path: platform-dist/
+          if-no-files-found: error
+      - name: Publish immutable development assets and update website metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-platform-dev.mjs ${{ matrix.os }}

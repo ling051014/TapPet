@@ -341,6 +341,11 @@ try {
     assert.equal(platformLayout.length,3);
     assert(platformLayout.every(t=>Math.abs(t.top-platformLayout[0].top)<1&&Math.abs(t.width-platformLayout[0].width)<1.1&&t.hasIcon&&t.fits),name+' 三個作業系統需同列等寬、圖示完整且不溢出');
     assert(platformLayout[0].left<platformLayout[1].left&&platformLayout[1].left<platformLayout[2].left);
+    for(const [os,kinds] of [['macos',['dmg','app']],['linux',['appimage','deb']]]){
+      const meta=JSON.parse(readFileSync('website/src/'+os+'Release.json','utf8'));
+      assert.equal(await page.locator('#'+os+'-published-version').getAttribute('data-status'),meta?'published':'pending');
+      for(const kind of kinds){const link=page.locator('#'+os+'-dev-'+kind);assert.equal(await link.getAttribute('href'),meta?'https://github.com/ling051014/TapPet/releases/download/'+os+'-dev/'+meta.files[kind]:null);assert.equal(await link.getAttribute('aria-disabled'),meta?null:'true');}
+    }
     await page.locator('#tab-linux').click();
     assert(await page.locator('#panel-linux .platform-icon svg').isVisible());
     assert(!(await devDownload.isVisible()));
