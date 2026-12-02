@@ -457,7 +457,9 @@ pub fn start_game_detection_watcher(
                 let _=app.run_on_main_thread(move||{let _=tx.send(mac_impl::detect_foreground_game());});
                 (rx.recv_timeout(Duration::from_millis(500)).ok().flatten(),false)
             };
-            #[cfg(all(not(windows), not(target_os = "macos")))]
+            #[cfg(target_os = "linux")]
+            let (detected,needs_admin)=(linux_impl::detect_foreground_game(),false);
+            #[cfg(all(not(windows),not(target_os="macos"),not(target_os="linux")))]
             let (detected,needs_admin):(Option<String>,bool)=(None,false);
 
             if let Some(game_name) = detected {
@@ -605,10 +607,80 @@ mod mac_impl {
     }
 }
 
+
+#[cfg(any(target_os="linux",test))]
+pub fn classify_linux_foreground(wm_class:&str,exe_path:&str)->Option<String>{
+    let lower=wm_class.trim().trim_matches('"').to_ascii_lowercase();
+    let path=exe_path.trim().to_ascii_lowercase();
+    if lower.is_empty(){return None;}
+    // Steam / Wine / Proton launchers、瀏覽器、編輯器以及遊戲庫工具都不是遊戲。
+    const EXCLUDE:&[&str]=&[
+        "steamwebhelper","steam.exe","steam (","steam,","discord","chrome","chromium","firefox",
+        "brave","edge","code","vscode","jetbrains","blender","krita","gimp","obs",
+        "vlc","mpv","winecfg","explorer.exe","protontricks","lutris","heroic",
+        "bottles","file-roller","nautilus","dolphin","konsole","terminal","tappet",
+    ];
+    if EXCLUDE.iter().any(|q|lower.contains(q)){return None;}
+    // Steam X11 遊戲 WM_CLASS 由 Steam 指定，可區分遊戲視窗與其客戶端。
+    if let Some(id)=lower.split(|c:char|!c.is_ascii_alphanumeric()&&c!='_').find_map(|v|v.strip_prefix("steam_app_")){
+        if id.len()>=2&&id.len()<=12&&id.bytes().all(|b|b.is_ascii_digit()){
+            return Some(format!("Steam 遊戲 {id}"));
+        }
+    }
+    const GAME_NAMES:&[&str]=&[
+        "minecraft","thesims4","the sims 4","factorio","stardew","hollowknight",
+        "balatro","rimworld","terraria","hades","roblox","genshin","starrail",
+        "leagueoflegends","worldofwarcraft","dota2","csgo","counter-strike","eldenring",
+        "baldursgate3","wine64-preloader",
+    ];
+    let detected=GAME_NAMES.iter().any(|name|lower.contains(name))||
+        (path.contains("/steamapps/common/")&&!["crash","launcher","helper"].iter().any(|s|path.contains(s)))||
+        (path.contains("/compatdata/")&&path.contains("/drive_c/")&&!["launcher","helper","crash"].iter().any(|s|path.contains(s)));
+    if !detected{return None;}
+    let result=wm_class.split(',').last().unwrap_or(wm_class).trim().trim_matches('"').trim();
+    if result.is_empty(){return None;}
+    Some(result.chars().take(64).collect())
+}
+#[cfg(target_os="linux")]
+mod linux_impl{
+    use super::classify_linux_foreground;
+    // X11 only, bounded 350ms per read. No DLL injection, process memory access or Wayland spoofing.
+    fn xprop(args:&[&str])->Option<String>{
+        let out=std::process::Command::new("timeout")
+            .args(["-k","0.1","0.35","xprop"]).args(args).output().ok()?;
+        if !out.status.success()||out.stdout.len()>4096{return None;}
+        String::from_utf8(out.stdout).ok()
+    }
+    pub fn detect_foreground_game()->Option<String>{
+        let session=std::env::var("XDG_SESSION_TYPE").unwrap_or_default().to_ascii_lowercase();
+        if session=="wayland"||std::env::var_os("DISPLAY").is_none(){return None;}
+        let root=xprop(&["-root","_NET_ACTIVE_WINDOW"])?;
+        let id=root.split_whitespace().last()?;
+        if !id.starts_with("0x")||!id[2..].bytes().all(|b|b.is_ascii_hexdigit())||id=="0x0"{return None;}
+        let props=xprop(&["-id",id,"WM_CLASS","_NET_WM_PID"])?;
+        let class=props.lines().find(|s|s.starts_with("WM_CLASS("))?.split_once('=')?.1.trim();
+        let pid=props.lines().find(|s|s.starts_with("_NET_WM_PID("))
+            .and_then(|line|line.split_once('=')).and_then(|(_,v)|v.trim().parse::<u32>().ok());
+        let executable=pid.and_then(|id|std::fs::read_link(format!("/proc/{id}/exe")).ok())
+            .map(|p|p.to_string_lossy().to_string()).unwrap_or_default();
+        classify_linux_foreground(class,&executable)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{classify_macos_foreground, classify_windows_foreground, should_suggest_admin};
+    use super::{classify_macos_foreground,classify_linux_foreground, classify_windows_foreground, should_suggest_admin};
 
+    #[test]
+    fn linux_game_detection_filters_browsers_and_launchers(){
+        assert_eq!(classify_linux_foreground("\"steam_app_620\", \"/home/me/.steam/steamapps/common/Portal 2/portal2\").as_deref(),Some("Steam 遊戲 620"));
+        assert!(classify_linux_foreground("\"steam\", \"/usr/bin/steam\").is_none());
+        assert!(classify_linux_foreground("\"Google-chrome\", \"/usr/bin/google-chrome\").is_none());
+        assert!(classify_linux_foreground("\"Blender\", \"/usr/bin/blender\").is_none());
+        assert_eq!(classify_linux_foreground("\"factorio\", \"/home/me/games/factorio/bin/x64/factorio\").as_deref(),Some("factorio"));
+        assert!(classify_linux_foreground("\"code\",\"/usr/share/code/code\").is_none());
+        assert!(classify_linux_foreground("\"Lutris\",\"/usr/bin/lutris\").is_none());
+    }
     #[test]
     fn admin_hint_requires_confirmed_privilege_difference_and_known_game() {
         assert!(should_suggest_admin("TS4_x64.exe", true, true, false));
