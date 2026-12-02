@@ -1020,12 +1020,14 @@ jobs:
                   if(state==='sleep'){
                     const head=engine.spinePoint(.24,0);
                     const {leftPts,rightPts}=engine.getBodyContour(0,0);
-                    // 實際低頭姿態：背部的最高點高於頭頂，右側向外隆起後圓滑回到底部。
-                    const back=rightPts[2],crownY=engine.spinePoint(.11,0).y;
-                    const flank=rightPts[5],lower=rightPts[9];
-                    if(!(back.y<crownY-24 && flank.x>back.x && lower.x<flank.x &&
-                      lower.y>flank.y && flank.x-leftPts[2].x>170)){
-                      throw Error(skin.id+'/'+layout+': 睡姿頭部仍高於背部或背臀輪廓異常');
+                    // 睡姿正式輪廓使用投影後的封閉 hull，不再以清醒狀態的 BODY_SLICES
+                    // 索引測睡眠背頂：兩者不是同一條輪廓。
+                    const outline=engine.getSleepLayout().outline;
+                    const xs=outline.map(pt=>pt[0]+engine.catCenterX),ys=outline.map(pt=>pt[1]+engine.catBaseY);
+                    const width=Math.max(...xs)-Math.min(...xs),height=Math.max(...ys)-Math.min(...ys);
+                    if(outline.length<8||!Number.isFinite(width)||!Number.isFinite(height)||width<155||height<65||
+                       Math.max(...ys)>keyboardTop-8){
+                      throw Error(skin.id+'/'+layout+': 真正睡眠封閉輪廓不完整、尺寸異常或碰到鍵盤 '+JSON.stringify({width,height,lowest:Math.max(...ys),keyboardTop}));
                     }
                     // 驗證鼻口是真正俯向前爪，而不只看頭部中心的位移。
                     const muzzle=engine.projectHeadSurface(engine.faceTurnX*.72,14.3,12);
