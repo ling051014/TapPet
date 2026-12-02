@@ -573,11 +573,12 @@ mod win_impl {
 mod mac_impl {
     use super::classify_macos_foreground;
     use objc2::msg_send;
+    use objc2::rc::autoreleasepool;
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2_foundation::NSString;
 
     pub fn detect_foreground_game() -> Option<String> {
-        unsafe {
+        autoreleasepool(|_| unsafe {
             let cls = AnyClass::get(c"NSWorkspace")?;
             let ws: *mut AnyObject = msg_send![cls, sharedWorkspace];
             if ws.is_null() {
@@ -600,7 +601,7 @@ mod mac_impl {
                 String::new()
             };
             classify_macos_foreground(&bid, &name)
-        }
+        })
     }
 }
 

@@ -460,13 +460,22 @@ where
         let Ok(listener) = TcpListener::bind(&addr) else {
             return;
         };
+        // 限制本機連線數，避免惡意 / 故障客戶端反覆建立執行緒。
+        let connections=Arc::new(std::sync::atomic::AtomicUsize::new(0));
         for stream_res in listener.incoming() {
             let Ok(stream) = stream_res else {
                 continue;
             };
+            if connections.fetch_add(1, Ordering::AcqRel)>=16{
+                connections.fetch_sub(1,Ordering::AcqRel);continue;
+            }
+            let count=connections.clone();
             let flag = enabled.clone();
             let notify = on_change.clone();let activity=on_activity.clone();
             std::thread::spawn(move || {
+                struct ConnectionSlot(Arc<std::sync::atomic::AtomicUsize>);
+                impl Drop for ConnectionSlot{fn drop(&mut self){self.0.fetch_sub(1,Ordering::AcqRel);}}
+                let _slot=ConnectionSlot(count);
                 handle_http_conn(stream, &flag, &*notify,&*activity);
             });
         }
@@ -475,7 +484,7 @@ where
 
 fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
     let resp = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{}",
         status,
         content_type,
         body.as_bytes().len(),
@@ -487,6 +496,8 @@ fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str,
 
 fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn Fn(),on_activity:&dyn Fn(&Value)->Result<(),String>) {
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+    let port=match stream.local_addr(){Ok(a)=>a.port(),Err(_)=>return};
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
@@ -505,23 +516,35 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
 
     let mut content_length: usize = 0;
     let mut browser_origin=false;
+    let mut host:Option<String>=None;
+    let mut total_header_bytes=request_line.len();
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).is_err() {
             return;
         }
+        total_header_bytes+=header.len();
+        if total_header_bytes>16384{write_http_response(&mut stream,"431 Request Header Fields Too Large","text/plain","");return;}
         let trimmed = header.trim();
         if trimmed.is_empty() {
             break;
         }
         if let Some((k, v)) = trimmed.split_once(':') {
             if k.eq_ignore_ascii_case("origin")||k.eq_ignore_ascii_case("sec-fetch-site"){browser_origin=true;}
+            if k.eq_ignore_ascii_case("host"){
+                if host.is_some(){write_http_response(&mut stream,"400 Bad Request","text/plain","");return;}
+                host=Some(v.trim().to_string());
+            }
             if k.eq_ignore_ascii_case("content-length") {
                 content_length = v.trim().parse().unwrap_or(0);
             }
         }
     }
 
+    // 不接受從網頁發出的跨站 MCP 請求，亦避免 DNS rebinding。只有本機原生客戶端可存取。
+    if browser_origin || !host.as_ref().is_some_and(|h|h==&format!("127.0.0.1:{port}")||h==&format!("localhost:{port}")){
+        write_http_response(&mut stream,"403 Forbidden","text/plain","Local native MCP clients only");return;
+    }
     if method == "OPTIONS" {
         write_http_response(&mut stream, "204 No Content", "text/plain", "");
         return;

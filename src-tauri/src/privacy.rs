@@ -180,6 +180,7 @@ mod mac_impl {
     extern "C" {
         fn AXIsProcessTrusted() -> bool;
         fn AXUIElementCreateSystemWide() -> *mut c_void;
+        fn AXUIElementSetMessagingTimeout(element:*mut c_void,timeout:f32)->i32;
         fn AXUIElementCopyAttributeValue(
             element: *mut c_void,
             attribute: *const c_void,
@@ -220,6 +221,8 @@ mod mac_impl {
         if sys_wide.is_null() {
             return false;
         }
+        // Accessibility 服務不回應時避免每 140ms 探針卡住背景監控。
+        let _=AXUIElementSetMessagingTimeout(sys_wide,0.08);
         let attr_focused = make_cf_string("AXFocusedUIElement");
         let attr_subrole = make_cf_string("AXSubrole");
         let secure_subrole = make_cf_string("AXSecureTextField");
@@ -229,6 +232,7 @@ mod mac_impl {
             let mut focused: *mut c_void = std::ptr::null_mut();
             let err1 = AXUIElementCopyAttributeValue(sys_wide, attr_focused, &mut focused);
             if err1 == 0 && !focused.is_null() {
+                let _=AXUIElementSetMessagingTimeout(focused,0.08);
                 let mut subrole: *mut c_void = std::ptr::null_mut();
                 let err2 = AXUIElementCopyAttributeValue(focused, attr_subrole, &mut subrole);
                 if err2 == 0 && !subrole.is_null() {

@@ -65,7 +65,9 @@ export function mountAppearanceColorControls(root:HTMLElement,onChange:(patch:Pa
  const bellPick=picker('鈴鐺顏色','bell',bellSwatches,c=>onChange({bellColor:c}),'恢復預設色',()=>onChange({bellColor:DEFAULT_APPEARANCE_COLORS.bellColor}));
  bell.head.append(visible.el);bell.el.append(bellPick.el);
  root.replaceChildren(eyes.el,bell.el);
- document.addEventListener('pointerdown',e=>{if(opened&&e.target instanceof Node&&!opened.el.contains(e.target))opened.close();},true);
+ // pointerdown 先收起色盤會令下方按鈕在 pointerup 前位移，造成切換色盤時點擊落空。
+ // 改由 click 泡泡階段處理外部關閉，切換另一個色盤由其 trigger 的 click 原子處理。
+ document.addEventListener('click',e=>{if(opened&&e.target instanceof Node&&!opened.el.contains(e.target))opened.close();});
  root.addEventListener('keydown',e=>{if(e.key==='Escape'&&opened){e.preventDefault();e.stopPropagation();opened.close(true);}});
  return {sync(raw:Partial<AppearanceColors>=DEFAULT_APPEARANCE_COLORS,skin?:CatSkinConfig,hasCollar=false){
    const p=normalizeAppearanceColors(raw),def=hexColor(skin?.eyeColorTop,'#d4f044'),leftDefault=hexColor(skin?.leftIrisColor,def),rightDefault=hexColor(skin?.rightIrisColor,def);

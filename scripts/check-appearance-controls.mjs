@@ -23,7 +23,11 @@ try{
   await page.keyboard.press('Escape');assert(!(await panel('left').isVisible()));
   await root.locator('input[id$="-heterochromia"]').check();
   await trigger('left').click();await trigger('right').click();
-  assert(!(await panel('left').isVisible()));assert(await panel('right').isVisible());
+  assert(!(await panel('left').isVisible()),'切換右眼時左眼色盤仍開啟');
+  assert(await panel('right').isVisible(),'右眼色盤未展開：'+JSON.stringify(await root.evaluate(el=>({right:el.querySelector('[data-color-panel="right"]')?.hidden,expanded:el.querySelector('[data-color-trigger="right"]')?.getAttribute('aria-expanded')}))));
+  // 開啟後點外部應關閉；來回切換仍須可再次開啟。
+  await page.locator('#tab-macos').click();assert(!(await panel('right').isVisible()));
+  await page.locator('#tab-windows').click();
   await panel('right').locator('[data-color="#e6a1b5"]').click();assert.equal((await settings()).eyeColorRight,'#e6a1b5');
   await trigger('bell').click();assert(!(await panel('right').isVisible()));
   await panel('bell').locator('[data-color="#af9ad7"]').click();assert.equal((await settings()).bellColor,'#af9ad7');

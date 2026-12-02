@@ -137,3 +137,11 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 - 暫停或鎖屏超過 60 秒，設定不可見、OBS 關閉且無遊戲時，僅整理本程序工作集一次；Windows EmptyWorkingSet、macOS malloc_zone_pressure_relief、glibc Linux malloc_trim。非 WebView2 子程序整理，尚無實測降幅。macOS HID 配對失敗釋放已配置物件。置頂設定僅變更時呼叫。
 - 肩根靜態斷言更新為與透明漸入一致，保留原實際像素驗收；腳掌半徑以不受 Y 接地壓平影響的實際 XZ 頂點計算，精度不變，新增穿地檢查；官網先驗收完整換班再檢查游標，原 12 秒游標門檻不變。新增配色互動與手機寬度回歸測試。
 - 以上仍需 CI 與實機驗證，不宣告整體效能驗收完成。
+
+
+### 第四批平台發布與上游收尾（2026-12-02）
+
+- macOS Universal 包已成功編譯，首輪工作流程因 lipo 參數順序錯誤而未發布；校正驗證命令，保留 Intel / Apple Silicon 雙架構真實檢查、ad-hoc 簽章與 DMG / APP 壓縮檔驗證。Linux DEB / AppImage 已公開發布並以 SHA-256 驗證，不把打包與實機相容視為同一件事。
+- 異瞳切換色盤：修正以 pointerdown 收合導致按鈕位移、點擊落空的事件順序；仍保留單一展開及外部點擊關閉。
+- MCP HTTP：限制同時連線、讀寫逾時、標頭大小及本機 Host；拒絕瀏覽器跨站來源並移除任意來源 CORS，不變更原生 JSON-RPC API。OBS 既有 token / Host / Origin 驗證無需重做。
+- macOS AXUIElement 焦點探針套用 80ms 訊息逾時，NSWorkspace 前景查詢置於 autoreleasepool。仍需三平台原生 CI 與實機驗證。
