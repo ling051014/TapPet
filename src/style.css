@@ -604,3 +604,13 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-field-controls>.styled-select{grid-column:1;width:100%;max-width:100%}
 .settings-window .settings-field-controls>.settings-color{grid-column:1}
 .settings-window #appearance-color-controls{margin-top:8px}
+
+/* Codex 工作狀態聯動：明確的選配入口與固定欄寬。 */
+.settings-window #codex-integration-panel{display:grid;gap:10px;min-width:0}
+.settings-window #codex-integration-panel strong{font-size:13px;color:var(--ink)}
+.settings-window #codex-hooks-remove[hidden],.settings-window #codex-hooks-install[hidden]{display:none!important}
+.settings-window #codex-hooks-status{min-width:0;overflow-wrap:anywhere}
+/* 切換設定分頁時，固定原生捲軸佔用的水平空間，不影響使用者調整視窗大小。 */
+.settings-window .context-menu{scrollbar-gutter:stable;overflow-y:scroll;overflow-x:hidden}
+.settings-window .settings-content{min-width:0;width:100%}
+.settings-window .settings-tabs,.settings-window .settings-pane{min-width:0}

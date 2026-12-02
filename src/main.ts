@@ -421,6 +421,28 @@ async function copyMcpConfig(): Promise<void> {
   }
 }
 
+type CodexHookStatus={installed:boolean;path:string;message:string};
+function initCodexHookControls():void{
+  if(!isSettingsWindow)return;
+  const install=document.getElementById('codex-hooks-install') as HTMLButtonElement|null;
+  const remove=document.getElementById('codex-hooks-remove') as HTMLButtonElement|null;
+  const status=document.getElementById('codex-hooks-status');
+  if(!install||!remove||!status)return;
+  let busy=false;
+  const show=(s:CodexHookStatus)=>{install.hidden=s.installed;remove.hidden=!s.installed;status.textContent=s.message+' · '+s.path;};
+  const change=async(command:'install_codex_hooks'|'uninstall_codex_hooks')=>{
+    if(busy)return;busy=true;install.disabled=remove.disabled=true;status.textContent='正在更新 Codex Hooks…';
+    try{const value=await invoke<CodexHookStatus>(command);
+      if(command==='install_codex_hooks')await applySettingsPatch({mcpEnabled:true,aiActivityEnabled:true});
+      show(value);
+    }catch(error){status.textContent='Codex Hooks 操作失敗：'+String(error);}
+    finally{busy=false;install.disabled=remove.disabled=false;}
+  };
+  install.addEventListener('click',()=>void change('install_codex_hooks'));
+  remove.addEventListener('click',()=>void change('uninstall_codex_hooks'));
+  void invoke<CodexHookStatus>('get_codex_hook_status').then(show).catch(e=>{status.textContent='無法查詢 Codex Hooks：'+String(e);});
+}
+
 async function createDesktopShortcut(): Promise<void> {
   const hint = document.getElementById('shortcut-hint');
   try {
@@ -576,7 +598,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
 async function bootstrap(): Promise<void> {
   if(isSettingsWindow){
     for(const el of menuEl.querySelectorAll<HTMLSelectElement>('select'))el.classList.add('control-select');
-    initStyledSelects(menuEl);appearanceColorControls=mountAppearanceColorControls(document.getElementById('appearance-color-controls')!,patch=>{void applySettingsPatch(patch).catch(showSettingsStartupError);});installTooltips();mountInputStatistics();
+    initStyledSelects(menuEl);appearanceColorControls=mountAppearanceColorControls(document.getElementById('appearance-color-controls')!,patch=>{void applySettingsPatch(patch).catch(showSettingsStartupError);});installTooltips();mountInputStatistics();initCodexHookControls();
     const w=getCurrentWindow();
     const buttons:[string,()=>Promise<void>][]=[
       ['settings-minimize',()=>w.minimize()],

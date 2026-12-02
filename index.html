@@ -136,6 +136,12 @@
       <div class="menu-scale-row"><span class="menu-scale-label">外部程式與 AI</span>
       <button class="menu-item" data-action="toggle-environment-signals" title="只接受本機 MCP 音樂量值與會議 / 攝影機旗標；不自行擷取音訊或畫面"><span>環境訊號（選配）</span><span class="menu-check" id="chk-environment-signals"></span></button>
       <button class="menu-item" data-action="toggle-ai-activity" title="只接收本機 MCP 匿名狀態事件，不讀取提示詞、指令或檔案"><span>AI 工作狀態（選配）</span><span class="menu-check" id="chk-ai-activity"></span></button>
+        <div class="settings-inline-notice" id="codex-integration-panel">
+          <strong>Codex 工作狀態聯動</strong>
+          <small class="settings-note">讓桌寵接收本機 Codex 的工作 / 執行工具 / 等待 / 完成 / 中斷狀態。只傳匿名狀態，不傳送提示詞、原始程式碼或工作內容。需自行在 Codex 內信任新增的 Hooks。</small>
+          <div class="settings-action-group"><button type="button" class="kb-pill" id="codex-hooks-install">安裝 Codex 聯動</button><button type="button" class="kb-pill" id="codex-hooks-remove" hidden>解除 Codex 聯動</button></div>
+          <small class="settings-note settings-status" id="codex-hooks-status" role="status">正在確認本機 Codex Hooks…</small>
+        </div>
       </div><div class="menu-scale-row"><span class="menu-scale-label">直播與錄影</span><button class="menu-item" data-action="toggle-obs"><span>OBS 透明來源</span><span class="menu-check" id="chk-obs"></span></button>
       <button class="menu-item" data-action="copy-obs"><span>複製 OBS 來源網址</span><span class="menu-hint" id="obs-hint">本機限定</span></button>
       </div><div class="menu-scale-row"><span class="menu-scale-label">MCP 擴充</span><button class="menu-item" data-action="toggle-mcp">

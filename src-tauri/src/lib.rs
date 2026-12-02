@@ -7,6 +7,7 @@ mod input_statistics;
 #[cfg(windows)]
 mod ime;
 mod mcp;
+mod codex_hooks;
 mod privacy;
 mod tray;
 mod updater;
@@ -138,6 +139,7 @@ pub fn run_release_url_helper(url:&str){updater::open_url_in_browser(url);}
 pub fn run_mcp_stdio() {
     mcp::run_stdio_mcp();
 }
+pub fn run_codex_hook() { codex_hooks::relay(); }
 
 pub struct AppState {
     pub settings: Arc<Mutex<AppSettings>>,
@@ -1569,6 +1571,9 @@ pub fn run() {
             get_pet_power,
             get_cats,
             get_mcp_config,
+            codex_hooks::get_codex_hook_status,
+            codex_hooks::install_codex_hooks,
+            codex_hooks::uninstall_codex_hooks,
             get_obs_source_url,
             list_displays,
             get_game_active,
