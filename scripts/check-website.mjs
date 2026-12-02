@@ -505,6 +505,9 @@ try {
       await page.evaluate(()=>{const k='tappet-playground-settings-v1',p=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...p,mode:'2d',tab:'appearance'}));});await page.reload({waitUntil:'domcontentloaded'});await page.locator('#skin-pills').scrollIntoViewIfNeeded();await waitAvatarMode('2d');
       assert(await page.locator('#skin-pills .cat-choice-avatar').evaluateAll(images=>images.every(img=>['cache','static'].includes(img.dataset.previewSource))),'重整應復用同版本頭像');
     }
+    // Release the first page's multiple WebGL preview contexts before testing a fresh 3D session.
+    // Headless SwiftShader has a strict context budget; leaving the gallery alive may force a false fallback.
+    await page.close();
     // Dedicated fresh page: persistent settings, playback and camera gestures.
     const persisted=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'no-preference'});
     await persisted.goto('http://127.0.0.1:5173/kurocat/#playground');
@@ -515,7 +518,10 @@ try {
       localStorage.setItem('tappet-gallery-state-filter','sleep-side');
     },{selected});
     await persisted.reload();await persisted.locator('#canvas-viewport').scrollIntoViewIfNeeded();
-    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running');
+    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running',null,{timeout:45000}).catch(async error=>{
+      const detail=await persisted.evaluate(()=>{const c=document.getElementById('tappet-canvas'),v=document.getElementById('canvas-viewport');return {renderer:c.dataset.renderMode,ready:c.dataset.renderer2dReady,playback:v.dataset.playback,status:document.getElementById('web-render-status')?.textContent,scrollY,viewport:v.getBoundingClientRect().toJSON(),innerHeight,visible:document.visibilityState};});
+      throw new Error('保存的 3D / 自動展示未恢復：'+JSON.stringify(detail)+'；'+error.message);
+    });
     assert.equal(await persisted.locator('[data-layout="108"]').getAttribute('aria-pressed'),'true');
     assert.equal(await persisted.locator('[data-orient="viewer"]').getAttribute('aria-pressed'),'true');
     assert.equal(await persisted.locator('#web-scale-slider').inputValue(),'83');
@@ -535,14 +541,16 @@ try {
     const orbit=await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit);
     assert.notEqual(orbit.azimuth,45);
     await persisted.reload();await persisted.locator('#canvas-viewport').scrollIntoViewIfNeeded();
-    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running');
+    await persisted.waitForFunction(()=>document.getElementById('tappet-canvas').dataset.renderMode==='3d'&&document.getElementById('canvas-viewport').dataset.playback==='running',null,{timeout:45000}).catch(async error=>{
+      const detail=await persisted.evaluate(()=>{const c=document.getElementById('tappet-canvas'),v=document.getElementById('canvas-viewport');return {renderer:c.dataset.renderMode,ready:c.dataset.renderer2dReady,playback:v.dataset.playback,status:document.getElementById('web-render-status')?.textContent,scrollY,viewport:v.getBoundingClientRect().toJSON(),innerHeight,visible:document.visibilityState};});
+      throw new Error('保存的 3D / 自動展示未恢復：'+JSON.stringify(detail)+'；'+error.message);
+    });
     assert.deepEqual(await persisted.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')).orbit),orbit);
     const box2=await persisted.locator('#canvas-viewport').boundingBox();assert(box2);
     await persisted.mouse.click(box2.x+box2.width*.5,box2.y+box2.height*.5);
     assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'false','短按仍應接管');
     await persisted.reload();assert.equal(await persisted.locator('#btn-auto-demo').getAttribute('aria-pressed'),'false','停止展示應保留');
     await persisted.close();
-    await page.close();
     console.log(name+': 版面、實際畫布、主題、平台分頁、圖鑑及試玩控制通過');
   }
 } finally { await browser.close(); }
