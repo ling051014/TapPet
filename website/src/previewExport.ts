@@ -133,3 +133,5 @@ export {SOCIAL_PREVIEWS} from '../../src/socialMotion';
 export {sampleAppearance,sampleHandover,handoverTiming,APPEARANCE_REST} from '../../src/appearanceMotion.js';
 export {sleepTail,SLEEP_POSTURES,sleepFrame} from '../../src/sleepPosture.js';
 export {traceHandoverHead2D,traceHandoverOutline2D} from '../../src/handoverShape2d.js';
+
+export {handoverTorso3D} from '../../src/handoverForm.js';

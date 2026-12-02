@@ -238,7 +238,8 @@ function renderBreedPills(): void {
     for(const cat of catList){
       const btn=document.createElement('button');btn.className='breed-pill';btn.dataset.breed=cat.id;btn.type='button';
       const name=document.createElement('span');name.textContent=cat.name;btn.append(catAvatar(withEyeColors(cat,settings),mode),name);
-      btn.title=cat.name;breedPillsEl.appendChild(btn);
+      // 卡片已有可見品種名稱，不再顯示重複提示。
+      breedPillsEl.appendChild(btn);
     }
   }
   for(const btn of breedPillsEl.querySelectorAll<HTMLButtonElement>('.breed-pill')){

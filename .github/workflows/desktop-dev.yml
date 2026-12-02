@@ -103,7 +103,7 @@ jobs:
         if: matrix.os == 'linux'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-publication-gate.mjs
+        run: node scripts/verify-publication-gate.mjs linux
       - name: Publish Linux development preview
         if: matrix.os == 'linux'
         env:
@@ -113,7 +113,8 @@ jobs:
   publish-macos:
     name: Publish verified macOS bundle from Linux runner
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Linux 失敗不阻止已成功的 macOS 產物；指定 SHA 產物及 macOS 原生驗證仍須通過。
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
@@ -132,7 +133,7 @@ jobs:
       - name: Verify all regression workflows for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-publication-gate.mjs
+        run: node scripts/verify-publication-gate.mjs macos
       - name: Publish macOS development release and metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

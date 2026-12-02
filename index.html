@@ -171,17 +171,17 @@
         </div>
         <div class="menu-scale-row">
           <span class="menu-scale-label">桌面與啟動</span>
-          <label class="settings-field" title="指定桌寵所在螢幕，或保留自由擺放。">固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label>
+          <label class="settings-field">固定螢幕 <select id="display-pin"><option value="">自由擺放</option></select></label>
           <button class="menu-item" data-action="toggle-lock" title="開啟後按住 Alt 鍵仍可拖動或右鍵解鎖"><span>鎖定滑鼠穿透</span><span class="menu-check" id="chk-lock"></span></button>
           <button class="menu-item" data-action="toggle-top" title="保持桌寵置頂；獨占全螢幕是否能顯示仍由作業系統決定。"><span>始終置頂顯示</span><span class="menu-check" id="chk-top">✓</span></button>
-          <button class="menu-item" data-action="toggle-autostart" title="登入桌面時自動啟動 TapPet。"><span>開機自動啟動</span><span class="menu-check" id="chk-autostart"></span></button>
+          <button class="menu-item" data-action="toggle-autostart"><span>開機自動啟動</span><span class="menu-check" id="chk-autostart"></span></button>
         </div>
         <div class="menu-scale-row">
           <span class="menu-scale-label">輸入與遊戲相容性</span>
           <div class="settings-field" title="辨識目前前景遊戲；離開遊戲後保留短暫切換緩衝。"><span>遊戲辨識</span><small class="system-value" id="game-detection-status" role="status">尚未辨識</small></div>
           <div class="settings-field" title="顯示目前原生鍵鼠監聽狀態，不代表遊戲內事件已成功送入動畫。"><span>輸入狀態</span><small class="system-value" id="input-detection-status" role="status">讀取中</small></div>
           <label class="settings-field" id="windows-input-mode-row" hidden title="自動使用 Raw Input 與低階 Hook 備援；低階 Hook 相容模式只供故障比對，不保證所有遊戲支援。">輸入相容模式 <select id="windows-input-mode"><option value="auto">自動</option><option value="hook">低階 Hook 相容</option></select></label>
-          <div class="settings-field" id="windows-input-privilege" hidden title="顯示 TapPet 自身執行權限。"><span>執行權限</span><small class="system-value" id="input-privilege-status">讀取中</small></div>
+          <div class="settings-field" id="windows-input-privilege" hidden><span>執行權限</span><small class="system-value" id="input-privilege-status">讀取中</small></div>
           <small id="game-admin-hint" class="settings-note system-warning" hidden>已確認遊戲使用較高權限；如有需要，請在進階診斷查看相容選項。</small>
           <details class="system-diagnostics" id="windows-input-compat" hidden>
             <summary><span>進階診斷</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -200,7 +200,7 @@
         <div class="menu-scale-row">
           <span class="menu-scale-label">應用程式</span>
           <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut"><span>建立桌面圖示</span><span class="menu-hint" id="shortcut-hint">TapPet</span></button>
-          <button class="menu-item" data-action="reset-pos" title="將桌寵移回螢幕右下角。"><span>重置位置到右下角</span></button>
+          <button class="menu-item" data-action="reset-pos"><span>重置位置到右下角</span></button>
           <button class="menu-item" data-action="check-update" id="btn-check-update"><span>檢查更新</span><span class="menu-hint" id="update-hint">開發中</span></button>
         </div>
       </section>

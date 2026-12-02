@@ -385,7 +385,7 @@ try {
       if(Math.hypot(root.x-center[0],root.y-center[1],root.z-center[2])>.025)throw Error('站姿尾根未接上實際軀幹');
     }
     // 炸毛只影響表情和毛髮，不得改變 3D 軀幹橫截面。
-    const {handoverTorso3D}=await import('/src/handoverForm.js');
+    const {handoverTorso3D}=await import('/src/previewExport.ts');
     for(const t of [.2,.36,.52,.68,.83]){
       const p=live.appearancePose,a=handoverTorso3D({...p,puff:0},t,0),b=handoverTorso3D({...p,puff:1},t,0);
       if(Math.abs(a[0]-b[0])>1e-8)throw Error('炸毛改變軀幹寬度');

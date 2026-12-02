@@ -1155,10 +1155,17 @@ jobs:
           // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
           const rows=page.locator('.state-skin-row');
           if(await rows.count()!==8) throw Error('應有八款貓咪外觀');
-          // 官網現在使用原生下拉選單，完整狀態仍在共用清單中。
-          const stateCount=(await page.locator('#gallery-state-filter option').count())-1;
-          if(stateCount!==161)throw Error('一般圖鑑應為161種，空間原型另列');
-          if(stateCount<1) throw Error('沒有可預覽的互動狀態');
+          // 官網選項須與正式共用清冊逐項一致；不再寫死容易過時的狀態總數。
+          const expectedStateIds=await page.evaluate(async()=>{
+            const {STANDARD_PREVIEW_STATES}=await import('/src/previewExport.ts');
+            return STANDARD_PREVIEW_STATES.map(s=>s.id);
+          });
+          const actualStateIds=await page.locator('#gallery-state-filter option').evaluateAll(options=>options.map(o=>o.value).filter(v=>v!=='all'));
+          const stateCount=actualStateIds.length;
+          if(!stateCount||new Set(expectedStateIds).size!==expectedStateIds.length||
+             JSON.stringify(actualStateIds)!==JSON.stringify(expectedStateIds)){
+            throw Error('一般圖鑑與共用清冊不一致：'+JSON.stringify({expected:expectedStateIds.length,actual:stateCount,missing:expectedStateIds.filter(id=>!actualStateIds.includes(id)),extra:actualStateIds.filter(id=>!expectedStateIds.includes(id))}));
+          }
           const cats=[
             ['black','black'],
             ['ragdoll','ragdoll'],

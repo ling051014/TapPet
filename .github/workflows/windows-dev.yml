@@ -116,7 +116,7 @@ jobs:
       - name: Verify all regression workflows for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-publication-gate.mjs
+        run: node scripts/verify-publication-gate.mjs windows
       - name: Create public download ZIPs
         if: github.ref == 'refs/heads/main'
         shell: pwsh
