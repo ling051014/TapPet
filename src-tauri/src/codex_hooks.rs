@@ -7,7 +7,7 @@ const MARKER:&str="--tappet-codex-hook";
 const EVENTS:&[(&str,&str)]=&[
     ("UserPromptSubmit","working"),("PreToolUse","command"),
     ("PermissionRequest","waiting"),("PostToolUse","working"),
-    ("Stop","done"),("Interrupt","interrupted"),("SessionEnd",""),
+    ("Stop","done"),("Interrupt",""),("SessionEnd","interrupted"),
 ];
 
 #[derive(Serialize)]
@@ -143,7 +143,7 @@ fn send(port:u16,session:&str,state:&str)->std::io::Result<()>{
 }
 pub fn relay(){
     let mut input=String::new();
-    let _=std::io::stdin().take(65536).read_to_string(&mut input);
+    let _=std::io::stdin().take(1024*1024).read_to_string(&mut input);
     if let Ok(v)=serde_json::from_str::<Value>(&input){
         let event=v.get("hook_event_name").and_then(Value::as_str).unwrap_or("");
         let session=v.get("session_id").and_then(Value::as_str).unwrap_or("");
@@ -180,8 +180,8 @@ pub fn relay(){
     #[test] fn event_mapping_and_anonymity(){
         assert_eq!(event_state("Stop"),Some("done"));
         assert_eq!(event_state("SessionStart"),None);
-        assert_eq!(event_state("SessionEnd"),None);
-        assert_eq!(event_state("Interrupt"),Some("interrupted"));
+        assert_eq!(event_state("SessionEnd"),Some("interrupted"));
+        assert_eq!(event_state("Interrupt"),None);
         assert_eq!(anonymous_session("test"),anonymous_session("test"));
         assert_ne!(anonymous_session("test"),anonymous_session("other"));
     }
