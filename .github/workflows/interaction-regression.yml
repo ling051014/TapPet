@@ -1033,18 +1033,21 @@ jobs:
                     const muzzle=engine.projectHeadSurface(engine.faceTurnX*.72,14.3,12);
                     const noseY=head.y+muzzle.x*Math.sin(engine.headTilt)+muzzle.y*Math.cos(engine.headTilt);
                     const noseX=head.x+muzzle.x*Math.cos(engine.headTilt)-muzzle.y*Math.sin(engine.headTilt);
-                    if(engine.sleepPose<.98 || base.y-head.y<31 || base.y-head.y>39 ||
-                      Math.abs(head.x-base.x+27)>2 || Math.abs(engine.headTilt)>.08 ||
-                      Math.abs(right.x-left.x-29)>1 || Math.abs(left.y-base.y+5)>2 ||
-                      left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2 ||
-                      left.y-noseY<0 || left.y-noseY>20 || Math.abs(noseX-(left.x+right.x)/2)>12){
-                      throw Error(skin.id+'/'+layout+': 睡姿鼻口 / 姿勢約束異常 '+
-                       JSON.stringify({noseGap:left.y-noseY,noseCenterDx:noseX-(left.x+right.x)/2,
-                         sleepPose:engine.sleepPose,baseHeadGap:base.y-head.y,
-                         headBaseDx:head.x-base.x,headTilt:engine.headTilt,
-                         pawSpread:right.x-left.x,pawBaseDy:left.y-base.y+5,
-                         pawKeyboardGap:keyboardTop-left.y-10.5,
-                         headPawCenterDx:head.x-(left.x+right.x)/2}));
+                    // 睡眠 Rig 的 spine(1) 已經是躺姿臀端，不能再用舊「坐姿臀端」
+                    // 30px 頭高與 29px 雙掌間距驗證。香箱睡的鼻子可能貼著左掌，
+                    // 不一定正好處於雙掌中線；仍驗證鼻口確實靠近前爪且未穿入鍵盤。
+                    const nearPaw=Math.min(
+                      Math.hypot(noseX-left.x,noseY-left.y),
+                      Math.hypot(noseX-right.x,noseY-right.y),
+                    );
+                    const spread=right.x-left.x;
+                    if(engine.sleepPose<.98 || Math.abs(engine.headTilt)>.45 ||
+                      spread<8 || spread>65 || nearPaw>34 ||
+                      left.y-noseY<0 || left.y-noseY>24 ||
+                      keyboardTop-left.y-10.5<=0 || keyboardTop-right.y-10.5<=0){
+                      throw Error(skin.id+'/'+layout+': 睡姿鼻口與雙掌沒有自然落點 '+
+                        JSON.stringify({nearPaw,noseGap:left.y-noseY,spread,headTilt:engine.headTilt,
+                          keyboardGap:keyboardTop-left.y-10.5,sleepPose:engine.sleepPose}));
                     }
                   }else if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y || engine.sleepPose!==0){
                     throw Error(skin.id+'/'+layout+'/'+state+': 非睡眠前腳必須維持原本鍵盤遮擋及坐姿');
