@@ -1038,7 +1038,13 @@ jobs:
                       Math.abs(right.x-left.x-29)>1 || Math.abs(left.y-base.y+5)>2 ||
                       left.y+10.5>=keyboardTop || Math.abs(head.x-(left.x+right.x)/2)>2 ||
                       left.y-noseY<0 || left.y-noseY>20 || Math.abs(noseX-(left.x+right.x)/2)>12){
-                      throw Error(skin.id+'/'+layout+': 鼻口未伏在雙爪上方 '+(left.y-noseY));
+                      throw Error(skin.id+'/'+layout+': 睡姿鼻口 / 姿勢約束異常 '+
+                       JSON.stringify({noseGap:left.y-noseY,noseCenterDx:noseX-(left.x+right.x)/2,
+                         sleepPose:engine.sleepPose,baseHeadGap:base.y-head.y,
+                         headBaseDx:head.x-base.x,headTilt:engine.headTilt,
+                         pawSpread:right.x-left.x,pawBaseDy:left.y-base.y+5,
+                         pawKeyboardGap:keyboardTop-left.y-10.5,
+                         headPawCenterDx:head.x-(left.x+right.x)/2}));
                     }
                   }else if(pawOverlap<2 || pawOverlap>17 || right.y!==left.y || engine.sleepPose!==0){
                     throw Error(skin.id+'/'+layout+'/'+state+': 非睡眠前腳必須維持原本鍵盤遮擋及坐姿');
