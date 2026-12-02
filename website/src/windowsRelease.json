@@ -1,8 +1,8 @@
 {
   "version": "0.2.0",
-  "commit": "d200d15db6db53a41dcacffb0bcaf78d60135395",
-  "publishedAt": "2026-12-02T08:03:37Z",
-  "app": "TapPet-windows-x64-app-v0.2.0-d200d15.zip",
-  "installer": "TapPet-windows-x64-installer-v0.2.0-d200d15.zip",
+  "commit": "3dcbad9e1a5cd206c29f2a596ff4d2de47aef68b",
+  "publishedAt": "2026-12-02T08:18:23Z",
+  "app": "TapPet-windows-x64-app-v0.2.0-3dcbad9.zip",
+  "installer": "TapPet-windows-x64-installer-v0.2.0-3dcbad9.zip",
   "binaryName": "TapPet.exe"
 }
