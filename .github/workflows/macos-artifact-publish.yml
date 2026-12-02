@@ -54,7 +54,9 @@ jobs:
           gh run download "${SOURCE_RUN}" --repo "${GITHUB_REPOSITORY}" --name "${artifact}" --dir platform-dist
           test -s platform-dist/package.dmg
           test -s platform-dist/package.app.tar.gz
-          tar -tzf platform-dist/package.app.tar.gz | grep -q 'TapPet.app/Contents/MacOS/TapPet'
+          tar -tzf platform-dist/package.app.tar.gz > platform-dist/archive-index.txt
+          grep -q 'TapPet.app/Contents/MacOS/TapPet' platform-dist/archive-index.txt
+          rm platform-dist/archive-index.txt
           echo 'found=true' >> "${GITHUB_OUTPUT}"
       - name: Publish as a public prerelease from the Linux runner
         if: steps.artifact.outputs.found == 'true'
