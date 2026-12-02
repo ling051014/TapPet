@@ -80,9 +80,10 @@ export function handoverTorso3D(p,t,angle){
  const [z,y,rx,ry]=row(RINGS,clamp(t));
  const back=Math.sin(Math.PI*clamp(t/.94)),neck=clamp((t-.65)/.35);
  const arch=back*p.arch*.30,drop=neck*p.headDip*.22,reach=neck*p.headReach*.12;
- const swell=1+.19*p.puff*back, crouch=(p.crouch||0)*(.17+.07*neck);
+ // 炸毛由尾巴與表情表現，不得把 3D 胸腹骨架橫向撐大。
+ const crouch=(p.crouch||0)*(.17+.07*neck);
  // (width, longitudinal, height) form a proper cross-section normal to the spine.
- return [Math.cos(angle)*rx*swell,y+arch-drop-crouch+p.bob*.026-Math.sin(angle)*ry*swell,z+reach];
+ return [Math.cos(angle)*rx,y+arch-drop-crouch+p.bob*.026-Math.sin(angle)*ry,z+reach];
 }
 export function handoverHead3D(p){return [0,1.06-p.headDip*.23-(p.crouch||0)*.24+p.bob*.026,.82+p.headReach*.13];}
 export function handoverJoint3D(p,index){

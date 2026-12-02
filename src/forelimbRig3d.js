@@ -44,3 +44,10 @@ export function sampleForelimbPose3D(c,t,restPoint,restWeight){
  const normal=sampleForelimbCurve3D(c,t);
  return restPoint&&restWeight>0?lerp(normal,restPoint(t),clamp(restWeight)):normal;
 }
+
+// 肩根保留在原胸腔內；僅接合段變化 X / Z，從 u=.28 起可見承重段
+// 嚴格沿腳掌垂直線。不可再用整條 Bézier 推離身體而造成弓形。
+export function seatedForelimbPoint3D(root,end,t){
+ const u=clamp(t),a=clamp(u/.28),join=a*a*(3-2*a);
+ return [mix(root[0],end[0],join),mix(root[1],end[1],u),mix(root[2],end[2],join)];
+}

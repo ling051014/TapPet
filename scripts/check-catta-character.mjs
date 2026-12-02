@@ -75,7 +75,9 @@ try{
        }finally{material.side=oldSide;}
        const a=center(0),b=center(46),d=b.map((v,k)=>v-a[k]),length=Math.hypot(...d);
        if(d[1]>=-.60||Math.abs(d[0])>.10||Math.abs(d[2])>Math.abs(d[1])*.55)throw Error('前腳不是朝桌面自然直立：'+JSON.stringify(d));
-       // 根仍完整埋入，胸腹中段必須真正露在身體外；不再將錯誤的直線當成驗收條件。
+       // 可見承重段從肩根接合後到掌端保持垂直，不接受曲線長度比替代直線檢查。
+       const mid=center(16);for(let row=17;row<=43;row++){const q=center(row);if(Math.hypot(q[0]-mid[0],q[2]-mid[2])>.008)throw Error('待機可見前腿中心線彎曲：'+row);}
+       // 根仍完整埋入，胸腹中段必須真正露在身體外。
        let exposed=0;
        material.side=2;
        try{

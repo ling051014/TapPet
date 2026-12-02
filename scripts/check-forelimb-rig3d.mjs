@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {seatedPawHalfSpan,forelimbRootX,forelimbControls3D,sampleForelimbCurve3D,fitForelimbClearance3D,blendForelimbControls3D,sampleForelimbPose3D} from '../src/forelimbRig3d.js';
+import {seatedPawHalfSpan,forelimbRootX,forelimbControls3D,sampleForelimbCurve3D,fitForelimbClearance3D,blendForelimbControls3D,sampleForelimbPose3D,seatedForelimbPoint3D} from '../src/forelimbRig3d.js';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 const radius=.16*.97*.72*.98,scale=.90,height=1.0584;
 const x=seatedPawHalfSpan(radius,scale),root=[forelimbRootX(.48,radius,scale),height,.09],end=[x,.12,.50];
@@ -18,3 +18,12 @@ for(const goal of [end,[.32,.25,1.05],[-.24,.37,.75],[.16,.82,.45]]){
  }
 }
 console.log('3D 前肢：雙爪間距、連續中心線、端點約束及姿勢混合通過');
+
+const seatedRoot=[.15,1.0584,.10],seatedEnd=[.13,.12,.55];
+assert.deepEqual(seatedForelimbPoint3D(seatedRoot,seatedEnd,0),seatedRoot);
+assert(dist(seatedForelimbPoint3D(seatedRoot,seatedEnd,1),seatedEnd)<1e-10);
+for(let i=28;i<=100;i++){
+ const p=seatedForelimbPoint3D(seatedRoot,seatedEnd,i/100);
+ assert(Math.abs(p[0]-seatedEnd[0])<1e-10&&Math.abs(p[2]-seatedEnd[2])<1e-10,'承重段不得彎曲');
+}
+console.log('3D 待機承重段直線約束通過');

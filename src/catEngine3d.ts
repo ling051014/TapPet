@@ -6,7 +6,7 @@ import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATIO
 import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
 import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limitCompanionPaw} from './catPoseRig.js';
-import {seatedPawHalfSpan,forelimbRootX,forelimbControls3D,fitForelimbClearance3D,blendForelimbControls3D,sampleForelimbPose3D} from './forelimbRig3d.js';
+import {seatedPawHalfSpan,forelimbRootX,forelimbControls3D,fitForelimbClearance3D,blendForelimbControls3D,sampleForelimbPose3D,seatedForelimbPoint3D} from './forelimbRig3d.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,limitTailBend,tailTapControls,wrapTailControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
@@ -62,6 +62,8 @@ const BODY_H = CAT_HEAD_CENTER_Y+CAT_HEAD_RADII.y;
 const HEAD_CY = CAT_HEAD_CENTER_Y;
 // The original front paw is a rounded cap of the SAME limb mesh. All four
 // walking paws share this profile, including the narrow wrist and plush toe.
+// 坐姿掌端與交接步態的回座落點必須一致，留出前腿外露段的厚度。
+const SEATED_FOREPAW_CLEARANCE=.16;
 const cattaWalkingPawRadius=(u:number)=>.16*CATTA_SHAPE.legThick*CATTA_UNIT*(mix(1.32,.76,smoothstep(0,.76,u))+.22*smoothstep(.76,1,u));
 const CATTA_SEATED_PAW_SCALE=[.2*CATTA_SHAPE.footSize*CATTA_UNIT,.11*CATTA_SHAPE.footSize*CATTA_UNIT,.31*CATTA_SHAPE.footSize*CATTA_UNIT] as const;
 
@@ -1482,25 +1484,26 @@ export class TapPetEngine3D {
     return out;
   }
   private updateCollarSurface():void{
-    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45),station=clamp(y/CAT_TORSO_TOP,.64,.90);
-    // 兩隻交接角色各自的頸部截面、姿勢混合量與毛色；項圈不再共享坐姿位置。
+    const stand=clamp(this.appearancePose.stand,0,1);
+    const y=this.collarY-.18*clamp(this.headRot.pitch+.06,0,.45);
+    // 站姿頸圈位於肩根後續的頸部，而非頭部內的末端截面。
+    // 必須以同一個 ring 混合坐姿與站姿，與實際軀幹頂點的 morph 一致。
+    const station=mix(clamp(y/CAT_TORSO_TOP,.64,.90),.83,stand);
     const p=new THREE.Vector3(),opposite=new THREE.Vector3(),normal=new THREE.Vector3();
     const radius=(t:number)=>.032*(.28+.72*smoothstep(0,.22,Math.min(t,1-t)));
+    const halfArc=mix(1.35,Math.PI-.035,stand);
     const surface=(a:number,out:THREE.Vector3,r=.032)=>{
-      const v=clamp((a-Math.PI/2)/1.35,-1,1);
+      const v=clamp((a-Math.PI/2)/halfArc,-1,1);
       const ring=clamp(station+.012*(1-Math.cos(v*1.35))/CAT_TORSO_TOP,.64,.92);
-      // 站姿截面沿臀部至頸部排列；頸部不可與前腿根部 .73 共用同一胸口截面。
-      const neck=(angle:number,target:THREE.Vector3)=>{
-        const pose=this.appearancePose;
-        if(pose.stand>0){this.collarSeatedPoint(ring,angle,target);const standingRing=mix(.92,.97,clamp((ring-.64)/.28,0,1));return target.lerp(new THREE.Vector3(...handoverTorso3D(pose,standingRing,angle)),pose.stand);}
-        return this.collarSurfacePoint(ring,angle,target);
-      };
-      neck(a,out);neck(a+Math.PI,opposite);
-      normal.copy(out).sub(opposite).normalize();return out.addScaledVector(normal,r+.003);
+      this.collarSurfacePoint(ring,a,out);
+      this.collarSurfacePoint(ring,a+Math.PI,opposite);
+      normal.copy(out).sub(opposite).normalize();
+      return out.addScaledVector(normal,r+mix(.003,.009,stand));
     };
     this.collarGroup.position.set(0,0,0);this.collarGroup.rotation.set(0,0,0);this.collarGroup.scale.setScalar(1);
-    // 恢復原前側 2.7 rad 弧、兩端收細及原圓頭；只更換附著點，不新增全環。
-    this.collarBand.update((t,out)=>{surface(Math.PI/2+mix(-1.35,1.35,t),out,radius(t));},radius);
+    // 坐姿保留原弧線、粗細、收尾與材質；轉身時平滑延伸到頸後，
+    // 避免側面只剩腹側鈴鐺。正常深度測試保留，不使用穿透顯示。
+    this.collarBand.update((t,out)=>{surface(Math.PI/2+mix(-halfArc,halfArc,t),out,radius(t));},radius);
     // 鈴鐺固定於同一條項圈的腹側掛點，不受項圈橢圓縮放。躺姿下方空間不足時向較高一側滑動。
     let angle=Math.PI/2;
     this.catRoot.updateWorldMatrix(true,false);
@@ -1580,7 +1583,7 @@ export class TapPetEngine3D {
     const section=torsoSection(RIG_SHOULDER_Y);
     const front=Math.max(section.front,torsoSection(.40).front);
     this.catRoot.updateWorldMatrix(true,false);
-    out.set(side*seatedPawHalfSpan(cattaWalkingPawRadius(1),this.catRoot.scale.x),0,front+.105).applyMatrix4(this.catRoot.matrixWorld);
+    out.set(side*seatedPawHalfSpan(cattaWalkingPawRadius(1),this.catRoot.scale.x),0,front+SEATED_FOREPAW_CLEARANCE).applyMatrix4(this.catRoot.matrixWorld);
     // pawCapCenter 的既有偏移只在繪製時加回；圓頭底部稍壓平，形成真正承重面。
     out.y=this.homePos.y+.004+cattaWalkingPawRadius(1)*.68-.12*CATTA_SHAPE.footSize*CATTA_UNIT;
     out.z+=.09*CATTA_SHAPE.footSize*CATTA_UNIT;
@@ -1594,7 +1597,7 @@ export class TapPetEngine3D {
   }
   private walkingFoot(index:number,rest:THREE.Vector3,out:THREE.Vector3):THREE.Vector3{
     const p=this.appearancePose,w=p.stand,unit=this.appearanceGroundUnit,scale=this.catRoot.scale.x,lane=this.appearanceRearLane;
-    const sec=torsoSection(RIG_SHOULDER_Y),frontZ=Math.max(sec.front,torsoSection(.40).front)+.085;
+    const sec=torsoSection(RIG_SHOULDER_Y),frontZ=Math.max(sec.front,torsoSection(.40).front)+SEATED_FOREPAW_CLEARANCE;
     const home=(pose:Readonly<AppearancePose>,i:number):[number,number]=>{
       const [x,,z]=handoverFoot3D(i,pose),yaw=pose.facing*Math.PI/2,side=i%2===0?-1:1;
       const sx=i<2?side*seatedPawHalfSpan(cattaWalkingPawRadius(1),scale):this.appearanceHindHome[i-2].x,sz=i<2?frontZ:this.appearanceHindHome[i-2].z;
@@ -2698,7 +2701,7 @@ export class TapPetEngine3D {
     this.bend.squash = this.sSquash.step(targetSquash, dt);
     // 不讓連續敲鍵的彈簧衝量疊成整個軀幹壓扁；睡眠 / 特殊動作保持原規格。
     if(typingActive&&this.sleepAmt<.01&&stretch<.01&&!this.appearancePose.active){this.bend.squash=clamp(this.bend.squash,-.035,.045);this.bend.x=clamp(this.bend.x,-.11,.11);this.bend.z=clamp(this.bend.z,-.08,.10);}
-    this.bend.bellySwell = this.sleepAmt * 0.095 + (typingActive ? 0.008 : 0) + this.socialPose.puff*.23;
+    this.bend.bellySwell = this.sleepAmt * 0.095 + (typingActive ? 0.008 : 0);
     this.updateKeyboardReach(dt,mousing);
 
     // 5) Head pose & silky eye tracking
@@ -3155,7 +3158,7 @@ export class TapPetEngine3D {
       if(updateGeometry&&seatedSections.length>1){
         const surface=new THREE.Vector3();
         // 校正整條三次曲線的控制點，而非逐點推離胸腹後再生成折返曲線。
-        controls=fitForelimbClearance3D(controls,RIG_SHOULDER_Y,seatedWeight,(q,u)=>{
+        controls=fitForelimbClearance3D(controls,RIG_SHOULDER_Y,seatedWeight*(1-support),(q,u)=>{
           let i=seatedSections.findIndex(s=>s.y>=q[1]);if(i<0)i=seatedSections.length-1;i=Math.max(1,i);
           const lo=seatedSections[i-1],hi=seatedSections[i],w=clamp((q[1]-lo.y)/Math.max(.001,hi.y-lo.y),0,1);
           const station=mix(lo.t,hi.t,w),cx=mix(lo.cx,hi.cx,w),hw=mix(lo.hw,hi.hw,w),radius=cattaWalkingPawRadius(u)/scale;
@@ -3181,7 +3184,14 @@ export class TapPetEngine3D {
         const rest=sleepRig>0?sleepLeg(restShape,index,adjust):null;
         const restPoint=rest?(u:number)=>sleepLegPoint(rest,u,!!restShape.arch) as [number,number,number]:null;
         const contactWeight=(this.appearancePose.active?1-smoothstep(0,.25,lift):mix(support,1,sleepRig))*(1-carry);
-        arm.limb.update((u,out)=>out.set(...sampleForelimbPose3D(controls,u,restPoint,sleepRig)).applyMatrix4(matrix),
+        // 支撐腿的外露中心線是直線，肩根只在短接合段融入胸口。
+        // IK / 胸腹控制點校正只影響活動腿，回座時以連續權重交還支撐姿勢。
+        const seatedSupport=clamp(support*(1-stand)*(1-sleepRig)*(1-carry),0,1);
+        arm.limb.update((u,out)=>{
+          out.set(...sampleForelimbPose3D(controls,u,restPoint,sleepRig));
+          if(seatedSupport>0)out.lerp(new THREE.Vector3(...seatedForelimbPoint3D(root,end,u)),seatedSupport);
+          return out.applyMatrix4(matrix);
+        },
           u=>mix(cattaWalkingPawRadius(u),scruffLimbRadius3D(true,u)*scale,carry),
           contactWeight>0?{y:this.homePos.y+.004+lift*.19*stand,weight:contactWeight}:undefined);
       }

@@ -7,3 +7,4 @@ export function sampleForelimbCurve3D(c:Controls3,t:number):Point3;
 export function fitForelimbClearance3D(c:Controls3,height:number,weight:number,surface:(q:Point3,u:number)=>number):Controls3;
 export function blendForelimbControls3D(a:Controls3,b:Controls3,weight:number):Controls3;
 export function sampleForelimbPose3D(c:Controls3,t:number,restPoint:((u:number)=>Point3)|null,restWeight:number):Point3;
+export function seatedForelimbPoint3D(root:Point3,end:Point3,t:number):Point3;

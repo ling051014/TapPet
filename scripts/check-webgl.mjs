@@ -384,6 +384,12 @@ try {
       const root=actor.catRoot.worldToLocal(actor.tailCurve.points[0].clone());
       if(Math.hypot(root.x-center[0],root.y-center[1],root.z-center[2])>.025)throw Error('站姿尾根未接上實際軀幹');
     }
+    // 炸毛只影響表情和毛髮，不得改變 3D 軀幹橫截面。
+    const {handoverTorso3D}=await import('/src/handoverForm.js');
+    for(const t of [.2,.36,.52,.68,.83]){
+      const p=live.appearancePose,a=handoverTorso3D({...p,puff:0},t,0),b=handoverTorso3D({...p,puff:1},t,0);
+      if(Math.abs(a[0]-b[0])>1e-8)throw Error('炸毛改變軀幹寬度');
+    }
     // Capture five DISTINCT reactions with the real 3D renderer, including ear pose.
     for(const variant of ['airplane','puff','glance','tail-flick','reluctant']){
       const tm=handoverTiming(variant),at=tm.approach+tm.contact*(variant==='tail-flick'?.42:.5);
@@ -393,6 +399,10 @@ try {
        for(const actor of [live,partner]){
          if(!actor.collarGroup.visible||!actor.bellGroup.visible)throw Error('交接角色遺失配件');
          if(actor.appearancePose.stand>.98){
+           const band=actor.collarBand.fill.mesh.geometry.attributes.position;
+           let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+           for(let j=0;j<band.count;j++){minX=Math.min(minX,band.getX(j));maxX=Math.max(maxX,band.getX(j));minY=Math.min(minY,band.getY(j));maxY=Math.max(maxY,band.getY(j));}
+           if(maxX-minX<.5||maxY-minY<.45)throw Error('站姿項圈未環繞實際頸部：'+variant);
            const anchor=actor.bellGroup.position;
            for(const arm of actor.arms){const root=actor.catRoot.worldToLocal(arm.shoulder.clone());if(anchor.z<root.z+.08)throw Error('交接鈴鐺仍位於前腿胸口截面後方：'+variant);}
            const ball=actor.bellGroup.children[0].children[0];actor.catRoot.updateWorldMatrix(true,true);

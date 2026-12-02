@@ -211,11 +211,13 @@ function showSettingsStartupError(error:unknown):void{
   console.error('TapPet settings:',error);
   if(isSettingsWindow){
     const status=document.getElementById('settings-startup-status');
-    if(status){status.hidden=false;status.textContent='設定載入失敗：'+String(error).slice(0,240);}
+    document.body.classList.remove('settings-loading');
+    if(status){status.hidden=false;status.dataset.state='error';status.textContent='設定載入失敗：'+String(error).slice(0,240);}
   }
   void invoke('report_ui_error',{message:String(error)}).catch(()=>{});
 }
 function hideSettingsStartupStatus():void{
+  document.body.classList.remove('settings-loading');
   const status=document.getElementById('settings-startup-status');if(status)status.hidden=true;
 }
 function selectSettingsTab(tab:string):void{
@@ -617,6 +619,7 @@ async function triggerManualUpdateCheck(): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   if(isSettingsWindow){
+  for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]'))btn.addEventListener('click',()=>selectSettingsTab(btn.dataset.settingsTab||'appearance'));
     for(const el of menuEl.querySelectorAll<HTMLSelectElement>('select'))el.classList.add('control-select');
     initStyledSelects(menuEl);appearanceColorControls=mountAppearanceColorControls(document.getElementById('appearance-color-controls')!,patch=>{void applySettingsPatch(patch).catch(showSettingsStartupError);});installTooltips();mountInputStatistics();initCodexHookControls();
     const w=getCurrentWindow();
@@ -963,7 +966,7 @@ async function bootstrap(): Promise<void> {
     closeContextMenu();void invoke('open_settings_window').catch(err=>showUpdateToast(String(err),{autoHideMs:4000}));
   });
   document.getElementById('quick-quit')?.addEventListener('click',()=>{closeContextMenu();void invoke('quit_app');});
-  for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]'))btn.addEventListener('click',()=>selectSettingsTab(btn.dataset.settingsTab||'appearance'));
+
   window.addEventListener('blur',()=>{if(!isSettingsWindow)closeContextMenu();});
   window.addEventListener('keydown',e=>{
     if(e.key==='Escape'){if(isSettingsWindow)void getCurrentWindow().hide();else closeContextMenu();}
