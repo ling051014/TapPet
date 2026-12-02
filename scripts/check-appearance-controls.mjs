@@ -28,6 +28,9 @@ try{
   // 開啟後點外部應關閉；來回切換仍須可再次開啟。
   await page.locator('#tab-macos').click();assert(!(await panel('right').isVisible()));
   await page.locator('#tab-windows').click();
+  // 點外部會收合右眼色盤；必須重新展開，才可選取下一個色票。
+  await trigger('right').click();
+  assert(await panel('right').isVisible(),'右眼色盤未恢復可開啟狀態');
   await panel('right').locator('[data-color="#e6a1b5"]').click();assert.equal((await settings()).eyeColorRight,'#e6a1b5');
   await trigger('bell').click();assert(!(await panel('right').isVisible()));
   await panel('bell').locator('[data-color="#af9ad7"]').click();assert.equal((await settings()).bellColor,'#af9ad7');

@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter};
 
-const REPO_API_LATEST: &str = "https://api.github.com/repos/ling051014/KuroCat-TW/releases/latest";
-const REPO_RELEASES_PAGE: &str = "https://github.com/ling051014/KuroCat-TW/releases/latest";
+const REPO_API_LATEST: &str = "https://api.github.com/repos/ling051014/TapPet/releases/latest";
+const REPO_RELEASES_PAGE: &str = "https://github.com/ling051014/TapPet/releases/latest";
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -632,7 +632,7 @@ fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, info:
 }
 
 fn is_release_url(url:&str)->bool{
-    url.strip_prefix("https://github.com/ling051014/KuroCat-TW/releases").is_some_and(|s|s.is_empty()||s.starts_with('/'))
+    url.strip_prefix("https://github.com/ling051014/TapPet/releases").is_some_and(|s|s.is_empty()||s.starts_with('/'))
         && !url.chars().any(|c|c.is_control())
 }
 pub fn open_url_in_browser(url: &str) {
@@ -983,7 +983,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
-    // UI 提供的網址、摘要和檔名不是信任來源；由後端重新取得 TW 發行資料。
+    // UI 提供的網址、摘要和檔名不是信任來源；由後端重新取得 TapPet 發行資料。
     let fresh = check_latest_update()?;
     if info.latest_version != fresh.latest_version || info.asset_name != fresh.asset_name {
         return Err("更新資訊已變更，請重新檢查更新".to_string());
@@ -991,7 +991,7 @@ pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), S
     let info = fresh;
     if info.has_update {
         let url = info.download_url.as_deref().ok_or_else(|| "尚無 TapPet 更新檔".to_string())?;
-        if !url.starts_with("https://github.com/ling051014/KuroCat-TW/releases/download/") {
+        if !url.starts_with("https://github.com/ling051014/TapPet/releases/download/") {
             return Err("更新來源不是 TapPet".to_string());
         }
         if !info.asset_sha256.as_deref().map_or(false, |s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
@@ -1072,8 +1072,10 @@ mod tests {
 
     #[test]
     fn tw_release_channel_is_independent() {
-        assert!(REPO_API_LATEST.contains("/ling051014/KuroCat-TW/"));
+        assert!(REPO_API_LATEST.contains("/ling051014/TapPet/"));
         assert!(!REPO_API_LATEST.contains("qianyiai"));
+        assert!(is_release_url("https://github.com/ling051014/TapPet/releases/tag/v0.2.0"));
+        assert!(!is_release_url("https://github.com/ling051014/KuroCat-TW/releases/latest"));
     }
 
     #[test]
