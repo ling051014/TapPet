@@ -17,6 +17,8 @@ const MOUSE_DOWN:u8=7;
 const MOUSE_UP:u8=8;
 const WHEEL:u8=9;
 const MOVE:u8=10;
+// 匿名累計數；不包含實際按鍵、文字或時間序列。
+const COUNTS:u8=11;
 const SIZE:usize=24;
 static CHILD:AtomicBool=AtomicBool::new(false);
 static ACTIVE:AtomicBool=AtomicBool::new(false);
@@ -92,6 +94,9 @@ fn button_name(id:i32)->Option<&'static str>{match id{0=>Some("left"),1=>Some("r
 fn status(gate:u64)->Packet{
     let flags=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire) as i32)|((RAW_MOUSE_ACTIVE.load(Ordering::Acquire) as i32)<<1)|((WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire) as i32)<<2)|((WIN_MOUSE_HOOK_ACTIVE.load(Ordering::Acquire) as i32)<<3);
     Packet::new(STATUS,0,gate,flags,0)
+}
+fn counts(gate:u64)->Packet{
+    Packet::new(COUNTS,0,gate,RAW_CALLBACK_DOWNS.load(Ordering::Relaxed) as u32 as i32,HOOK_CALLBACK_DOWNS.load(Ordering::Relaxed) as u32 as i32)
 }
 fn set_status(flags:i32){
     RAW_KEYBOARD_ACTIVE.store(flags&1!=0,Ordering::Release);RAW_MOUSE_ACTIVE.store(flags&2!=0,Ordering::Release);
@@ -194,11 +199,11 @@ pub(super) fn run_child(parent:u32){
             }
         }
         arbiter.flush(Instant::now(),&mut packets);
-        if last_status.elapsed()>=Duration::from_millis(400){packets.push(status(gate));last_status=Instant::now();}
+        if last_status.elapsed()>=Duration::from_millis(400){packets.push(status(gate));packets.push(counts(gate));last_status=Instant::now();}
         for p in packets.drain(..){
             // 關閉防窺或暫停後不得重放舊 gate 事件；最後一刻再次檢查。
             let latest=CHILD_GATE.load(Ordering::Acquire);
-            if p.kind!=STATUS&&p.kind!=LOCK&&(p.gate!=latest||latest&PAUSED!=0){continue;}
+            if !matches!(p.kind,STATUS|COUNTS|LOCK)&&(p.gate!=latest||latest&PAUSED!=0){continue;}
             if matches!(p.kind,DOWN|UP)&&(latest&PRIVATE!=0||keyboard_publication_blocked()){continue;}
             if output.write_all(&p.bytes()).and_then(|_|output.flush()).is_err(){return;}
         }
@@ -206,7 +211,14 @@ pub(super) fn run_child(parent:u32){
 }
 fn receive(mut output:impl Read,heartbeat:Arc<AtomicU64>){
     let mut registered=false;
+    let (mut last_raw,mut last_hook)=(0u32,0u32);
     while let Ok(p)=Packet::read(&mut output){
+        if p.kind==COUNTS{
+            let (raw,hook)=(p.a as u32,p.b as u32);
+            RAW_CALLBACK_DOWNS.fetch_add(raw.wrapping_sub(last_raw) as u64,Ordering::Relaxed);
+            HOOK_CALLBACK_DOWNS.fetch_add(hook.wrapping_sub(last_hook) as u64,Ordering::Relaxed);
+            last_raw=raw;last_hook=hook;continue;
+        }
         if p.kind==STATUS{
             heartbeat.store(activity_ms(),Ordering::Release);set_status(p.a);
             if !ACTIVE.swap(true,Ordering::AcqRel){crate::startup_note("input-worker-ready");}
@@ -214,8 +226,8 @@ fn receive(mut output:impl Read,heartbeat:Arc<AtomicU64>){
             continue;
         }
         if p.kind==LOCK{if p.a==0||p.a==1{set_system_locked(p.a==1);}continue;}
-        if p.gate!=parent_gate()||capture_paused(){continue;}
-        if matches!(p.kind,DOWN|UP)&&keyboard_publication_blocked(){continue;}
+        if p.gate!=parent_gate()||capture_paused(){if p.kind==DOWN{PIPE_GATE_DROPS.fetch_add(1,Ordering::Relaxed);}continue;}
+        if matches!(p.kind,DOWN|UP)&&keyboard_publication_blocked(){if p.kind==DOWN{PIPE_GATE_DROPS.fetch_add(1,Ordering::Relaxed);}continue;}
         if let Some(event)=p.event(){
             if matches!(&event,RawHookMsg::KeyDown{..}|RawHookMsg::PrivateActivity){NATIVE_KEY_ACTIVITY.fetch_add(1,Ordering::Relaxed);LAST_NATIVE_KEY_MS.store(activity_ms(),Ordering::Relaxed);}
             if let Some(tx)=HOOK_TX.get(){let _=tx.send(RawHookMsg::WorkerPacket(p.gate,Box::new(event)));}

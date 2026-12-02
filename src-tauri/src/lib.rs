@@ -3,6 +3,8 @@
 mod cats;
 mod config;
 mod input_hook;
+#[cfg(windows)]
+mod input_trace;
 mod input_statistics;
 #[cfg(windows)]
 mod ime;
@@ -413,6 +415,20 @@ fn get_game_active()->bool{game_detect::is_game_active()}
 fn get_game_status()->game_detect::GameActivePayload{game_detect::current_status()}
 #[tauri::command]
 fn get_input_diagnostics()->input_hook::InputDiagnostics{input_hook::input_diagnostics()}
+#[tauri::command]
+fn begin_input_trace(app:AppHandle)->Result<(),String>{
+    #[cfg(windows)]
+    {let id=input_trace::begin()?;let _=app.emit_to("main","tappet-input-trace",id);Ok(())}
+    #[cfg(not(windows))]
+    {let _=app;Err("此診斷僅適用 Windows".into())}
+}
+#[tauri::command]
+fn report_input_trace(window:tauri::WebviewWindow,id:u64,received:u32,delivered:u32){
+    #[cfg(windows)]
+    if window.label()=="main"{input_trace::renderer(id,received,delivered);}
+    #[cfg(not(windows))]
+    let _=(window,id,received,delivered);
+}
 #[cfg(windows)]
 pub fn run_input_worker(parent:u32){input_hook::run_input_worker(parent);}
 #[tauri::command]
@@ -1599,6 +1615,8 @@ pub fn run() {
             get_game_active,
             get_game_status,
             get_input_diagnostics,
+            begin_input_trace,
+            report_input_trace,
             set_windows_input_mode,
             get_privacy_active,
             get_render_visibility,

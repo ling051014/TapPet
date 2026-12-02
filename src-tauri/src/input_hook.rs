@@ -82,6 +82,13 @@ static HOOK_TX: OnceLock<mpsc::Sender<RawHookMsg>> = OnceLock::new();
 fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
     if capture_paused() { return; }
     #[cfg(windows)]
+    if let RawHookMsg::KeyDown{source,..}=&event{
+        match source{
+            KeySource::Hid=>{RAW_CALLBACK_DOWNS.fetch_add(1,Ordering::Relaxed);},
+            KeySource::Primary=>{HOOK_CALLBACK_DOWNS.fetch_add(1,Ordering::Relaxed);},
+        }
+    }
+    #[cfg(windows)]
     if win_worker::is_child(){win_worker::queue(tx,event);return;}
     // Secure Event Input 不可透過 HID 或任何備援管道繞過。
     #[cfg(target_os="macos")]
@@ -108,6 +115,22 @@ fn send_key_event(tx: &mpsc::Sender<RawHookMsg>, event: RawHookMsg) {
 static KEY_EVENTS_RECEIVED: AtomicU64 = AtomicU64::new(0);
 // 只保留程序內匿名活動計數與最後活動時間，不保存按鍵、座標或輸入內容。
 static NATIVE_KEY_ACTIVITY:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+static RAW_CALLBACK_DOWNS:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+static HOOK_CALLBACK_DOWNS:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+static PIPE_GATE_DROPS:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+static PRIVATE_ACTIVITY_COUNT:AtomicU64=AtomicU64::new(0);
+#[cfg(windows)]
+pub(crate) fn diagnostic_counts()->[u64;6]{
+    [RAW_CALLBACK_DOWNS.load(Ordering::Relaxed),HOOK_CALLBACK_DOWNS.load(Ordering::Relaxed),NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed),PRIVATE_ACTIVITY_COUNT.load(Ordering::Relaxed),PIPE_GATE_DROPS.load(Ordering::Relaxed)]
+}
+#[cfg(windows)]
+pub(crate) fn diagnostic_flags()->(bool,bool,bool){
+    (capture_paused(),keyboard_publication_blocked(),win_worker::active())
+}
 static PUBLIC_KEY_ACTIVITY:AtomicU64=AtomicU64::new(0);
 static LAST_NATIVE_KEY_MS:AtomicU64=AtomicU64::new(0);
 static LAST_PUBLIC_KEY_MS:AtomicU64=AtomicU64::new(0);
@@ -188,7 +211,7 @@ static WIN_MOUSE_HOOK_ACTIVE:AtomicBool=AtomicBool::new(false);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool,recent_native_key:bool,recent_public_key:bool,native_key_events:u64,public_key_events:u64,worker_active:bool,hook_only:bool,keyboard_hook:bool}
+pub struct InputDiagnostics{keyboard_raw:bool,mouse_raw:bool,elevated:bool,paused:bool,platform:&'static str,backend:&'static str,keyboard_available:bool,mouse_available:bool,keyboard_guarded:bool,recent_native_key:bool,recent_public_key:bool,native_key_events:u64,public_key_events:u64,worker_active:bool,hook_only:bool,keyboard_hook:bool,privacy_reason:&'static str,#[cfg(windows)] trace:Option<crate::input_trace::TraceReport>}
 pub fn input_diagnostics()->InputDiagnostics{
     #[cfg(windows)]
     let (keyboard_raw,mouse_raw,elevated)=(RAW_KEYBOARD_ACTIVE.load(Ordering::Acquire),RAW_MOUSE_ACTIVE.load(Ordering::Acquire),crate::win_is_elevated());
@@ -212,7 +235,7 @@ pub fn input_diagnostics()->InputDiagnostics{
     let (worker_active,hook_only,keyboard_hook)=(win_worker::active(),win_worker::hook_only(),WIN_KEY_HOOK_ACTIVE.load(Ordering::Acquire));
     #[cfg(not(windows))]
     let (worker_active,hook_only,keyboard_hook)=(false,false,false);
-    InputDiagnostics{worker_active,hook_only,keyboard_hook,keyboard_raw,mouse_raw,elevated,paused:capture_paused(),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded:keyboard_guarded||keyboard_publication_blocked(),recent_native_key:recent_activity(&LAST_NATIVE_KEY_MS),recent_public_key:recent_activity(&LAST_PUBLIC_KEY_MS),native_key_events:NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),public_key_events:PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed)}
+    InputDiagnostics{#[cfg(windows)] trace:crate::input_trace::report(),privacy_reason:crate::privacy::diagnostic_reason(),worker_active,hook_only,keyboard_hook,keyboard_raw,mouse_raw,elevated,paused:capture_paused(),platform:std::env::consts::OS,backend,keyboard_available,mouse_available,keyboard_guarded:keyboard_guarded||keyboard_publication_blocked(),recent_native_key:recent_activity(&LAST_NATIVE_KEY_MS),recent_public_key:recent_activity(&LAST_PUBLIC_KEY_MS),native_key_events:NATIVE_KEY_ACTIVITY.load(Ordering::Relaxed),public_key_events:PUBLIC_KEY_ACTIVITY.load(Ordering::Relaxed)}
 }
 fn is_alt_vk(vk: u32) -> bool {
     matches!(vk, 0x12 | 0xA4 | 0xA5)
@@ -424,6 +447,8 @@ pub fn start_global_hooks(app: AppHandle) {
             #[cfg(windows)]
             if matches!(&ev,InputEvent::KeyDown{..}|InputEvent::MouseDown{..}|InputEvent::MouseMove{..})&&!keyboard_publication_blocked(){WINDOW_ACTIVITY_SERIAL.fetch_add(1,Ordering::Relaxed);}
             if matches!(&ev,InputEvent::KeyDown{..}){PUBLIC_KEY_ACTIVITY.fetch_add(1,Ordering::Relaxed);LAST_PUBLIC_KEY_MS.store(activity_ms(),Ordering::Relaxed);}
+            #[cfg(windows)]
+            if matches!(&ev,InputEvent::PrivacyTyping){PRIVATE_ACTIVITY_COUNT.fetch_add(1,Ordering::Relaxed);}
             crate::obs::broadcast_input(&ev); let _ = app.emit("tappet-input", ev);
         };
         loop {

@@ -1,6 +1,16 @@
 use crate::config::AppSettings;
 use crate::input_hook;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use std::sync::atomic::AtomicU8;
+#[cfg(windows)]
+static PROBE_RESULT:AtomicU8=AtomicU8::new(0);
+pub fn diagnostic_reason()->&'static str{
+    #[cfg(windows)]
+    {match PROBE_RESULT.load(Ordering::Relaxed){1=>"disabled",2=>"password",3=>"unavailable",4=>"clear",5=>"locked",_=>"pending"}}
+    #[cfg(not(windows))]
+    {if input_hook::password_privacy_active(){"protected"}else{"clear"}}
+}
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -31,7 +41,7 @@ pub fn start_password_privacy_watcher(
             #[cfg(target_os="linux")]
             input_hook::set_linux_keyboard_guard(settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true));
             // 鎖定期間保護獨立於密碼欄開關；解鎖後再執行兩次安全檢查。
-            if input_hook::system_locked(){if !active||!input_hook::password_privacy_active(){active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}continue;}
+            if input_hook::system_locked(){#[cfg(windows)] PROBE_RESULT.store(5,Ordering::Relaxed);if !active||!input_hook::password_privacy_active(){active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}continue;}
             if input_hook::password_privacy_active()&&!active{active=true;clear_streak=0;let _=app.emit("tappet-privacy",true);}
             let guard_enabled = !paused_guard.load(Ordering::Relaxed)
                 && settings
@@ -40,6 +50,7 @@ pub fn start_password_privacy_watcher(
                     .unwrap_or(true);
 
             if !guard_enabled {
+                #[cfg(windows)] PROBE_RESULT.store(1,Ordering::Relaxed);
                 if active {
                     active = false;
                     clear_streak = 0;
@@ -58,7 +69,9 @@ pub fn start_password_privacy_watcher(
             let is_pwd = {
                 if uia.is_none()&&last_uia_retry.elapsed()>=Duration::from_secs(5){last_uia_retry=std::time::Instant::now();uia=win_impl::UiaDetector::new();}
                 // 逾時或無法確認焦點時維持保護；不能把探針失敗當成非密碼欄。
-                win_impl::is_focused_password_field(uia.as_ref()).unwrap_or(true)
+                let result=win_impl::is_focused_password_field(uia.as_ref());
+                PROBE_RESULT.store(match result{Some(true)=>2,None=>3,Some(false)=>4},Ordering::Relaxed);
+                result.unwrap_or(true)
             };
             #[cfg(target_os = "macos")]
             let is_pwd = mac_impl::is_focused_password_field();

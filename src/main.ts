@@ -116,6 +116,8 @@ let gameActive=false;
 let gameName:string|null=null;
 let gameNeedsAdmin=false,adminHintDismissed=false;
 let lastInputAt=0;
+type InputTraceReport={id:number;running:boolean;secondsRemaining:number;raw:number;hook:number;received:number;dispatched:number;privacyPulses:number;gateDrops:number;rendererReceived:number;rendererDelivered:number;samples:number;unknownPrivacySamples:number;guardedSamples:number;gameSamples:number;pausedSamples:number;workerSamples:number;elevated:boolean};
+const privacyReasonLabel:Record<string,string>={disabled:'防窺已停用',password:'密碼欄',unavailable:'Windows 無法確認焦點（保護中）',clear:'焦點檢查正常',locked:'鎖屏',pending:'等待檢查',protected:'防窺保護中'};
 function syncGameStatus(){const el=document.getElementById('game-detection-status');if(el)el.textContent=gameActive?'已辨識：'+(gameName??'遊戲'):'目前未辨識遊戲';const hint=document.getElementById('game-admin-hint');if(hint)hint.hidden=!gameNeedsAdmin||adminHintDismissed;}
 
 let settings: AppSettings = {
@@ -649,16 +651,29 @@ async function bootstrap(): Promise<void> {
     document.getElementById('game-admin-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
     document.getElementById('game-compat-restart')?.addEventListener('click',()=>{void invoke('restart_as_admin').catch(showSettingsStartupError);});
     const inputMode=document.getElementById('windows-input-mode') as HTMLSelectElement|null;
+    const traceButton=document.getElementById('begin-input-trace') as HTMLButtonElement|null;
+    traceButton?.addEventListener('click',()=>{traceButton.disabled=true;void invoke('begin_input_trace').catch(err=>{traceButton.disabled=false;showSettingsStartupError(err);});});
     inputMode?.addEventListener('change',()=>{void invoke('set_windows_input_mode',{mode:inputMode.value}).catch(showSettingsStartupError);});
     await listen<string>('tappet-admin-restart-failed',ev=>{const status=document.getElementById('game-detection-status');if(status)status.textContent=ev.payload;});
     document.getElementById('game-admin-dismiss')?.addEventListener('click',()=>{adminHintDismissed=true;syncGameStatus();});
-    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number;workerActive:boolean;hookOnly:boolean;keyboardHook:boolean}>('get_input_diagnostics').catch(()=>null);
+    const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number;workerActive:boolean;hookOnly:boolean;keyboardHook:boolean;privacyReason:string;trace?:InputTraceReport|null}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
       if(el&&s)el.textContent=s.paused?'已暫停監聽':`${s.backend} · 鍵盤：${s.keyboardGuarded?'防窺保護中':s.keyboardRaw?'Raw Input':s.keyboardAvailable?'已接入':'未接入'} · 滑鼠：${s.mouseRaw?'Raw Input':s.mouseAvailable?'已接入':'未接入'}${s.platform==='windows'?(s.elevated?' · 系統管理員':' · 一般權限'):''} · ${s.recentNativeKey?(s.recentPublicKey?'近期鍵盤已派送':'近期鍵盤已接收，未派送'):(performance.now()-lastInputAt<3000&&lastInputAt>0?'最近收到輸入':'尚無近期輸入')}`;
       const compat=document.getElementById('windows-input-compat');if(compat&&s)compat.hidden=s.platform!=='windows';
       const elevate=document.getElementById('game-compat-restart') as HTMLButtonElement|null;if(elevate&&s)elevate.disabled=s.elevated;
       if(inputMode&&s&&document.activeElement!==inputMode){const mode=s.hookOnly?'hook':'auto';if(inputMode.value!==mode){inputMode.value=mode;syncStyledSelect(inputMode);}}
       const detail=document.getElementById('input-activity-detail');if(detail&&s)detail.textContent=s.platform==='windows'?`本次執行：原生鍵盤 ${s.nativeKeyEvents??0} 次 / 已派送 ${s.publicKeyEvents??0} 次（僅記憶體計數） · ${s.workerActive?'獨立程序':'本機執行緒'}${s.keyboardHook?' / Hook 已接入':''}`:'';
+      const trace=document.getElementById('input-trace-report');
+      if(s&&trace){
+        const t=s.trace;
+        if(traceButton)traceButton.disabled=Boolean(t?.running);
+        const reason=privacyReasonLabel[s.privacyReason]??'尚未確認';
+        if(!t){trace.textContent='防窺判斷：'+reason+'。開始後回遊戲操作約 15 秒，再返回查看。';}
+        else{
+          const result=t.running?'診斷中，剩餘 '+t.secondsRemaining+' 秒':'診斷完成';
+          trace.textContent=result+'｜'+(t.elevated?'管理員':'一般權限')+'｜遊戲辨識 '+t.gameSamples+'/'+t.samples+'｜Raw Input '+t.raw+' / Hook '+t.hook+'｜父程序接收 '+t.received+' / 具體鍵派送 '+t.dispatched+'｜前端收到 '+t.rendererReceived+' / 送入引擎 '+t.rendererDelivered+'｜防窺 '+t.guardedSamples+'/'+t.samples+'（焦點未知 '+t.unknownPrivacySamples+'）｜匿名活動 '+t.privacyPulses+' / 世代攔截 '+t.gateDrops+'｜暫停 '+t.pausedSamples+'/'+t.samples+'｜獨立程序 '+t.workerSamples+'/'+t.samples+'。不儲存鍵碼或文字。';
+        }
+      }
       if(s?.platform==='linux'){
         const guard=document.querySelector<HTMLElement>('[data-action="toggle-privacy"]');
         const title=guard?.querySelector('span');if(title)title.textContent='停用全域鍵盤（防窺保護）';
@@ -826,9 +841,20 @@ async function bootstrap(): Promise<void> {
     canvas.classList.remove('pet-dragging');engine?.setDragging(false);engine?.onMouseUp('left',false);
     void invoke('set_dragging',{dragging:false}).then(()=>invoke('save_window_pos')).catch(err=>console.warn('儲存桌寵位置失敗',err));
   };
+  let inputTraceRun:{id:number;received:number;delivered:number;timer:number}|null=null;
+  if(!isSettingsWindow)await listen<number>('tappet-input-trace',ev=>{
+    if(inputTraceRun)window.clearInterval(inputTraceRun.timer);
+    const run={id:ev.payload,received:0,delivered:0,timer:0};inputTraceRun=run;
+    const started=performance.now();run.timer=window.setInterval(()=>{
+      if(inputTraceRun!==run){window.clearInterval(run.timer);return;}
+      void invoke('report_input_trace',{id:run.id,received:run.received,delivered:run.delivered}).catch(()=>{});
+      if(performance.now()-started>=20500){window.clearInterval(run.timer);inputTraceRun=null;}
+    },400);
+  });
   await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
     if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
+    if(p.kind==='keyDown'&&inputTraceRun)inputTraceRun.received++;
     if(isSettingsWindow){
       const status=document.getElementById('ime-auto-status');
       if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文 / 非注音':'尚未辨識目前輸入法';
@@ -850,6 +876,7 @@ async function bootstrap(): Promise<void> {
               : '最近偵測：未辨識（暫顯示英文）';
           if (status && status.textContent !== label) status.textContent = label;
         }
+        if(inputTraceRun&&engine&&!engine.privacyMode)inputTraceRun.delivered++;
         engine?.onKeyDown(p.vk, p.repeat, p.imeZhuyin ?? null);
         break;
       case 'keyUp':
