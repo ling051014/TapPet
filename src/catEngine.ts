@@ -1,7 +1,7 @@
 import {bellPalette,hexColor} from './appearanceColors';
 import {STRETCH_SHAPE,sleepCanvasLayout,sleepLeg,sleepLegPoint,sleepTail,sleepCubic,sleepProject,sleepTorsoPoint,type SleepShape,type SleepCanvasLayout} from './sleepPosture.js';
 import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handoverGround.js';
-import {CAT_RIG,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limitForepaw,solveMousePosture} from './catPoseRig.js';
+import {CAT_RIG,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limitForepaw,limitCompanionPaw,solveMousePosture} from './catPoseRig.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {drawScruff2D} from './scruffView2d';
 import {felineGaitPlan,sampleFelineFeet,type FelineGaitPlan} from './felineGait.js';
@@ -2061,13 +2061,15 @@ export class TapPetEngine {
       else if(this.socialPose.knead>.015){const k=paw.side==='left'?this.socialPose.kneadLeft:this.socialPose.kneadRight;
         paw.target={x:rest.x+sign*5*this.socialPose.knead,y:rest.y-7*this.socialPose.knead+16*k};
       }else if(extra>.015&&p.pawTarget){
-        const head=this.spinePoint(.24,0),tail=this.getTailPose();let x=rest.x+15,y=rest.y-36;
+        const head=this.spinePoint(.24,0),tail=this.getTailPose();let x=rest.x+sign*4,y=rest.y-24;
         if(p.pawTarget==='face'){const q=this.projectHeadSurface(this.faceTurnX*.72+p.pawX*42,p.pawY*52,12),a=this.headTilt;x=head.x+q.x*Math.cos(a)-q.y*Math.sin(a);y=head.y+q.x*Math.sin(a)+q.y*Math.cos(a);}
         else if(p.pawTarget==='tail'){x=tail.endX;y=tail.endY;const sh=this.getLiveShoulder(paw,0);[x,y]=limitForepaw([sh.x,sh.y],[x,y],CAT_RIG.shoulderHeight2D);}
         else if(p.pawTarget==='play'){const target=this.getPlayPoint(p.pawX,p.pawY);x=target.x;y=target.y;}
         else if(p.pawTarget==='keyboard'){const id=(paw.side==='left')===(this.keyboardOrientation==='cat')?'l':'a',spec=getKeyboardLayout(this.keyboardLayout).keys.find(k=>k.id===id);if(spec){const q=this.getKeyWorldCenter(spec);x=q.x;y=q.y;}}
         else if(p.pawTarget==='hold'){const target=this.getFoodPoint(p.playY),half=p.playTarget==='note'?20:p.playTarget==='gift'?14:11;x=target.x+sign*half;y=target.y+6;}
-        paw.target={x:rest.x+(x-rest.x)*extra,y:rest.y+(y-rest.y)*extra};
+        const sh=this.getLiveShoulder(paw,0);
+        const [limitedX,limitedY]=limitCompanionPaw([sh.x,sh.y],[rest.x+(x-rest.x)*extra,rest.y+(y-rest.y)*extra],CAT_RIG.shoulderHeight2D);
+        paw.target={x:limitedX,y:limitedY};
       }else if(dance>.015){paw.target={x:rest.x+sign*7*dance,y:rest.y-25*dance};
       }else if(paw.side==='right'&&this.idlePose.lickReach>0){
         const head=this.spinePoint(.24,0),mouth=this.projectHeadSurface(this.faceTurnX*.72+5,23,12),a=this.headTilt;

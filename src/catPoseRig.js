@@ -31,6 +31,13 @@ export function limitForepaw(shoulder,target,h){
  const delta=sub(target,shoulder),d=norm(delta),max=forelimbLengths(h).reduce((a,b)=>a+b)-1e-5;
  return d>max?add(shoulder,scale(delta,max/d)):target.slice();
 }
+/** 陪伴動作專用的短距離工作區，與鍵盤 / 滑鼠的可達距離分開。
+ * 伸爪僅保留接近前胸的自然幅度，不再把掌端推到極限骨長製造蜘蛛腳。 */
+export function limitCompanionPaw(shoulder,target,h){
+ const d=sub(target,shoulder),length=norm(d),max=h*1.08;
+ if(!Number.isFinite(length)||!Number.isFinite(max)||max<=0)return shoulder.slice();
+ return length>max?add(shoulder,scale(d,max/length)):target.slice();
+}
 export function solveForelimb(shoulder,target,h,pole){
  const [upper,lower]=forelimbLengths(h),delta=sub(target,shoulder),raw=norm(delta),n=delta.length;
  const u=raw>1e-9?scale(delta,1/raw):Array.from({length:n},(_,i)=>i===1?1:0);

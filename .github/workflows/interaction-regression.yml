@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'src/interactionBehavior.ts'
+      - 'src/catPoseRig.js'
+      - 'scripts/check-companion-paws.mjs'
       - 'src/idleMotion.ts'
       - 'src/cattaFace3d.ts'
       - 'scripts/check-idle-motion.mjs'
@@ -54,6 +56,7 @@ jobs:
         run: |
           npm ci
           npm run test:idle-motion
+          node scripts/check-companion-paws.mjs
           npm run build
           npm run build:web
       - name: Verify original keyboard and mouse drawing remains intact

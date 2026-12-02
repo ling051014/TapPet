@@ -5,7 +5,7 @@ import {handoverTravelBounds,handoverRearLane,handoverGround2D} from './handover
 import {orbitDrag,ORBIT_DEFAULT_ELEVATION,ORBIT_MIN_ELEVATION,ORBIT_MAX_ELEVATION} from './orbitGesture.js';
 import {sampleScruffPose} from './scruffPose.js';
 import {SCRUFF_3D,scruffTorsoSection3D,scruffTorsoPoint3D,scruffJointLocal3D,scruffLimbOffsets3D,scruffLimbRadius3D,scruffTailDelta3D} from './scruffBody3d.js';
-import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,limitChestLean,solveForelimb,sampleForelimb} from './catPoseRig.js';
+import {CAT_RIG,RIG_SHOULDER_Y,chestInfluence,solveChestReach,limitChestLean,solveForelimb,limitCompanionPaw,sampleForelimb} from './catPoseRig.js';
 import {felineGaitPlan,sampleFelineFeet,felineLegBend,type FelineGaitPlan} from './felineGait.js';
 import {tailLightningOffset,tailCubicPoint,tailCubicFromSamples,seatedTailControls,fitTailLength,limitTailBend,tailTapControls,wrapTailControls,TAIL_MODEL_LENGTH} from './tailMotion.js';
 import {handoverTorso3D,handoverHead3D,handoverJoint3D,handoverFoot3D,handoverTail3D,handoverTailControls} from './handoverForm.js';
@@ -2994,8 +2994,13 @@ export class TapPetEngine3D {
         else if(pose.pawTarget==='play')this.getPlayPoint(pose.pawX,pose.pawY,goal);
         else if(pose.pawTarget==='keyboard'){const id=isLeft===(this.desk.getOrientation()==='cat')?'l':'a';this.desk.keyTopWorld(id,goal);goal.y+=.035;}
         else if(pose.pawTarget==='hold'){this.getFoodPoint(pose.playY,goal);goal.x+=paw.side*(pose.playTarget==='note'?.19:pose.playTarget==='gift'?.14:.10);goal.y-=.055;}
-        else this.attachLocal(goal.set(.33,.68,.72),goal);
-        goal.lerp(tuckHome,1-reach);paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
+        else if(pose.pawTarget==='beg')this.attachLocal(goal.set(paw.side*.27,.72,.60),goal);
+        else this.attachLocal(goal.set(paw.side*.27,.62,.60),goal);
+        goal.lerp(tuckHome,1-reach);
+        const shoulder=this.attachLocal(this.arms[isLeft?0:1].shoulderLocal,this.tmpV2);
+        const [gx,gy,gz]=limitCompanionPaw([shoulder.x,shoulder.y,shoulder.z],[goal.x,goal.y,goal.z],RIG_SHOULDER_Y*this.catRoot.scale.x);
+        goal.set(gx,gy,gz);
+        paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
       if(activeForLick){
         // Catta 原始舔爪目標，換算至目前頭部世界座標。
@@ -3004,6 +3009,9 @@ export class TapPetEngine3D {
         goal.y-=.13;goal.z+=.06;
         this.cattaFace.root.localToWorld(goal);
         goal.lerp(tuckHome,1-lickReach);
+        const shoulder=this.attachLocal(this.arms[1].shoulderLocal,this.tmpV2);
+        const [gx,gy,gz]=limitCompanionPaw([shoulder.x,shoulder.y,shoulder.z],[goal.x,goal.y,goal.z],RIG_SHOULDER_Y*this.catRoot.scale.x);
+        goal.set(gx,gy,gz);
         paw.pos.copy(paw.spring.step(goal,dt));paw.last.copy(paw.pos);return;
       }
       // 清醒時從肩根向地面直立支撐；只有睡眠、舔爪等動作才回到蜷爪目標。
