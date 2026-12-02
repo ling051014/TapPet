@@ -1152,7 +1152,10 @@ jobs:
           });
           console.log('前後爪連續速度與無過衝檢查：'+dampingChecks+' 幀通過');
 
-          // 驗證所有已登錄狀態，不將網站元素截圖用作 README 素材。
+          // 圖鑑預設只顯示待機，完整清冊驗證必須先透過原生選單觸發正式篩選流程。
+          await page.locator('#gallery-mode-filter').selectOption('2d',{force:true});
+          await page.locator('#gallery-skin-filter').selectOption('all',{force:true});
+          await page.locator('#gallery-state-filter').selectOption('all',{force:true});
           const rows=page.locator('.state-skin-row');
           if(await rows.count()!==8) throw Error('應有八款貓咪外觀');
           // 官網選項須與正式共用清冊逐項一致；不再寫死容易過時的狀態總數。
@@ -1177,9 +1180,10 @@ jobs:
             ['orange-white','orange_white'],
           ];
           for(let i=0;i<cats.length;i++){
-            const row=rows.nth(i);
-            if(await row.locator('.state-shot').count()!==stateCount) {
-              throw Error(cats[i][0]+' 的狀態數與共用狀態清單不同');
+            const row=page.locator('.state-skin-row[data-skin-id="'+cats[i][0]+'"]');
+            const actualIds=await row.locator('.state-shot').evaluateAll(cards=>cards.map(card=>card.dataset.stateId));
+            if(JSON.stringify(actualIds)!==JSON.stringify(expectedStateIds)){
+              throw Error(cats[i][0]+' 的圖鑑與共用清冊不同：'+JSON.stringify({count:actualIds.length,missing:expectedStateIds.filter(id=>!actualIds.includes(id)),extra:actualIds.filter(id=>!expectedStateIds.includes(id))}));
             }
             // 獨立 JPG 使用實際桌寵 Canvas 引擎在離屏畫布合成，不含網站 UI。
             const sheet=await page.evaluate(async id=>{

@@ -513,7 +513,11 @@ try {
     await persisted.goto('http://127.0.0.1:5173/kurocat/#playground');
     await persisted.locator('#skin-pills .skin-btn').last().waitFor();
     const selected=await persisted.locator('#skin-pills .skin-btn').last().getAttribute('data-skin-id');
-    await persisted.evaluate(({selected})=>{
+    // 測試資料在新文件的應用程式初始化前寫入一次，避免舊頁面 pagehide 的正常保存覆蓋測試資料。
+    // 後續重新整理不得重新灌入測試資料，必須驗證真正的保存結果。
+    await persisted.addInitScript(({selected})=>{
+      if(location.origin!=='http://127.0.0.1:5173'||sessionStorage.getItem('tappet-persistence-fixture'))return;
+      sessionStorage.setItem('tappet-persistence-fixture','1');
       localStorage.setItem('tappet-playground-settings-v1',JSON.stringify({mode:'3d',layout:'108',orient:'viewer',skin:selected,scale:83,collar:'custom',collarCustom:'#123456',kinkTail:true,backdrop:'dark',bubbleMode:'zhuyin',bubbles:false,purr:false,cursor:false,caption:true,tab:'input',chapter:'睡眠與喚醒',scene:'sleep-loaf',offset:4000,auto:true,orbit:{azimuth:45,elevation:35},colors:{shell:'#123456',key:'#f0faf4',accent:'#66b99a',pressed:'#e88b91'}}));
       localStorage.setItem('tappet-gallery-state-filter','sleep-side');
     },{selected});
