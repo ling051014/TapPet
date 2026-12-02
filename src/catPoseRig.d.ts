@@ -5,6 +5,7 @@ export function forelimbLengths(h:number):[number,number];
 export interface ReachGoal{shoulder:number[];target:number[];weight:number}
 export function solveChestReach(goals:readonly ReachGoal[],h:number,bounds:readonly (readonly [number,number])[]):number[];
 export function limitForepaw(shoulder:number[],target:number[],h:number):number[];
+export function limitCompanionPaw(shoulder:number[],target:number[],h:number):number[];
 export function solveForelimb(shoulder:number[],target:number[],h:number,pole:number[]):{end:number[];elbow:number[];upper:number;lower:number;clamped:boolean};
 export function sampleForelimb(shoulder:number[],elbow:number[],end:number[],t:number):number[];
 
