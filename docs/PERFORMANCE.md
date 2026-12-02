@@ -169,3 +169,8 @@ CI 使用軟體 WebGL，不將上游公布的 GPU 百分比或加速倍率當作
 
 - 3D `beg` 原來讓左右前爪同時伸向右側固定點 (.33,.68,.72)，造成左前腳穿越胸前；改成以肩側符號左右對稱，與 2.5D 共用短距離伸爪約束。只限制陪伴動作的掌端目標，保留真正打字及握鼠、既有前腿連續網格及腳掌尺寸。
 - macOS DMG 與 Linux AppImage 第一個下載按鈕改用 Windows 相同主按鈕樣式，第二個維持次要按鈕，使用現有 `.dev-download`、`.dev-package-grid`、`.dev-direct-link`，不重寫 hover 規則。
+
+
+### Windows 原神前景辨識修正（2026-12-02）
+
+原有完整路徑白名單包含 GenshinImpact.exe / YuanShen.exe，但 OpenProcess 或 QueryFullProcessImageNameW 失敗時僅辨識模擬市民 4 標題。改以 ToolHelp 程序清冊按同一前景 PID 查詢已知遊戲執行檔名稱；名稱也不可讀時，原神採精確標題及 Unity 視窗類別備援。驗證查詢前後前景 HWND / PID，避免 Alt-Tab 競態。新增受限前景情境及真實 Windows 程序快照單元測試。不要求提權、不注入遊戲、不讀取遊戲記憶體、不放寬防窺。遊戲辨識、全域鍵鼠輸入及獨占全螢幕可見性須分別實機驗收。公開 Catta 倉庫未包含原生偵測原始碼，不宣稱已移植其實作。

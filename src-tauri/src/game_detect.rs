@@ -290,6 +290,21 @@ fn clean_display_name(exe_name: &str, window_title: &str) -> String {
         .to_string()
 }
 
+// 完整程序路徑不可讀時，只依同一 PID 的已知執行檔名稱辨識。
+// 無名稱才接受原神的精確標題與 Unity 視窗類別；不以全螢幕本身猜測身分。
+#[cfg(any(windows,test))]
+fn classify_windows_fallback(exe_name:Option<&str>,title:&str,class_name:&str)->Option<String>{
+    if let Some(name)=exe_name.filter(|s|!s.trim().is_empty()){
+        let lower=name.trim().to_ascii_lowercase();
+        return KNOWN_GAME_EXES.iter().find(|(exe,_)|*exe==lower.as_str()).map(|(_,display)|display.to_string());
+    }
+    match title.trim().to_ascii_lowercase().as_str(){
+        "the sims 4"|"the sims™ 4"|"模擬市民4"|"模擬市民 4"=>Some("The Sims 4".into()),
+        "原神"|"genshin impact"|"genshin impact™" if class_name.eq_ignore_ascii_case("UnityWndClass")||class_name.eq_ignore_ascii_case("UnityWindowClass")=>Some("原神".into()),
+        _=>None,
+    }
+}
+
 /// Pure, unit-testable Windows foreground game classifier.
 pub fn classify_windows_foreground(
     exe_path: &str,
@@ -502,7 +517,8 @@ pub fn start_game_detection_watcher(
 #[cfg(windows)]
 mod win_impl {
     use super::classify_windows_foreground;
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle,INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot,Process32FirstW,Process32NextW,PROCESSENTRY32W,TH32CS_SNAPPROCESS};
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -510,19 +526,44 @@ mod win_impl {
         SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+        GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
     };
 
-    // 權限不足時只接受明確的已知遊戲標題，不把所有全螢幕視窗認定為遊戲。
-    unsafe fn known_game_title(fg:windows_sys::Win32::Foundation::HWND)->Option<String>{
-        let mut buf=[0u16;160];
-        let len=GetWindowTextW(fg,buf.as_mut_ptr(),buf.len() as i32);
-        if len<=0{return None;}
-        let title=String::from_utf16_lossy(&buf[..len as usize]);
-        match title.trim().to_ascii_lowercase().as_str(){
-            "the sims 4"|"the sims™ 4"|"模擬市民4"|"模擬市民 4"=>Some("The Sims 4".into()),
-            _=>None,
+    // 僅在完整路徑不可讀時讀取系統程序清冊，不讀遊戲記憶體或模組。
+    unsafe fn snapshot_exe_name(pid:u32)->Option<String>{
+        let snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+        if snapshot==INVALID_HANDLE_VALUE||snapshot.is_null(){return None;}
+        let mut entry:PROCESSENTRY32W=std::mem::zeroed();
+        entry.dwSize=std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut result=None;
+        let mut ok=Process32FirstW(snapshot,&mut entry);
+        while ok!=0{
+            if entry.th32ProcessID==pid{
+                let len=entry.szExeFile.iter().position(|c|*c==0).unwrap_or(entry.szExeFile.len());
+                if len>0{result=Some(String::from_utf16_lossy(&entry.szExeFile[..len]));}
+                break;
+            }
+            ok=Process32NextW(snapshot,&mut entry);
         }
+        CloseHandle(snapshot);result
+    }
+    unsafe fn restricted_foreground(fg:windows_sys::Win32::Foundation::HWND,pid:u32)->(Option<String>,bool){
+        let name=snapshot_exe_name(pid);
+        let mut title_buf=[0u16;160];let n=GetWindowTextW(fg,title_buf.as_mut_ptr(),title_buf.len() as i32);
+        let title=String::from_utf16_lossy(&title_buf[..n.max(0) as usize]);
+        let mut class_buf=[0u16;128];let n=GetClassNameW(fg,class_buf.as_mut_ptr(),class_buf.len() as i32);
+        let class_name=String::from_utf16_lossy(&class_buf[..n.max(0) as usize]);
+        let mut current_pid=0;GetWindowThreadProcessId(fg,&mut current_pid);
+        if GetForegroundWindow()!=fg||current_pid!=pid{return (None,false);}
+        (super::classify_windows_fallback(name.as_deref(),&title,&class_name),false)
+    }
+    #[cfg(test)]
+    #[test]
+    fn native_process_snapshot_resolves_current_executable_without_opening_it(){
+        let expected=std::env::current_exe().unwrap();
+        let expected=expected.file_name().unwrap().to_string_lossy();
+        let actual=unsafe{snapshot_exe_name(std::process::id())}.expect("程序清冊未找到測試程序");
+        assert!(actual.eq_ignore_ascii_case(expected.as_ref()));
     }
     pub fn detect_foreground_game() -> (Option<String>,bool) {
         unsafe {
@@ -539,14 +580,14 @@ mod win_impl {
 
             let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if hproc.is_null() {
-                return (known_game_title(fg),false);
+                return restricted_foreground(fg,pid);
             }
 
-            let mut path_buf = [0u16; 512];
+            let mut path_buf = [0u16; 32768];
             let mut path_len: u32 = path_buf.len() as u32;
             let ok = QueryFullProcessImageNameW(hproc, 0, path_buf.as_mut_ptr(), &mut path_len);
             if ok == 0 || path_len == 0 {
-                CloseHandle(hproc);return (known_game_title(fg),false);
+                CloseHandle(hproc);return restricted_foreground(fg,pid);
             }
             let exe_path = String::from_utf16_lossy(&path_buf[..path_len as usize]);
 
@@ -562,6 +603,8 @@ mod win_impl {
             let is_d3d_fs = SHQueryUserNotificationState(&mut quns) == 0
                 && quns == QUNS_RUNNING_D3D_FULL_SCREEN;
 
+            let mut current_pid=0;GetWindowThreadProcessId(fg,&mut current_pid);
+            if GetForegroundWindow()!=fg||current_pid!=pid{CloseHandle(hproc);return (None,false);}
             let result=classify_windows_foreground(&exe_path, &window_title, is_d3d_fs);
             let target_elevated=result.is_some()&&crate::win_process_elevation(hproc)==Some(true);
             CloseHandle(hproc);
@@ -690,6 +733,20 @@ mod tests {
         assert!(!should_suggest_admin("VALORANT-Win64-Shipping.exe", true, true, false));
     }
 
+    #[test]
+    fn restricted_foreground_recognizes_genshin_without_full_path_and_rejects_title_collisions(){
+        use super::classify_windows_fallback;
+        assert_eq!(classify_windows_fallback(Some("GenshinImpact.exe"),"","").as_deref(),Some("Genshin Impact"));
+        assert_eq!(classify_windows_fallback(Some("YUANSHEN.EXE"),"","UnityWndClass").as_deref(),Some("原神"));
+        assert_eq!(classify_windows_fallback(None,"原神","UnityWndClass").as_deref(),Some("原神"));
+        assert_eq!(classify_windows_fallback(None,"Genshin Impact","UnityWndClass").as_deref(),Some("原神"));
+        assert!(classify_windows_fallback(Some("chrome.exe"),"原神","UnityWndClass").is_none());
+        assert!(classify_windows_fallback(Some("launcher.exe"),"Genshin Impact","UnityWndClass").is_none());
+        assert!(classify_windows_fallback(None,"Genshin Impact","Chrome_WidgetWin_1").is_none());
+        assert!(classify_windows_fallback(None,"原神攻略","UnityWndClass").is_none());
+        assert!(classify_windows_fallback(None,"","UnityWndClass").is_none());
+        assert_eq!(classify_windows_fallback(None,"模擬市民 4","").as_deref(),Some("The Sims 4"));
+    }
     #[test]
     fn recognizes_known_games_and_engine_paths() {
         assert_eq!(
