@@ -1,25 +1,25 @@
 {
   "version": "0.2.0",
-  "commit": "1af8c78a8f3680672ce084b6e909c51b4929f466",
-  "publishedAt": "2026-12-03T09:39:44Z",
+  "commit": "d3d88840c4406ae8709ee294cd1c86a4c74cd89a",
+  "publishedAt": "2026-12-03T09:52:28Z",
   "files": {
-    "dmg": "TapPet-macos-universal-v0.2.0-1af8c78-47077272415-1.dmg",
-    "app": "TapPet-macos-universal-v0.2.0-1af8c78-47077272415-1.app.tar.gz"
+    "dmg": "TapPet-macos-universal-v0.2.0-d3d8884-47079461247-1.dmg",
+    "app": "TapPet-macos-universal-v0.2.0-d3d8884-47079461247-1.app.tar.gz"
   },
   "verification": {
-    "commit": "1af8c78a8f3680672ce084b6e909c51b4929f466",
+    "commit": "d3d88840c4406ae8709ee294cd1c86a4c74cd89a",
     "platform": "macos",
     "required": [
       {
         "name": "native-check.yml/macos",
         "state": "success",
         "completed": true,
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47077272765/job/144151673852"
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47079461224/job/144159244847"
       },
       {
         "name": "webgl-check.yml",
         "state": "success",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47077272590",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47079461233",
         "completed": true
       }
     ],
@@ -27,13 +27,13 @@
       {
         "name": "interaction-regression.yml",
         "state": "success",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47077272483",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47079461125",
         "completed": true
       },
       {
         "name": "website-check.yml",
         "state": "failure",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47077272306",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47079461220",
         "completed": true
       }
     ],
