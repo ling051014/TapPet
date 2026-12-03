@@ -1,24 +1,24 @@
 {
   "version": "0.2.0",
-  "commit": "909a808859f6d4c41fde61b93f5585376269361a",
-  "publishedAt": "2026-12-03T10:10:53Z",
-  "app": "TapPet-windows-x64-app-v0.2.0-909a808.zip",
-  "installer": "TapPet-windows-x64-installer-v0.2.0-909a808.zip",
+  "commit": "b1ecae127f0a9aaf819aa803cc6e1f7d82db4140",
+  "publishedAt": "2026-12-03T10:56:57Z",
+  "app": "TapPet-windows-x64-app-v0.2.0-b1ecae1.zip",
+  "installer": "TapPet-windows-x64-installer-v0.2.0-b1ecae1.zip",
   "binaryName": "TapPet.exe",
   "verification": {
-    "commit": "909a808859f6d4c41fde61b93f5585376269361a",
+    "commit": "b1ecae127f0a9aaf819aa803cc6e1f7d82db4140",
     "platform": "windows",
     "required": [
       {
         "name": "native-check.yml/windows",
         "state": "success",
         "completed": true,
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47082874507/job/144171101492"
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47090598520/job/144198197814"
       },
       {
         "name": "webgl-check.yml",
         "state": "success",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47082874737",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47090598448",
         "completed": true
       }
     ],
@@ -26,13 +26,13 @@
       {
         "name": "interaction-regression.yml",
         "state": "success",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47082874892",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47090598371",
         "completed": true
       },
       {
         "name": "website-check.yml",
         "state": "failure",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47082874395",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47090598532",
         "completed": true
       }
     ],
