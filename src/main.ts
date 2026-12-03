@@ -1,6 +1,7 @@
 import {withEyeColors,normalizeAppearanceColors,DEFAULT_APPEARANCE_COLORS,type AppearanceColors} from './appearanceColors';
 import {mountAppearanceColorControls} from './appearanceColorControls';
 import {installTooltips} from './tooltip';
+import {initialPrivacyPresentation,normalizePrivacyPresentation,allowsPrivacyInput,samePrivacyPresentation,type PrivacyPresentation} from './privacyPresentation';
 import {initStyledSelects,syncStyledSelect} from '../website/src/styledSelect';
 import {mountInputStatistics} from './inputStatistics';
 import {normalizeAiEvent,type AiState} from './aiActivity';
@@ -113,11 +114,12 @@ let altOverride = false;
 let lastKnownLockState: boolean | null = null;
 
 let gameActive=false;
+let nativePrivacy:PrivacyPresentation={...initialPrivacyPresentation};
 let gameName:string|null=null;
 let gameNeedsAdmin=false;
 let lastInputAt=0;
 type InputTraceReport={id:number;running:boolean;secondsRemaining:number;raw:number;hook:number;received:number;dispatched:number;privacyPulses:number;gateDrops:number;rendererReceived:number;rendererDelivered:number;samples:number;unknownPrivacySamples:number;guardedSamples:number;gameSamples:number;foregroundGameSamples:number;genshinSamples:number;pausedSamples:number;workerSamples:number;elevated:boolean};
-const privacyReasonLabel:Record<string,string>={disabled:'防窺已停用',password:'密碼欄',unavailable:'Windows 無法確認焦點（保護中）',clear:'焦點檢查正常',locked:'鎖屏',pending:'等待檢查',protected:'防窺保護中'};
+const privacyReasonLabel:Record<string,string>={disabled:'防窺已停用',password:'密碼欄',unavailable:'焦點暫時未知（暫停輸入）',clear:'焦點檢查正常',locked:'鎖屏',pending:'等待檢查',protected:'防窺保護中'};
 function syncGameStatus(){const el=document.getElementById('game-detection-status');if(el)el.textContent=gameActive?'已辨識：'+(gameName??'遊戲'):'目前未辨識遊戲';const hint=document.getElementById('game-admin-hint');if(hint)hint.hidden=!gameNeedsAdmin;}
 
 let settings: AppSettings = {
@@ -184,10 +186,10 @@ function syncPowerPolling(){
   const active=Boolean(settings.powerReactions);engine.setPowerEnabled(active);
   if(powerTimer!==null){window.clearTimeout(powerTimer);powerTimer=null;}
   const generation=++powerGeneration;
-  if(!active||!renderVisible||engine.privacyMode)return;
+  if(!active||!renderVisible||nativePrivacy.blocked||engine.privacyMode)return;
   const poll=async()=>{
     const result=await invoke<unknown>('get_pet_power').catch(()=>null);
-    if(generation!==powerGeneration||!settings.powerReactions||!renderVisible||engine.privacyMode)return;
+    if(generation!==powerGeneration||!settings.powerReactions||!renderVisible||nativePrivacy.blocked||engine.privacyMode)return;
     engine.reportPower(result);powerTimer=window.setTimeout(poll,30000);
   };void poll();
 }
@@ -687,7 +689,7 @@ async function bootstrap(): Promise<void> {
     const update=async()=>{if(document.hidden)return;const s=await invoke<{keyboardRaw:boolean;mouseRaw:boolean;elevated:boolean;paused:boolean;platform:string;backend:string;keyboardAvailable:boolean;mouseAvailable:boolean;keyboardGuarded:boolean;recentNativeKey:boolean;recentPublicKey:boolean;nativeKeyEvents:number;publicKeyEvents:number;workerActive:boolean;hookOnly:boolean;keyboardHook:boolean;privacyReason:string;trace?:InputTraceReport|null}>('get_input_diagnostics').catch(()=>null);
       const el=document.getElementById('input-detection-status');
       if(el&&s){
-        el.textContent=s.paused?'已暫停':s.keyboardGuarded?'防窺保護中':s.keyboardAvailable&&s.mouseAvailable?'鍵鼠已接入':s.keyboardAvailable?'鍵盤已接入':s.mouseAvailable?'滑鼠已接入':'未接入';
+        el.textContent=s.paused?'已暫停':s.keyboardGuarded?(nativePrivacy.blocked&&!nativePrivacy.closeEyes?'焦點確認中（暫停輸入）':'防窺保護中'):s.keyboardAvailable&&s.mouseAvailable?'鍵鼠已接入':s.keyboardAvailable?'鍵盤已接入':s.mouseAvailable?'滑鼠已接入':'未接入';
         el.dataset.tooltip=s.backend+' · '+(s.recentPublicKey?'最近收到並派送鍵盤事件':s.recentNativeKey?'近期收到輸入，尚未派送':'尚無近期鍵盤輸入');
       }
       const windows=s?.platform==='windows';
@@ -812,9 +814,9 @@ async function bootstrap(): Promise<void> {
   if(!isSettingsWindow)await listen<string>('tappet-pet-action',ev=>{
     const id=ev.payload;if(renderVisible&&isManualPetAction(id))engine?.playIdleAction(id);
   });
-  if(!isSettingsWindow)await listen<unknown>('tappet-environment',ev=>{if(settings.environmentSignals&&settings.mcpEnabled&&renderVisible)engine?.reportEnvironment(ev.payload);});
+  if(!isSettingsWindow)await listen<unknown>('tappet-environment',ev=>{if(!nativePrivacy.blocked&&settings.environmentSignals&&settings.mcpEnabled&&renderVisible)engine?.reportEnvironment(ev.payload);});
   if(!isSettingsWindow)await listen<unknown>('tappet-ai-activity',ev=>{
-    if(settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible&&engine?.reportAi(ev.payload)){
+    if(!nativePrivacy.blocked&&settings.aiActivityEnabled&&settings.mcpEnabled&&renderVisible&&engine?.reportAi(ev.payload)){
       showAiOverlay(ev.payload);
       const event=normalizeAiEvent(ev.payload);
       if(event&&event.sessionId.startsWith('cx_'))void invoke('report_codex_renderer',{event}).catch(()=>{});
@@ -866,12 +868,18 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Subscribe before the snapshot to avoid overriding a newer native privacy transition.
-  let privacyEventSeen=false;
-  await listen<boolean>('tappet-privacy',ev=>{privacyEventSeen=true;engine?.setPrivacyMode(Boolean(ev.payload));if(ev.payload)hideAiOverlay();syncPowerPolling();});
-  const privacyActive=await invoke<boolean>('get_privacy_active').catch(()=>true);
-  if(!privacyEventSeen)engine?.setPrivacyMode(privacyActive);
-  syncPowerPolling();
+  // 先訂閱再取得快照；未知焦點仍擋住鍵碼，但不必強制閉眼。
+  let privacyEventSeen=false,privacyInitialized=false;
+  const applyPrivacy=(value:unknown)=>{
+    const next=normalizePrivacyPresentation(value);
+    if(privacyInitialized&&samePrivacyPresentation(nativePrivacy,next))return;
+    privacyInitialized=true;nativePrivacy=next;
+    engine?.setPrivacyPresentation(next.blocked,next.closeEyes);
+    if(next.blocked)hideAiOverlay();syncPowerPolling();
+  };
+  await listen<PrivacyPresentation>('tappet-privacy-presentation',ev=>{privacyEventSeen=true;applyPrivacy(ev.payload);});
+  const privacySnapshot=await invoke<PrivacyPresentation>('get_privacy_presentation').catch(()=>initialPrivacyPresentation);
+  if(!privacyEventSeen)applyPrivacy(privacySnapshot);
   let orbitPointer:number|null=null,orbitX=0,orbitY=0;
   let dragPress:{id:number;x:number;y:number}|null=null,nativeDrag=false,dragEpoch=0;
   const finishDrag=()=>{
@@ -893,8 +901,9 @@ async function bootstrap(): Promise<void> {
   });
   await listen<InputEvent>('tappet-input', (ev) => {
     const p = ev.payload;
-    if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
     if(p.kind==='keyDown'&&inputTraceRun)inputTraceRun.received++;
+    if(!allowsPrivacyInput(nativePrivacy,p.kind))return;
+    if(p.kind==='keyDown'||p.kind==='mouseDown')lastInputAt=performance.now();
     if(isSettingsWindow){
       const status=document.getElementById('ime-auto-status');
       if(status&&p.kind==='keyDown'&&!p.repeat&&settings.bubbleInputMode==='auto')status.textContent=p.imeZhuyin===true?'目前：注音':p.imeZhuyin===false?'目前：英文 / 非注音':'尚未辨識目前輸入法';
@@ -950,6 +959,7 @@ async function bootstrap(): Promise<void> {
     altOverride = Boolean(c.altOverride);
     const interactive = !settings.clickThroughLocked || altOverride;
     if(orbitPointer!==null||nativeDrag)return;
+    if(nativePrivacy.blocked&&!nativePrivacy.closeEyes){canvas.classList.remove('pet-hover');return;}
     engine?.onWindowCursor(c.relX, c.relY, c.overCat,interactive);
     canvas.classList.toggle('pet-hover', c.overCat && interactive);
   });

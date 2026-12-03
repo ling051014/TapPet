@@ -40,6 +40,7 @@ jobs:
       - run: node scripts/check-localization.mjs
       - run: npm ci
       - run: npm run build
+      - run: node --experimental-strip-types scripts/check-privacy-presentation.mjs
       - name: Validate performance sampler syntax
         if: runner.os == 'Windows'
         shell: powershell

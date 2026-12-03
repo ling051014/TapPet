@@ -220,6 +220,13 @@ export class TapPetEngine {
     }
   }
 
+  /** 清除真實輸入的殘留畫面；不強制閉眼，也不變更模型。 */
+  public clearSensitiveInputs():void{
+    this.clearHeldInputs();this.resetDemoInputPose(this.inputNow());
+    for(const anim of this.keyAnims.values()){anim.pressed=false;anim.pressAmount=0;}
+    this.wakeRender();
+  }
+
   public onPrivacyTyping(): void {
     this.wakeRender();
     this.privacyTypingAt = this.inputNow();

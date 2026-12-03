@@ -493,6 +493,14 @@ export class RendererHost {
     this.tailMode=mode;this.tailIds=normalized;this.originalEngine?.setTailKeyConfig(mode,normalized);this.three?.setTailKeyConfig(mode,normalized);
   }
   setPrivacyMode(active:boolean):void { this._privacy=active;this.heldInputs.setPrivacy(active);if(active){this.clearRendererInputs();this.socialMotion.reset();this.idleMotion.clearAi();this.musicMotion.clearEnvironment();}this.originalEngine?.setPrivacyMode(active);this.three?.setPrivacyMode(active);if(active&&!this.originalEngine&&!this.three){this.idleMotion.interrupt(true);this.lifeMotion.reset();this.keyReaction.reset();}if(active&&this.appearanceChanging)this.finishAppearanceNow(); }
+  /** 原生安全閘門和閉眼呈現分離；未知焦點只清除輸入，不改動貓咪造型。 */
+  setPrivacyPresentation(blocked:boolean,closeEyes:boolean):void{
+    if(blocked){
+      this.resetTransient();this.originalEngine?.clearSensitiveInputs();this.three?.resetDemoInputPose(performance.now());
+      if(this.appearanceChanging)this.finishAppearanceNow();
+    }
+    this.setPrivacyMode(blocked&&closeEyes);
+  }
   private clearRendererInputs():void {this.socialMotion.resetPointer();this.originalEngine?.clearHeldInputs();this.three?.clearHeldInputs();}
   clearHeldInputs():void {this.heldInputs.clear();this.clearRendererInputs();}
   onKeyDown(vk:number,repeat:boolean,imeZhuyin:boolean|null=null):void {

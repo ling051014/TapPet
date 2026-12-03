@@ -5,98 +5,162 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::atomic::AtomicU8;
 #[cfg(windows)]
 static PROBE_RESULT:AtomicU8=AtomicU8::new(0);
+#[cfg(windows)]
+static CONFIRMED_PRIVACY:AtomicBool=AtomicBool::new(false);
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
 pub fn diagnostic_reason()->&'static str{
     #[cfg(windows)]
     {match PROBE_RESULT.load(Ordering::Relaxed){1=>"disabled",2=>"password",3=>"unavailable",4=>"clear",5=>"locked",_=>"pending"}}
     #[cfg(not(windows))]
     {if input_hook::password_privacy_active(){"protected"}else{"clear"}}
 }
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tauri::{AppHandle, Emitter};
 
-/// 啟動輕量背景監控，偵測作業系統焦點是否位於
-/// 密碼欄位（Windows UI Automation 的 `IsPassword`、Win32 的 `ES_PASSWORD`；macOS 原生的
-/// `IsSecureEventInputEnabled` 與 `AXSecureTextField`）；若是，立即阻止在
-/// `input_hook` 轉送按鍵內容，並通知前端讓貓咪閉眼或讓大肥魚遮眼
-pub fn start_password_privacy_watcher(
-    app: AppHandle,
-    settings: Arc<Mutex<AppSettings>>,
-    paused_guard: Arc<AtomicBool>,
-) {
-    std::thread::spawn(move || {
+// 原生閘門保持 fail-closed；未知焦點不能傳出鍵碼，但不等同確認密碼。
+#[derive(Clone,Copy,Debug,PartialEq,Eq,serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct PrivacyPresentation{pub blocked:bool,pub close_eyes:bool}
+pub(crate) fn current_presentation()->PrivacyPresentation{
+    let locked=input_hook::system_locked();
+    let blocked=locked||input_hook::password_privacy_active();
+    #[cfg(windows)]
+    let close_eyes=blocked&&(locked||CONFIRMED_PRIVACY.load(Ordering::SeqCst));
+    #[cfg(not(windows))]
+    let close_eyes=blocked;
+    PrivacyPresentation{blocked,close_eyes}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum FocusObservation{Disabled,Locked,Password,Unknown,Clear}
+struct FocusGuard{state:PrivacyPresentation,clear_streak:u8}
+impl FocusGuard{
+    fn new(blocked:bool)->Self{Self{state:PrivacyPresentation{blocked,close_eyes:false},clear_streak:0}}
+    fn observe(&mut self,observation:FocusObservation){
+        match observation{
+            FocusObservation::Disabled=>{
+                self.state=PrivacyPresentation{blocked:false,close_eyes:false};self.clear_streak=0;
+            }
+            FocusObservation::Locked|FocusObservation::Password=>{
+                self.state=PrivacyPresentation{blocked:true,close_eyes:true};self.clear_streak=0;
+            }
+            FocusObservation::Unknown=>{
+                // 若之前已確認密碼或鎖屏，未知不得提前解除閉眼。
+                self.state.blocked=true;self.clear_streak=0;
+            }
+            FocusObservation::Clear=>{
+                if self.state.blocked{
+                    self.clear_streak=self.clear_streak.saturating_add(1);
+                    if self.clear_streak>=2{self.state=PrivacyPresentation{blocked:false,close_eyes:false};self.clear_streak=0;}
+                }else{self.clear_streak=0;}
+            }
+        }
+    }
+}
+fn publish(app:&AppHandle,guard:&mut FocusGuard,previous:&mut Option<PrivacyPresentation>){
+    if input_hook::system_locked(){
+        guard.observe(FocusObservation::Locked);
         #[cfg(windows)]
-        let mut uia = win_impl::UiaDetector::new();
+        PROBE_RESULT.store(5,Ordering::Relaxed);
+    }
+    #[cfg(windows)]
+    CONFIRMED_PRIVACY.store(guard.state.close_eyes,Ordering::SeqCst);
+    let blocked=guard.state.blocked;
+    if input_hook::password_privacy_active()!=blocked{
+        input_hook::set_password_privacy_active(blocked);
+        let _=app.emit("tappet-privacy",blocked);
+    }
+    let presentation=current_presentation();
+    if *previous!=Some(presentation){
+        *previous=Some(presentation);
+        let _=app.emit("tappet-privacy-presentation",presentation);
+        if let Ok(data)=serde_json::to_string(&presentation){crate::obs::broadcast("privacy-presentation",&data);}
+    }
+}
+/// 密碼與鎖屏立即閉眼；Windows 未知焦點保持安全待機。
+/// 連續兩次確定非密碼才可解除原生閘門。
+pub fn start_password_privacy_watcher(app:AppHandle,settings:Arc<Mutex<AppSettings>>,paused_guard:Arc<AtomicBool>){
+    std::thread::spawn(move||{
+        #[cfg(windows)]
+        let mut uia=win_impl::UiaDetector::new();
         #[cfg(windows)]
         let mut last_uia_retry=std::time::Instant::now();
-
-        let mut active = input_hook::password_privacy_active();
-        let mut clear_streak: u8 = 0;
+        let mut guard=FocusGuard::new(input_hook::password_privacy_active());
+        let mut previous=None;
         let mut last_poll=std::time::SystemTime::now();
-
-        loop {
+        publish(&app,&mut guard,&mut previous);
+        loop{
             std::thread::sleep(Duration::from_millis(140));
-            let now=std::time::SystemTime::now();let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(5));last_poll=now;
-
+            let now=std::time::SystemTime::now();
+            let resumed=now.duration_since(last_poll).is_ok_and(|d|d>=Duration::from_secs(5));last_poll=now;
             #[cfg(target_os="linux")]
             input_hook::set_linux_keyboard_guard(settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true));
-            // 鎖定期間保護獨立於密碼欄開關；解鎖後再執行兩次安全檢查。
-            if input_hook::system_locked(){#[cfg(windows)] PROBE_RESULT.store(5,Ordering::Relaxed);if !active||!input_hook::password_privacy_active(){active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}continue;}
-            if input_hook::password_privacy_active()&&!active{active=true;clear_streak=0;let _=app.emit("tappet-privacy",true);}
-            let guard_enabled = !paused_guard.load(Ordering::Relaxed)
-                && settings
-                    .lock()
-                    .map(|s| s.privacy_password_guard)
-                    .unwrap_or(true);
-
-            if !guard_enabled {
-                #[cfg(windows)] PROBE_RESULT.store(1,Ordering::Relaxed);
-                if active {
-                    active = false;
-                    clear_streak = 0;
-                    input_hook::set_password_privacy_active(false);
-                    let _ = app.emit("tappet-privacy", false);
-                }
-                continue;
+            if input_hook::system_locked(){
+                guard.observe(FocusObservation::Locked);publish(&app,&mut guard,&mut previous);continue;
             }
-
-            // Wake with the guard closed until two fresh negative checks succeed.
+            // 原生解鎖可能先關閉閘門；必須接手保護而非直接解除。
+            if input_hook::password_privacy_active()&&!guard.state.blocked{
+                guard.observe(FocusObservation::Unknown);publish(&app,&mut guard,&mut previous);
+            }
+            let enabled=!paused_guard.load(Ordering::Relaxed)&&settings.lock().map(|s|s.privacy_password_guard).unwrap_or(true);
+            if !enabled{
+                #[cfg(windows)]
+                PROBE_RESULT.store(1,Ordering::Relaxed);
+                guard.observe(FocusObservation::Disabled);publish(&app,&mut guard,&mut previous);continue;
+            }
             #[cfg(any(windows,target_os="macos"))]
-            if resumed{active=true;clear_streak=0;input_hook::set_password_privacy_active(true);let _=app.emit("tappet-privacy",true);}
+            if resumed{
+                #[cfg(windows)]
+                PROBE_RESULT.store(0,Ordering::Relaxed);
+                guard.observe(FocusObservation::Unknown);publish(&app,&mut guard,&mut previous);
+            }
             #[cfg(not(any(windows,target_os="macos")))]
             let _=resumed;
             #[cfg(windows)]
-            let is_pwd = {
+            let observation={
                 if uia.is_none()&&last_uia_retry.elapsed()>=Duration::from_secs(5){last_uia_retry=std::time::Instant::now();uia=win_impl::UiaDetector::new();}
-                // 逾時或無法確認焦點時維持保護；不能把探針失敗當成非密碼欄。
                 let result=win_impl::is_focused_password_field(uia.as_ref());
                 PROBE_RESULT.store(match result{Some(true)=>2,None=>3,Some(false)=>4},Ordering::Relaxed);
-                result.unwrap_or(true)
+                match result{Some(true)=>FocusObservation::Password,Some(false)=>FocusObservation::Clear,None=>FocusObservation::Unknown}
             };
-            #[cfg(target_os = "macos")]
-            let is_pwd = mac_impl::is_focused_password_field();
-            #[cfg(all(not(windows), not(target_os = "macos")))]
-            let is_pwd = false;
-
-            if is_pwd {
-                clear_streak = 0;
-                if !active {
-                    active = true;
-                    input_hook::set_password_privacy_active(true);
-                    let _ = app.emit("tappet-privacy", true);
-                }
-            } else if active {
-                // 結束隱私模式前先等待兩次檢查（約 280ms），避免登入表單焦點短暫跳動時眼睛反覆開合
-                clear_streak = clear_streak.saturating_add(1);
-                if clear_streak >= 2 {
-                    active = false;
-                    clear_streak = 0;
-                    input_hook::set_password_privacy_active(false);
-                    let _ = app.emit("tappet-privacy", false);
-                }
-            }
+            #[cfg(target_os="macos")]
+            let observation=if mac_impl::is_focused_password_field(){FocusObservation::Password}else{FocusObservation::Clear};
+            #[cfg(all(not(windows),not(target_os="macos")))]
+            let observation=FocusObservation::Clear;
+            guard.observe(observation);
+            publish(&app,&mut guard,&mut previous);
         }
     });
+}
+#[cfg(test)]
+mod guard_tests{
+    use super::*;
+    fn check(g:&FocusGuard,blocked:bool,close_eyes:bool){assert_eq!(g.state,PrivacyPresentation{blocked,close_eyes});}
+    #[test]
+    fn unknown_focus_keeps_keys_private_without_closing_eyes(){
+        let mut g=FocusGuard::new(false);
+        for _ in 0..30{g.observe(FocusObservation::Unknown);check(&g,true,false);}
+        g.observe(FocusObservation::Clear);check(&g,true,false);
+        g.observe(FocusObservation::Unknown);check(&g,true,false);
+        g.observe(FocusObservation::Clear);g.observe(FocusObservation::Clear);check(&g,false,false);
+    }
+    #[test]
+    fn confirmed_password_survives_unknown_and_one_clear(){
+        let mut g=FocusGuard::new(false);g.observe(FocusObservation::Unknown);g.observe(FocusObservation::Password);check(&g,true,true);
+        g.observe(FocusObservation::Unknown);check(&g,true,true);
+        g.observe(FocusObservation::Clear);check(&g,true,true);
+        g.observe(FocusObservation::Password);g.observe(FocusObservation::Clear);check(&g,true,true);
+        g.observe(FocusObservation::Clear);check(&g,false,false);
+    }
+    #[test]
+    fn lock_unlock_startup_and_disable(){
+        let mut g=FocusGuard::new(true);check(&g,true,false);
+        g.observe(FocusObservation::Locked);check(&g,true,true);
+        g.observe(FocusObservation::Unknown);g.observe(FocusObservation::Clear);check(&g,true,true);
+        g.observe(FocusObservation::Clear);check(&g,false,false);
+        g.observe(FocusObservation::Unknown);g.observe(FocusObservation::Disabled);check(&g,false,false);
+        g.observe(FocusObservation::Locked);check(&g,true,true);
+    }
 }
 
 #[cfg(windows)]
@@ -187,8 +251,12 @@ mod win_impl {
     }
 
     pub fn is_focused_password_field(uia: Option<&UiaDetector>) -> Option<bool> {
+        let foreground=unsafe{GetForegroundWindow()};
+        if foreground.is_null(){return None;}
         if classic_win32_is_password(){return Some(true);}
-        uia.and_then(|det|det.focused_is_password())
+        let result=uia.and_then(|det|det.focused_is_password());
+        // 前景已切換時，不採用過期的非密碼判斷。
+        if unsafe{GetForegroundWindow()}!=foreground&&result!=Some(true){None}else{result}
     }
 }
 

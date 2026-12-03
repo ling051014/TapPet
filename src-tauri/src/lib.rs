@@ -441,6 +441,8 @@ fn set_windows_input_mode(mode:String)->Result<(),String>{
 #[tauri::command]
 fn get_privacy_active()->bool{input_hook::password_privacy_active()}
 #[tauri::command]
+fn get_privacy_presentation()->privacy::PrivacyPresentation{privacy::current_presentation()}
+#[tauri::command]
 fn get_render_visibility(app:AppHandle,state:State<'_,AppState>)->bool{
     !state.paused_guard.load(Ordering::Relaxed)&&!input_hook::system_locked()&&app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(true))
 }
@@ -1623,6 +1625,7 @@ pub fn run() {
             report_input_trace,
             set_windows_input_mode,
             get_privacy_active,
+            get_privacy_presentation,
             get_render_visibility,
             restart_as_admin,
             get_app_version,
