@@ -44,6 +44,36 @@ try {
     await verifyBundles('http://127.0.0.1:5173/','/');
     await verifyBundles('http://127.0.0.1:5173/#download','/');
     assert.equal(new URL(page.url()).hash,'#download');
+    const nav=page.locator('.global-nav');
+    if(name==='mobile'){
+      // 固定文件流收合，不讓試玩畫布在捲動時重新配置尺寸。
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+      await page.waitForFunction(()=>window.scrollY===0&&!document.querySelector('.global-nav').classList.contains('is-compact')&&Math.abs(document.querySelector('.global-nav').getBoundingClientRect().top)<1);
+      const geometry=await nav.evaluate(el=>({height:el.offsetHeight,links:[...el.querySelectorAll('.nav-links a')].map(a=>({w:a.getBoundingClientRect().width,h:a.getBoundingClientRect().height,y:a.getBoundingClientRect().top,fits:a.scrollWidth<=a.clientWidth+1})),width:el.scrollWidth,client:el.clientWidth}));
+      assert.equal(geometry.links.length,5,'手機版須保留五個導覽入口');
+      assert(geometry.links.every(a=>Math.abs(a.w-geometry.links[0].w)<1&&Math.abs(a.y-geometry.links[0].y)<1&&a.h>=44&&a.fits),'手機導覽須單列等寬、足夠點擊高度且不截斷');
+      assert(geometry.width<=geometry.client+1,'手機頂條水平溢出');
+      await page.screenshot({path:'website-preview/mobile-nav-expanded.png'});
+      await page.evaluate(()=>window.scrollTo({top:320,behavior:'instant'}));
+      await page.waitForFunction(()=>{const n=document.querySelector('.global-nav');return n.classList.contains('is-compact')&&Math.abs(n.getBoundingClientRect().bottom-45)<1;});
+      assert.equal(await nav.evaluate(el=>el.offsetHeight),geometry.height,'收合不能改變文件流高度');
+      await page.screenshot({path:'website-preview/mobile-nav-compact.png'});
+      await page.evaluate(()=>window.scrollBy({top:-40,behavior:'instant'}));
+      await page.waitForFunction(()=>{const n=document.querySelector('.global-nav');return !n.classList.contains('is-compact')&&Math.abs(n.getBoundingClientRect().top)<1;});
+      // 各章節按實際位置更新，不依導覽列排列順序。
+      for(const id of ['playground','download','features','state-gallery','faq']){
+        await page.locator('#'+id).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+        await page.waitForFunction(id=>{const links=[...document.querySelectorAll('.global-nav .nav-links a[aria-current="location"]')];return links.length===1&&links[0].hash==='#'+id;},id);
+        assert(await page.evaluate(id=>document.getElementById(id).getBoundingClientRect().top>=document.querySelector('.global-nav').getBoundingClientRect().bottom-1,id),'錨點章節被手機頂條遮住：'+id);
+      }
+      await nav.locator('a[href="#download"]').click();
+      await page.waitForFunction(()=>location.hash==='#download'&&document.querySelector('.nav-links a[aria-current="location"]')?.getAttribute('href')==='#download'&&document.getElementById('download').getBoundingClientRect().top>=document.querySelector('.global-nav').getBoundingClientRect().bottom-1);
+      console.log('手機頂條：五個等寬入口、收合、恢復與章節指示通過');
+    }else{
+      assert.equal(await nav.locator('.nav-links a').count(),5);
+      assert.equal(await nav.locator('[aria-current="location"]').count(),0);
+      assert.equal(await nav.evaluate(el=>el.classList.contains('is-compact')),false,'電腦版不得收合品牌列');
+    }
     // 所有可見文字、提示、品牌入口均不得出現外部原始碼平台；僅保留實際安裝檔下載連結。
     const presentation=await page.evaluate(()=>({
       text:document.body.textContent,
@@ -316,7 +346,7 @@ try {
     assert(light.duration>0,'一般模式需有滑動過渡');
     // 配色與控制測試會自動捲動頁面；首屏驗收必須從頁首測量。
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-    await page.waitForFunction(()=>window.scrollY===0);
+    await page.waitForFunction(()=>window.scrollY===0&&!document.querySelector('.global-nav').classList.contains('is-compact')&&Math.abs(document.querySelector('.global-nav').getBoundingClientRect().top)<1);
     await page.screenshot({path:'website-preview/'+name+'-light.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 橫向溢出');
     if(name==='desktop'){
@@ -338,6 +368,10 @@ try {
     await page.screenshot({path:'website-preview/'+name+'-dark.png'});
     await page.reload({waitUntil:'domcontentloaded'});
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+    if(name==='mobile'){
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+      await page.waitForFunction(()=>window.scrollY===0&&!document.querySelector('.global-nav').classList.contains('is-compact')&&Math.abs(document.querySelector('.global-nav').getBoundingClientRect().top)<1);
+    }
     await page.locator('#theme-toggle').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     const devDownload=page.locator('#windows-dev-app');

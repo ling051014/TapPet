@@ -19,6 +19,7 @@ import { initStateGallery } from './stateGallery';
 import { keyboardEventToVk } from './webKeyMap';
 import { initSelectionMotion } from './selectionMotion';
 import { initFaqMotion } from './faqMotion';
+import { initMobileNav } from './mobileNav';
 import {initStyledSelects,syncStyledSelect} from './styledSelect';
 import {DEMO_START,DEMO_CHAPTERS,DEMO_STATE_NAMES,demoScenesFor,demoInterpolate,validateDemoCoverage,buildDemoTimeline,locateDemoTime,restoreDemoScenePosition,type DemoCommand,type DemoScene,type DemoPoint} from './demoSequence';
 import {sharedRenderFrame,renderLayout} from '../../src/renderFrame';
@@ -837,6 +838,9 @@ function initPlayground(): void {
   window.addEventListener('resize',()=>{syncFrameLimit();syncStage();},{passive:true});
   // 仍在可視範圍內的捲動不取消換班或消耗洗牌；真正離屏才停。
   window.addEventListener('scroll',syncStage,{passive:true});
+  // 品牌列收合只改變 sticky 頂條位置，動畫結束後更新舞台可視範圍。
+  nav?.addEventListener('transitionend',event=>{if(event.target===nav&&event.propertyName==='top')syncStage();});
+  nav?.addEventListener('tappet-nav-change',syncStage);
   coarsePointer.addEventListener('change',syncFrameLimit);
   reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopAutoDemo(false);else syncFrameLimit();});
   // 設定先還原再開始動畫，不以預設 2.5D 畫面覆蓋保存的 3D 選擇。
@@ -918,6 +922,7 @@ function initSiteControls(): void {
 }
 
 initSiteControls();
+initMobileNav();
 initFaqMotion();
 initHeroPreview();
 initPlayground();
