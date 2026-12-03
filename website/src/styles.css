@@ -106,6 +106,7 @@ h1,h2,h3,p { margin-top: 0; }
 .brand-text strong { font-size: 15px; font-weight: 700; letter-spacing: -.035em; }
 .brand-text small { font-size: 11px; color: var(--muted); }
 .nav-links,.site-footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(12px,2.1vw,26px); }
+.global-nav .nav-indicator { display: none; }
 .nav-links a,.site-footer a { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .nav-links a:hover,.site-footer a:hover { color: var(--text); }
 .nav-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -346,7 +347,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
 .state-preview-dialog img { display: block; width: min(100%,480px); max-height: 70dvh; margin: auto; background: var(--stage-light); border-radius: 10px; object-fit: contain; }
 .state-dialog-close { display: block; margin: 0 0 6px auto; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 25px; width: 34px; height: 34px; line-height: 1; }
 .state-dialog-title { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
-.mcp-grid,.guide-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.mcp-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .customization .feature-icon { margin-bottom: 12px; }
 .prompt-chip { width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; text-align: left; margin-top: 18px; border: 1px solid var(--border); border-radius: 9px; padding: 11px 12px; background: var(--soft); color: var(--text); font-size: 13px; }
 .prompt-chip:hover { border-color: var(--border-strong); }
@@ -391,11 +392,14 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
   .global-nav .brand-current { grid-area: brand; min-width: 0; width: max-content; max-width: 100%; gap: 8px; }
   .global-nav .brand-current img { width: 32px; height: 32px; }
   .global-nav .nav-actions { grid-area: actions; justify-self: end; margin-left: 0; }
-  .global-nav .nav-links { grid-area: links; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 0; min-width: 0; align-self: stretch; }
+  .global-nav .nav-links { grid-area: links; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 0; min-width: 0; align-self: stretch; position: relative; }
   .global-nav .nav-links a { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: var(--mobile-links-height); padding-inline: 2px; font-size: clamp(12px,3.2vw,14px); white-space: nowrap; text-align: center; text-decoration: none; }
-  .global-nav .nav-links a::after { content: ''; position: absolute; inset: auto 14% 2px; height: 2px; border-radius: 2px; background: var(--accent); opacity: 0; transform: scaleX(.5); transition: opacity var(--control-speed) ease, transform var(--control-speed) ease; }
   .global-nav .nav-links a[aria-current="location"] { color: var(--accent); font-weight: 650; }
-  .global-nav .nav-links a[aria-current="location"]::after { opacity: 1; transform: scaleX(1); }
+  /* 同一條指示器滑動定位；進入 / 離開目錄時保留原有淡入縮放。 */
+  .global-nav .nav-links > .nav-indicator { display: block; position: absolute; pointer-events: none; left: 0; bottom: 2px; height: 2px; width: var(--nav-indicator-width,0px); transform: translateX(var(--nav-indicator-x,0px)); }
+  .global-nav .nav-links > .nav-indicator.is-sliding { transition: transform var(--selection-speed) ease-out, width var(--selection-speed) ease-out; }
+  .global-nav .nav-indicator::after { content: ''; position: absolute; inset: 0; border-radius: 2px; background: var(--accent); opacity: 0; transform: scaleX(.5); transition: opacity var(--control-speed) ease, transform var(--control-speed) ease; }
+  .global-nav .nav-indicator.is-visible::after { opacity: 1; transform: scaleX(1); }
   .global-nav .nav-links a:focus-visible { outline-offset: -3px; }
   .hero-section { padding: 32px 0 40px; }
   .hero-grid { grid-template-columns: 1fr; gap: 24px; }
@@ -413,7 +417,7 @@ h1 { font-size: clamp(32px,4.5vw,60px); letter-spacing: -.055em; line-height: 1.
   .controls-heading { padding: 15px 14px 0; }
   .playground-dock { padding: 6px 14px; }
   .canvas-viewport { height: clamp(300px,80vw,380px); }
-  .mcp-grid,.guide-grid { grid-template-columns: 1fr; }
+  .mcp-grid { grid-template-columns: 1fr; }
   .state-gallery-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .state-shot-trigger { height: clamp(112px,35vw,150px); }
   .show-all-states .state-shot-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }

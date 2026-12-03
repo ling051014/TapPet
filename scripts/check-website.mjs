@@ -45,6 +45,10 @@ try {
     await verifyBundles('http://127.0.0.1:5173/#download','/');
     assert.equal(new URL(page.url()).hash,'#download');
     const nav=page.locator('.global-nav');
+    const navOrder=await nav.locator('.nav-links a').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
+    assert.deepEqual(navOrder,['playground','download','features','state-gallery','faq'],'目錄順序必須依實際頁面內容排列');
+    assert.deepEqual(await page.locator('main#top > section').evaluateAll((sections,ids)=>sections.map(s=>s.id).filter(id=>ids.includes(id)),navOrder),navOrder);
+    assert.equal(await page.locator('#guide').count(),0,'重複的使用指南已移除');
     if(name==='mobile'){
       // 固定文件流收合，不讓試玩畫布在捲動時重新配置尺寸。
       await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -60,18 +64,50 @@ try {
       await page.screenshot({path:'website-preview/mobile-nav-compact.png'});
       await page.evaluate(()=>window.scrollBy({top:-40,behavior:'instant'}));
       await page.waitForFunction(()=>{const n=document.querySelector('.global-nav');return !n.classList.contains('is-compact')&&Math.abs(n.getBoundingClientRect().top)<1;});
-      // 各章節按實際位置更新，不依導覽列排列順序。
-      for(const id of ['playground','download','features','state-gallery','faq']){
+      // 單一共用線條在相鄰目錄間滑動，初次進入與非目錄區段維持淡入淡出。
+      const indicator=nav.locator('.nav-indicator');
+      assert.equal(await indicator.count(),1,'只能有一條共用底線');
+      const expectChapter=async id=>{
         await page.locator('#'+id).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
         await page.waitForFunction(id=>{const links=[...document.querySelectorAll('.global-nav .nav-links a[aria-current="location"]')];return links.length===1&&links[0].hash==='#'+id;},id);
         assert(await page.evaluate(id=>document.getElementById(id).getBoundingClientRect().top>=document.querySelector('.global-nav').getBoundingClientRect().bottom-1,id),'錨點章節被手機頂條遮住：'+id);
+      };
+      const expectLine=async id=>page.waitForFunction(id=>{
+        const line=document.querySelector('.nav-indicator'),a=document.querySelector('.nav-links a[href="#'+id+'"]'),r=a.getBoundingClientRect(),l=line.getBoundingClientRect();
+        return Math.abs(l.left-r.left-r.width*.14)<1&&Math.abs(l.width-r.width*.72)<1&&Number(getComputedStyle(line,'::after').opacity)>.99;
+      },id);
+      await expectChapter('playground');await expectLine('playground');
+      assert(!(await indicator.evaluate(el=>el.classList.contains('is-sliding'))),'首次出現必須在目標項目原地展開');
+      for(const id of ['download','features','state-gallery']){
+        await expectChapter(id);
+        assert(await indicator.evaluate(el=>el.classList.contains('is-sliding')),'已選取章節間必須滑動同一條底線');
+        assert.equal(await indicator.evaluate(el=>getComputedStyle(el).transitionDuration.split(',')[0].trim()),'0.26s','底線沿用族譜工具 260ms 移動');
+        await expectLine(id);
       }
+      for(const id of ['spatial-stage','mcp']){
+        await page.locator('#'+id).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+        await page.waitForFunction(()=>!document.querySelector('.nav-links [aria-current="location"]')&&Number(getComputedStyle(document.querySelector('.nav-indicator'),'::after').opacity)===0);
+      }
+      await expectChapter('faq');await expectLine('faq');
+      assert(!(await indicator.evaluate(el=>el.classList.contains('is-sliding'))),'重新進入目錄必須在目標原地出現');
+      await page.evaluate(()=>{
+        window.__navHistory=[];
+        window.__navObserver=new MutationObserver(()=>{
+          const h=document.querySelector('.nav-links [aria-current="location"]')?.hash??'';
+          if(window.__navHistory.at(-1)!==h)window.__navHistory.push(h);
+        });
+        window.__navObserver.observe(document.querySelector('.nav-links'),{subtree:true,attributes:true,attributeFilter:['aria-current']});
+      });
       await nav.locator('a[href="#download"]').click();
-      await page.waitForFunction(()=>location.hash==='#download'&&document.querySelector('.nav-links a[aria-current="location"]')?.getAttribute('href')==='#download'&&document.getElementById('download').getBoundingClientRect().top>=document.querySelector('.global-nav').getBoundingClientRect().bottom-1);
-      console.log('手機頂條：五個等寬入口、收合、恢復與章節指示通過');
+      await expectLine('download');
+      await page.waitForFunction(()=>{const e=document.getElementById('download');return location.hash==='#download'&&Math.abs(e.getBoundingClientRect().top-parseFloat(getComputedStyle(e).scrollMarginTop))<4;});
+      const visited=await page.evaluate(()=>{window.__navObserver.disconnect();return window.__navHistory;});
+      assert.deepEqual(visited,['#download'],'點擊遠處目錄不得反覆經過其他指示位置');
+      console.log('手機頂條：目錄順序、單一底線滑動、非目錄收回與章節直達通過');
     }else{
       assert.equal(await nav.locator('.nav-links a').count(),5);
       assert.equal(await nav.locator('[aria-current="location"]').count(),0);
+      assert(!(await nav.locator('.nav-indicator').isVisible()),'電腦版維持原有頂條樣式');
       assert.equal(await nav.evaluate(el=>el.classList.contains('is-compact')),false,'電腦版不得收合品牌列');
     }
     // 所有可見文字、提示、品牌入口均不得出現外部原始碼平台；僅保留實際安裝檔下載連結。
