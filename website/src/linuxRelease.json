@@ -1,37 +1,40 @@
 {
   "version": "0.2.0",
-  "commit": "04526f72333bd42ad854c76b535a213cfc9d027d",
-  "publishedAt": "2026-12-03T16:12:30Z",
+  "commit": "3bee6c0063da2835af32d9e93eb749c8622f51be",
+  "publishedAt": "2026-12-03T20:55:10Z",
   "files": {
-    "deb": "TapPet-linux-x64-v0.2.0-04526f7-47147040338-1.deb",
-    "appimage": "TapPet-linux-x64-v0.2.0-04526f7-47147040338-1.AppImage"
+    "deb": "TapPet-linux-x64-v0.2.0-3bee6c0-47198322548-1.deb",
+    "appimage": "TapPet-linux-x64-v0.2.0-3bee6c0-47198322548-1.AppImage"
   },
   "verification": {
-    "commit": "04526f72333bd42ad854c76b535a213cfc9d027d",
+    "commit": "3bee6c0063da2835af32d9e93eb749c8622f51be",
     "platform": "linux",
     "required": [
       {
         "name": "native-check.yml/linux",
         "state": "success",
         "completed": true,
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47147039962/job/144397793921"
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47198322792/job/144582597042"
       },
       {
         "name": "webgl-check.yml",
         "state": "success",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47147039985",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47198322670",
         "completed": true
       }
     ],
     "advisory": [
       {
         "name": "interaction-regression.yml",
-        "state": "in_progress",
-        "url": "https://github.com/ling051014/TapPet/actions/runs/47147040020"
+        "state": "success",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47198322463",
+        "completed": true
       },
       {
         "name": "website-check.yml",
-        "state": "not_started"
+        "state": "failure",
+        "url": "https://github.com/ling051014/TapPet/actions/runs/47198322843",
+        "completed": true
       }
     ],
     "complete": false
