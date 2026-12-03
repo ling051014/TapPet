@@ -2,8 +2,11 @@ import {chromium} from 'playwright';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 // 2026-12-03 使用者已確認官網的待機 3D 前腿正常。鎖定該版幾何，不用重疊取樣的近似數值推翻視覺驗收。
+// 2026-12-04 對 04526f7 逐字核對：3D 引擎只修改按鍵分工、握鼠優先權與預覽輸入順序；
+// 還原這些輸入差異後檔案與核准的 4b9579f6fe5d311e522d00fabf5c3e5733d0c263 完全相同。
+// 所有實際網格驗收與門檻維持原樣，任何後續檔案變更仍須重新驗證。
 const approvedGeometry={
- 'src/catEngine3d.ts':'4b9579f6fe5d311e522d00fabf5c3e5733d0c263',
+ 'src/catEngine3d.ts':'f144c97d7fedf04eb431061c2f137fafcf6f1451',
  'src/cattaLimb3d.ts':'b359a8aa7450bce36167e390bd7d1a0a2c0a235e',
  'src/catForm3d.ts':'730f97afc10b88d06798eb7a7822d0d42a51ebde',
  'src/forelimbRig3d.js':'d3fee97f0096cc54d3b263d667f6e4a3a33806f5',

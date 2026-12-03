@@ -116,35 +116,6 @@ try {
     original.onKeyDown(0x41,false,false);
     if(!original.bubbles.length)throw Error('2D 鍵盤氣泡遭誤刪');
     original.onKeyUp(0x41);original.clearHeldInputs();
-    // 實際兩個渲染器的事件與動畫都必須遵守固定腳掌分工，而非只有控制器測試通過。
-    for(const [engine,is3D] of [[original,false],[e,true]]){
-      engine.clearHeldInputs();engine.setTailKeyConfig('off',[]);
-      let now=performance.now()+10000;
-      if(!is3D){engine.setDemoReplayClock(now);engine.resetDemoInputPose(now);}
-      const tick=(frames=1)=>{for(let i=0;i<frames;i++){
-        if(is3D)engine.update(1/60);
-        else{now+=1000/60;engine.advanceDemoReplay(1/60,now,false);}
-      }};
-      const held=()=>is3D
-        ? [engine.paws.L.down?engine.paws.L.keyId:null,engine.paws.R.down?engine.paws.R.keyId:null,engine.hindKey]
-        : [engine.heldKeys.left?.id??null,engine.heldKeys.right?.id??null,engine.heldKeys.hind?.id??null];
-      const expect=(expected,label)=>{if(JSON.stringify(held())!==JSON.stringify(expected))throw Error((is3D?'3D':'2.5D')+' '+label+' '+JSON.stringify(held()));};
-      engine.onMouseDown('left');engine.onKeyDown(0x57,false);tick();expect([null,'w',null],'滑鼠+W');
-      engine.onKeyDown(0x41,false);tick();expect([null,'w','a'],'新增 A 不得搶 W');
-      engine.onKeyDown(0x10,false);tick();expect([null,'w','a'],'腳掌用完仍按下 Shift');
-      if(is3D?!engine.keyHeld.has(0x10):!engine.keyAnims.get('lshift').pressed)throw Error('未分配腳掌的 Shift 鍵帽未按下');
-      engine.onMouseUp('left');tick(80);expect(['lshift','w','a'],'滑鼠停止只補空位');
-      engine.onGlobalMouseMove(.15,.2);engine.onMouseDown('right');tick(12);
-      expect(['lshift','w','a'],'重新移鼠與點擊不得搶走左爪');
-      if(is3D){
-        const paw=engine.paws.L.pos,key=engine.desk.keyTopWorld('lshift',paw.clone()),mouse=engine.desk.mouseTopWorld(paw.clone());
-        if(paw.distanceTo(key)>=paw.distanceTo(mouse))throw Error('3D 握鼠動畫蓋過按住 Shift 的左爪');
-      }else if(engine.leftPaw.mode!=='poke')throw Error('2.5D 握鼠動畫蓋過按住 Shift 的左爪');
-      engine.onKeyUp(0x57);engine.onKeyDown(0x53,false);tick();expect(['lshift','s','a'],'只讓空出的右爪接 S');
-      engine.onKeyUp(0x10);engine.onKeyUp(0x41);engine.onKeyUp(0x53);engine.onMouseUp('right');tick();expect([null,null,null],'全部放開');
-      engine.clearHeldInputs();
-      if(!is3D){engine.resetDemoInputPose(performance.now());engine.setDemoReplayClock(null);}
-    }
     for(const layout of ['laptop','108']){
       host.setKeyboardConfig(layout,'viewer');
       e.update(1/60);
@@ -563,6 +534,57 @@ try {
   for(const [name,data] of Object.entries(result.shots)){
     assert(data.startsWith('data:image/png;base64,'));
     writeFileSync('webgl-preview/'+name+'.png',Buffer.from(data.split(',')[1],'base64'));
+  }
+  // 每種渲染器使用新的獨立頁面 / Host；不得讓鍵鼠、捕獵、閒置時計或隨機狀態污染既有伸展及交接驗收。
+  for(const mode of ['2d','3d']){
+    const pawPage=await browser.newPage({viewport:{width:540,height:456},deviceScaleFactor:1});
+    pawPage.on('pageerror',error=>errors.push(error.message));
+    try{
+      await pawPage.route(url,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body style="margin:0"><div style="width:540px;height:456px;position:relative"><canvas id="pet" width="540" height="456" style="width:100%;height:100%"></canvas></div></body></html>'}));
+      await pawPage.goto(url);
+      await pawPage.evaluate(async mode=>{
+        const {RendererHost}=await import('/src/previewExport.ts');
+        const host=new RendererHost(document.querySelector('#pet'),{embedded:true});
+        const is3D=mode==='3d';
+        if(await host.setRenderMode(mode)!==mode)throw Error('腳掌分工測試引擎初始化失敗 '+mode);
+        host.setSleepDelay(0);host.setTailKeyConfig('off',[]);
+        const engine=is3D?host.three:host.original;
+        for(const layout of ['laptop','108'])for(const orientation of ['cat','viewer']){
+          host.setKeyboardConfig(layout,orientation);host.clearHeldInputs();
+          let now=performance.now();
+          engine.resetDemoInputPose(now);engine.setDemoReplayClock(now);
+          const tick=(frames=1)=>{for(let i=0;i<frames;i++){
+            if(is3D)engine.update(1/60);
+            else{now+=1000/60;engine.advanceDemoReplay(1/60,now,false);}
+          }};
+          const held=()=>is3D
+            ? [engine.paws.L.down?engine.paws.L.keyId:null,engine.paws.R.down?engine.paws.R.keyId:null,engine.hindKey]
+            : [engine.heldKeys.left?.id??null,engine.heldKeys.right?.id??null,engine.heldKeys.hind?.id??null];
+          const expect=(expected,label)=>{
+            if(JSON.stringify(held())!==JSON.stringify(expected))throw Error(mode+'/'+layout+'/'+orientation+' '+label+' '+JSON.stringify(held()));
+          };
+          // 走正式 Host 輸入入口，除了腳掌綁定也驗證引擎呈現。
+          host.onMouseDown('left');host.onKeyDown(0x57,false);tick();expect([null,'w',null],'滑鼠+W');
+          host.onKeyDown(0x41,false);tick();expect([null,'w','a'],'新增 A 不得搶 W');
+          host.onKeyDown(0x10,false);tick();expect([null,'w','a'],'腳掌用完仍按下 Shift');
+          if(is3D?!engine.keyHeld.has(0x10):!engine.keyAnims.get('lshift').pressed)throw Error('未分配腳掌的 Shift 鍵帽未按下');
+          host.onKeyDown(0x57,true);tick();expect([null,'w','a'],'長按重複事件不得換腳');
+          host.onMouseUp('left',false);tick(80);expect(['lshift','w','a'],'滑鼠停止只補空位');
+          host.onGlobalMouseMove(.15,.2);host.onMouseDown('right');tick(12);
+          expect(['lshift','w','a'],'重新移鼠與點擊不得搶走左爪');
+          if(is3D){
+            const paw=engine.paws.L.pos,key=engine.desk.keyTopWorld('lshift',paw.clone()),mouse=engine.desk.mouseTopWorld(paw.clone());
+            if(paw.distanceTo(key)>=paw.distanceTo(mouse))throw Error('3D 握鼠動畫蓋過按住 Shift 的左爪');
+          }else if(engine.leftPaw.mode!=='poke')throw Error('2.5D 握鼠動畫蓋過按住 Shift 的左爪');
+          host.onKeyUp(0x57);host.onKeyDown(0x53,false);tick();expect(['lshift','s','a'],'只讓空出的右爪接 S');
+          host.onKeyUp(0x10);host.onKeyUp(0x41);host.onKeyUp(0x53);host.onMouseUp('right',false);tick();
+          expect([null,null,null],'全部放開');
+          host.clearHeldInputs();engine.setDemoReplayClock(null);
+        }
+        host.stop();
+      },mode);
+      console.log(mode+' 固定腳掌分工：兩種鍵盤 / 兩種方向的實際渲染與輸入驗證通過');
+    }finally{await pawPage.close();}
   }
   // 驗證正式官網圖鑑確實由新版 3D 引擎輸出圖片，而非另一套示意圖。
   await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});

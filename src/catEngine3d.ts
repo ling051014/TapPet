@@ -2021,13 +2021,13 @@ export class TapPetEngine3D {
         case 'look-down':this.onWindowCursor(.85,.80,false);break;
         case 'typing':press(0x4b,0x55);break;
         case 'two-keys':press(0x41,0x4c);break;
-        case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
+        case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x4c,0x44,key.vkCodes[0]);break;}
         case 'key-hold':press(0x41);frames=120;break;
         case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
         case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
-        case 'three-keys':press(0x4c,0x44,0x41);break;
+        case 'three-keys':press(0x41,0x4c,0x44);break;
         case 'tail-key':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
-        case 'combo':press(0x41,0x44);this.onMouseDown('left');break;
+        case 'combo':this.onMouseDown('left');press(0x44,0x41);break;
         case 'hunt':move(.13,.32);advance(2);move(.88,.24);this.triggerCuriousDemo(3.6);break;
         case 'mouse-left':move(.40,.53);this.onMouseDown('left');break;
         case 'mouse-right':move(.40,.53);this.onMouseDown('right');break;

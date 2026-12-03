@@ -748,20 +748,20 @@ export class TapPetEngine {
         press(0x4b, 0x55); // K、U
         break;
       case 'two-keys':press(0x41,0x4c);break;
-      case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x44,0x4c,key.vkCodes[0]);break;}
+      case 'four-keys':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(0x41,0x4c,0x44,key.vkCodes[0]);break;}
       case 'key-hold':press(0x41);frames=120;break;
       case 'key-repeat':press(0x41);for(let i=0;i<8;i++)this.onKeyDown(0x41,true);frames=55;break;
       case 'mouse-both':move(.40,.53);this.onMouseDown('left');this.onMouseDown('right');break;
       case 'three-keys':
         // 左右前腳分別按 L、A，第三個 D 由右後腳按下；
         // 鍵位保持分開，方便驗證後腳不是第三隻前臂。
-        press(0x4c, 0x44, 0x41);
+        press(0x41, 0x4c, 0x44);
         break;
       case 'tail-key':{const key=this.getTailDemoKey();this.setTailKeyConfig('custom',[key.id]);press(key.vkCodes[0]);break;}
       case 'combo':
         // 左前爪握滑鼠、右前爪按 D、右後腳按 A（各有獨立鍵位）。
-        press(0x41, 0x44);
         this.onMouseDown('left');
+        press(0x44, 0x41);
         break;
       case 'hunt':
         this.onWindowCursor(0.88, 0.24, false);
