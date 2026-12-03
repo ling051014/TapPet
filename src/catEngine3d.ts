@@ -25,7 +25,7 @@ import {DEFAULT_BUILTIN_CATS} from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec, type BubbleInputMode } from './keyboardLayout';
 import type { KeyboardOrientation } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, isTailKey, isTailEdgeKey, tailDemoKey, type TailKeyMode } from './tailKeys';
-import { InteractionBehavior } from './interactionBehavior';
+import { InteractionBehavior, PAW_MOUSE_ACTIVE_MS } from './interactionBehavior';
 import {IdleMotionController,idlePreviewFrames,preparePlayPreview,preparePropPreview,isHeldProp,type IdleMotionId} from './idleMotion';
 import {LifeMotionController,prepareLifePreview,type LifePose} from './lifeMotion';
 import {prepareInputPreview} from './inputScenarios';
@@ -2295,11 +2295,12 @@ export class TapPetEngine3D {
     if (!k) return;
     this.wake();
     if (this.keyHeld.has(vk)) return;
+    const alreadyHeld = [...this.keyHeld.values()].includes(k.spec.id);
     this.keyHeld.set(vk, k.spec.id);
     this.lastKey = this.elapsed;
     this.lifeMotion.keyStroke(repeat);this.keyReaction.keyDown(vk,repeat);
     const label = formatBubbleForVk(vk, k.spec, this.bubbleInputMode === 'zhuyin' || (this.bubbleInputMode === 'auto' && imeZhuyin === true));
-    const useTail = isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation())&&this.canReachTailKey(k.spec.id);
+    const useTail = [...this.tailHeld.values()].includes(k.spec.id) || (!alreadyHeld && isTailKey(k.spec,this.tailKeyMode,this.tailKeyIdSet,this.desk.getLayoutId(),this.desk.getOrientation())&&this.canReachTailKey(k.spec.id));
     this.desk.setKeyDown(k.spec.id, true);
     if (useTail) {
       this.tailHeld.set(vk, k.spec.id);
@@ -2496,7 +2497,7 @@ export class TapPetEngine3D {
     return (
       !this.privacyMode &&
       !this.asleep &&
-      (this.leftMouseDown || this.rightMouseDown || this.middleMouseDown || this.elapsed - this.lastMouse < 1.2)
+      (this.leftMouseDown || this.rightMouseDown || this.middleMouseDown || this.elapsed - this.lastMouse < PAW_MOUSE_ACTIVE_MS / 1000)
     );
   }
 
@@ -2711,7 +2712,7 @@ export class TapPetEngine3D {
     if(!this.appearanceActor)this.desk.update(dt, this.leftMouseDown, this.rightMouseDown, deskHopY, this.privacyMode?1:this.privacyClose,updateGeometry,this.privacyMode?null:virtualId,this.lifePose.cometPhase,this.lifePose.cometStrength);
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body
-    const mousing = !scruff.active&&this.isMousing()&&((this.socialPose.knead<.015&&pose.pawReach<.015&&Math.abs(this.musicPose.paw)<.015)||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);
+    const mousing = !scruff.active&&!this.paws.L.down&&this.isMousing()&&((this.socialPose.knead<.015&&pose.pawReach<.015&&Math.abs(this.musicPose.paw)<.015)||this.leftMouseDown||this.rightMouseDown||this.middleMouseDown);
     const typingActive = t - this.lastKey < 0.65 || this.paws.L.down || this.paws.R.down;
     const striking =
       this.paws.L.down && (!this.paws.R.down || this.paws.L.t0 >= this.paws.R.t0)

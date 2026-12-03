@@ -1,6 +1,10 @@
 import { dampedStep } from './motion';
 import {getKeyboardLayout,type KeySpec,type KeyboardLayoutId} from './keyboardLayout';
 
+/** 兩種渲染模式的腳掌分工使用同一個滑鼠活動時間窗。 */
+export const PAW_MOUSE_ACTIVE_MS = 1200;
+const PAW_SLOTS = ['left', 'right', 'hind'] as const;
+
 export interface InteractionKeys {
   left: KeySpec | null;
   right: KeySpec | null;
@@ -27,6 +31,7 @@ export interface InteractionState {
 export class InteractionBehavior {
   private held = new Map<number, { spec: KeySpec; order: number }>();
   private nextOrder = 0;
+  private assigned: InteractionKeys = { left: null, right: null, hind: null };
   private lastActivity = 0;
   private lastMouseMove = -100000;
   private lastMouseX = 0.5;
@@ -70,7 +75,12 @@ export class InteractionBehavior {
   hasHeldSpec(id:string):boolean{for(const k of this.held.values())if(k.spec.id===id)return true;return false;}
 
   keyUp(vk: number): void {
+    const spec = this.held.get(vk)?.spec;
     this.held.delete(vk);
+    // 同一鍵帽可能對應多個虛擬鍵碼，最後一個放開才解除腳掌綁定。
+    if (spec && !this.hasHeldSpec(spec.id)) {
+      for (const slot of PAW_SLOTS) if (this.assigned[slot]?.id === spec.id) this.assigned[slot] = null;
+    }
   }
 
   mouseMove(nx: number, ny: number, now: number, logicalW: number, logicalH: number): boolean {
@@ -119,6 +129,8 @@ export class InteractionBehavior {
 
   reset(): void {
     this.held.clear();
+    this.assigned = { left: null, right: null, hind: null };
+    this.nextOrder = 0;
     this.huntTarget = 0;
     this.hunting = 0;
     this.combo = false;
@@ -131,41 +143,32 @@ export class InteractionBehavior {
   }
 
   chooseKeys(mouseActive: boolean, orientation: 'cat' | 'viewer', layout: KeyboardLayoutId, excludedIds?: ReadonlySet<string>): InteractionKeys {
-    if(this.held.size===0)return {left:null,right:null,hind:null};
-    const recent = [...this.held.values()].sort((a, b) => b.order - a.order);
-    const unique: KeySpec[] = [];
-    const ids = new Set<string>();
-    for (const item of recent) {
-      if (!ids.has(item.spec.id) && !excludedIds?.has(item.spec.id)) {
-        unique.push(item.spec);
-        ids.add(item.spec.id);
-      }
+    if (this.held.size === 0) return { ...this.assigned };
+    // 依首次按下順序處理尚未分配的鍵；已佔用的腳掌不因新鍵或滑鼠活動而交換。
+    const pending = new Map<string, KeySpec>();
+    for (const { spec } of [...this.held.values()].sort((a, b) => a.order - b.order)) {
+      if (!excludedIds?.has(spec.id) && !pending.has(spec.id)) pending.set(spec.id, spec);
     }
-    if (unique.length === 0) return { left: null, right: null, hind: null };
+    for (const slot of PAW_SLOTS) {
+      const previous = this.assigned[slot];
+      const current = previous ? pending.get(previous.id) ?? null : null;
+      this.assigned[slot] = current;
+      if (current) pending.delete(current.id);
+    }
     const totalUnits = getKeyboardLayout(layout).totalUnits;
-    const horizontal = (key: KeySpec): number => {
-      const u = key.uStart + key.uWidth * 0.5;
-      return orientation === 'cat' ? totalUnits - u : u;
-    };
-    let left: KeySpec | null = null;
-    let right: KeySpec | null = null;
-    let hind: KeySpec | null = null;
-    if (mouseActive) {
-      // 左爪握滑鼠，右爪敲最近的一鍵；剩下的鍵由後腳幫忙按。
-      right = unique[0] ?? null;
-      hind = unique.length >= 2 ? unique[1] : null;
-    } else {
-      const sorted = [...unique].sort((a, b) => horizontal(a) - horizontal(b));
-      left = sorted[0] ?? null;
-      right = sorted.length > 1 ? sorted[sorted.length - 1] : null;
-      if (unique.length >= 3) {
-        hind = unique.find(k => k.id !== left?.id && k.id !== right?.id) ?? null;
-      } else if (unique.length === 1 && horizontal(unique[0]) > totalUnits * 0.54) {
-        right = unique[0];
-        left = null;
-      }
+    for (const spec of pending.values()) {
+      const center = spec.uStart + spec.uWidth * 0.5;
+      const horizontal = orientation === 'cat' ? totalUnits - center : center;
+      const preferred = horizontal > totalUnits * 0.54 ? 'right' : 'left';
+      // 滑鼠只保留尚未被鍵盤佔用的左前爪，不得搶走正在按鍵的左前爪。
+      const candidates: (keyof InteractionKeys)[] = mouseActive
+        ? ['right', 'hind']
+        : [preferred, preferred === 'left' ? 'right' : 'left', 'hind'];
+      const free = candidates.find(slot => !this.assigned[slot]);
+      if (free) this.assigned[free] = spec;
+      // 腳掌不足時仍保留鍵帽按下狀態；有空位後按原始順序補位。
     }
-    return { left, right, hind };
+    return { ...this.assigned };
   }
 
   update(

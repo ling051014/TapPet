@@ -24,7 +24,7 @@ import {
 } from './keyboardLayout';
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
-import { InteractionBehavior, type InteractionKeys } from './interactionBehavior';
+import { InteractionBehavior, PAW_MOUSE_ACTIVE_MS, type InteractionKeys } from './interactionBehavior';
 import type { PreviewStateId } from './previewStates';
 import {isSpatialId,spatialPreview,type SpatialSample} from './spatialMotion.js';
 import {drawSpatial2d} from './spatialView2d';
@@ -505,7 +505,6 @@ export class TapPetEngine {
   // 貓爪
   private leftPaw: PawState;
   private rightPaw: PawState;
-  private lastSpacePaw: 'left' | 'right' = 'left';
 
   // 按鍵與浮動氣泡
   private keyAnims = new Map<string, KeyAnim>();
@@ -1001,6 +1000,14 @@ export class TapPetEngine {
 
   // ---- 輸入事件處理 ----
 
+  private mouseEngagedForPaws(now: number): boolean {
+    return !this.privacyMode && (this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < PAW_MOUSE_ACTIVE_MS);
+  }
+
+  private syncKeyAssignments(now: number): void {
+    this.heldKeys = this.interaction.chooseKeys(this.mouseEngagedForPaws(now), this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s => s.id)));
+  }
+
   public onKeyDown(vk: number, repeat: boolean, imeZhuyin: boolean | null = null): void {
     if (this.privacyMode) {
       if (!repeat) this.onPrivacyTyping();
@@ -1012,6 +1019,7 @@ export class TapPetEngine {
     this.wakeRender();
     const keyPoint = this.getKeyWorldCenter(spec);
     this.idleMotion.interrupt();
+    const alreadyHeld = this.interaction.hasHeldSpec(spec.id);
     this.lifeMotion.keyStroke(repeat||this.interaction.hasHeldKey(vk));
     this.keyReaction.keyDown(vk,repeat);
     this.interaction.keyDown(vk, spec, now, keyPoint.x / this.logicalW, keyPoint.y / this.logicalH);
@@ -1023,15 +1031,17 @@ export class TapPetEngine {
       anim.lastHitAt = now;
     }
 
-    if (isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)&&this.canReachTailKey(spec)) {
+    if ([...this.tailHeld.values()].some(key => key.id === spec.id) || (!alreadyHeld && isTailKey(spec,this.tailKeyMode,this.tailKeyIds,this.keyboardLayout,this.keyboardOrientation)&&this.canReachTailKey(spec))) {
       this.tailHeld.set(vk,spec);
-      if (!repeat && this.showKeyBubbles) {
+      this.syncKeyAssignments(now);
+      if (!repeat && !alreadyHeld && this.showKeyBubbles) {
         const label=formatBubbleForVk(vk,spec,this.bubbleInputMode==='zhuyin'||(this.bubbleInputMode==='auto'&&imeZhuyin===true));
         if(label)this.spawnBubble(label,spec.id==='space',this.getKeyWorldCenter(spec).x,now);
       }
       return;
     }
-    if (repeat) return;
+    this.syncKeyAssignments(now);
+    if (repeat || alreadyHeld) return;
 
     this.lastAnyKeyAt = now;
 
@@ -1052,75 +1062,50 @@ export class TapPetEngine {
     this.lastKeyBias = keyBias;
     this.typingGroovePhase += 1.22;
 
-    let targetPoint = this.getKeyWorldCenter(spec);
-    let chosen: PawState;
-
-    const activelyMousing = this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 320;
-    const splitCol =
-      this.keyboardLayout === '108'
-        ? isCatFacing
-          ? 12.2
-          : 8.4
-        : isCatFacing ? layout.totalUnits-7.5 : 7.5;
-
-    if (spec.id === 'space') {
-      if (activelyMousing) {
-        chosen = this.rightPaw;
-      } else {
-        this.lastSpacePaw = this.lastSpacePaw === 'left' ? 'right' : 'left';
-        chosen = this.lastSpacePaw === 'left' ? this.leftPaw : this.rightPaw;
+    // 即時敲擊也必須遵守共用分工；後腳或等待中的鍵不得改寫前爪目標。
+    const chosen = this.heldKeys.left?.id === spec.id ? this.leftPaw
+      : this.heldKeys.right?.id === spec.id ? this.rightPaw : null;
+    const activelyMousing = this.mouseEngagedForPaws(now) && !this.heldKeys.left;
+    if (chosen) {
+      let targetPoint = this.getKeyWorldCenter(spec);
+      if (spec.id === 'space') {
+        const spaceU = isCatFacing
+          ? spec.uStart + spec.uWidth * (chosen.side === 'left' ? 0.68 : 0.32)
+          : spec.uStart + spec.uWidth * (chosen.side === 'left' ? 0.32 : 0.68);
+        targetPoint = this.projectKeyboardPoint(spaceU, (spec.rowY ?? spec.row) + (isCatFacing ? 0.57 : 0.43));
       }
-      const spaceU = isCatFacing
-        ? chosen.side === 'left'
-          ? spec.uStart + spec.uWidth * 0.68
-          : spec.uStart + spec.uWidth * 0.32
-        : chosen.side === 'left'
-          ? spec.uStart + spec.uWidth * 0.32
-          : spec.uStart + spec.uWidth * 0.68;
-      const rY = spec.rowY ?? spec.row;
-      targetPoint = this.projectKeyboardPoint(spaceU, rY + (isCatFacing ? 0.57 : 0.43));
-    } else if (activelyMousing) {
-      chosen = this.rightPaw;
-    } else if (screenKeyCol < splitCol) {
-      chosen = this.leftPaw;
-    } else {
-      chosen = this.rightPaw;
-    }
+      const sideSign = chosen.side === 'left' ? -1 : 1;
+      this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25);
+      if (!activelyMousing) {
+        this.typingSwayVel += (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) * (0.9 + this.typingEnergy * 0.45);
+      }
 
-    const sideSign = chosen.side === 'left' ? -1 : 1;
-    this.strikeRockVel += sideSign * (1.75 + this.typingEnergy * 1.25);
-    if (!activelyMousing) {
-      // 打字時的活潑擺動脈衝，讓頭部與上半身來回搖晃
-      this.typingSwayVel += (keyBias * 2.1 + Math.cos(this.typingGroovePhase) * 1.65) * (0.9 + this.typingEnergy * 0.45);
-    }
+      const prevShoulder = this.getLiveShoulder(chosen, 0);
+      if (chosen.mode === 'poke' && Math.hypot(targetPoint.x - chosen.pos.x, targetPoint.y - chosen.pos.y) > 22) {
+        chosen.smears.push({
+          sx: prevShoulder.x,
+          sy: prevShoulder.y,
+          px: chosen.pos.x,
+          py: chosen.pos.y,
+          alpha: 0.28,
+        });
+        if (chosen.smears.length > 3) chosen.smears.shift();
+      }
+      // 保留原敲擊動畫及連續的腳掌座標，只改變分工來源。
+      if (chosen.mode === 'idle' && chosen.idleWeight > 0.98) {
+        chosen.pos = this.getRestingFrontPawPos(chosen.side, 0);
+      }
+      chosen.mode = 'poke';
+      chosen.target = this.clampToKeyboardSurface(targetPoint);
+      chosen.pokeTime = 0;
+      chosen.impactSquash = 0.85;
+      chosen.lastActiveAt = now;
 
-    const prevShoulder = this.getLiveShoulder(chosen, 0);
-    if (chosen.mode === 'poke' && Math.hypot(targetPoint.x - chosen.pos.x, targetPoint.y - chosen.pos.y) > 22) {
-      chosen.smears.push({
-        sx: prevShoulder.x,
-        sy: prevShoulder.y,
-        px: chosen.pos.x,
-        py: chosen.pos.y,
-        alpha: 0.28,
-      });
-      if (chosen.smears.length > 3) chosen.smears.shift();
-    }
-
-    // 休息中的前爪從畫面真正的腳掌位置起步，而不是瞬移到胸口的蜷爪點。
-    // 已在移動的前爪保留速度與位置，喚醒時不另外重置骨架。
-    if (chosen.mode === 'idle' && chosen.idleWeight > 0.98) {
-      chosen.pos = this.getRestingFrontPawPos(chosen.side, 0);
-    }
-    chosen.mode = 'poke';
-    chosen.target = this.clampToKeyboardSurface(targetPoint);
-    chosen.pokeTime = 0;
-    chosen.impactSquash = 0.85;
-    chosen.lastActiveAt = now;
-
-    const other = chosen.side === 'left' ? this.rightPaw : this.leftPaw;
-    if (other.mode === 'idle' && !activelyMousing) {
-      other.mode = 'curled';
-      other.lastActiveAt = now;
+      const other = chosen.side === 'left' ? this.rightPaw : this.leftPaw;
+      if (!this.heldKeys[other.side] && other.mode === 'idle' && !activelyMousing) {
+        other.mode = 'curled';
+        other.lastActiveAt = now;
+      }
     }
 
     if (this.showKeyBubbles) {
@@ -1149,7 +1134,8 @@ export class TapPetEngine {
     this.lastAnyKeyAt=keys.length?now:-10000;
     this.lastMouseMoveAt=buttons.length?now:-10000;
     this.mouseLeftDown=buttons.includes('left');this.mouseRightDown=buttons.includes('right');this.mouseMiddleDown=buttons.includes('middle');
-    if(buttons.length){this.leftPaw.mode='mouse';this.leftPaw.lastActiveAt=now;}
+    this.syncKeyAssignments(now);
+    if(buttons.length&&!this.heldKeys.left){this.leftPaw.mode='mouse';this.leftPaw.lastActiveAt=now;}
     this.wakeRender();
   }
 
@@ -1174,6 +1160,7 @@ export class TapPetEngine {
     if (!spec) return;
     const anim = this.keyAnims.get(spec.id);
     if (anim && !this.interaction.hasHeldSpec(spec.id)) anim.pressed = false;
+    this.syncKeyAssignments(this.inputNow());
   }
 
   public onGlobalMouseMove(nx: number, ny: number): void {
@@ -1185,8 +1172,10 @@ export class TapPetEngine {
     this.mouseTargetOffsetY = (ny - 0.5) * 20;
     this.lastMouseMoveAt = now;
 
-    this.leftPaw.mode = 'mouse';
-    this.leftPaw.lastActiveAt = now;
+    if (!this.heldKeys.left) {
+      this.leftPaw.mode = 'mouse';
+      this.leftPaw.lastActiveAt = now;
+    }
   }
 
   public onMouseDown(button: string): void {
@@ -1207,9 +1196,11 @@ export class TapPetEngine {
     }
 
     this.lastMouseMoveAt = now;
-    this.leftPaw.mode = 'mouse';
-    this.leftPaw.impactSquash = 0.16; // 點擊只回饋爪尖，不擠壓整隻貓
-    this.leftPaw.lastActiveAt = now;
+    if (!this.heldKeys.left) {
+      this.leftPaw.mode = 'mouse';
+      this.leftPaw.impactSquash = 0.16; // 點擊只回饋爪尖，不擠壓整隻貓
+      this.leftPaw.lastActiveAt = now;
+    }
   }
 
   public onMouseUp(button: string): void {
@@ -1227,8 +1218,10 @@ export class TapPetEngine {
     this.wakeRender();
     this.mouseScrollFlash = 1;
     this.lastMouseMoveAt = now;
-    this.leftPaw.mode = 'mouse';
-    this.leftPaw.lastActiveAt = now;
+    if (!this.heldKeys.left) {
+      this.leftPaw.mode = 'mouse';
+      this.leftPaw.lastActiveAt = now;
+    }
   }
 
   public onWindowCursor(relX: number, relY: number, overCat: boolean): void {
@@ -1533,7 +1526,7 @@ export class TapPetEngine {
     );
     this.huntIntensity = behavior.hunting;
     this.sleepiness=behavior.sleepiness;this.sleepPose=this.lifePose.sleep*(1-this.appearancePose.stand);
-    const mouseEngaged = this.mouseLeftDown || this.mouseRightDown || this.mouseMiddleDown || now - this.lastMouseMoveAt < 720;
+    const mouseEngaged = this.mouseEngagedForPaws(now);
     this.idleMotion.observeContext(this.socialPose.phase,this.lifePose.phase,this.cursorRelX<.5?-1:1);
     const idleBlocked=this.lifePose.dragging||this.lifePose.drag>.015||this.appearancePose.active||this.musicPose.weight>.01||this.musicPose.mode!=='off'||this.privacyMode||this.socialMotion.active||this.lifePose.phase!=='awake'||this.lifePose.anger>.12||isTypingRecently||mouseEngaged||this.petEnergy>.25||this.huntIntensity>.1;
     this.idleMotion.observeCompanion(dt,{privacy:this.privacyMode,game:this.gameActive,idleSeconds:this.lifePose.idleSeconds,cps:this.lifePose.cps,social:this.socialPose.phase,angry:this.lifePose.angry},idleBlocked);
@@ -1549,7 +1542,7 @@ export class TapPetEngine {
     this.headTilt += (awakeTilt+(sleepTilt-awakeTilt)*this.restRigWeight-this.headTilt) * (1 - Math.exp(-12 * dt));
     // 鍵盤移動或姿態改變後重新確認可達性；被排除的尾巴鍵仍在原始輸入清冊，直接交還腳掌。
     for(const [vk,key] of this.tailHeld)if(!this.canReachTailKey(key))this.tailHeld.delete(vk);
-    this.heldKeys = this.interaction.chooseKeys(mouseEngaged, this.keyboardOrientation, this.keyboardLayout, new Set([...this.tailHeld.values()].map(s=>s.id)));
+    this.syncKeyAssignments(now);
     const tailKey=[...this.tailHeld.values()].pop();
     const tailActive=!!tailKey&&!this.privacyMode;
     if(tailActive && tailKey){

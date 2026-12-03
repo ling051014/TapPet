@@ -274,6 +274,45 @@ assert.deepEqual(tracker.snapshot(),{keys:[65,13],buttons:['left','right']});
 tracker.keyUp(65);tracker.mouseUp('left');assert.deepEqual(tracker.snapshot(),{keys:[13],buttons:['right']});
 tracker.setPrivacy(true);tracker.keyDown(66);tracker.mouseDown('left');assert.deepEqual(tracker.snapshot(),{keys:[],buttons:[]});
 tracker.setPrivacy(false);assert.deepEqual(tracker.snapshot(),{keys:[],buttons:[]});
+// 腳掌分工依按住期間綁定；滑鼠與新按鍵都不可搶走現有腳掌。
+for(const layout of ['laptop','108'])for(const orientation of ['cat','viewer']){
+  const keys=getKeyboardLayout(layout).keys,behavior=new InteractionBehavior();
+  const down=(id,vk=keys.find(k=>k.id===id).vkCodes[0])=>behavior.keyDown(vk,keys.find(k=>k.id===id),0,.5,.5);
+  const up=id=>behavior.keyUp(keys.find(k=>k.id===id).vkCodes[0]);
+  const choose=(mouse,excluded)=>{const r=behavior.chooseKeys(mouse,orientation,layout,excluded);return [r.left?.id??null,r.right?.id??null,r.hind?.id??null];};
+  down('w');assert.deepEqual(choose(true),[null,'w',null]);
+  down('a');assert.deepEqual(choose(true),[null,'w','a']);
+  down('lshift');assert.deepEqual(choose(true),[null,'w','a']);
+  down('w');assert.deepEqual(choose(true),[null,'w','a'],'重複 keyDown 不得搶爪');
+  assert.deepEqual(choose(false),['lshift','w','a'],'滑鼠停下只補空位，不搬移 W/A');
+  assert.deepEqual(choose(true),['lshift','w','a'],'滑鼠恢復不可搶走左爪');
+  up('w');down('s');assert.deepEqual(choose(true),['lshift','s','a']);
+  down('d');assert.deepEqual(choose(true),['lshift','s','a']);
+  up('a');assert.deepEqual(choose(true),['lshift','s','d'],'放開後才補等待鍵');
+  behavior.reset();assert.deepEqual(choose(false),[null,null,null]);
+
+  // 一次收到多個事件（畫面尚未更新）也依原始按下順序分配。
+  down('w');down('a');down('lshift');assert.deepEqual(choose(true),[null,'w','a']);
+  up('w');assert.deepEqual(choose(true),[null,'lshift','a']);
+  behavior.reset();
+
+  // 左爪先按住鍵才開始移鼠，原本的腳掌不能離開。
+  const leftKey=keys.find(k=>k.id===(orientation==='cat'?'p':'a'));
+  down(leftKey.id);assert.deepEqual(choose(false),[leftKey.id,null,null]);
+  assert.deepEqual(choose(true),[leftKey.id,null,null]);
+  down('w');assert.deepEqual(choose(true),[leftKey.id,'w',null]);
+  behavior.reset();
+
+  // 修飾鍵的通用 VK 與左右專屬 VK 共用同一鍵帽；最後放開才釋放。
+  down('lshift',0x10);down('lshift',0xa0);
+  assert.deepEqual(choose(true),[null,'lshift',null]);
+  behavior.keyUp(0x10);assert.deepEqual(choose(true),[null,'lshift',null]);
+  behavior.keyUp(0xa0);assert.deepEqual(choose(true),[null,null,null]);
+  down('w');down('a');assert.deepEqual(choose(true,new Set(['w'])),[null,'a',null]);
+  assert.deepEqual(choose(true),[null,'a','w'],'尾巴不可達時只補空閒腳掌');
+  behavior.reset();
+}
+console.log('兩種鍵盤及方向的固定腳掌分工、滑鼠切換、補位、重複鍵及尾巴排除測試通過');
 const shortcut=new KeyReactionController();shortcut.keyDown(0x11,false);
 shortcut.preserveHeldDuring(()=>shortcut.clearHeld());shortcut.keyDown(0x53,false);assert.equal(shortcut.sample().id,'shortcut-save');
 console.log('目前按鍵快照、防窺清空及修飾鍵保留測試通過');

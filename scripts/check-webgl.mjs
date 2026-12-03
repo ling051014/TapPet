@@ -116,6 +116,35 @@ try {
     original.onKeyDown(0x41,false,false);
     if(!original.bubbles.length)throw Error('2D 鍵盤氣泡遭誤刪');
     original.onKeyUp(0x41);original.clearHeldInputs();
+    // 實際兩個渲染器的事件與動畫都必須遵守固定腳掌分工，而非只有控制器測試通過。
+    for(const [engine,is3D] of [[original,false],[e,true]]){
+      engine.clearHeldInputs();engine.setTailKeyConfig('off',[]);
+      let now=performance.now()+10000;
+      if(!is3D){engine.setDemoReplayClock(now);engine.resetDemoInputPose(now);}
+      const tick=(frames=1)=>{for(let i=0;i<frames;i++){
+        if(is3D)engine.update(1/60);
+        else{now+=1000/60;engine.advanceDemoReplay(1/60,now,false);}
+      }};
+      const held=()=>is3D
+        ? [engine.paws.L.down?engine.paws.L.keyId:null,engine.paws.R.down?engine.paws.R.keyId:null,engine.hindKey]
+        : [engine.heldKeys.left?.id??null,engine.heldKeys.right?.id??null,engine.heldKeys.hind?.id??null];
+      const expect=(expected,label)=>{if(JSON.stringify(held())!==JSON.stringify(expected))throw Error((is3D?'3D':'2.5D')+' '+label+' '+JSON.stringify(held()));};
+      engine.onMouseDown('left');engine.onKeyDown(0x57,false);tick();expect([null,'w',null],'滑鼠+W');
+      engine.onKeyDown(0x41,false);tick();expect([null,'w','a'],'新增 A 不得搶 W');
+      engine.onKeyDown(0x10,false);tick();expect([null,'w','a'],'腳掌用完仍按下 Shift');
+      if(is3D?!engine.keyHeld.has(0x10):!engine.keyAnims.get('lshift').pressed)throw Error('未分配腳掌的 Shift 鍵帽未按下');
+      engine.onMouseUp('left');tick(80);expect(['lshift','w','a'],'滑鼠停止只補空位');
+      engine.onGlobalMouseMove(.15,.2);engine.onMouseDown('right');tick(12);
+      expect(['lshift','w','a'],'重新移鼠與點擊不得搶走左爪');
+      if(is3D){
+        const paw=engine.paws.L.pos,key=engine.desk.keyTopWorld('lshift',paw.clone()),mouse=engine.desk.mouseTopWorld(paw.clone());
+        if(paw.distanceTo(key)>=paw.distanceTo(mouse))throw Error('3D 握鼠動畫蓋過按住 Shift 的左爪');
+      }else if(engine.leftPaw.mode!=='poke')throw Error('2.5D 握鼠動畫蓋過按住 Shift 的左爪');
+      engine.onKeyUp(0x57);engine.onKeyDown(0x53,false);tick();expect(['lshift','s','a'],'只讓空出的右爪接 S');
+      engine.onKeyUp(0x10);engine.onKeyUp(0x41);engine.onKeyUp(0x53);engine.onMouseUp('right');tick();expect([null,null,null],'全部放開');
+      engine.clearHeldInputs();
+      if(!is3D){engine.resetDemoInputPose(performance.now());engine.setDemoReplayClock(null);}
+    }
     for(const layout of ['laptop','108']){
       host.setKeyboardConfig(layout,'viewer');
       e.update(1/60);
