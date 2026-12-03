@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
-import { cpSync, mkdirSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import {createHash} from 'node:crypto';
 import release from './website/src/windowsRelease.json';
 import macosRelease from './website/src/macosRelease.json';
@@ -38,8 +38,8 @@ export default defineConfig({
     __TAPPET_WEB_PREVIEW_FILES__:JSON.stringify(previewFiles),
   },
   root: path.resolve(__dirname, 'website'),
-  // Relative production asset URLs work at both / and the existing /kurocat/ preview URL.
-  base: './',
+  // 官網只部署於網域根目錄，所有建置資源使用根目錄路徑。
+  base: '/',
   plugins: [{
     name: 'published-platform-download',
     transformIndexHtml(html) {
@@ -92,23 +92,6 @@ export default defineConfig({
         html=html.replace('id="'+os+'-availability"><span class="status-dot"></span> 等待開發版','id="'+os+'-availability"><span class="status-dot"></span> 開發測試版');
       }
       return html;
-    },
-  }, {
-    name: 'existing-preview-entry',
-    apply: 'build',
-    writeBundle: {
-      order: 'post',
-      handler(outputOptions) {
-        // Publish a real static entry at the established preview URL as well as at /.
-        // Do not depend on a SPA fallback or on Cloudflare's directory layout.
-        const output = path.resolve(outputOptions.dir ?? path.resolve(__dirname, 'dist-web'));
-        const alias = path.join(output, 'kurocat');
-        mkdirSync(alias, { recursive: true });
-        for (const item of readdirSync(output)) {
-          if (item === 'kurocat') continue;
-          cpSync(path.join(output, item), path.join(alias, item), { recursive: true });
-        }
-      },
     },
   }],
   publicDir: path.resolve(__dirname, 'website/public'),

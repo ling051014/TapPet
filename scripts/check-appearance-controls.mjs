@@ -8,7 +8,7 @@ try{
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{if(!localStorage.getItem('tappet-playground-settings-v1'))localStorage.setItem('tappet-playground-settings-v1',JSON.stringify({auto:false,collar:'red',tab:'appearance'}));});
-  await page.goto('http://127.0.0.1:5173/kurocat/',{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded'});
   const root=page.locator('#web-appearance-color-controls'),trigger=field=>root.locator('[data-color-trigger="'+field+'"]'),panel=field=>root.locator('[data-color-panel="'+field+'"]');
   const settings=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tappet-playground-settings-v1')));
   await trigger('left').waitFor({state:'visible'});

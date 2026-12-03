@@ -139,7 +139,7 @@ npm run tauri:dev
 npm run dev -- --config vite.web.config.ts
 ```
 
-使用終端機顯示的本機網址開啟首頁。Cloudflare Pages 預覽站使用 `npm run build:web`，建置目錄為 `dist-web`。正式建置使用相對資源路徑，並同時輸出 `/` 與既有 `/kurocat/` 靜態入口，保留 `https://kurocat-tw-preview.pages.dev/kurocat/#download` 的使用方式。網頁只會回應瀏覽器內的鍵鼠操作。
+使用終端機顯示的本機網址開啟首頁。Cloudflare Pages 預覽站使用 `npm run build:web`，建置目錄為 `dist-web`，正式分支為 `main`。網站僅使用網域根目錄 `/`，下載區為 `/#download`，不另外輸出子目錄入口。網頁只會回應瀏覽器內的鍵鼠操作。
 
 建置：
 

@@ -1,11 +1,13 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const published=JSON.parse(readFileSync('website/src/windowsRelease.json','utf8'));
 assert(published.version&&published.commit&&published.app&&published.installer,'不得清空最後成功的發布資料');
-// A real static entry must exist; an SPA HTML fallback cannot satisfy this check.
-assert(existsSync('dist-web/index.html') && existsSync('dist-web/kurocat/index.html'),'預覽建置缺少首頁或 /kurocat/ 靜態入口');
+// 只允許根目錄首頁，不再複製第二份網站或保留子目錄入口。
+assert(existsSync('dist-web/index.html'),'預覽建置缺少根目錄首頁');
+assert.deepEqual(readdirSync('dist-web',{recursive:true}).map(String).filter(file=>/(?:^|[\\/])index\.html$/.test(file)),['index.html'],'預覽建置不得另外產生子目錄首頁');
+assert(existsSync('dist-web/404.html'),'缺少根目錄 404 頁面');
 
 mkdirSync('website-preview',{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -39,7 +41,7 @@ try {
       await page.waitForFunction(()=>{const img=document.querySelector('.brand-current img');return img?.complete&&img.naturalWidth>0});
     };
     await verifyBundles('http://127.0.0.1:5173/','/');
-    await verifyBundles('http://127.0.0.1:5173/kurocat/#download','/kurocat/');
+    await verifyBundles('http://127.0.0.1:5173/#download','/');
     assert.equal(new URL(page.url()).hash,'#download');
     const openTrialTab=async(id)=>{const tab=page.locator('#trial-tab-'+id);if(await tab.getAttribute('aria-selected')!=='true')await tab.click();};
     const revealTrialControl=async(locator)=>{const tab=await locator.evaluate(e=>e.closest('.trial-panel')?.id.replace('trial-panel-','')??null);if(tab)await openTrialTab(tab);};
@@ -120,7 +122,7 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f4f8');
     assert(await page.locator('.brand-current img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('tappet-logo.svg')));
-    const logoResponse=await page.request.get('http://127.0.0.1:5173/kurocat/assets/tappet-logo.svg');
+    const logoResponse=await page.request.get('http://127.0.0.1:5173/assets/tappet-logo.svg');
     assert(logoResponse.ok());
     await page.locator('#canvas-viewport').scrollIntoViewIfNeeded();
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.playback==='running');
@@ -322,7 +324,7 @@ try {
     assert.match(await versionLabel.getAttribute('data-tooltip'),/建置 [a-f0-9]{7}/,'共用 Tooltip 啟動後已把 title 正規化為 data-tooltip');
     if(published.binaryName==='KuroCat-TW.exe')assert.match(await versionLabel.innerText(),/改名前建置/);
     assert.equal(releaseRequests,0,'下載資訊不可依賴 GitHub API');
-    const source=await (await page.request.get('http://127.0.0.1:5173/kurocat/')).text();
+    const source=await (await page.request.get('http://127.0.0.1:5173/')).text();
     assert(source.includes('data-status="published"'),'靜態 HTML 缺少已發布版本資訊');
     for(const kind of ['app','installer']){
       const link=page.locator('#windows-dev-'+kind),asset=published[kind];
@@ -513,7 +515,7 @@ try {
     await page.close();
     // Dedicated fresh page: persistent settings, playback and camera gestures.
     const persisted=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'no-preference'});
-    await persisted.goto('http://127.0.0.1:5173/kurocat/#playground');
+    await persisted.goto('http://127.0.0.1:5173/#playground');
     await persisted.locator('#skin-pills .skin-btn').last().waitFor();
     const selected=await persisted.locator('#skin-pills .skin-btn').last().getAttribute('data-skin-id');
     // 測試資料在新文件的應用程式初始化前寫入一次，避免舊頁面 pagehide 的正常保存覆蓋測試資料。
