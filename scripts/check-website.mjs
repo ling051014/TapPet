@@ -8,6 +8,7 @@ assert(published.version&&published.commit&&published.app&&published.installer,'
 assert(existsSync('dist-web/index.html'),'預覽建置缺少根目錄首頁');
 assert.deepEqual(readdirSync('dist-web',{recursive:true}).map(String).filter(file=>/(?:^|[\\/])index\.html$/.test(file)),['index.html'],'預覽建置不得另外產生子目錄首頁');
 assert(existsSync('dist-web/404.html'),'缺少根目錄 404 頁面');
+assert(existsSync('dist-web/licenses.html'),'缺少站內授權頁');
 
 mkdirSync('website-preview',{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -43,6 +44,29 @@ try {
     await verifyBundles('http://127.0.0.1:5173/','/');
     await verifyBundles('http://127.0.0.1:5173/#download','/');
     assert.equal(new URL(page.url()).hash,'#download');
+    // 所有可見文字、提示、品牌入口均不得出現外部原始碼平台；僅保留實際安裝檔下載連結。
+    const presentation=await page.evaluate(()=>({
+      text:document.body.textContent,
+      attrs:[...document.querySelectorAll('[title],[aria-label],[alt],[data-tooltip]')].map(el=>['title','aria-label','alt','data-tooltip'].map(k=>el.getAttribute(k)||'').join(' ')).join(' '),
+      external:[...document.querySelectorAll('a[href]')].filter(a=>/github(?:usercontent)?\.com/i.test(a.href)).map(a=>({href:a.href,download:a.getAttribute('download'),id:a.id})),
+      licenses:[...document.querySelectorAll('.site-footer a')].map(a=>a.getAttribute('href'))
+    }));
+    assert(!/github/i.test(presentation.text+' '+presentation.attrs),'官網仍顯示原始碼平台文字或提示');
+    assert(presentation.external.every(a=>a.download&&a.href.includes('/releases/download/')&&a.id.includes('-dev-')),'官網仍有非下載用途的外部儲存庫連結');
+    assert.deepEqual(presentation.licenses,['/licenses.html#project-license','/licenses.html#third-party']);
+    const legal=await browser.newPage({viewport:{width,height}});
+    try{
+      const response=await legal.goto('http://127.0.0.1:5173/licenses.html#third-party');
+      assert(response?.ok(),'站內授權頁無法開啟');
+      assert.equal(await legal.locator('#project-license pre').textContent(),readFileSync('LICENSE','utf8').trim(),'MIT 授權原文有變動');
+      const third=await legal.locator('#third-party pre').textContent();
+      for(const line of readFileSync('docs/THIRD_PARTY_NOTICES.md','utf8').split('\n').filter(s=>/^Copyright \(c\)/.test(s)))assert(third.includes(line),'缺少第三方著作權聲明：'+line);
+      assert(!/github/i.test(await legal.locator('body').textContent()),'授權頁不得顯示外部平台文字');
+      assert.equal(await legal.locator('a[href*="github"]').count(),0,'授權頁不應連往外部儲存庫');
+      assert(await legal.locator('a[href="/"]').count()>0,'授權頁缺少返回首頁入口');
+      assert(await legal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'授權頁超出視窗寬度');
+    }finally{await legal.close();}
+    console.log(name+'：官網品牌入口及站內授權檢查通過');
     const openTrialTab=async(id)=>{const tab=page.locator('#trial-tab-'+id);if(await tab.getAttribute('aria-selected')!=='true')await tab.click();};
     const revealTrialControl=async(locator)=>{const tab=await locator.evaluate(e=>e.closest('.trial-panel')?.id.replace('trial-panel-','')??null);if(tab)await openTrialTab(tab);};
     await page.locator('#skin-pills .skin-btn').last().waitFor();

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant-TW" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f4f8">
+  <title>授權資訊｜TapPet</title>
+  <link rel="icon" href="/assets/tappet-logo.svg" type="image/svg+xml">
+  <script>
+    try {
+      if(localStorage.getItem('tappet-site-theme')==='dark'){
+        document.documentElement.dataset.theme='dark';
+        document.querySelector('meta[name="theme-color"]').content='#13141a';
+      }
+    }catch{}
+  </script>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <main class="license-page">
+    <a class="brand-current" href="/">
+      <img src="/assets/tappet-logo.svg" alt="" width="36" height="36">
+      <span class="brand-text"><strong>TapPet</strong><small>by L1nG</small></span>
+    </a>
+    <h1>授權資訊</h1>
+    <p>保留專案與第三方的原始英文授權條款及著作權聲明。</p>
+    <section id="project-license" aria-labelledby="project-license-title">
+      <h2 id="project-license-title">MIT 授權</h2>
+      <pre class="license-copy"><!-- TAPPET_PROJECT_LICENSE --></pre>
+    </section>
+    <section id="third-party" aria-labelledby="third-party-title">
+      <h2 id="third-party-title">第三方授權</h2>
+      <pre class="license-copy"><!-- TAPPET_THIRD_PARTY --></pre>
+    </section>
+    <p style="margin-top:24px"><a class="btn-outline" href="/">返回首頁</a></p>
+  </main>
+</body>
+</html>
