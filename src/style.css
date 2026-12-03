@@ -86,7 +86,7 @@ body {
   transition: background 0.12s ease;
 }
 
-.menu-item:hover {
+body:not(.settings-window) .menu-item:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 
@@ -94,7 +94,7 @@ body {
   color: #ff8080;
 }
 
-.menu-item.danger:hover {
+body:not(.settings-window) .menu-item.danger:hover {
   background: rgba(255, 92, 92, 0.16);
 }
 
@@ -160,7 +160,7 @@ body {
   transition: all 0.14s ease;
 }
 
-.breed-pill:hover {
+body:not(.settings-window) .breed-pill:hover {
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -189,7 +189,7 @@ body {
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.scale-value-btn:hover {
+body:not(.settings-window) .scale-value-btn:hover {
   background: #c8f538;
   color: #111214;
 }
@@ -274,7 +274,7 @@ body {
   transition: all 0.12s ease;
 }
 
-.kb-pill:hover {
+body:not(.settings-window) .kb-pill:hover {
   background: rgba(200, 245, 56, 0.18);
   border-color: rgba(200, 245, 56, 0.45);
 }
@@ -297,7 +297,7 @@ body {
   transition: all 0.12s ease;
 }
 
-.scale-pill:hover {
+body:not(.settings-window) .scale-pill:hover {
   background: rgba(200, 245, 56, 0.2);
   border-color: rgba(200, 245, 56, 0.5);
 }
@@ -474,17 +474,14 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .keyboard-custom-preview{display:block;width:min(320px,100%);height:auto;max-height:90px;object-fit:contain;margin:4px auto 0}
 .keyboard-custom-swatch{height:33px;display:flex;justify-content:center;align-items:center;gap:3px}
 .keyboard-custom-swatch i{display:block;width:13px;height:18px;border:1px solid #80808055;border-radius:4px}
-.keyboard-choice.is-editing{border-color:var(--accent,#9078bc)!important}
+.keyboard-choice.is-editing{border-color:var(--accent,#9078bc)}
 .settings-window .keyboard-color-fields{gap:8px}
 @media(max-width:540px){.settings-window .keyboard-color-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .settings-window .menu-item{color:var(--ink);padding:8px 4px;font-size:12px}
-.settings-window .menu-check{width:26px;height:16px;position:relative;background:#d7d1cb;border-radius:20px;color:transparent!important;font-size:0;flex:none}
-.settings-window .menu-check:before{content:"";position:absolute;width:12px;height:12px;top:2px;left:2px;border-radius:50%;background:white;transition:transform .16s}
-.settings-window .menu-check:not(:empty){background:#9078bc}.settings-window .menu-check:not(:empty):before{transform:translateX(10px)}
 .settings-window .kb-pill,.settings-window .scale-pill{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 4px;font:500 12px "Microsoft JhengHei UI",system-ui}
 .settings-window .kb-pill.active,.settings-window .scale-pill.active{background:var(--selected);border-color:var(--accent);font-weight:650}
 .settings-window select,.settings-window input[type=number],.settings-window input[type=text]{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:30px;max-width:100%;outline:0;user-select:text;-webkit-user-select:text}
-.settings-window select:focus,.settings-window input[type=number]:focus,.settings-window input[type=text]:focus{border-color:var(--accent)}
+.settings-window select:focus-visible,.settings-window input[type=number]:focus-visible,.settings-window input[type=text]:focus-visible{border-color:var(--accent)}
 .settings-window .menu-scale-row>label,.settings-window .settings-field{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:12px;color:var(--ink)}
 .settings-window .menu-scale-row>label select,.settings-window .settings-field select{max-width:64%;min-width:104px}
 .settings-window .settings-field-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;max-width:64%}
@@ -498,7 +495,6 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-companion{margin-bottom:4px}
 .settings-window .settings-color{appearance:none;-webkit-appearance:none;width:32px;height:30px;flex:none;padding:3px;background:var(--paper);border:1px solid var(--line);border-radius:7px;cursor:pointer}
 .settings-window .settings-color[hidden]{display:none!important}
-.settings-window .settings-color:focus-visible{outline:none;border-color:var(--accent)}
 .settings-window .settings-color::-webkit-color-swatch-wrapper{padding:0}
 .settings-window .settings-color::-webkit-color-swatch{border:1px solid var(--line);border-radius:4px}
 .settings-window .settings-color::-moz-color-swatch{border:1px solid var(--line);border-radius:4px}
@@ -513,7 +509,6 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-title{min-width:0;flex:1}
 .settings-window .settings-window-actions{display:flex;align-items:center;gap:3px;flex:none}
 .settings-window .settings-window-actions button{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
-.settings-window .settings-window-actions button:hover{background:#eae6e0}
 .settings-window .settings-window-actions #settings-close:hover{background:#e8d5d7;color:#9a3f49}
 .settings-window .settings-window-actions svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;pointer-events:none}
 #settings-startup-status{display:flex;min-height:160px;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:var(--muted,#827a73);font-size:13px;overflow-wrap:anywhere;text-align:center}
@@ -531,10 +526,6 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-companion-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
 .settings-window .settings-companion-buttons .kb-pill{min-height:30px;min-width:0;max-width:100%;padding:5px 4px;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 
-.settings-window .tail-switch-native{appearance:none;position:relative;width:40px;height:23px;flex:none;margin:0;border:1px solid var(--line);border-radius:999px;background:var(--line);cursor:pointer;transition:background .16s}
-.settings-window .tail-switch-native::before{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .16s}
-.settings-window .tail-switch-native:checked{background:var(--accent);border-color:var(--accent)}.settings-window .tail-switch-native:checked::before{transform:translateX(17px)}
-.settings-window .tail-switch-native:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(prefers-reduced-motion:reduce){.settings-window .tail-switch-native,.settings-window .tail-switch-native::before{transition:none}}
 
 /* 共用桌面設定版型；不再使用右鍵選單的間距作為設定頁層級。 */
 
@@ -556,10 +547,7 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .settings-note{font-size:12px;line-height:1.5}
 .settings-window .menu-sep{margin:0}
 /* 保留原本 .menu-item:hover 的配色，不將選取色用於懸停。 */
-.settings-window .menu-check,.settings-window input[type=checkbox]{appearance:none;position:relative;width:36px;height:20px;flex:none;margin:0;border:1px solid var(--line);border-radius:999px;background:#d7d1cb;cursor:pointer;box-sizing:border-box}
-.settings-window .menu-check:before,.settings-window input[type=checkbox]:before{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .2s ease}
-.settings-window .menu-check:not(:empty),.settings-window input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
-.settings-window .menu-check:not(:empty):before,.settings-window input[type=checkbox]:checked:before{transform:translateX(16px)}
+/* 滑動開關由文件末端的共用設定互動規格負責。 */
 .settings-window .kb-pill,.settings-window .settings-action-group .kb-pill,.settings-window .settings-companion-buttons .kb-pill{min-height:36px;padding:7px 10px}
 .settings-window .settings-action-group,.settings-window .settings-companion-buttons{gap:8px}
 .settings-window input[type=number],.settings-window input[type=text]{min-height:36px;box-sizing:border-box}
@@ -571,10 +559,10 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 
 .settings-window .styled-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:6px 12px;background:var(--paper);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .settings-window select[hidden],.settings-window .styled-select-menu[hidden]{display:none!important}
-.settings-window .styled-select-trigger[aria-expanded=true]{border-color:var(--accent)}
+.settings-window :is(.styled-select-trigger,.appearance-color-trigger)[aria-expanded=true]{border-color:var(--accent)}
 .settings-window .styled-select-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.styled-select-chevron{width:14px;height:14px;flex:none;color:var(--muted);transition:transform .2s ease}
-.styled-select-trigger[aria-expanded=true] .styled-select-chevron{transform:rotate(180deg)}
+.styled-select-chevron{width:14px;height:14px;flex:none;color:var(--muted);transition:transform var(--settings-motion,.2s) ease}
+:is(.styled-select-trigger,.appearance-color-trigger)[aria-expanded=true] .styled-select-chevron{transform:rotate(180deg)}
 .settings-window .styled-select-menu{position:fixed;z-index:20000;box-sizing:border-box;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 18px #302e2b22;padding:4px;overflow:auto;font-size:13px}
 .settings-window .styled-select-option{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:7px 8px;border-radius:6px;cursor:pointer;box-sizing:border-box}
 .settings-window .styled-option-text{min-width:0;overflow-wrap:anywhere;white-space:normal}
@@ -584,7 +572,7 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window .styled-option-check{visibility:hidden}
 .settings-window .styled-select-option[aria-selected=true] .styled-option-check{visibility:visible}
 .settings-window .styled-select-option[aria-disabled=true]{opacity:.45;cursor:default}
-.styled-select-menu:not([hidden]){animation:tappet-select-in .18s ease both}
+.styled-select-menu:not([hidden]){animation:tappet-select-in var(--settings-motion,.18s) ease both}
 @keyframes tappet-select-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.styled-select-chevron,.settings-window input[type=checkbox]:before,.settings-window .menu-check:before{transition:none}.styled-select-menu{animation:none!important}}
 @media(min-width:640px){.settings-window .context-menu{display:grid;grid-template-columns:132px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:20px;align-content:start}.settings-window .settings-header{grid-column:1/-1}.settings-window .settings-tabs{display:flex;flex-direction:column;align-self:start;margin:0;position:sticky;top:60px}.settings-window .settings-tabs button{justify-content:flex-start;padding-inline:10px}.settings-content{grid-column:2}}
@@ -639,10 +627,9 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 .settings-window #settings-system .system-diagnostics{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--paper);margin:4px 0 0}
 .settings-window #settings-system .system-diagnostics summary{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:8px 10px;box-sizing:border-box;list-style:none;cursor:pointer;font-size:13px}
 .settings-window #settings-system .system-diagnostics summary::-webkit-details-marker{display:none}
-.settings-window #settings-system .system-diagnostics summary svg{width:14px;height:14px;transition:transform .18s ease;flex:none}
+.settings-window #settings-system .system-diagnostics summary svg{width:14px;height:14px;transition:transform var(--settings-motion) ease;flex:none}
 .settings-window #settings-system .system-diagnostics[open] summary svg{transform:rotate(180deg)}
 .settings-window #settings-system .system-diagnostics-body{display:grid;gap:8px;padding:0 10px 10px;min-width:0}
-.settings-window #settings-system .system-diagnostics-body .settings-field{padding:0}
 .settings-window #settings-system .system-trace-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;margin:0;font-size:12px;line-height:1.5}
 .settings-window #settings-system .system-trace-grid dt{min-width:0;color:var(--muted)}
 .settings-window #settings-system .system-trace-grid dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -654,22 +641,44 @@ body.settings-window{background:#f7f5f1!important;color:#302e2b;font-family:"Seg
 
 .settings-window #settings-system .settings-field[hidden]{display:none!important}
 
-/* 系統頁整列懸停延續原 menu-item，不改動共用 Tooltip。 */
-
-/* EXE 八個分類共用互動規格：設定列、卡片、按鈕與下拉項目各自一致。
- * 灰米色是懸停，淡紫色只代表選取；維持原排版、控制項尺寸與共用 Tooltip。 */
-.settings-window{--settings-hover:#ece8e2;--settings-hover-duration:120ms;--settings-hover-border:#b6a5c6}
-.settings-window .settings-pane :is(.menu-item,.settings-field,.menu-scale-row>label,.keyboard-color-field){width:100%;border-radius:7px;box-sizing:border-box;transition:background-color var(--settings-hover-duration) ease}
+/* EXE 共用互動規格：設定列、獨立按鈕、選取、展開、焦點各自分工。
+ * 不改欄位寬度、原圖示、配置、桌寵畫布或官網的樣式。
+ */
+.settings-window{--settings-hover:#ece8e2;--settings-motion:120ms;--settings-radius:7px}
+.settings-window .settings-pane :is(.menu-item,.settings-field,.menu-scale-row>label,.keyboard-color-field){width:100%;border-radius:var(--settings-radius);box-sizing:border-box}
 .settings-window .settings-pane :is(.settings-field,.menu-scale-row>label){padding-inline:4px}
-.settings-window .settings-pane :is(.menu-item,.settings-field,.menu-scale-row>label,.keyboard-color-field):is(:hover,:focus-within){background-color:var(--settings-hover)}
-.settings-window .settings-pane :is(.breed-pill,.keyboard-choice,.kb-pill,.scale-pill,.styled-select-trigger,.settings-color,.scale-value-btn,.keyboard-custom-close){transition:background-color var(--settings-hover-duration) ease,border-color var(--settings-hover-duration) ease}
-.settings-window .settings-pane :is(.breed-pill,.keyboard-choice,.kb-pill,.scale-pill):not(.active):not([aria-pressed=true]):not(:disabled):hover{background-color:var(--settings-hover);border-color:var(--settings-hover-border)}
-.settings-window .settings-pane :is(.breed-pill,.keyboard-choice,.kb-pill,.scale-pill).active{background-color:var(--selected);border-color:var(--accent)}
-.settings-window .settings-pane :is(.styled-select-trigger,.settings-color,.scale-value-btn,.keyboard-custom-close):not(:disabled):hover{background-color:var(--settings-hover);border-color:var(--settings-hover-border)}
-.settings-window .settings-pane .system-diagnostics summary:hover,.settings-window .styled-select-option:not([aria-selected=true]):is(:hover,.is-active){background-color:var(--settings-hover);border-radius:7px}
-.settings-window .settings-tabs button:not(.active):hover{background-color:var(--settings-hover)}
+/* 唯讀資訊不反灰。只有包含可用控制項的設定列，或本身可按的整列按鈕，才有整列懸停。 */
+.settings-window .settings-pane :is(.settings-field,.menu-scale-row>label,.keyboard-color-field,.appearance-color-row,.appearance-color-toggle,.appearance-color-custom){border-radius:var(--settings-radius);transition:background-color var(--settings-motion) ease}
+.settings-window .settings-pane :is(.settings-field,.menu-scale-row>label,.keyboard-color-field,.appearance-color-row,.appearance-color-toggle,.appearance-color-custom):has(:is(button,input,select):not(:disabled):not([hidden])):hover,
+.settings-window .settings-pane .menu-item:not(:disabled):not([aria-disabled=true]):hover,
+.settings-window .settings-pane .system-diagnostics summary:hover{background-color:var(--settings-hover)}
+/* 一般下拉及色盤皆只由設定列反灰；邊框僅代表展開或鍵盤焦點。 */
+.settings-window .settings-pane :is(.styled-select-trigger,.appearance-color-trigger){transition:border-color var(--settings-motion) ease}
+.settings-window .settings-pane :is(.menu-item,.breed-pill,.keyboard-choice,.kb-pill,.scale-pill,.scale-value-btn,.keyboard-custom-close,.appearance-color-reset,.appearance-color-swatch),
+.settings-window :is(.settings-tabs,.settings-window-actions) button{transition:background-color var(--settings-motion) ease,color var(--settings-motion) ease,border-color var(--settings-motion) ease}
+.settings-window .settings-pane :is(.breed-pill,.keyboard-choice,.kb-pill,.scale-pill,.scale-value-btn,.keyboard-custom-close,.appearance-color-reset,.appearance-color-swatch):not(.active):not([aria-pressed=true]):not(:disabled):not([aria-disabled=true]):hover,
+.settings-window .settings-tabs button:not(.active):not(:disabled):hover,
+.settings-window .settings-window-actions button:not(:disabled):not(#settings-close):hover{background-color:var(--settings-hover)}
+.settings-window .settings-pane :is(.breed-pill,.keyboard-choice,.kb-pill,.scale-pill,.appearance-color-swatch):is(.active,[aria-pressed=true]){background-color:var(--selected);border-color:var(--accent)}
+.settings-window .settings-pane :is(.kb-pill,.scale-pill,.scale-value-btn,.keyboard-custom-close,.appearance-color-reset){text-align:center;line-height:1.4}
+.settings-window .settings-pane :is(.kb-pill,.scale-pill,.appearance-color-reset){display:inline-flex;align-items:center;justify-content:center}
+.settings-window .settings-pane :is(.keyboard-custom-close,.appearance-color-reset){border-radius:var(--settings-radius)}
+/* 共用開關尺寸：麒麟尾、異瞳、鈴鐺及一般設定列皆使用同一滑塊。 */
+.settings-window .settings-pane :is(.menu-check,input[type=checkbox]){appearance:none;-webkit-appearance:none;position:relative;width:36px;height:20px;flex:none;margin:0;border:1px solid var(--line);border-radius:999px;background:#d7d1cb;cursor:pointer;box-sizing:border-box;transition:background-color var(--settings-motion) ease,border-color var(--settings-motion) ease}
+.settings-window .settings-pane .menu-check{color:transparent!important;font-size:0}
+.settings-window .settings-pane :is(.menu-check,input[type=checkbox])::before{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform var(--settings-motion) ease}
+.settings-window .settings-pane :is(.menu-check:not(:empty),input[type=checkbox]:checked){background:var(--accent);border-color:var(--accent)}
+.settings-window .settings-pane :is(.menu-check:not(:empty),input[type=checkbox]:checked)::before{transform:translateX(16px)}
+/* 選單浮層移到 body 後仍須沿用 EXE 樣式。滑鼠與鍵盤分開標示。 */
+.settings-window .styled-select-option{border-radius:var(--settings-radius);transition:background-color var(--settings-motion) ease}
+.settings-window .styled-select-option:not([aria-selected=true]):not([aria-disabled=true]):is(:hover,.is-active){background-color:var(--settings-hover)}
+.settings-window .styled-select-option[aria-selected=true]{background:var(--selected)}
+.settings-window :is(.settings-pane,.settings-tabs,.settings-window-actions) :is(button,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.settings-window .settings-pane :is(button,input,select):disabled,.settings-window .settings-pane [aria-disabled=true]{opacity:.45;cursor:default}
 .settings-window .settings-pane :is(.menu-item,.settings-field)[hidden],.settings-window #codex-hooks-repair[hidden]{display:none!important}
 .settings-window #codex-hook-diagnostics{display:grid;gap:4px}
-.settings-window #codex-hook-diagnostics .settings-field{align-items:flex-start}
-.settings-window #codex-hook-diagnostics small{max-width:65%;text-align:right;color:var(--muted);overflow-wrap:anywhere;font-size:12px}
-@media(prefers-reduced-motion:reduce){.settings-window .settings-pane :is(.menu-item,.settings-field,.menu-scale-row>label,.keyboard-color-field,.breed-pill,.keyboard-choice,.kb-pill,.scale-pill,.styled-select-trigger,.settings-color){transition:none}}
+.settings-window #codex-hook-diagnostics .settings-field{align-items:center}
+.settings-window #codex-hook-diagnostics small{min-width:0;max-width:65%;text-align:right;color:var(--muted);overflow-wrap:anywhere;font-size:12px;line-height:1.4}
+/* 提示本身也置中；不影響官網及狀態資料的左右欄位。 */
+.settings-window .tappet-tooltip{text-align:center;animation-duration:var(--settings-motion)}
+@media(prefers-reduced-motion:reduce){.settings-window{--settings-motion:0ms}}

@@ -20,7 +20,14 @@ export function mountAppearanceColorControls(root:HTMLElement,onChange:(patch:Pa
    const id=prefix+field,el=make('div','appearance-color-picker'),top=make('div','appearance-color-row'),title=label(text);title.id=id+'-label';
    const trigger=make('button','appearance-color-trigger');trigger.type='button';trigger.dataset.colorTrigger=field;
    trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',id+'-panel');
-   const chip=make('span','appearance-color-chip'),valueLabel=make('span','appearance-color-value'),chevron=make('span','appearance-color-chevron');chip.setAttribute('aria-hidden','true');chevron.setAttribute('aria-hidden','true');
+   const chip=make('span','appearance-color-chip'),valueLabel=make('span','appearance-color-value');
+   // 桌面色盤與一般下拉共用 SVG 與展開旋轉；官網保留原本外觀。
+   const chevron=root.closest('.settings-window')?document.createElementNS('http://www.w3.org/2000/svg','svg'):make('span','appearance-color-chevron');
+   if(chevron instanceof SVGElement){
+     chevron.classList.add('styled-select-chevron');chevron.setAttribute('viewBox','0 0 16 16');
+     const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','m4 6 4 4 4-4');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.5');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');chevron.append(path);
+   }
+   chip.setAttribute('aria-hidden','true');chevron.setAttribute('aria-hidden','true');
    trigger.append(chip,valueLabel,chevron);top.append(title,trigger);
    const panel=make('div','appearance-color-panel');panel.id=id+'-panel';panel.dataset.colorPanel=field;panel.hidden=true;panel.setAttribute('role','group');panel.setAttribute('aria-labelledby',title.id);
    const paletteTitle=make('span','appearance-color-subtitle');paletteTitle.textContent='預設色票';

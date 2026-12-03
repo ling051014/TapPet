@@ -60,7 +60,9 @@ export default defineConfig({
       }).format(date);
       const version = release.version === '4.7.0' ? '舊版開發建置' : 'v' + release.version;
       const legacy = ('binaryName' in release && release.binaryName === 'KuroCat-TW.exe') || release.app.startsWith('KuroCat-TW-');
-      const label = version + ' · ' + time + (legacy ? '（改名前建置）' : '');
+      type Verification={complete:boolean};
+      const review=(release as typeof release&{verification?:Verification}).verification;
+      const label = version + ' · ' + time + ' · ' + release.commit.slice(0,7) + (legacy ? '（改名前建置）' : '') + (review&&!review.complete?'（完整回歸未全數通過，詳見版本紀錄）':'');
       html = html.replace('id="windows-published-version"></span>',
         'id="windows-published-version" data-status="published" title="建置 ' + release.commit.slice(0, 7) + '">' + label + '</span>');
       for (const [kind, asset] of [['app', release.app], ['installer', release.installer]]) {
@@ -71,7 +73,7 @@ export default defineConfig({
           'href="https://github.com/ling051014/TapPet/releases/download/windows-dev/' + asset + '" download="' + asset + '"');
       }
       // 各平台獨立保存最近一次成功的公開資產；未通過的建置不清空既有版本。
-      type Meta={version:string;commit:string;publishedAt:string;files:Record<string,string>};
+      type Meta={version:string;commit:string;publishedAt:string;files:Record<string,string>;verification?:Verification};
       for(const [os,raw,formats] of [
         ['macos',macosRelease,{dmg:'.dmg',app:'.app.tar.gz'}],
         ['linux',linuxRelease,{appimage:'.AppImage',deb:'.deb'}],
@@ -85,7 +87,7 @@ export default defineConfig({
           if(!asset.startsWith(prefix)||!asset.endsWith(ext)||!/^\d+-\d+$/.test(asset.slice(prefix.length,-ext.length)))throw Error(os+' 下載檔名無效');
           html=html.replace('data-platform-download="'+os+'-'+kind+'" aria-disabled="true"','data-platform-download="'+os+'-'+kind+'" href="https://github.com/ling051014/TapPet/releases/download/'+os+'-dev/'+asset+'" download="'+asset+'"');
         }
-        const label='v'+m.version+' · '+new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(when);
+        const label='v'+m.version+' · '+new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(when)+' · '+m.commit.slice(0,7)+(m.verification&&!m.verification.complete?'（完整回歸未全數通過，詳見版本紀錄）':'');
         html=html.replace('id="'+os+'-published-version" data-status="pending">等待首次成功發布','id="'+os+'-published-version" data-status="published" title="建置 '+m.commit.slice(0,7)+'">'+label);
         html=html.replace('id="'+os+'-availability"><span class="status-dot"></span> 等待開發版','id="'+os+'-availability"><span class="status-dot"></span> 開發測試版');
       }

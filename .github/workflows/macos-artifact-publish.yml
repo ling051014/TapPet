@@ -1,14 +1,15 @@
 name: Publish verified macOS development artifact
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/macos-artifact-publish.yml'
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Build macOS and Linux Development Previews']
-    types: [completed]
-    branches: [main]
+    inputs:
+      source_sha:
+        description: '已成功打包的 main 提交完整 SHA'
+        required: true
+        type: string
+      source_run:
+        description: '對應的桌面建置 Actions run ID'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -20,17 +21,13 @@ concurrency:
 
 jobs:
   publish:
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.head_branch == 'main')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Recover the already verified package, even when its macOS runner was denied Release write.
-      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '9d5dee1527deec2af9d8e8fa886fccafbd80bcd9' }}
-      SOURCE_RUN: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '46841904366' }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      SOURCE_RUN: ${{ inputs.source_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,6 +41,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}")
+          jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch=="main" and .head_repository.full_name==$repo and .path==".github/workflows/desktop-dev.yml"' <<< "$run"
           artifact="tappet-macos-development-${SOURCE_SHA}"
           list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/artifacts?per_page=100" --jq '.artifacts[].name')
           if ! grep -Fxq "${artifact}" <<< "${list}"; then
@@ -63,5 +63,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The artifact belongs to the triggering build SHA, not this publisher workflow's SHA.
-          node --input-type=module -e "process.env.GITHUB_SHA=process.env.SOURCE_SHA;process.env.GITHUB_REF='refs/heads/main';process.argv[2]='macos';await import('./scripts/publish-platform-dev.mjs')"
+          # 手動復原仍需核對相同 SHA 的核心驗證。
+          export GITHUB_SHA="$SOURCE_SHA"
+          node scripts/verify-publication-gate.mjs macos
+          node scripts/publish-platform-dev.mjs macos

@@ -22,7 +22,9 @@ writeFileSync(checksum,[...hashes].map(([n,h])=>h+'  '+n).join('\n')+'\n');
 const gh=(...args)=>execFileSync('gh',args,{encoding:'utf8',maxBuffer:8*1024*1024}).trim();
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const view=()=>JSON.parse(gh('release','view',tag,'--repo',repo,'--json','isDraft,isPrerelease,assets'));
-const notes='TapPet v'+version+' '+os+' '+arch+' 開發測試版（非正式穩定版）。\n建置 '+commit+'。'+(os==='macos'?'採 ad-hoc 簽章，未經 Apple 公證。':'Ubuntu 22.04 / X11，Wayland 全域輸入尚未支援。')+'\n尚未完成實機驗收。';
+const verification=JSON.parse(readFileSync('development-verification.json','utf8'));
+assert(verification.commit===commit&&verification.platform===os,'發布驗證紀錄與建置不符');
+const notes='TapPet v'+version+' '+os+' '+arch+' 開發測試版（非正式穩定版）。\n建置 '+commit+'。'+(os==='macos'?'採 ad-hoc 簽章，未經 Apple 公證。':'Ubuntu 22.04 / X11，Wayland 全域輸入尚未支援。')+'\n尚未完成實機驗收。\n\n'+readFileSync('development-verification.md','utf8');
 let old;
 try{old=view();}catch{old=null;}
 if(!old)gh('release','create',tag,'--repo',repo,'--target',commit,'--title','TapPet '+os+' 開發測試版','--notes',notes,'--prerelease','--latest=false');
@@ -44,7 +46,7 @@ for(const p of all){
  else {const bytes=execFileSync('gh',['release','download',tag,'--repo',repo,'--pattern',name,'--output','-'],{maxBuffer:Math.max(8*1024*1024,statSync(p).size+1024)});assert.equal(createHash('sha256').update(bytes).digest('hex'),digest);}
 }
 const times=pages.filter(a=>Object.values(files).includes(a.name)).map(a=>a.updated_at).sort();
-const meta={version,commit,publishedAt:times.at(-1),files};
+const meta={version,commit,publishedAt:times.at(-1),files,verification};
 assert(Number.isFinite(Date.parse(meta.publishedAt)));
 const path='website/src/'+os+'Release.json';
 git('config','user.name','github-actions[bot]');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com');
@@ -55,6 +57,7 @@ for(let i=0;i<5;i++){
   try{git('merge-base','--is-ancestor',commit,prev.commit);console.log('已有更新的發布資料，保留其連結');process.exit(0);}catch{}
   if(Date.parse(prev.publishedAt)>Date.parse(meta.publishedAt))process.exit(0);
  }
+ gh('release','edit',tag,'--repo',repo,'--title','TapPet '+os+' 開發測試版','--notes',notes,'--prerelease','--latest=false');
  writeFileSync(path,JSON.stringify(meta,null,2)+'\n');
  git('add',path);
  if(!git('diff','--cached','--name-only'))process.exit(0);

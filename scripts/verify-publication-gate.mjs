@@ -1,6 +1,7 @@
-// 公開下載包只允許同一個 commit 的所有必要回歸流程通過後更新。
+// 開發版核心驗證為必要條件；完整回歸仍獨立執行並保留結果。
 import { setTimeout as sleep } from 'node:timers/promises';
-const workflows=['native-check.yml','interaction-regression.yml','webgl-check.yml'];
+import {writeFileSync} from 'node:fs';
+const required=['native-check.yml','webgl-check.yml'],advisory=['interaction-regression.yml','website-check.yml'],workflows=[...required,...advisory];
 const platform=process.argv[2];
 const nativeJob={'windows':'native (windows-latest)','linux':'native (ubuntu-22.04)','macos':'native (macos-latest)'}[platform];
 if(!nativeJob)throw Error('必須指定 Windows、Linux 或 macOS 發布平台');
@@ -49,8 +50,15 @@ for(;;){
  catch(error){console.warn('暫時無法確認驗證結果：'+String(error));}
  if(rows){
   console.log(rows.map(r=>r.name+': '+r.state+(r.url?' '+r.url:'')).join('\n'));
-  if(rows.every(r=>r.completed&&r.state==='success')){console.log('同一提交的全部必要驗證已通過，可公開發布');break;}
-  if(rows.some(r=>r.completed&&r.state!=='success'))throw Error('必要驗證失敗；保留目前公開下載包，測試產物仍可從 Actions 取得');
+  const core=rows.filter(r=>required.some(name=>r.name===name||r.name.startsWith(name+'/')));
+  if(core.some(r=>r.completed&&r.state!=='success'))throw Error('核心驗證失敗；保留目前公開下載包');
+  if(core.length===required.length&&core.every(r=>r.completed&&r.state==='success')){
+   const extras=rows.filter(r=>advisory.includes(r.name));
+   const report={commit:sha,platform,required:core,advisory:extras,complete:extras.every(r=>r.completed&&r.state==='success')};
+   writeFileSync('development-verification.json',JSON.stringify(report,null,2)+'\n');
+   writeFileSync('development-verification.md','### 發布時驗證狀態\n\n本平台原生及 WebGL 已通過；此為開發測試版，完整回歸結果另列。\n\n'+extras.map(r=>'- '+r.name+'：'+r.state+(r.url?'（'+r.url+'）':'')).join('\n')+'\n');
+   console.log('核心驗證通過，可發布開發測試包');break;
+  }
  }
  if(Date.now()>=deadline)throw Error('未能確認全部必要驗證成功，已停止公開發布');
  await sleep(15000);

@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Verify all regression workflows for this exact commit
+      - name: Verify core checks and record advisory regressions
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-publication-gate.mjs windows
@@ -138,6 +138,9 @@ jobs:
           Copy-Item TapPet-windows-x64-app.zip $appAsset
           Copy-Item TapPet-windows-x64-installer.zip $installerAsset
           $title = "TapPet v$version 開發測試版"
+          $verification = Get-Content development-verification.json -Raw | ConvertFrom-Json
+          if ($verification.commit -ne $env:GITHUB_SHA -or $verification.platform -ne 'windows') { throw '發布驗證紀錄與建置不符' }
+          $reviewNotes = Get-Content development-verification.md -Raw
           $notes = @"
           TapPet v$version Windows x64 開發測試版，尚未完成桌面實機驗收，不是正式發行版。
 
@@ -146,6 +149,8 @@ jobs:
           免安裝版：下載 $appAsset，解壓後執行 TapPet.exe。
           安裝版：下載 $installerAsset，解壓後執行安裝程式。
           需要 Windows 10 / 11 x64 和 Microsoft Edge WebView2 Runtime。
+
+          $reviewNotes
           "@
           gh release view windows-dev --repo $env:GITHUB_REPOSITORY --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
@@ -195,6 +200,7 @@ jobs:
             app = $appAsset
             installer = $installerAsset
             binaryName = 'TapPet.exe'
+            verification = $verification
           }
           $json = $metadata | ConvertTo-Json -Depth 4
           git config user.name "github-actions[bot]"

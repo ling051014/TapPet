@@ -344,6 +344,7 @@ jobs:
           console.log(JSON.stringify({heldKeys:'通過',thirdFoot:'通過',mouseKeyboardCombo:'通過',hunting:'通過',headTracking:'通過',sleep:'通過'}));
           NODE
       - name: Install Chromium
+        id: chromium
         run: |
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
@@ -1390,15 +1391,40 @@ jobs:
             const {TapPetEngine}=await import('/src/previewExport.ts');
             const c=document.createElement('canvas');c.width=540;c.height=456;
             const e=new TapPetEngine(c,{embedded:true,snapshot:true});
+            // 記錄實際預覽按下的鍵位。按下後鍵帽位置與姿態已改變，不能重新挑選另一鍵作為判定依據。
+            const pick=e.getTailDemoKey.bind(e),down=e.onKeyDown.bind(e),update=e.update.bind(e),reach=e.canReachTailKey.bind(e);
+            let key=null,vk=null,accepted=false,clock=0,tailFrames=0,fallbackFrames=0,checking=false,verdict=null;
+            // 使用引擎在分工當下的判定結果，而非事後不同的鍵帽或胸腹位置。
+            e.canReachTailKey=spec=>{const value=reach(spec);if(checking&&spec.id===key?.id)verdict=value;return value;};
+            e.getTailDemoKey=()=>{key=pick();return key;};
+            e.onKeyDown=(code,repeat)=>{const actual=key&&key.vkCodes.includes(code);
+              if(actual){vk=code;checking=true;verdict=null;}
+              try{down(code,repeat);}finally{checking=false;}
+              if(actual){accepted=verdict===true;if(verdict===null||e.tailHeld.has(code)!==accepted)throw Error('尾巴初次鍵位分配錯誤：'+key.id);}
+            };
+            e.update=(dt,now)=>{
+              const wasTail=vk!==null&&e.tailHeld.has(vk);checking=wasTail;verdict=null;
+              try{update(dt,now);}finally{checking=false;}clock=now;
+              if(vk===null||!e.interaction.hasHeldKey(vk))return;
+              const tail=e.tailHeld.has(vk),paws=[e.heldKeys.left,e.heldKeys.right,e.heldKeys.hind].filter(Boolean);
+              if(wasTail&&(verdict===null||tail!==verdict))throw Error('尾巴可達性改變後分工錯誤：'+key.id);
+              if(tail){
+                if(!accepted||e.tailHeld.size!==1||paws.length)throw Error('尾巴與腳掌重複分工：'+key.id);
+                tailFrames++;
+              }else{
+                if(paws.length!==1||paws[0].id!==key.id)throw Error('不可達尾巴鍵未交還腳掌：'+key.id);
+                fallbackFrames++;
+              }
+            };
             e.renderStatePreview('tail-key');
-            const held=[...e.tailHeld.keys()],reachable=e.tailDemoUsesTail();
-            if(reachable&&(e.tailPressWeight<.8||held.length!==1||e.heldKeys.left||e.heldKeys.right||e.heldKeys.hind))throw Error('可達尾巴鍵位分工錯誤');
-            if(!reachable&&(held.length||(!e.heldKeys.left&&!e.heldKeys.right&&!e.heldKeys.hind)))throw Error('不可達尾巴鍵未交還腳掌');
-            e.onKeyUp(e.getTailDemoKey().vkCodes[0]);for(let i=0;i<90;i++)e.update(1/60,performance.now()+i*1000/60);
-            if(e.tailHeld.size||e.tailPressWeight>0.01)throw Error('尾巴未放開');
-            return true;
+            if(vk===null||tailFrames+fallbackFrames<20)throw Error('尾巴預覽未實際執行按鍵');
+            if(!fallbackFrames&&e.tailPressWeight<.8)throw Error('尾巴按壓動畫未到位：'+key.id);
+            const result={key:key.id,accepted,tailFrames,fallbackFrames};
+            e.onKeyUp(vk);for(let i=0;i<90;i++)e.update(1/60,clock+1000/60);
+            if(e.tailHeld.size||e.tailPressWeight>0.01||e.interaction.hasHeldKey(vk))throw Error('尾巴未放開：'+key.id);
+            return result;
           });
-          assert(tail);
+          assert(tail);console.log('尾巴實際鍵位與分工：'+JSON.stringify(tail));
           if(errors.length) throw Error('瀏覽器程式錯誤：'+errors.join(' | '));
           await browser.close();
           console.log('輸入互動測試與八款桌寵獨立 JPG 產圖完成');
@@ -1415,6 +1441,9 @@ jobs:
             git commit -m "docs: update native cat state preview JPGs [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
+      - name: Verify all eight desktop settings panes
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/check-desktop-settings-ui.mjs
       - name: Upload interaction screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -1422,5 +1451,6 @@ jobs:
           name: tappet-interaction-regression
           path: |
             interaction-preview/*.png
+            interaction-preview/*.json
             assets/preview_*.jpg
           if-no-files-found: warn

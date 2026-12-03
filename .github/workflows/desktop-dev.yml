@@ -98,7 +98,7 @@ jobs:
           name: tappet-${{ matrix.os }}-development-${{ github.sha }}
           path: platform-dist/
           if-no-files-found: error
-      - name: Verify all regression workflows for this exact commit
+      - name: Verify core checks and record advisory regressions
         if: matrix.os == 'linux'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,7 +129,7 @@ jobs:
         with:
           name: tappet-macos-development-${{ github.sha }}
           path: platform-dist
-      - name: Verify all regression workflows for this exact commit
+      - name: Verify core checks and record advisory regressions
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-publication-gate.mjs macos

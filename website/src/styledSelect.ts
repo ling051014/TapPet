@@ -43,6 +43,7 @@ function mount(select:HTMLSelectElement){
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','m4 6 4 4 4-4');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.5');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');arrow.append(path);
   trigger.append(value,arrow);select.before(wrapper);wrapper.append(trigger);
   const popup=document.createElement('div');popup.className='styled-select-menu';popup.id=select.id+'-listbox';
+  const desktop=!!select.closest('.settings-window');
   popup.setAttribute('role','listbox');popup.setAttribute('aria-label',accessibleName);popup.hidden=true;
   document.body.append(popup);
   // 漸進增強：初始化成功才隱藏原生控制項；未啟用 JS 時仍保有 HTML 選單。
@@ -127,6 +128,7 @@ function mount(select:HTMLSelectElement){
   popup.addEventListener('mousedown',event=>event.preventDefault());
   popup.addEventListener('click',event=>{const node=(event.target as HTMLElement).closest<HTMLElement>('[role=option]');if(node){const item=items.find(item=>item.node===node);if(item)choose(item.index);}});
   popup.addEventListener('pointermove',event=>{if(event.pointerType!=='mouse')return;const node=(event.target as HTMLElement).closest<HTMLElement>('[role=option]');const item=items.find(item=>item.node===node);if(item&&item.index!==active&&enabled().includes(item.index))setActive(item.index,false);});
+  if(desktop)popup.addEventListener('pointerleave',()=>{if(opened===controller)setActive(enabled().includes(select.selectedIndex)?select.selectedIndex:enabled()[0],false);});
   trigger.addEventListener('keydown',event=>{
     if(event.key==='Tab'){close();return;}
     if(event.key==='Escape'){if(opened===controller){event.preventDefault();event.stopPropagation();close(true);}return;}

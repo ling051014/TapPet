@@ -178,7 +178,10 @@ try {
     const range=await seek.boundingBox();assert(range);
     await page.mouse.move(range.x+range.width*.25,range.y+range.height/2);
     await page.mouse.down();await page.mouse.move(range.x+range.width*.72,range.y+range.height/2,{steps:8});await page.mouse.up();
-    await page.waitForFunction(()=>{const p=document.getElementById('demo-progress'),v=document.getElementById('canvas-viewport');return Number(p.value)>Number(p.max)*.60&&v.dataset.demoStateId&&document.getElementById('btn-auto-demo').getAttribute('aria-pressed')==='true';},null,{timeout:15000});
+    await page.waitForFunction(()=>{const p=document.getElementById('demo-progress'),v=document.getElementById('canvas-viewport');return Number(p.value)>Number(p.max)*.60&&v.dataset.demoStateId&&document.getElementById('btn-auto-demo').getAttribute('aria-pressed')==='true';},null,{timeout:15000}).catch(async error=>{
+      const detail=await page.evaluate(()=>{const p=document.getElementById('demo-progress'),v=document.getElementById('canvas-viewport');return {progress:p.value,max:p.max,playback:v.dataset.playback,state:v.dataset.demoStateId,auto:document.getElementById('btn-auto-demo').getAttribute('aria-pressed'),range:p.getBoundingClientRect().toJSON(),scrollY};});
+      throw Error(name+' 時間軸拖曳未成功：'+JSON.stringify(detail),{cause:error});
+    });
     await page.locator('#web-demo-chapter').evaluate(el=>{el.selectedIndex=0;el.dispatchEvent(new Event('change',{bubbles:true}));});
     await page.waitForFunction(()=>document.getElementById('canvas-viewport').dataset.demoStateId==='typing');
     assert(Number(await viewport.getAttribute('data-pixel-ratio-limit'))<=2);

@@ -594,7 +594,7 @@ function initPlayground(): void {
     if(!scrubChanged){scrubbing=false;return;}
     const target=locateDemoTime(timeline,Number(demoProgress.value));scrubbing=false;scrubChanged=false;
     if(manualPrivacyPinned||pwdInputFocused){renderProgress(timeline.entries[demoIndex].start+elapsed);return;}
-    clearDemoTimers();demoIndex=target.index;pendingSeek=target.offset;startAutoDemo();ensurePreviewVisible();
+    clearDemoTimers();demoIndex=target.index;pendingSeek=target.offset;startAutoDemo();ensurePreviewVisible();syncStage();scheduleDemo();
   };
   demoProgress.addEventListener('input',()=>{
     if(manualPrivacyPinned||pwdInputFocused)return;
@@ -603,6 +603,7 @@ function initPlayground(): void {
     renderProgress(target.time);demoStatus.textContent='跳轉至 · '+target.entry.scene.chapter+' · '+caption;demoProgress.setAttribute('aria-valuetext',caption+'，'+clockLabel(target.time));
   });
   demoProgress.addEventListener('change',commitScrub);
+  demoProgress.addEventListener('pointerup',commitScrub);
   demoProgress.addEventListener('pointercancel',commitScrub);
   demoProgress.addEventListener('blur',commitScrub);
   cursorToggle.addEventListener('change',()=>{savePrefs({cursor:cursorToggle.checked});if(!cursorToggle.checked)demoCursor.hidden=true;});
@@ -700,6 +701,7 @@ function initPlayground(): void {
 
   // 切換分頁時清除可能缺少 keyup 的暫存按鍵，避免貓爪卡在敲擊狀態。
   window.addEventListener('blur', () => {
+    if(scrubChanged){commitScrub();return;}
     if(autoDemoRunning&&!scrubbing)return; // 真實焦點移出不會清除仍在播放的虛擬按鍵。
     scrubbing=false;scrubChanged=false;realMouseButtons.clear();clearDemoTimers();clearManualTimers();engine.clearHeldInputs();if(stageRunning&&isStageVisible()){engine.start();scheduleDemo();}
   });
@@ -816,12 +818,13 @@ function initPlayground(): void {
     if(next===stageRunning){if(next)scheduleDemo();return;}
     stageRunning=next;viewport.dataset.playback=next?'running':'paused';
     if(next){
-      engine.start();const appearance=pendingAppearance;pendingAppearance=null;const action=pendingManual;pendingManual=null;
+      if(!scrubbing)engine.start();const appearance=pendingAppearance;pendingAppearance=null;const action=pendingManual;pendingManual=null;
       if(appearance)appearance();if(action)action();scheduleDemo();
     }else{
-      if(autoDemoRunning)preserveDemoPosition();
+      // 手機拖曳時間軸時，舞台可能暫時離開畫面；不得用舊時間蓋掉尚未提交的拖曳值。
+      if(autoDemoRunning&&!scrubbing)preserveDemoPosition();
       if(orbitPointer!==null){rememberOrbit();if(viewport.hasPointerCapture(orbitPointer))viewport.releasePointerCapture(orbitPointer);}
-      scrubbing=false;scrubChanged=false;orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
+      orbitPointer=null;orbitGesture=null;realMouseButtons.clear();cancelPointer();viewport.classList.remove('petting');
       clearDemoTimers();clearManualTimers();stopEnvironment();engine.clearHeldInputs();engine.stop();
     }
     syncDemoButton();
